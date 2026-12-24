@@ -1,6 +1,11 @@
+import { useAccessColumns } from "./AccessListTools";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { Help } from "./Help";
 import type { SkillPage } from "./skillRegistry";
 export function SkillInventory({
   inventory,
+  viewer,
   scoped,
   entitlementCeiling,
   loading,
@@ -10,6 +15,7 @@ export function SkillInventory({
   offset,
   onOffset,
 }: {
+  viewer: string;
   inventory: SkillPage | null;
   scoped: boolean;
   entitlementCeiling: boolean;
@@ -20,51 +26,78 @@ export function SkillInventory({
   offset: number;
   onOffset: (offset: number) => void;
 }) {
+  const columns = useAccessColumns(viewer, "skills", [
+    "Owner",
+    "Source and draft",
+  ]);
+  const teamNames = useTeamNames();
   return (
-    <section className="panel skill-inventory" aria-label="Skill inventory">
+    <section
+      className="panel skill-inventory"
+      aria-label="Skill inventory"
+      data-records
+    >
       <header>
-        <h2>
-          {!scoped
-            ? "Configured skills"
-            : "Published skills shared with your teams"}
-        </h2>
-        <span>
-          {inventory
-            ? `${inventory.total} matching skills`
-            : loading
-              ? "Loading…"
-              : "Inventory unavailable"}
-        </span>
+        <div className="heading-with-help">
+          <h2>
+            {!scoped
+              ? "Configured skills"
+              : "Published skills shared with your teams"}
+          </h2>
+          <Help>
+            {!scoped
+              ? "Drafts and publication pointers are distinct. Ownership is stable and grants are explicit."
+              : "Only the authorized published revision is visible. Owner membership alone does not grant reading."}
+            {scoped &&
+              entitlementCeiling &&
+              " An authorized team’s plan must also allow skill reading."}
+          </Help>
+        </div>
+        <div className="list-toolbar">
+          {columns.menu}
+          <span>
+            {inventory
+              ? `${inventory.total} matching skills`
+              : loading
+                ? "Loading…"
+                : "Inventory unavailable"}
+          </span>
+        </div>
       </header>
-      <p className="muted">
-        {!scoped
-          ? "Drafts and publication pointers are distinct. Ownership is stable and grants are explicit."
-          : "Only the authorized published revision is visible. Owner membership alone does not grant reading."}
-      </p>
-      {scoped && entitlementCeiling && (
-        <p className="muted" role="note">
-          At least one team explicitly granted access must be an active
-          membership whose plan allows skill reading. This view does not expose
-          plans or grant access.
-        </p>
-      )}
+
       {inventory && (
         <>
-          <div className="skill-cards">
+          <div className="identity-list skill-rows">
             {inventory.items.map((entry) => (
-              <button
-                className={`skill-select ${selected === entry.id ? "is-selected" : ""}`}
-                key={entry.id}
-                disabled={busy}
-                onClick={() => onSelect(entry.id)}
-              >
-                <strong>{entry.name}</strong>
-                <code>{entry.id}</code>
-                <span>{entry.description || "No description"}</span>
-                <small>
-                  Owner: {entry.team} · {entry.source}
-                </small>
-                <small>
+              <div className="identity-row" key={entry.id}>
+                <div>
+                  <button
+                    className="identity-link"
+                    title={entry.id}
+                    aria-current={selected === entry.id || undefined}
+                    disabled={busy}
+                    onClick={() => onSelect(entry.id)}
+                  >
+                    {entry.name}
+                  </button>
+                  <small>{entry.description || entry.id}</small>
+                </div>
+                <span title={entry.team} hidden={columns.hide(0)}>
+                  {teamNames[entry.team] || entry.team}
+                </span>
+                <span hidden={columns.hide(1)}>
+                  {entry.source}
+                  {!scoped ? ` · draft ${entry.current_revision}` : ""}
+                </span>
+                <span
+                  className={
+                    entry.disabled ||
+                    entry.deleted ||
+                    entry.published_revision === null
+                      ? "status-off"
+                      : "status-on"
+                  }
+                >
                   {entry.disabled
                     ? "Disabled"
                     : entry.deleted
@@ -72,24 +105,23 @@ export function SkillInventory({
                       : entry.published_revision !== null
                         ? `Published revision ${entry.published_revision}`
                         : "Unpublished"}
-                  {!scoped ? ` · draft ${entry.current_revision}` : ""}
-                </small>
-              </button>
+                </span>
+                <RowMenu label={`Manage ${entry.name}`}>
+                  <button
+                    className="identity-link"
+                    disabled={busy}
+                    onClick={() => onSelect(entry.id)}
+                  >
+                    Open skill
+                  </button>
+                </RowMenu>
+              </div>
             ))}
           </div>
           {!inventory.items.length && (
-            <div>
-              <p>No authorized skills match these filters.</p>
-              {scoped && (
-                <p className="muted">
-                  Skills must be published and shared with your teams
-                  {entitlementCeiling
-                    ? ", with a plan that allows skill reading"
-                    : ""}
-                  . Contact an administrator if an expected skill is missing.
-                </p>
-              )}
-            </div>
+            <p className="table-note">
+              No authorized skills match these filters.
+            </p>
           )}
           <footer>
             <span>

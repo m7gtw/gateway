@@ -3,7 +3,7 @@ import {
   expectInsightPresentation,
   insightPresentation,
 } from "./visualChecks.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 
 async function openPricing(page, unavailable = false, adjustments = undefined) {
   const config = structuredClone(fixtures.config);
@@ -117,6 +117,10 @@ async function openPricing(page, unavailable = false, adjustments = undefined) {
       )
       .toBeLessThanOrEqual(0);
   }
+  await openFold(
+    page.locator("details.catalog-fold"),
+    "Automatic model pricing",
+  );
   return page.getByRole("region", { name: "Automatic model pricing" });
 }
 
@@ -186,7 +190,7 @@ for (const width of [1440, 632, 390]) {
     await panel.screenshot({ path: testInfo.outputPath("pricing-panel.png") });
     // Inverse: restore the native button and touching sections from the report.
     await panel.evaluate((el) => {
-      el.querySelector("header button").removeAttribute("class");
+      el.querySelector("header > button").removeAttribute("class");
       el.style.marginTop = "0";
     });
     const broken = await insightPresentation(panel);

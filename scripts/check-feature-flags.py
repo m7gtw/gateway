@@ -67,7 +67,11 @@ PROJECTION_ROW = re.compile(r'for _, f := range config\.FeatureCatalog \{.*?"id"
 # The console list: feature_catalog mapped to rows, a toggle that PUTs the
 # flag guarded by runtime_mutable.
 CONSOLE_SOURCE = re.compile(r"config\?\.feature_catalog \|\| \[\]")
-CONSOLE_ROWS = re.compile(r"features\.map\(\(feature\) =>.*?feature\.runtime_mutable &&.*?changeFeature\(feature\.id, !feature\.enabled\)", re.S)
+CONSOLE_ROWS = re.compile(
+    r"(?:features\.map|const inGroup = features\.filter\(\(f\) => flagMenuGroup\(f\) === name\);.*?inGroup\.map)"
+    r"\(\(feature\) =>.*?feature\.runtime_mutable &&.*?changeFeature\(\s*feature\.id,\s*!(?:feature\.enabled|requested),?\s*\)",
+    re.S,
+)
 CONSOLE_PUT = re.compile(r"`/features/\$\{encodeURIComponent\(id\)\}`")
 
 

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { matchingParameterCatalog } from "./parameterCatalog.ts";
 import {
@@ -244,7 +245,15 @@ export function CacheBackendEditor({
           <span className="panel-icon">
             <Database size={18} />
           </span>
-          <h3>Response cache backend</h3>
+          <h3 aria-label="Response cache backend">
+            Response cache backend
+            <Help>
+              Standalone default is per-process memory. Point to your own or a
+              managed Redis/Valkey or Memcached and the gateway checks
+              connectivity, read, write and CAS before saving; a failing check
+              saves nothing. Credentials are encrypted and never shown again.
+            </Help>
+          </h3>
         </div>
         {enabled && (
           <span className="badge">
@@ -252,12 +261,7 @@ export function CacheBackendEditor({
           </span>
         )}
       </div>
-      <p className="feature-help">
-        Standalone default is per-process memory. Point to your own or a managed
-        Redis/Valkey or Memcached and the gateway checks connectivity, read,
-        write and CAS before saving; a failing check saves nothing. Credentials
-        are encrypted and never shown again.
-      </p>
+
       {safeEnabled && (
         <div className="settings-list" aria-label="Safe response cache policy">
           {!safe ? (
@@ -348,6 +352,7 @@ export function CacheBackendEditor({
             <label>
               Backend
               <select
+                aria-label="Backend"
                 value={draft.backend}
                 onChange={(e) =>
                   set("backend", e.target.value as Draft["backend"])

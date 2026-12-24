@@ -12,7 +12,8 @@ import {
   registryListURL,
   readRegistryList,
 } from "../src/publicRegistry.ts";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 import { list } from "./registryFixtures.mjs";
 import { facets, model, page } from "./registryFiltersFixtures.mjs";
 test("typed advanced URL roundtrips exact booleans and canonical same-offer filters", () => {

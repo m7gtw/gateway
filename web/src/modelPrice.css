@@ -1,0 +1,76 @@
+/* Price line of an alias target in the Model catalog, and the "Set price"
+   form (web/AGENTS.md, "Sizes, density and fields"). */
+.model-targets > .target-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: -0.25rem 0 0.625rem 1.5625rem;
+  font-size: var(--density-small);
+}
+.target-price-origin {
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 0.3125rem;
+  background: var(--color-surface-strong);
+  color: var(--color-text-soft);
+  font-size: var(--density-caption);
+  font-weight: 650;
+}
+.target-price[data-origin="automatic"] .target-price-origin,
+.target-price[data-origin="manual"] .target-price-origin {
+  color: var(--color-success-text);
+}
+.target-price-rates {
+  color: var(--color-text-high);
+  font-variant-numeric: tabular-nums;
+}
+.target-price-rates.muted,
+.target-price small {
+  color: var(--color-text-soft);
+}
+.target-price .text-button,
+.target-price-blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--density-caption);
+}
+
+.client-connect-dialog.set-price-dialog {
+  width: min(30rem, calc(100vw - 1.5rem));
+}
+.set-price-dialog form {
+  display: grid;
+  gap: 0.875rem;
+}
+.set-price-dialog form > small {
+  color: var(--color-text-soft);
+  font-size: var(--density-small);
+  overflow-wrap: anywhere;
+}
+.set-price-dialog label {
+  display: grid;
+  gap: 0.3125rem;
+  font-size: var(--density-small);
+  color: var(--color-text-soft);
+}
+.set-price-dialog input,
+.set-price-dialog select {
+  min-height: var(--density-control);
+  font-size: var(--density-text);
+}
+.set-price-rates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.set-price-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+@media (max-width: 850px) {
+  .set-price-rates {
+    grid-template-columns: 1fr;
+  }
+}

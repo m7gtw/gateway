@@ -273,10 +273,6 @@ func (s *Server) semanticBucket(r *http.Request, k *config.Key, alias string, mo
 	if u == nil || u.keyID == "" {
 		return [32]byte{}, false
 	}
-	scope := "key:" + u.keyID
-	if model.SemanticCache.EffectiveScope() == "team" && k.Team != "" {
-		scope = "team:" + k.Team
-	}
 	params := map[string]json.RawMessage{}
 	for name, value := range body {
 		switch name {
@@ -291,9 +287,13 @@ func (s *Server) semanticBucket(r *http.Request, k *config.Key, alias string, mo
 	// team, and covers the whole normalized request.
 	exact := c.Features["exact_chat_cache"]
 	var tenant []string
+	version := "semantic-cache-v3"
 	if exact {
+		version = "chat-cache-v3"
 		tenant = exactCacheScope(c, u, k, model.SemanticCache)
 		paramsJSON, history = canonicalCacheJSON(paramsJSON), canonicalCacheJSON(history)
+	} else {
+		tenant = chatCacheTenantScope(u, k.Team, model.SemanticCache)
 	}
 	modelJSON, _ := json.Marshal(model)
 	var embedJSON, embedConnections []byte
@@ -307,12 +307,9 @@ func (s *Server) semanticBucket(r *http.Request, k *config.Key, alias string, mo
 	// headers, auth) must not keep serving what the old endpoint said.
 	// A cache group follows the scope, inside it, as two more parts: a
 	// request without a group keeps the key it had.
-	parts := [][]byte{[]byte("semantic-cache-v2"), []byte(scope)}
-	if exact {
-		parts = [][]byte{[]byte("chat-cache-v3")}
-		for _, t := range tenant {
-			parts = append(parts, []byte(t))
-		}
+	parts := [][]byte{[]byte(version)}
+	for _, t := range tenant {
+		parts = append(parts, []byte(t))
 	}
 	if group != nil {
 		parts = append(parts, []byte("cache-group"), group[:])
@@ -877,14 +874,11 @@ func (s *Server) serveSemanticHit(w http.ResponseWriter, r *http.Request, sess *
 	h.Set("Cache-Control", "private, no-store")
 	if u := usageFor(r); u != nil {
 		u.provider = sess.hitProvider
-		u.inputTokens, u.outputTokens = nil, nil
+		u.inputTokens, u.outputTokens, u.cachedInput = nil, nil, nil
 		u.cacheKind = kind
 		u.avoidedInput, u.avoidedOutput = usageTokens(sess.hit)
-		u.valuation = &valuationAttempt{reason: "cache_hit"}
-		if s.current(r).Features["exact_chat_cache"] {
-			// No provider was called: a known zero.
-			u.valuation.reason = cacheHitZeroCost
-		}
+		// Every cache hit avoided an upstream send, regardless of cache policy.
+		u.valuation = &valuationAttempt{reason: cacheHitZeroCost}
 		if sess.savings {
 			u.noteCacheHit(sess.alias, sess.hitOrigin)
 		}

@@ -106,6 +106,7 @@ test("circuit breaker status declares process scope and does not represent it as
   await expect(
     panel.getByText("open · 3 consecutive failures", { exact: true }),
   ).toBeVisible();
+  await panel.locator(".help-tip-button").click();
   await expect(
     panel.getByText("Each replica has independent circuit state.", {
       exact: false,
@@ -156,7 +157,7 @@ for (const width of [1440, 632, 390]) {
     });
     // Inverse: restore the native button and touching sections from the report.
     await panel.evaluate((el) => {
-      el.querySelector("header button").removeAttribute("class");
+      el.querySelector("header > button").removeAttribute("class");
       el.style.marginTop = "0";
       // The neighbor above (the tab's explanation) also sits flush.
       if (el.previousElementSibling)

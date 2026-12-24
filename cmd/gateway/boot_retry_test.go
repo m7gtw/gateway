@@ -19,9 +19,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	bundledconfig "github.com/m7gtw/gateway/config"
 	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/testdatabase"
 	"github.com/m7gtw/gateway/internal/testservices"
+	"go.yaml.in/yaml/v3"
 )
 
 // bootRetryProcessHelper is the child of the boot tests: the server itself,
@@ -330,5 +332,69 @@ func TestBootBudgetRetriesOnlyWhatWaitingCanFix(t *testing.T) {
 	err = short.run(bootStep{"lost", func(context.Context) error { calls++; return pgconn.ErrConnClosed }})
 	if !errors.Is(err, pgconn.ErrConnClosed) || calls < 2 || time.Since(started) > 2*time.Second {
 		t.Fatalf("an exhausted budget: %v after %d calls in %s", err, calls, time.Since(started))
+	}
+}
+
+func TestAllFlagsBootWithShippedAndEmptyCatalogPostgres(t *testing.T) {
+	dsn := testservices.Database(t)
+	for _, profile := range []string{"shipped", "empty catalog"} {
+		t.Run(profile, func(t *testing.T) {
+			database := testdatabase.Clone(t, dsn, gatewaytest.MigrateTestDatabase)
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			address := listener.Addr().String()
+			if err := listener.Close(); err != nil {
+				t.Fatal(err)
+			}
+			var settings map[string]any
+			if err := yaml.Unmarshal(bundledconfig.YAML(), &settings); err != nil {
+				t.Fatal(err)
+			}
+			settings["listen"] = address
+			settings["lifecycle"] = map[string]any{"drain_delay": "0s", "shutdown_timeout": "3s"}
+			if profile == "empty catalog" {
+				for _, key := range []string{"providers", "models", "keys", "team_policies"} {
+					delete(settings, key)
+				}
+			}
+			raw, err := yaml.Marshal(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(t.TempDir(), "gateway.yaml")
+			if err := os.WriteFile(file, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			executable, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, executable, "-test.run=^$")
+			cmd.Env = append(os.Environ(),
+				"GATEWAY_BOOT_RETRY_HELPER=1", "GATEWAY_CONFIG="+file, "GATEWAY_DATABASE_URL="+database,
+				"GATEWAY_UI_ADMIN_SHA256="+strings.Repeat("a", 64), "GATEWAY_UI_SESSION_KEY="+strings.Repeat("b", 40),
+				"GATEWAY_PROVIDER_ENCRYPTION_KEY="+strings.Repeat("c", 64), "GATEWAY_UI_VIEWER_SHA256=",
+				"GATEWAY_CLIENT_KEY_SHA256=", "OPENAI_API_KEY=", "GATEWAY_SETUP_TOKEN=", "GATEWAY_SCIM_SHA256=",
+				"GATEWAY_CONTENT_ENCRYPTION_KEY=", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=",
+				"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=")
+			child := startChild(t, cmd, address)
+			child.waitFor(t, ctx, "the all-on profile to become ready", func() bool {
+				return child.readiness() == http.StatusOK
+			})
+			defer func() {
+				if err := child.stop(t); err != nil {
+					t.Error(err)
+				}
+			}()
+			child.waitFor(t, ctx, "missing endpoint and licence diagnostics", func() bool {
+				out := child.output()
+				return strings.Contains(out, "Set telemetry.otlp.logs_endpoint") &&
+					strings.Contains(out, "Needs an Enterprise licence")
+			})
+		})
 	}
 }

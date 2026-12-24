@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 
 test("skills catalog separates read action, management action and both operational flags", () => {
   const skills = endpoints.filter((x) =>

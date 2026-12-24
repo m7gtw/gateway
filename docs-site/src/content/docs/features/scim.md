@@ -24,7 +24,7 @@ With SCIM groups, teams can also come from the IdP, once an admin links each gro
 | --- | --- |
 | What it does | SCIM 2.0 provisioning of console users by the identity provider (never grants roles or teams) |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the IdP creates, reads and deactivates users at `/scim/v2/Users` with the provisioning token; on OIDC login the SCIM `externalId` link wins over `subject_users`, which may then be empty |
 | When off | the `/scim/v2` routes answer `404` ("SCIM provisioning is disabled"); users already provisioned keep their state |
 | Requires | `console_users`, `granular_rbac` and `admin.scim_token_sha256_env` naming a SHA-256 digest distinct from the admin and viewer tokens (startup errors `scim requires console_users, granular_rbac and admin.scim_token_sha256_env` and `scim requires a distinct SHA-256 provisioning token`); PostgreSQL holds the users |
@@ -41,7 +41,7 @@ features:
 | --- | --- |
 | What it does | SCIM 2.0 groups from the identity provider; a group grants member access to a team only after an administrator binds it in the console |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the IdP manages groups and members at `/scim/v2/Groups`; **Console users → SCIM groups** and `PUT /api/v1/admin/scim-groups/{id}/team` bind a group to a team |
 | When off | `/scim/v2/Groups` answers `404` ("SCIM groups are disabled") and the console routes answer `404 feature_disabled`; an IdP that still pushes groups fails its group sync |
 | Requires | `scim` and [`team_management`](/docs/features/access-control/#team_management-flag) (startup error `scim_groups requires scim and team_management`) |

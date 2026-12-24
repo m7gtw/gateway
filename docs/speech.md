@@ -39,7 +39,7 @@ You should see: `hello.mp3` written with the spoken audio. If the route answers 
 | --- | --- |
 | What it does | Serves `POST /v1/audio/speech`, speech generation through the alias's targets |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Audio is relayed to the client as the provider produces it; a request costs its full per-character price from the first audio byte (see [How a clip is charged](#how-a-clip-is-charged)) |
 | When off | `/v1/audio/speech` and `GET /v1/audio/voices` answer `404 feature_disabled` before reading the body. The aliases stay in the configuration |
 | Requires | Nothing else. A caller needs `route:audio_speech` and the alias in its key's list; with [plan entitlements](entitlements.md) on, the team's plan must include it |
@@ -150,7 +150,7 @@ The setting is per alias, so one deployment can stream on one alias and buffer o
 | --- | --- |
 | What it does | Lets `models[].speech.delivery: buffer` deliver only whole clips, with their length, and answer an error for a clip the provider cut |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with `delivery: buffer` hold each clip in memory, up to `buffer_max_mib` (32 MiB by default) per request, before the first byte. A cut clip answers `502 stream_interrupted`, an oversized one `502 speech_buffer_exceeded`; their cost is recorded as unknown |
 | When off | `speech.delivery` is not read: every alias streams. The setting stays on the alias |
 | Requires | `audio_speech` |
@@ -225,7 +225,7 @@ What to know:
 | --- | --- |
 | What it does | Serves `GET /v1/audio/voices`, the voices of a speech alias per provider and model |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Provider lists are read with the connection's credential and kept in memory for five minutes per replica (a failed read for 30 seconds). Nothing is charged and no request log row is written |
 | When off | `GET /v1/audio/voices` answers `404 feature_disabled`. `/v1/audio/speech` is unaffected |
 | Requires | `audio_speech`. Provider lists need the credential's listing permission (`voices_read` on ElevenLabs, `polly:DescribeVoices` on AWS) |
@@ -283,7 +283,7 @@ models:
 | --- | --- |
 | What it does | Amazon Polly text to speech through `/v1/audio/speech` (`polly` protocol, SigV4) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `polly` targets synthesize speech, priced by the characters Polly bills (`x-amzn-RequestCharacters`) |
 | When off | A `polly` target answers `404 feature_disabled`; voice discovery lists it in `unavailable` with `provider_disabled`. The provider and aliases stay in the configuration |
 | Requires | `audio_speech`. The AWS identity needs `polly:SynthesizeSpeech` (and `polly:DescribeVoices` for voice discovery) |
@@ -327,7 +327,7 @@ models:
 | --- | --- |
 | What it does | Azure AI Speech text to speech through `/v1/audio/speech` (`azure_speech` protocol) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `azure_speech` targets synthesize speech from SSML the gateway builds, priced by characters |
 | When off | An `azure_speech` target answers `404 feature_disabled`; voice discovery lists it in `unavailable` with `provider_disabled`. The provider and aliases stay in the configuration |
 | Requires | `audio_speech`, and the resource key (or a bearer token the operator renews) |
@@ -376,7 +376,7 @@ curl -sS https://gateway.example.com/v1/audio/speech \
 | --- | --- |
 | What it does | Gemini text to speech through `/v1/audio/speech` (`audio_speech` aliases on the `gemini` protocol, Gemini API only) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Gemini speech aliases stream `pcm` or `wav` audio, charged by the tokens Gemini reports at the end of the clip |
 | When off | A Gemini speech target answers `404 feature_disabled`; voice discovery lists it in `unavailable` with `provider_disabled`. The provider and aliases stay in the configuration |
 | Requires | `audio_speech` |

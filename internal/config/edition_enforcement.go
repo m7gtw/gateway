@@ -7,14 +7,13 @@ import (
 	"github.com/m7gtw/gateway/internal/license"
 )
 
-// Enterprise features need an available licence. In a build whose
-// vendor trust catalog holds a key, an Enterprise flag that is on while no
-// licence or trial is available is switched off in the running
-// configuration only: the YAML and the stored overrides keep the operator's
-// choice, so the flag comes back when a key is activated. Community flags
-// never depend on an Enterprise one (TestNoCommunityFlagNeedsEnterprise), so
-// the result stays a valid configuration. A source build, with the empty
-// trust catalog, enforces nothing: no key could ever be verified there.
+// Enterprise features need an available licence. In a build whose vendor
+// trust catalog holds a key, an Enterprise flag requested while no licence or
+// trial is available is inactive in the running configuration only: it
+// reports "Needs an Enterprise licence", and the YAML and the stored
+// overrides keep the operator's choice, so the flag comes back when a key is
+// activated. A source build, with the empty trust catalog, enforces nothing:
+// no key could ever be verified there.
 func SuspendUnlicensedEnterprise(c *Config, now time.Time) []string {
 	return suspendEnterprise(c, license.TrustConfigured(), func() bool { return c.LicenseView(now).EnterpriseAvailable })
 }
@@ -39,11 +38,15 @@ func suspendEnterprise(c *Config, enforce bool, available func() bool) []string 
 		return nil
 	}
 	var out []string
-	for id, on := range c.Features {
-		if on && FeatureEdition(id) == "enterprise" {
-			c.Features[id] = false
+	for id := range c.Features {
+		if c.FeatureRequested(id) && FeatureEdition(id) == "enterprise" {
+			c.Features[id] = true
+			c.deferFeatures(true, "Needs an Enterprise licence", "operate/licensing/", id)
 			out = append(out, id)
 		}
+	}
+	if len(out) > 0 {
+		c.deferUnavailableDependencies()
 	}
 	sort.Strings(out)
 	return out

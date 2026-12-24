@@ -8,6 +8,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -198,8 +199,20 @@ func TestSingleChargeFailureAtEachStepPostgres(t *testing.T) {
 				t.Fatalf("worker resumed %d charges", n)
 			}
 			c = sides(t, conn)
-			if c.receiptState != step.receiptAfter || c.events != step.events || c.resolution != step.resolution {
+			if c.receiptState != step.receiptAfter || c.events != 1 || c.resolution != step.resolution {
 				t.Fatalf("after recovery: %+v", c)
+			}
+			if step.receiptAfter == "indeterminate" {
+				var estimated bool
+				err := conn.QueryRow(context.Background(), `
+SELECT EXISTS (SELECT 1 FROM gateway_durable_usage d
+  JOIN gateway_usage_events e ON e.internal_event_id=d.internal_event_id AND e.request_id=d.request_id AND e.trace_id=d.trace_id
+  JOIN gateway_usage_valuations v ON v.usage_id=e.id
+  WHERE e.error_code='outcome_indeterminate' AND v.state='estimated' AND v.amount_usd>0
+    AND array_to_string(v.basis,' ') LIKE '%durable_outcome_indeterminate%')`).Scan(&estimated)
+				if err != nil || !estimated {
+					t.Fatalf("recovery lost its correlated estimate: %v", err)
+				}
 			}
 			switch step.resolution {
 			case store.ChargeRecoveredHeld:
@@ -321,13 +334,27 @@ func receiptID(t *testing.T, conn *pgx.Conn) string {
 func receiptEvent(t *testing.T, conn *pgx.Conn) (store.UsageEvent, *store.UsageValuation) {
 	t.Helper()
 	var e store.UsageEvent
-	if err := conn.QueryRow(context.Background(), `SELECT request_id,trace_id,principal,key_id,team,operation,model,coalesce(quota_reservation_id,'') FROM gateway_durable_usage`).Scan(&e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.QuotaReservationID); err != nil {
+	if err := conn.QueryRow(context.Background(), `
+SELECT request_id,trace_id,principal,key_id,team,operation,model,coalesce(quota_reservation_id,''),
+       coalesce(organization_id,''),coalesce(project_id,''),coalesce(key_created_by,''),
+       coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),tags,
+       coalesce(attribution_group,''),coalesce(attribution_rule,''),coalesce(attribution_version,0),coalesce(attribution_source,''),
+       coalesce(customer_org,''),coalesce(customer_team,''),coalesce(customer_member,'')
+FROM gateway_durable_usage`).Scan(
+		&e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.QuotaReservationID,
+		&e.Organization, &e.ProjectID, &e.KeyCreatedBy, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.Tags,
+		&e.AttributionGroup, &e.AttributionRule, &e.AttributionVersion, &e.AttributionSource,
+		&e.CustomerOrg, &e.CustomerTeam, &e.CustomerMember,
+	); err != nil {
 		t.Fatal(err)
 	}
 	e.At, e.Status, e.Provider = time.Now(), 200, "up-openai"
 	in, out := int64(10), int64(60)
 	e.InputTokens, e.OutputTokens = &in, &out
-	v := store.UsageValuation{State: "unknown", Reason: "rate_unavailable"}
+	v := store.EvaluateUsage(e, usagerepo.ApprovedRateSnapshot(*quotaRateOf(t, conn, e.QuotaReservationID)), "")
+	if v.State != "known" || v.AmountUSD == nil {
+		t.Fatalf("late observation lost its approved rate: %+v", v)
+	}
 	return e, &v
 }
 

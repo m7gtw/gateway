@@ -7,6 +7,7 @@ import {
   voicesFromText,
   voicesToText,
 } from "./modelSpeech.ts";
+import { Help } from "./Help";
 
 // Alias-level speech settings: how a clip is delivered and which
 // voices the alias declares. Shown for aliases that serve speech, or when a
@@ -38,21 +39,25 @@ export function ModelSpeechField({
   const buffering = speech.delivery === "buffer";
   return (
     <fieldset className="target-routing" aria-label="Speech">
-      <legend>Speech</legend>
-      <p>
-        A clip is sent to the client as the provider produces it. When the
-        provider cuts a clip, the connection is aborted, so the client never
-        takes part of a clip for a whole one. Whole clips only holds the answer
-        until the provider finished it, and answers an error instead of part of
-        a clip.
-      </p>
+      <legend>
+        Speech
+        <Help>
+          A clip is sent to the client as the provider produces it. When the
+          provider cuts a clip, the connection is aborted, so the client never
+          takes part of a clip for a whole one. Whole clips only holds the
+          answer until the provider finished it, and answers an error instead of
+          part of a clip.
+        </Help>
+      </legend>
       {(bufferEnabled || speech.delivery) && (
         <>
-          <small>
-            {bufferEnabled
-              ? "Speech buffer mode enabled"
-              : "Speech buffer mode disabled; the stored choice is inactive and clips are streamed"}
-          </small>
+          {!bufferEnabled && (
+            <small>
+              {
+                "Speech buffer mode disabled; the stored choice is inactive and clips are streamed"
+              }
+            </small>
+          )}
           <label>
             Delivery
             <select

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { formatUSD } from "./format";
@@ -284,14 +285,17 @@ function ManualReleaseSession({
         className="panel quota-finance-section"
         aria-label="Unknown reservations"
       >
-        <h2>Unknown reservations</h2>
-        <p>
-          A reservation whose call was sent and never measured stays held,
-          because the provider may have charged for it. Reconcile it with a
-          measurement or a provider charge when you can. When you cannot, an
-          administrator may give its holds back here, with a written reason.
-          Nothing is released automatically.
-        </p>
+        <h2 aria-label="Unknown reservations">
+          Unknown reservations
+          <Help>
+            A reservation whose call was sent and never measured stays held,
+            because the provider may have charged for it. Reconcile it with a
+            measurement or a provider charge when you can. When you cannot, an
+            administrator may give its holds back here, with a written reason.
+            Nothing is released automatically.
+          </Help>
+        </h2>
+
         <form
           className="quota-finance-filter"
           aria-label="Unknown reservation filters"

@@ -29,6 +29,8 @@ func TestRealGuardrailsReadToolCalls(t *testing.T) {
 	c.Providers[0].APIKeyEnv = "OPENAI_API_KEY"
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKeyEnv: "ANTHROPIC_API_KEY"})
 	c.Models[0].Targets[0].Model = "gpt-4o-mini-2024-07-18"
+	addTestTextPrices(c, "a", "gpt-4o-mini-2024-07-18")
+	addTestTextPrices(c, "claude", "claude-haiku-4-5")
 	c.Models = append(c.Models, config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-haiku-4-5"}}})
 	c.Keys[0].AllowedModels = []string{"public", "claude"}
 	c.Features["guardrails"], c.Features["anthropic_messages"] = true, true

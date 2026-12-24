@@ -340,7 +340,7 @@ Full inventory: [data handled](/docs/security/data-inventory/).
 | --- | --- |
 | What it does | Lets the console search committed administrative audit events: **Logs → Admin audit** and `GET /api/v1/admin/audit` |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Global admins and viewers browse the audit with filters; identity details also show their recent audit to an unscoped session with `audit:read` |
 | When off | `GET /api/v1/admin/audit` answers `404 feature_disabled` ("Audit explorer is disabled"); events are still recorded with each change |
 | Requires | `ui` (otherwise `audit_explorer requires ui`) and PostgreSQL (otherwise startup fails with `PostgreSQL is required: ...`); without the store the route answers `503 storage_unavailable`. `audit_export` requires this flag |
@@ -357,7 +357,7 @@ features:
 | --- | --- |
 | What it does | Downloads the filtered administrative audit as CSV: `GET /api/v1/admin/audit/export` |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The CSV holds up to 10,000 events and is protected against formulas |
 | When off | `GET /api/v1/admin/audit/export` answers `404 feature_disabled` ("Audit export is disabled"); browsing stays with `audit_explorer` |
 | Requires | `audit_explorer` (otherwise `audit_export requires audit_explorer`) |

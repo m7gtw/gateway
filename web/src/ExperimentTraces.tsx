@@ -1,3 +1,7 @@
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { EvalsAction } from "./EvalsEmpty";
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api, time } from "./api";
@@ -147,10 +151,18 @@ export function DatasetVersionsPanel({
       aria-label="Version history"
     >
       <div className="panel-head">
-        <h3>
-          Version history
-          {versions ? ` · ${versions.length} versions` : ""}
-        </h3>
+        <div className="heading-with-help">
+          <h3>
+            Version history
+            {versions ? ` · ${versions.length} versions` : ""}
+          </h3>
+          <Help>
+            Every write of the dataset is a version: an edit, a CSV import,
+            items added from captures or spans, a restore. Compare a version
+            with the one before it, view the items as they were, or run an
+            experiment on that version.
+          </Help>
+        </div>
         <button
           className="icon-button"
           aria-label="Close version history"
@@ -159,12 +171,7 @@ export function DatasetVersionsPanel({
           <X size={16} />
         </button>
       </div>
-      <p className="drawer-intro">
-        Every write of the dataset is a version: an edit, a CSV import, items
-        added from captures or spans, a restore. Compare a version with the one
-        before it, view the items as they were, or run an experiment on that
-        version.
-      </p>
+
       {error && <p role="alert">{error}</p>}
       {!versions && !error && <p>Loading versions…</p>}
       {versions && (
@@ -757,291 +764,304 @@ export function SuitesPanel({
   const team = datasets.find((d) => d.id === draft?.dataset_id)?.team_id;
   return (
     <>
-      <p className="mcp-review-hint" aria-label="Suites in CI">
+      <Help label="Suites API">
         A suite fails a CI job below its pass rate:{" "}
         <code>{"POST /v1/eval-suites/{id}/runs"}</code> with a key holding{" "}
         <code>evals:write</code>, then poll{" "}
         <code>{"GET /v1/eval-suites/runs/{run}"}</code> until{" "}
         <code>exit_code</code> is set: 0 passed, 1 failed, 2 error.
-      </p>
-      {canManage && !draft && (
+      </Help>
+      {canManage && (
         <div className="identity-actions">
-          <button
-            className="identity-button primary"
-            disabled={!datasets.length || !chatModels.length}
-            onClick={() =>
-              setDraft({
-                team_id: datasets[0]?.team_id || "",
-                name: "",
-                dataset_id: datasets[0]?.id || "",
-                model: chatModels[0]?.id || "",
-                judge_model: chatModels[0]?.id || "",
-                runs_per_item: 1,
-                pass_threshold: 1,
-                min_pass_rate: 1,
-                assertions: [],
-              })
-            }
-          >
-            New suite
-          </button>
+          <EvalsAction>
+            <button
+              className="identity-button primary"
+              disabled={!datasets.length || !chatModels.length}
+              onClick={() =>
+                setDraft({
+                  team_id: datasets[0]?.team_id || "",
+                  name: "",
+                  dataset_id: datasets[0]?.id || "",
+                  model: chatModels[0]?.id || "",
+                  judge_model: chatModels[0]?.id || "",
+                  runs_per_item: 1,
+                  pass_threshold: 1,
+                  min_pass_rate: 1,
+                  assertions: [],
+                })
+              }
+            >
+              New suite
+            </button>
+          </EvalsAction>
         </div>
       )}
       {error && <p role="alert">{error}</p>}
       {draft && (
-        <div className="panel identity-form" aria-label="Suite form">
-          <div className="panel-head">
-            <h3>{draft.id ? "Edit suite" : "New suite"}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close suite form"
-              onClick={() => setDraft(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={120}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Dataset
-              <select
-                value={draft.dataset_id}
-                disabled={!!draft.id}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    dataset_id: e.target.value,
-                    team_id:
-                      datasets.find((d) => d.id === e.target.value)?.team_id ||
-                      "",
-                    assertions: [],
-                  })
-                }
-              >
-                {datasets.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.item_count} items)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Model
-              <select
-                value={draft.model}
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              >
-                {chatModels.map((m) => (
-                  <option key={m.id}>{m.id}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Judge for sentences
-              <select
-                value={draft.judge_model}
-                onChange={(e) =>
-                  setDraft({ ...draft, judge_model: e.target.value })
-                }
-              >
-                {chatModels.map((m) => (
-                  <option key={m.id}>{m.id}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Trials per item
-              <input
-                type="number"
-                min={1}
-                max={5}
-                value={draft.runs_per_item}
-                onChange={(e) => {
-                  const n = Math.max(
-                    1,
-                    Math.min(5, Number(e.target.value) || 1),
-                  );
-                  setDraft({
-                    ...draft,
-                    runs_per_item: n,
-                    pass_threshold: Math.min(draft.pass_threshold, n),
-                  });
-                }}
-              />
-            </label>
-            <label>
-              Passing trials needed
-              <input
-                type="number"
-                min={1}
-                max={draft.runs_per_item}
-                value={draft.pass_threshold}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    pass_threshold: Math.max(
-                      1,
-                      Math.min(
-                        draft.runs_per_item,
-                        Number(e.target.value) || 1,
-                      ),
-                    ),
-                  })
-                }
-              />
-            </label>
-            <label>
-              Minimum pass rate (%)
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={Math.round(draft.min_pass_rate * 100)}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    min_pass_rate:
-                      Math.max(0, Math.min(100, Number(e.target.value) || 0)) /
-                      100,
-                  })
-                }
-              />
-            </label>
-          </div>
-          <fieldset className="mcp-review-tool">
-            <legend>Assertions</legend>
-            {draft.assertions.map((a, i) => (
-              <div className="suite-assertion" key={i}>
+        <Modal
+          title={draft.id ? "Edit suite" : "New suite"}
+          onClose={() => setDraft(null)}
+          busy={busy}
+        >
+          {error && (
+            <p role="alert" className="identity-message">
+              {error}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <label>
+                Name
                 <input
-                  aria-label={`Assertion ${i + 1} name`}
-                  placeholder="name"
-                  maxLength={80}
-                  value={a.name}
-                  onChange={(e) => {
-                    const next = [...draft.assertions];
-                    next[i] = { ...a, name: e.target.value };
-                    setDraft({ ...draft, assertions: next });
-                  }}
+                  value={draft.name}
+                  maxLength={120}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
-                {a.evaluator_id !== undefined ? (
-                  <select
-                    aria-label={`Assertion ${i + 1} evaluator`}
-                    value={a.evaluator_id}
-                    onChange={(e) => {
-                      const next = [...draft.assertions];
-                      next[i] = { ...a, evaluator_id: e.target.value };
-                      setDraft({ ...draft, assertions: next });
-                    }}
-                  >
-                    {evaluators
-                      .filter((ev) => ev.team_id === team)
-                      .map((ev) => (
-                        <option key={ev.id} value={ev.id}>
-                          {ev.name}
-                        </option>
-                      ))}
-                  </select>
-                ) : (
-                  <input
-                    aria-label={`Assertion ${i + 1} sentence`}
-                    placeholder="The answer names the refund window"
-                    maxLength={1000}
-                    value={a.text || ""}
-                    onChange={(e) => {
-                      const next = [...draft.assertions];
-                      next[i] = { ...a, text: e.target.value };
-                      setDraft({ ...draft, assertions: next });
-                    }}
-                  />
-                )}
-                <button
-                  className="icon-button"
-                  aria-label={`Remove assertion ${i + 1}`}
-                  onClick={() =>
+              </label>
+              <label>
+                Dataset
+                <select
+                  value={draft.dataset_id}
+                  disabled={!!draft.id}
+                  onChange={(e) =>
                     setDraft({
                       ...draft,
-                      assertions: draft.assertions.filter((_, j) => j !== i),
+                      dataset_id: e.target.value,
+                      team_id:
+                        datasets.find((d) => d.id === e.target.value)
+                          ?.team_id || "",
+                      assertions: [],
                     })
                   }
                 >
-                  <X size={14} />
+                  {datasets.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.item_count} items)
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Model
+                <select
+                  value={draft.model}
+                  onChange={(e) =>
+                    setDraft({ ...draft, model: e.target.value })
+                  }
+                >
+                  {chatModels.map((m) => (
+                    <option key={m.id}>{m.id}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Judge for sentences
+                <select
+                  value={draft.judge_model}
+                  onChange={(e) =>
+                    setDraft({ ...draft, judge_model: e.target.value })
+                  }
+                >
+                  {chatModels.map((m) => (
+                    <option key={m.id}>{m.id}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Trials per item
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={draft.runs_per_item}
+                  onChange={(e) => {
+                    const n = Math.max(
+                      1,
+                      Math.min(5, Number(e.target.value) || 1),
+                    );
+                    setDraft({
+                      ...draft,
+                      runs_per_item: n,
+                      pass_threshold: Math.min(draft.pass_threshold, n),
+                    });
+                  }}
+                />
+              </label>
+              <label>
+                Passing trials needed
+                <input
+                  type="number"
+                  min={1}
+                  max={draft.runs_per_item}
+                  value={draft.pass_threshold}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      pass_threshold: Math.max(
+                        1,
+                        Math.min(
+                          draft.runs_per_item,
+                          Number(e.target.value) || 1,
+                        ),
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Minimum pass rate (%)
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={Math.round(draft.min_pass_rate * 100)}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      min_pass_rate:
+                        Math.max(
+                          0,
+                          Math.min(100, Number(e.target.value) || 0),
+                        ) / 100,
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <fieldset className="mcp-review-tool">
+              <legend>Assertions</legend>
+              {draft.assertions.map((a, i) => (
+                <div className="suite-assertion" key={i}>
+                  <input
+                    aria-label={`Assertion ${i + 1} name`}
+                    placeholder="name"
+                    maxLength={80}
+                    value={a.name}
+                    onChange={(e) => {
+                      const next = [...draft.assertions];
+                      next[i] = { ...a, name: e.target.value };
+                      setDraft({ ...draft, assertions: next });
+                    }}
+                  />
+                  {a.evaluator_id !== undefined ? (
+                    <select
+                      aria-label={`Assertion ${i + 1} evaluator`}
+                      value={a.evaluator_id}
+                      onChange={(e) => {
+                        const next = [...draft.assertions];
+                        next[i] = { ...a, evaluator_id: e.target.value };
+                        setDraft({ ...draft, assertions: next });
+                      }}
+                    >
+                      {evaluators
+                        .filter((ev) => ev.team_id === team)
+                        .map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <input
+                      aria-label={`Assertion ${i + 1} sentence`}
+                      placeholder="The answer names the refund window"
+                      maxLength={1000}
+                      value={a.text || ""}
+                      onChange={(e) => {
+                        const next = [...draft.assertions];
+                        next[i] = { ...a, text: e.target.value };
+                        setDraft({ ...draft, assertions: next });
+                      }}
+                    />
+                  )}
+                  <button
+                    className="icon-button"
+                    aria-label={`Remove assertion ${i + 1}`}
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        assertions: draft.assertions.filter((_, j) => j !== i),
+                      })
+                    }
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+              <div className="identity-actions">
+                <button
+                  className="identity-button"
+                  disabled={!evaluators.some((ev) => ev.team_id === team)}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      assertions: [
+                        ...draft.assertions,
+                        {
+                          name: "",
+                          evaluator_id:
+                            evaluators.find((ev) => ev.team_id === team)?.id ||
+                            "",
+                        },
+                      ],
+                    })
+                  }
+                >
+                  Add evaluator assertion
+                </button>
+                <button
+                  className="identity-button"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      assertions: [...draft.assertions, { name: "", text: "" }],
+                    })
+                  }
+                >
+                  Add sentence assertion
                 </button>
               </div>
-            ))}
-            <div className="identity-actions">
+            </fieldset>
+            <div className="identity-form-foot">
+              <span>
+                An item passes with {draft.pass_threshold} of{" "}
+                {draft.runs_per_item} trials passing every assertion; the suite
+                passes at {Math.round(draft.min_pass_rate * 100)}% of items.
+                Items add their own assertions in their metadata.
+              </span>
               <button
-                className="identity-button"
-                disabled={!evaluators.some((ev) => ev.team_id === team)}
-                onClick={() =>
-                  setDraft({
-                    ...draft,
-                    assertions: [
-                      ...draft.assertions,
-                      {
-                        name: "",
-                        evaluator_id:
-                          evaluators.find((ev) => ev.team_id === team)?.id ||
-                          "",
-                      },
-                    ],
-                  })
+                className="identity-button primary"
+                disabled={
+                  busy || !draft.name.trim() || !draft.assertions.length
                 }
+                onClick={async () => {
+                  const body = { ...draft, name: draft.name.trim() };
+                  const ok = await run(
+                    () =>
+                      (draft.id
+                        ? send(
+                            `/evals/suites/${encodeURIComponent(draft.id)}`,
+                            "PUT",
+                            body,
+                          )
+                        : send(
+                            "/evals/suites",
+                            "POST",
+                            body,
+                          )) as Promise<Suite>,
+                    (s) => `${s.name} saved (version ${s.version})`,
+                  );
+                  if (ok) {
+                    setDraft(null);
+                    setReload((n) => n + 1);
+                  }
+                }}
               >
-                Add evaluator assertion
-              </button>
-              <button
-                className="identity-button"
-                onClick={() =>
-                  setDraft({
-                    ...draft,
-                    assertions: [...draft.assertions, { name: "", text: "" }],
-                  })
-                }
-              >
-                Add sentence assertion
+                Save suite
               </button>
             </div>
-          </fieldset>
-          <div className="identity-form-foot">
-            <span>
-              An item passes with {draft.pass_threshold} of{" "}
-              {draft.runs_per_item} trials passing every assertion; the suite
-              passes at {Math.round(draft.min_pass_rate * 100)}% of items. Items
-              add their own assertions in their metadata.
-            </span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !draft.name.trim() || !draft.assertions.length}
-              onClick={async () => {
-                const body = { ...draft, name: draft.name.trim() };
-                const ok = await run(
-                  () =>
-                    (draft.id
-                      ? send(
-                          `/evals/suites/${encodeURIComponent(draft.id)}`,
-                          "PUT",
-                          body,
-                        )
-                      : send("/evals/suites", "POST", body)) as Promise<Suite>,
-                  (s) => `${s.name} saved (version ${s.version})`,
-                );
-                if (ok) {
-                  setDraft(null);
-                  setReload((n) => n + 1);
-                }
-              }}
-            >
-              Save suite
-            </button>
           </div>
-        </div>
+        </Modal>
       )}
       {open && (
         <div className="panel identity-form" aria-label="Suite runs">
@@ -1174,13 +1194,15 @@ export function SuitesPanel({
                 at {pct(s.min_pass_rate)}
               </small>
             </div>
-            <button
-              className="identity-link"
-              aria-label={`Open suite ${s.name}`}
-              onClick={() => void openSuite(s)}
-            >
-              Open
-            </button>
+            <RowMenu label={`Manage ${s.name}`}>
+              <button
+                className="identity-link"
+                aria-label={`Open suite ${s.name}`}
+                onClick={() => void openSuite(s)}
+              >
+                Open
+              </button>
+            </RowMenu>
           </div>
         ))}
       </div>
@@ -1229,11 +1251,14 @@ export function AliasExperimentsPanel({ modelID }: { modelID: string }) {
       className="routing-versions"
       aria-label="Experiments using this alias"
     >
-      <h3>Used by experiments</h3>
-      <p>
-        Experiment runs whose target or one of whose judges is this alias, in
-        the teams you read evaluations of.
-      </p>
+      <h3 aria-label="Used by experiments">
+        Used by experiments
+        <Help>
+          Experiment runs whose target or one of whose judges is this alias, in
+          the teams you read evaluations of.
+        </Help>
+      </h3>
+
       {error && <p role="alert">{error}</p>}
       {!error && answer === null && <p>Loading experiments…</p>}
       {answer && !answer.experiments.length && (
@@ -1515,6 +1540,7 @@ export function RemoteEndpointsPanel({
   send,
   onClose,
   onChanged,
+  formError,
 }: {
   teams: { id: string; name: string }[];
   canManage: boolean;
@@ -1523,7 +1549,9 @@ export function RemoteEndpointsPanel({
   send: Sender;
   onClose: () => void;
   onChanged?: (list: RemoteEndpoint[]) => void;
+  formError: string;
 }) {
+  const [creating, setCreating] = useState(false);
   const [list, setList] = useState<RemoteEndpoint[] | null>(null);
   const [bounds, setBounds] = useState<Record<string, unknown>>({});
   const [error, setError] = useState("");
@@ -1552,7 +1580,21 @@ export function RemoteEndpointsPanel({
   return (
     <section className="panel identity-form" aria-label="Remote endpoints">
       <div className="panel-head">
-        <h3>Remote endpoints</h3>
+        <h3 aria-label="Remote endpoints">
+          Remote endpoints
+          <Help>
+            A remote experiment sends each item (or a batch) to your own
+            service, signed with X-Gateway-Signature
+            (t=&lt;unix&gt;,v1=&lt;HMAC-SHA256 of "t.body"&gt;). A sync endpoint
+            answers <code>{'{"outputs":[{"item_id","output"}]}'}</code>; a
+            callback endpoint answers 202 and posts the outputs to the callback
+            path with the run's token. Limits: up to{" "}
+            {String(bounds.max_batch_items ?? "")} items per call,{" "}
+            {String(bounds.max_concurrency ?? "")} calls at a time,{" "}
+            {String(bounds.max_retries ?? "")} retries,{" "}
+            {String(bounds.max_timeout_ms ?? "")} ms.
+          </Help>
+        </h3>
         <button
           className="icon-button"
           aria-label="Close remote endpoints"
@@ -1561,17 +1603,7 @@ export function RemoteEndpointsPanel({
           <X size={16} />
         </button>
       </div>
-      <p className="drawer-intro">
-        A remote experiment sends each item (or a batch) to your own service,
-        signed with X-Gateway-Signature (t=&lt;unix&gt;,v1=&lt;HMAC-SHA256 of
-        "t.body"&gt;). A sync endpoint answers{" "}
-        <code>{'{"outputs":[{"item_id","output"}]}'}</code>; a callback endpoint
-        answers 202 and posts the outputs to the callback path with the run's
-        token. Limits: up to {String(bounds.max_batch_items ?? "")} items per
-        call, {String(bounds.max_concurrency ?? "")} calls at a time,{" "}
-        {String(bounds.max_retries ?? "")} retries,{" "}
-        {String(bounds.max_timeout_ms ?? "")} ms.
-      </p>
+
       <EvaluationSettings part="remote" />
       {error && <p role="alert">{error}</p>}
       {secret && (
@@ -1636,102 +1668,123 @@ export function RemoteEndpointsPanel({
         )}
       </ul>
       {canManage && (
-        <div className="identity-grid">
-          <label>
-            Team
-            <select
-              value={draft.team_id}
-              onChange={(e) => setDraft({ ...draft, team_id: e.target.value })}
+        <button className="identity-button" onClick={() => setCreating(true)}>
+          New endpoint
+        </button>
+      )}
+      {canManage && creating && (
+        <Modal
+          title="New remote endpoint"
+          onClose={() => setCreating(false)}
+          busy={busy}
+        >
+          {formError && <p role="alert">{formError}</p>}
+          <div className="identity-grid">
+            <label>
+              Team
+              <select
+                value={draft.team_id}
+                onChange={(e) =>
+                  setDraft({ ...draft, team_id: e.target.value })
+                }
+              >
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Name
+              <input
+                value={draft.name}
+                maxLength={80}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+            </label>
+            <label className="identity-wide">
+              URL (https)
+              <input
+                value={draft.url}
+                placeholder="https://app.example.com/eval"
+                onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+              />
+            </label>
+            <label>
+              Mode
+              <select
+                value={draft.mode}
+                onChange={(e) => setDraft({ ...draft, mode: e.target.value })}
+              >
+                <option value="sync">Sync (answers the outputs)</option>
+                <option value="callback">Callback (posts them back)</option>
+              </select>
+            </label>
+            <label>
+              Items per call
+              <input
+                type="number"
+                min={1}
+                value={draft.batch_size}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    batch_size: Number(e.target.value) || 1,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Timeout (ms)
+              <input
+                type="number"
+                min={1000}
+                value={draft.timeout_ms}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    timeout_ms: Number(e.target.value) || 30000,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Calls at a time
+              <input
+                type="number"
+                min={1}
+                value={draft.concurrency}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    concurrency: Number(e.target.value) || 1,
+                  })
+                }
+              />
+            </label>
+            <button
+              className="identity-button primary evals-grid-button"
+              disabled={busy || !draft.name.trim() || !draft.url.trim()}
+              onClick={async () => {
+                const r = (await run(
+                  () =>
+                    send("/evals/remote-endpoints", "POST", draft) as Promise<{
+                      signing_secret: string;
+                    }>,
+                  () => `${draft.name} created`,
+                )) as { signing_secret: string } | undefined;
+                if (r) {
+                  setSecret(r.signing_secret);
+                  setCreating(false);
+                  setReload((n) => n + 1);
+                }
+              }}
             >
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Name
-            <input
-              value={draft.name}
-              maxLength={80}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </label>
-          <label className="identity-wide">
-            URL (https)
-            <input
-              value={draft.url}
-              placeholder="https://app.example.com/eval"
-              onChange={(e) => setDraft({ ...draft, url: e.target.value })}
-            />
-          </label>
-          <label>
-            Mode
-            <select
-              value={draft.mode}
-              onChange={(e) => setDraft({ ...draft, mode: e.target.value })}
-            >
-              <option value="sync">Sync (answers the outputs)</option>
-              <option value="callback">Callback (posts them back)</option>
-            </select>
-          </label>
-          <label>
-            Items per call
-            <input
-              type="number"
-              min={1}
-              value={draft.batch_size}
-              onChange={(e) =>
-                setDraft({ ...draft, batch_size: Number(e.target.value) || 1 })
-              }
-            />
-          </label>
-          <label>
-            Timeout (ms)
-            <input
-              type="number"
-              min={1000}
-              value={draft.timeout_ms}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  timeout_ms: Number(e.target.value) || 30000,
-                })
-              }
-            />
-          </label>
-          <label>
-            Calls at a time
-            <input
-              type="number"
-              min={1}
-              value={draft.concurrency}
-              onChange={(e) =>
-                setDraft({ ...draft, concurrency: Number(e.target.value) || 1 })
-              }
-            />
-          </label>
-          <button
-            className="identity-button primary evals-grid-button"
-            disabled={busy || !draft.name.trim() || !draft.url.trim()}
-            onClick={async () => {
-              const r = (await run(
-                () =>
-                  send("/evals/remote-endpoints", "POST", draft) as Promise<{
-                    signing_secret: string;
-                  }>,
-                () => `${draft.name} created`,
-              )) as { signing_secret: string } | undefined;
-              if (r) {
-                setSecret(r.signing_secret);
-                setReload((n) => n + 1);
-              }
-            }}
-          >
-            Create endpoint
-          </button>
-        </div>
+              Create endpoint
+            </button>
+          </div>
+        </Modal>
       )}
     </section>
   );

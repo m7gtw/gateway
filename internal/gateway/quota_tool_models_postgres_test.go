@@ -159,10 +159,9 @@ func TestToolModelBudgetsPostgres(t *testing.T) {
 	if got := used("acme"); got != acme {
 		t.Errorf("acme budget used %d, want %d", got, acme)
 	}
-	// The request log keeps each model's part. The price book prices no
-	// cache category, so the advisor's cache tokens leave it (and the
-	// request's cost) unknown, never zero; the budget above priced them
-	// with the approved cache prices.
+	// The request log keeps each model's part. The price book estimate
+	// uses the closest published rate for the advisor's cache tokens.
+	// The budget above uses the approved cache prices.
 	deadline := time.Now().Add(5 * time.Second)
 	var parts []byte
 	for time.Now().Before(deadline) {
@@ -173,7 +172,7 @@ func TestToolModelBudgetsPostgres(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	var logged []map[string]any
-	if json.Unmarshal(parts, &logged) != nil || len(logged) != 1 || logged[0]["model"] != "claude-adv" || logged[0]["state"] != "unknown" || logged[0]["reason"] != "cache_price_unavailable" || logged[0]["amount_usd"] != nil || logged[0]["input_tokens"] != 2752.0 {
+	if json.Unmarshal(parts, &logged) != nil || len(logged) != 1 || logged[0]["model"] != "claude-adv" || logged[0]["state"] != "estimated" || logged[0]["reason"] != "nearest_field_estimate" || logged[0]["amount_usd"] == nil || logged[0]["input_tokens"] != 2752.0 {
 		t.Errorf("request log parts: %s", parts)
 	}
 	// Another organization's budget is untouched, and its own request

@@ -1,8 +1,15 @@
 import { test, expect } from "./audited.mjs";
 import {
+  openRequestCode,
+  choosePlaygroundEndpoint,
+  matchingPlaygroundModels,
+  playgroundEndpoint,
+  requestDetails,
   fakeKey,
   noHorizontalScroll,
   openPlayground,
+  openPlaygroundSettings,
+  closePlaygroundSettings,
 } from "./playground-helpers.mjs";
 
 // Realtime and voice. The WebSocket is a local mock.
@@ -26,6 +33,8 @@ const models = [
   { id: "voice", capabilities: ["realtime"], targets: [] },
 ];
 const token = "ek_gw1.c3ludGhldGlj.c2lnbmF0dXJl";
+const turnRequestID = "realtime:turn-1";
+const turnTraceID = "1234567890abcdef".repeat(2);
 const secretRoute = ({ path }) =>
   path === "/v1/realtime/client_secrets"
     ? {
@@ -66,6 +75,8 @@ for (const width of [1440, 390])
       { type: "response.output_text.delta", delta: "there" },
       {
         type: "response.done",
+        gateway_request_id: turnRequestID,
+        gateway_trace_id: turnTraceID,
         response: {
           status: "completed",
           usage: { input_tokens: 12, output_tokens: 4 },
@@ -75,14 +86,30 @@ for (const width of [1440, 390])
     const { calls } = await openPlayground(page, {
       width,
       models,
-      features,
+      features: {
+        ...features,
+        request_journey: true,
+        request_logs: true,
+        usage_analytics: true,
+      },
+      permissions: ["logs:read"],
       bearer: secretRoute,
+      admin: ({ path }) =>
+        path === `/requests/${encodeURIComponent(turnRequestID)}/journey`
+          ? {
+              json: {
+                request_id: turnRequestID,
+                // The inspector must keep the turn visible with a partial journey.
+                event: { provider: "test-provider" },
+              },
+            }
+          : undefined,
     });
-    await page.getByRole("tab", { name: "Realtime", exact: true }).click();
-    await expect(
-      page.getByLabel("Realtime alias").locator("option"),
-    ).toHaveText(["voice"]);
+    await choosePlaygroundEndpoint(page, "realtime");
+    await expect(matchingPlaygroundModels(page)).toHaveText(["voice"]);
+    await openPlaygroundSettings(page);
     await page.getByLabel("Instructions").fill("Be brief");
+    await closePlaygroundSettings(page);
     await page.getByRole("button", { name: "Connect" }).click();
     await expect(page.getByText("Connected to voice.")).toBeVisible();
     const mint = calls.find((c) => c.path === "/v1/realtime/client_secrets");
@@ -97,6 +124,20 @@ for (const width of [1440, 390])
     const log = page.getByRole("log", { name: "Realtime conversation" });
     await expect(log).toContainText("Hi there");
     await expect(log).toContainText("completed · input 12 · output 4 tokens");
+    await expect(log.getByText(turnRequestID, { exact: true })).toBeVisible();
+    const trace = requestDetails(page);
+    await expect(trace.getByText(turnRequestID, { exact: true })).toBeVisible();
+    await expect(trace.getByText(turnTraceID, { exact: true })).toBeVisible();
+    await expect(
+      trace.getByText("test-provider", { exact: true }),
+    ).toBeVisible();
+    await expect(log).toContainText("completed · input 12 · output 4 tokens");
+    await expect(
+      log.getByRole("link", { name: "Open in logs" }),
+    ).toHaveAttribute(
+      "href",
+      `#/logs/request/${encodeURIComponent(turnRequestID)}`,
+    );
     expect(seen.sent[0]).toMatchObject({
       type: "session.update",
       session: {
@@ -118,7 +159,7 @@ for (const width of [1440, 390])
     expect(seen.sent[2].event_id).toMatch(/^evt_pg_/);
     // The long-lived key never reaches the socket.
     expect(JSON.stringify(seen.sent)).not.toContain(fakeKey);
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     await expect(
       page.getByRole("region", { name: "Request code" }),
     ).toContainText("/v1/realtime/client_secrets");
@@ -139,15 +180,28 @@ test("a voice turn streams microphone audio and plays the spoken answer", async 
     { type: "response.output_audio.delta", delta: pcm },
     {
       type: "response.done",
+      gateway_request_id: turnRequestID,
       response: {
         status: "completed",
         usage: { input_tokens: 30, output_tokens: 9 },
       },
     },
   ]);
-  await openPlayground(page, { models, features, bearer: secretRoute });
-  await page.getByRole("tab", { name: "Realtime", exact: true }).click();
+  await openPlayground(page, {
+    models,
+    features: {
+      ...features,
+      request_journey: false,
+      request_logs: true,
+      usage_analytics: true,
+    },
+    permissions: ["logs:read"],
+    bearer: secretRoute,
+  });
+  await choosePlaygroundEndpoint(page, "realtime");
+  await openPlaygroundSettings(page);
   await page.getByLabel("Answer", { exact: true }).selectOption("coral");
+  await closePlaygroundSettings(page);
   await page.getByRole("button", { name: "Connect" }).click();
   await expect(page.getByText("Connected to voice.")).toBeVisible();
   await page.getByRole("button", { name: "Record" }).click();
@@ -164,6 +218,8 @@ test("a voice turn streams microphone audio and plays the spoken answer", async 
   const log = page.getByRole("log", { name: "Realtime conversation" });
   await expect(log).toContainText("Voice message");
   await expect(log).toContainText("Spoken reply");
+  await expect(log.getByText(turnRequestID, { exact: true })).toBeVisible();
+  await expect(log.getByRole("link", { name: "Open in logs" })).toHaveCount(0);
   await expect(log.getByLabel("Spoken answer")).toHaveAttribute(
     "src",
     /^blob:/,
@@ -187,7 +243,7 @@ test("a gateway refusal shows its code; a key without realtime is refused before
     },
   ]);
   await openPlayground(page, { models, features, bearer: secretRoute });
-  await page.getByRole("tab", { name: "Realtime", exact: true }).click();
+  await choosePlaygroundEndpoint(page, "realtime");
   await page.getByRole("button", { name: "Connect" }).click();
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -203,7 +259,7 @@ test("a gateway refusal shows its code; a key without realtime is refused before
         ? { status: 403, json: {} }
         : undefined,
   });
-  await page.getByRole("tab", { name: "Realtime", exact: true }).click();
+  await choosePlaygroundEndpoint(page, "realtime");
   await page.getByRole("button", { name: "Connect" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "This key may not use realtime.",
@@ -211,10 +267,49 @@ test("a gateway refusal shows its code; a key without realtime is refused before
   expect(seen.url).toContain("model=voice");
 });
 
-test("the Realtime tab needs its flag and browser tokens", async ({ page }) => {
+test("the Realtime endpoint needs its flag and browser tokens", async ({
+  page,
+}) => {
   await openPlayground(page, {
     models,
     features: { ...features, realtime_client_secrets: false },
   });
-  await expect(page.getByRole("tab", { name: "Realtime" })).toHaveCount(0);
+  await expect(
+    playgroundEndpoint(page).locator('option[value="realtime"]'),
+  ).toHaveCount(0);
+});
+
+test("leaving Realtime releases a microphone granted after disconnect", async ({
+  page,
+}) => {
+  await mockSocket(page, () => []);
+  await openPlayground(page, { models, features, bearer: secretRoute });
+  await choosePlaygroundEndpoint(page, "realtime");
+  await page.evaluate(() => {
+    window.micRequested = false;
+    window.micStopped = false;
+    navigator.mediaDevices.getUserMedia = () =>
+      new Promise((resolve) => {
+        window.micRequested = true;
+        window.grantMic = () =>
+          resolve({
+            getTracks: () => [
+              {
+                stop: () => {
+                  window.micStopped = true;
+                },
+              },
+            ],
+          });
+      });
+  });
+  await closePlaygroundSettings(page);
+  await page.getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText("Connected to voice.")).toBeVisible();
+  await page.getByRole("button", { name: "Record" }).click();
+  await expect.poll(() => page.evaluate(() => window.micRequested)).toBe(true);
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await choosePlaygroundEndpoint(page, "chat");
+  await page.evaluate(() => window.grantMic());
+  await expect.poll(() => page.evaluate(() => window.micStopped)).toBe(true);
 });

@@ -147,7 +147,7 @@ json.dump({"image": f"ghcr.io/m7gtw/gateway:{version}", "index_digest": digest,
            "platforms": {"linux/amd64": {"manifest_digest": digest}, "linux/arm64": {"manifest_digest": digest}},
            "chart": {"reference": f"oci://ghcr.io/m7gtw/charts/gateway:{version}", "digest": digest},
            "assets": {"files": json.load(open(listed)), "signed": True,
-                      "certificate_identity": f"https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v{version}"}},
+                      "certificate_identity": "https://github.com/m7gtw/gateway/.github/workflows/deliver.yml@refs/heads/main"}},
           open(out, "w"))
 PY
 python3 -I - "$work/release.json" "$assets" "$version" <<'PY'

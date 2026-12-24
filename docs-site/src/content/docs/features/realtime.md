@@ -17,7 +17,7 @@ Real-time voice conversations (the OpenAI and Azure Realtime API) go through the
 | --- | --- |
 | What it does | Serves OpenAI Realtime over WebSocket at `/v1/realtime`: the key and alias are checked before the upgrade, then frames pass through to the target with the provider credential |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | sessions open for aliases with the `realtime` capability, under the checks and limits on this page |
 | When off | `/v1/realtime` answers `404 feature_disabled` |
 | Requires | nothing else; budgets and TPM inside a session need `budget_limits` or `tpm_limits` |
@@ -201,6 +201,19 @@ While an output or effort ceiling applies, an event the gateway cannot read is d
 - All of them carry the upgrade's `request_id` and `trace_id`: the request ID finds every response of a session. Logs add `realtime_session_id` (`realtime_session_started`, `realtime_response`, `realtime_session_ended`), with the reservation ID and the text/audio split of each response.
 - With `durable_usage`, each admitted response has its own durable receipt.
 
+### Find a realtime session in Request logs
+
+The gateway adds two reserved top-level string fields to the WebSocket events `session.created` and `response.done`. The provider's own fields, including its session and response IDs, stay intact.
+
+| Field | Value |
+| --- | --- |
+| `gateway_request_id` | The upgrade's `X-Request-Id`, also stored as `request_id` on the session and its response records |
+| `gateway_trace_id` | The trace ID from the upgrade's `traceparent`, also stored as `trace_id` on those records |
+
+In Playground, select **Open in logs** after a turn ends to open the request journey. The link requires `request_journey`, `request_logs`, `usage_analytics` and permission to read logs. You can also copy the request ID and search for it in **Request logs** to find the session and its recorded turns.
+
+All turns in a session currently share the same request and trace IDs. Each recorded turn has its own internal usage event ID, which also identifies its durable receipt when one exists.
+
 ## Browser: ephemeral gateway tokens
 
 With `realtime_client_secrets`, the application's backend exchanges the gateway key for a short-lived token and hands only the token to the browser.
@@ -211,7 +224,7 @@ With `realtime_client_secrets`, the application's backend exchanges the gateway 
 | --- | --- |
 | What it does | Serves `POST /v1/realtime/client_secrets`, which issues short-lived gateway tokens bound to one realtime model and key, usable by browsers in the WebSocket subprotocol |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | tokens are issued and accepted as described below |
 | When off | `POST /v1/realtime/client_secrets` answers `404 feature_disabled` |
 | Requires | `realtime` |
@@ -298,7 +311,7 @@ Boot changes require rollout and connected sessions retain their snapshots.
 | --- | --- |
 | What it does | Versioned, audited policy changes for new Realtime sessions |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → Realtime policy** and `GET`, `PUT`, `DELETE /api/v1/admin/realtime-policy` share the same global configuration version and audit; a saved policy applies to new sessions only |
 | When off | the policy routes answer `404 feature_disabled`; new requests use the local YAML/default baseline, and a saved override stays dormant for re-enable. Existing sessions are not terminated |
 | Requires | `realtime`, `ui` and PostgreSQL |

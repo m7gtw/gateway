@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { expectSystemTypography, fixtures } from "./fixtures.mjs";
 
 // Findings from the theme validation (WCAG AA contrast and focus) become rules.
 async function mock(page) {
@@ -21,7 +21,7 @@ async function mock(page) {
     await route.fulfill({ json });
   });
   await page.goto("/ui/");
-  await expect(page.locator(".content h1")).toHaveText("Usage");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Home");
 }
 
 const luminance = (rgb) =>
@@ -79,6 +79,7 @@ test("placeholders, table headers and fonts meet the theme contract", async ({
   page,
 }) => {
   await mock(page);
+  await page.goto("/ui/#/analytics");
   const show = page.getByRole("button", { name: "Show filters", exact: true });
   if (await show.count()) await show.click();
   const placeholder = await page
@@ -89,19 +90,7 @@ test("placeholders, table headers and fonts meet the theme contract", async ({
   ).toBeGreaterThanOrEqual(4.5);
   const header = await page.locator("th").first().evaluate(colorsOn, null);
   expect(ratio(channels(header.color), header.bg)).toBeGreaterThanOrEqual(4.5);
-  const fonts = await page.evaluate(async () => {
-    await document.fonts.ready;
-    return [...document.fonts]
-      .filter((f) => f.status === "loaded")
-      .map((f) => f.family.replaceAll('"', ""));
-  });
-  expect(fonts).toEqual(
-    expect.arrayContaining([
-      "Manrope Variable",
-      "Space Grotesk Variable",
-      "JetBrains Mono Variable",
-    ]),
-  );
+  await expectSystemTypography(page);
 });
 
 // The header mark is m7, live and non-interactive: it breathes, its

@@ -43,6 +43,14 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 503, "storage_unavailable", "Log storage unavailable", errNoStorage)
 		return
 	}
+	format := "csv"
+	if values := r.URL.Query()["format"]; len(values) > 0 {
+		if len(values) != 1 || (values[0] != "csv" && values[0] != "json") {
+			problem(w, 400, "invalid_format", "format must be csv or json")
+			return
+		}
+		format = values[0]
+	}
 	filter, ok := s.parseLogFilter(w, r, team)
 	if !ok {
 		return
@@ -61,8 +69,12 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 		s.failAs(w, r, "admin_logs_export_failed", 503, "storage_unavailable", "Log export unavailable", err)
 		return
 	}
-	var output bytes.Buffer
-	writer := csv.NewWriter(&output)
+	s.projectUsageTags(r, page.Items)
+	rows, err := s.requestLogRows(r, page, session)
+	if err != nil {
+		s.failAs(w, r, "admin_logs_export_failed", 503, "storage_unavailable", "Log export unavailable", err)
+		return
+	}
 	headers := []string{"at", "request_id", "trace_id", "principal", "key_id", "team", "operation", "model", "provider", "status", "duration_ms", "input_tokens", "output_tokens"}
 	if s.current(r).Features["usage_tags"] {
 		headers = append(headers, "tags")
@@ -93,8 +105,8 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 	}
 	// The stored client address, only for sessions that may read
 	// it, looked up for the already-authorized rows.
-	var clientIPs map[store.ClientSourceKey]string
-	if s.clientSourceReadable(r, session) {
+	clientSource := s.clientSourceReadable(r, session)
+	if clientSource {
 		headers = append(headers, "client_ip")
 		lookup, cancelLookup := s.adminStoreContext(r.Context(), 5*time.Second)
 		ips, lookupErr := s.clientSourcesOf(lookup, page.Items)
@@ -103,13 +115,54 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 			s.failAs(w, r, "admin_logs_export_failed", 503, "storage_unavailable", "Export temporarily unavailable", lookupErr)
 			return
 		}
-		clientIPs = ips
+		for i, event := range rows {
+			rows[i].ClientIP = ips[store.ClientSourceKey{RequestID: event.RequestID, TraceID: event.TraceID, KeyID: event.KeyID}]
+		}
 	}
+	headers = append(headers, "organization_id", "project_id", "created_by")
+	if !ownership {
+		headers = append(headers, "owner_kind", "owner_id")
+	}
+	headers = append(headers, "organization_name", "team_name", "project_name", "owner_name", "created_by_name")
+	withValuation := s.logValuationReadable(r, session)
+	if withValuation {
+		headers = append(headers, "amount_usd", "valuation_state", "valuation_reason", "valuation_basis", "rate_snapshot_id", "price_rule", "revalued", "original_rate_snapshot_id")
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if page.HasMore {
+		w.Header().Set("X-Export-Truncated", "true")
+	}
+	if format == "json" {
+		for i := range rows {
+			event := &rows[i]
+			if !endUsers {
+				event.EndUser = ""
+			}
+			if !timing {
+				event.TTFBMS = nil
+			}
+			if !sessions {
+				event.SessionID = ""
+			}
+			if !attempts {
+				event.Attempts = nil
+			}
+			if !aliases {
+				event.RequestedModel = ""
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", "attachment; filename=\"m7gtw-requests.json\"")
+		_ = json.NewEncoder(w).Encode(rows)
+		return
+	}
+	var output bytes.Buffer
+	writer := csv.NewWriter(&output)
 	if err := writer.Write(headers); err != nil {
 		s.fail(w, r, 500, "export_failed", "Cannot create CSV", err)
 		return
 	}
-	for _, event := range page.Items {
+	for _, event := range rows {
 		input, outputTokens := "", ""
 		if event.InputTokens != nil {
 			input = strconv.FormatInt(*event.InputTokens, 10)
@@ -151,8 +204,26 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 		if aliases {
 			row = append(row, csvCell(event.RequestedModel))
 		}
-		if clientIPs != nil {
-			row = append(row, clientIPs[store.ClientSourceKey{RequestID: event.RequestID, TraceID: event.TraceID, KeyID: event.KeyID}])
+		if clientSource {
+			row = append(row, event.ClientIP)
+		}
+		row = append(row, csvCell(event.Organization), csvCell(event.ProjectID), csvCell(event.KeyCreatedBy))
+		if !ownership {
+			row = append(row, csvCell(event.OwnerKind), csvCell(event.OwnerID))
+		}
+		row = append(row, csvCell(event.OrganizationName), csvCell(event.TeamName), csvCell(event.ProjectName), csvCell(event.OwnerName), csvCell(event.CreatedByName))
+		if withValuation {
+			var cells [8]string
+			if value := event.Valuation; value != nil {
+				if value.AmountUSD != nil {
+					cells[0] = *value.AmountUSD
+				}
+				cells[1], cells[2], cells[3], cells[4], cells[5] = value.State, csvCell(value.Reason), csvCell(strings.Join(value.Basis, " · ")), csvCell(value.RateSnapshotID), csvCell(value.PriceRule)
+				if value.Revalued {
+					cells[6], cells[7] = "true", csvCell(value.OriginalRateSnapshotID)
+				}
+			}
+			row = append(row, cells[:]...)
 		}
 		if err := writer.Write(row); err != nil {
 			s.fail(w, r, 500, "export_failed", "Cannot create CSV", err)
@@ -166,9 +237,5 @@ func (s *Server) adminLogsExport(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename=\"m7gtw-requests.csv\"")
-	w.Header().Set("Cache-Control", "no-store")
-	if page.HasMore {
-		w.Header().Set("X-Export-Truncated", "true")
-	}
 	_, _ = w.Write(output.Bytes())
 }

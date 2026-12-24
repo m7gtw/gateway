@@ -242,8 +242,8 @@ func (s *Store) EvalLedgerCostSplit(ctx context.Context, runIDs []string) (map[s
  SELECT it.run_id,it.item_id,e.id,true FROM it JOIN gateway_usage_events e ON e.principal='eval:'||it.run_id AND e.team=it.team_id AND starts_with(e.request_id,it.request_id||'.judge.')
 ), val AS (
  SELECT ev.run_id,ev.item_id,ev.judge,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.usage_id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.usage_id AND l.state IN ('known','estimated')) END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.usage_id
 )
 SELECT run_id,COALESCE(item_id,''),GROUPING(item_id)=1,judge,count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known)

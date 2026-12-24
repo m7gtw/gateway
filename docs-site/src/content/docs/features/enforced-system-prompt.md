@@ -14,7 +14,7 @@ This controls the request sent to a provider; it does not guarantee model obedie
 
 ## Configure and publish
 
-Enable `features.system_prompt` (default `false`) and `features.prompt_registry`. The registry already requires the console and PostgreSQL.
+The shipped profile enables `features.system_prompt` and `features.prompt_registry`. To apply a system prompt, publish a revision and bind it to a Chat alias. The registry requires the console and PostgreSQL.
 
 Use the registry to create and publish a **static, system-only** `flat_strings_v1` prompt, owned by an existing active team. No variables or typed input schema are accepted in this policy profile.
 
@@ -68,7 +68,7 @@ The policy does not grant model access or a prompt-content read scope. Existing 
 | --- | --- |
 | What it does | Enforces a published, team-owned, static system prompt on Chat aliases that declare `models[].system_prompt`. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each request on a bound alias checks the current publication and active owner in PostgreSQL before it is served, and the injected messages count in guardrail input and the token/cost reservation. Semantic answer caching is bypassed for the alias. |
 | When off | A request on an alias that declares a binding is refused before the provider ("a disabled policy/registry prerequisite"). |
 | Requires | `prompt_registry` (which requires `ui`); the gateway refuses to start with `system_prompt` on and `prompt_registry` off |
@@ -89,6 +89,7 @@ features:
 | `owner_team` | Required | Exact nonempty registry team ID, up to 128 UTF-8 bytes |
 | `revision` | Required | Integer 1–100 asserting the current published revision |
 | `position` | `replace` | `replace` or `prepend` |
+| `playground_mcp_servers` | Empty | Up to eight distinct MCP server IDs to offer in Agent builder’s Chat test. Tests still use live server and tool grants. |
 
 Unknown, duplicate, case-aliased or incorrectly typed fields are rejected. The reference contains no prompt text or variable values. Existing registry bounds govern static text, messages and rendering. Existing model-write/request size limits continue to apply.
 

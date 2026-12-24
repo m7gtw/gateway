@@ -33,6 +33,7 @@ func TestContextOverflowNativeMessagesKeepsToolPairs(t *testing.T) {
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: upstream.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Capabilities = []string{"messages"}
 	c.Models[0].Targets = []config.Target{{Provider: "claude", Model: "claude-test", MaxInputTokens: 200}}
+	addTestTextPrices(c, "claude", "claude-test")
 	c.Models[0].ContextOverflow = &config.ContextOverflowPolicy{Truncate: true}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)

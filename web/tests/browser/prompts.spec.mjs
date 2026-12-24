@@ -1,7 +1,8 @@
+import { formDialog } from "./form-dialog.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect, endsOnPlantedDefect } from "./audited.mjs";
 import { dropBaseFieldRule } from "./layout-probe.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { controlHeight, fixtures } from "./fixtures.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
 const entry = {
   id: "support-text",
@@ -143,6 +144,12 @@ async function mock(
           },
         },
       });
+    if (
+      path === `/prompts/${entry.id}` &&
+      request.method() === "PUT" &&
+      (twins || typed)
+    )
+      return route.fulfill({ json: { version: owner(team).version + 1 } });
     if (path === `/prompts/${entry.id}` && request.method() === "GET") {
       if (delayDetail) await new Promise((resolve) => setTimeout(resolve, 300));
       return route.fulfill({
@@ -251,8 +258,21 @@ async function navigate(page) {
   ).toBeVisible();
 }
 async function select(page) {
-  await page.locator(".prompt-select").click();
-  await expect(page.getByRole("form", { name: "Prompt editor" })).toBeVisible();
+  await page.locator(".prompt-rows .identity-row > div > button").click();
+  await expect(
+    page.getByRole("button", { name: /(?:Edit|View) prompt draft/ }),
+  ).toBeVisible();
+}
+async function editDraft(page) {
+  await page
+    .getByRole("button", { name: "Edit prompt draft", exact: true })
+    .click();
+  return formDialog(page, "Edit prompt draft");
+}
+async function closeDraft(page) {
+  await formDialog(page, /^(Edit|View) prompt draft$/)
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
 }
 for (const width of [1440, 1024, 390])
   test(`prompt layout, editor and preview have dark bounded controls at ${width}`, async ({
@@ -268,6 +288,7 @@ for (const width of [1440, 1024, 390])
     await expect(
       page.getByRole("heading", { name: "Reviewed revision 1" }),
     ).toBeVisible();
+    await editDraft(page);
     const styles = await page
       .locator(
         ".prompts-page input:not([type=checkbox]), .prompts-page textarea",
@@ -291,7 +312,7 @@ for (const width of [1440, 1024, 390])
       expect(style.color).toBe("rgb(244, 248, 251)");
       expect(style.radius).toBeGreaterThanOrEqual(8);
       expect(style.padding).toBeGreaterThanOrEqual(10);
-      expect(style.height).toBeGreaterThanOrEqual(40);
+      expect(style.height).toBeGreaterThanOrEqual(await controlHeight(page));
       expect(style.border).toBe("solid");
     }
     expect(
@@ -339,24 +360,27 @@ test("two teams with one prompt ID: each opens, inspects and saves its own", asy
 }) => {
   const requests = await mock(page, { twins: true });
   await navigate(page);
-  const items = page.locator(".prompt-select");
+  const items = page.locator(".prompt-rows .identity-row > div > button");
   await expect(items).toHaveCount(2);
   await items.nth(1).click();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+  let draft = await editDraft(page);
+  await expect(draft.getByLabel("Name", { exact: true })).toHaveValue(
     "Beta support",
   );
-  await expect(page.getByLabel("Owner team ID", { exact: true })).toHaveValue(
+  await expect(draft.getByLabel("Owner team ID", { exact: true })).toHaveValue(
     "team-beta",
   );
-  await expect(items.nth(1)).toHaveClass(/is-selected/);
-  await expect(items.nth(0)).not.toHaveClass(/is-selected/);
+  await closeDraft(page);
+  await expect(items.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(items.nth(0)).not.toHaveAttribute("aria-current", "true");
   await page
     .getByRole("button", { name: "Inspect revision 1", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Reviewed revision 1" }),
   ).toBeVisible();
-  await page.getByLabel("Name", { exact: true }).fill("Beta edited");
+  draft = await editDraft(page);
+  await draft.getByLabel("Name", { exact: true }).fill("Beta edited");
   await page.getByRole("button", { name: "Save draft revision" }).click();
   await expect
     .poll(() =>
@@ -373,7 +397,8 @@ test("two teams with one prompt ID: each opens, inspects and saves its own", asy
   expect(write.body.prompt.team).toBe("team-beta");
   expect(write.body.version).toBe(5);
   await items.nth(0).click();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+  const first = await editDraft(page);
+  await expect(first.getByLabel("Name", { exact: true })).toHaveValue(
     entry.name,
   );
   await expect
@@ -392,6 +417,7 @@ test("a link to a prompt names its team and opens that team's prompt", async ({
 }) => {
   const requests = await mock(page, { twins: true });
   await page.goto(`/ui/#/prompts?id=${entry.id}&team=team-beta&revision=1`);
+  await editDraft(page);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "Beta support",
   );
@@ -407,6 +433,7 @@ test("save draft sends native schema, owner immutable and version conflict is vi
   const requests = await mock(page);
   await navigate(page);
   await select(page);
+  await editDraft(page);
   await expect(
     page.getByLabel("Owner team ID", { exact: true }),
   ).toBeDisabled();
@@ -576,10 +603,10 @@ test("late detail response cannot overwrite new prompt editor", async ({
 }) => {
   await mock(page, { delayDetail: true });
   await navigate(page);
-  await page.locator(".prompt-select").click();
+  await page.locator(".prompt-rows .identity-row > div > button").click();
   await page.getByRole("button", { name: "New prompt", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "New prompt", exact: true }),
+    page.getByRole("dialog", { name: "New prompt", exact: true }),
   ).toBeVisible();
   await page.waitForTimeout(400);
   await expect(page.getByLabel("Prompt ID", { exact: true })).toHaveValue("");
@@ -591,6 +618,7 @@ test("inverse removal of prompt control styles is detectable", async ({
   await mock(page);
   await navigate(page);
   await select(page);
+  await editDraft(page);
   await endsOnPlantedDefect(page);
   await page.evaluate(() => {
     for (const sheet of document.styleSheets) {
@@ -632,10 +660,15 @@ test("typed schema and preview preserve raw numeric tokens until authoritative s
   const requests = await mock(page, { typed: true });
   await navigate(page);
   await select(page);
+  const draft = await editDraft(page);
   const schema =
     '{"type":"object","properties":{"input":{"type":"number","maximum":9007199254740993}},"additionalProperties":false}';
-  await page.getByLabel("Input schema JSON").fill(schema);
-  await page.getByRole("button", { name: "Save draft revision" }).click();
+  await expect(draft.getByLabel("Schema profile")).toHaveValue(
+    "json_schema_v1",
+  );
+  await draft.getByLabel("Input schema JSON").fill(schema);
+  await draft.getByRole("button", { name: "Save draft revision" }).click();
+  await expect(draft).toHaveCount(0);
   await expect
     .poll(() => requests.filter((r) => r.method === "PUT").length)
     .toBe(1);
@@ -688,8 +721,9 @@ for (const width of [1440, 390])
     await mock(page, { typed: true });
     await navigate(page);
     await select(page);
-    await expect(page.getByLabel("Input schema JSON")).toBeVisible();
     await expect(page.getByLabel("Preview variables JSON")).toBeVisible();
+    await editDraft(page);
+    await expect(page.getByLabel("Input schema JSON")).toBeVisible();
     await expect(page.getByLabel("Schema profile")).toHaveValue(
       "json_schema_v1",
     );
@@ -698,7 +732,7 @@ for (const width of [1440, 390])
       height: e.getBoundingClientRect().height,
     }));
     expect(style.background).toBe("rgb(12, 24, 35)");
-    expect(style.height).toBeGreaterThanOrEqual(40);
+    expect(style.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,

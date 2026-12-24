@@ -1,3 +1,8 @@
+import { useRecordColumns } from "./DataResourceList";
+import { RowMenu } from "./RowMenu";
+import { DataList } from "./DataList";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -210,6 +215,11 @@ export function AIHubPage({ config, csrf }: { config: Config; csrf: string }) {
   }
 
   const hubURL = `${window.location.origin}/hub`;
+  const viewer = config.admin_user_id || config.admin_role;
+  const modelColumns = useRecordColumns(viewer, "hub-models", [
+    "Capabilities",
+    "Status",
+  ]);
   const tabs: { id: Tab; label: string }[] = [
     { id: "models", label: "Models" },
     ...hubKinds.map(({ kind, label }) => ({ id: kind as Tab, label })),
@@ -217,40 +227,20 @@ export function AIHubPage({ config, csrf }: { config: Config; csrf: string }) {
   return (
     <>
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">CATALOG / AI HUB</div>
-          <h1>AI hub</h1>
-          <p>
-            Choose which models, MCP servers, agents and skills appear on the
-            public hub. Listing is discovery only: access still needs an
-            authorized key, scope and team grant.
-          </p>
-        </div>
-        <div className="identity-actions">
-          {view && (
-            <span className="count-pill">{sourceLabel[view.source]}</span>
-          )}
-          <button
-            type="button"
-            className="identity-button"
-            onClick={() =>
-              void navigator.clipboard?.writeText(hubURL).then(
-                () => setNotice("Public hub URL copied."),
-                () => setNotice(hubURL),
-              )
-            }
-          >
-            <Copy size={15} /> Copy URL
-          </button>
-          <a
-            className="identity-button primary"
-            href="/hub"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <ExternalLink size={15} /> Open public hub
-          </a>
-        </div>
+        <PageTitle title="AI hub">
+          Choose which models, MCP servers, agents and skills appear on the
+          public hub. Listing is discovery only: access still needs an
+          authorized key, scope and team grant. Publish a model from its Public
+          hub fields in the Model catalog.
+        </PageTitle>
+        <a
+          className="identity-button primary"
+          href="/hub"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <ExternalLink size={15} /> Open public hub
+        </a>
       </div>
       <div className="page-tabs" role="tablist" aria-label="AI hub sections">
         {tabs.map((t) => (
@@ -276,37 +266,51 @@ export function AIHubPage({ config, csrf }: { config: Config; csrf: string }) {
         </div>
       )}
       {tab === "models" ? (
-        <section className="panel ai-hub-panel" aria-label="Published models">
-          <div className="panel-head">
-            <h2>Models</h2>
-            <span className="count-pill">
-              {models ? `${models.length} published` : "Loading…"}
-            </span>
-          </div>
-          <p className="ai-hub-hint">
-            Publish a model alias from its editor in the Model catalog
-            (&quot;Public hub&quot; fields). The list below is exactly what the
-            public hub shows.
-          </p>
-          {models && models.length > 0 && (
-            <div className="ai-hub-preview public-hub-grid">
-              {models.map((m) => (
-                <article className="public-hub-card" key={m.id}>
-                  <h2>{m.title || m.id}</h2>
-                  <code className="public-hub-model-id">{m.id}</code>
-                  {m.description && <p>{m.description}</p>}
-                  <div className="public-hub-capabilities">
-                    {m.capabilities.map((value) => (
-                      <span key={value}>{value.replaceAll("_", " ")}</span>
-                    ))}
+        <section aria-label="Published models" data-records>
+          {models?.length ? (
+            <>
+              <div className="list-toolbar">{modelColumns.menu}</div>
+              <DataList
+                label="Models"
+                columns={[
+                  { label: "Model", width: "2.5fr" },
+                  { label: "Capabilities", width: "1.5fr" },
+                  { label: "Status", width: "7rem" },
+                ].filter((column) => modelColumns.visible(column.label))}
+              >
+                {models.map((m) => (
+                  <div className="identity-row" key={m.id}>
+                    <div>
+                      <strong title={m.id}>{m.title || m.id}</strong>
+                      <small>
+                        {m.id}
+                        {m.description ? ` · ${m.description}` : ""}
+                      </small>
+                    </div>
+                    {modelColumns.visible("Capabilities") && (
+                      <span>
+                        {m.capabilities
+                          .map((value) => value.replaceAll("_", " "))
+                          .join(", ")}
+                      </span>
+                    )}
+                    {modelColumns.visible("Status") && (
+                      <span className="status-on">Published</span>
+                    )}
                   </div>
-                </article>
-              ))}
+                ))}
+              </DataList>
+            </>
+          ) : (
+            <div className="panel list-empty">
+              {models ? "No published models." : "Loading models…"}
             </div>
           )}
         </section>
       ) : view ? (
         <KindPanel
+          key={tab}
+          viewer={viewer}
           kind={tab}
           view={view}
           writable={writable}
@@ -322,31 +326,52 @@ export function AIHubPage({ config, csrf }: { config: Config; csrf: string }) {
       ) : (
         !error && <div className="panel ai-hub-panel">Loading…</div>
       )}
-      {view && (
-        <HubCacheEditor
-          key={authority}
-          policy={effectiveHubCachePolicy(
-            view.listings.cache,
-            view.cache_defaults ?? defaultHubCachePolicy,
+      <details className="feature-group">
+        <summary>Hub settings and links</summary>
+        <div className="identity-actions ai-hub-tools">
+          {view && (
+            <span className="count-pill">{sourceLabel[view.source]}</span>
           )}
-          source={view.listings.cache ? sourceLabel[view.source] : "Default"}
-          declared={view.listings.cache}
-          writable={writable}
-          busy={busy}
-          onSave={(cache) =>
-            save(
-              { ...view.listings, cache },
-              "Skill listing cache policy saved.",
-            )
-          }
-        />
-      )}
+          <button
+            type="button"
+            className="identity-button"
+            onClick={() =>
+              void navigator.clipboard?.writeText(hubURL).then(
+                () => setNotice("Public hub URL copied."),
+                () => setNotice(hubURL),
+              )
+            }
+          >
+            <Copy size={15} /> Copy URL
+          </button>
+        </div>
+        {view && (
+          <HubCacheEditor
+            key={authority}
+            policy={effectiveHubCachePolicy(
+              view.listings.cache,
+              view.cache_defaults ?? defaultHubCachePolicy,
+            )}
+            source={view.listings.cache ? sourceLabel[view.source] : "Default"}
+            declared={view.listings.cache}
+            writable={writable}
+            busy={busy}
+            onSave={(cache) =>
+              save(
+                { ...view.listings, cache },
+                "Skill listing cache policy saved.",
+              )
+            }
+          />
+        )}
+      </details>
     </>
   );
 }
 
 function KindPanel({
   kind,
+  viewer,
   view,
   writable,
   busy,
@@ -354,6 +379,7 @@ function KindPanel({
   onRevert,
 }: {
   kind: HubListingKind;
+  viewer: string;
   view: HubView;
   writable: boolean;
   busy: boolean;
@@ -368,6 +394,10 @@ function KindPanel({
     if (!rows.some((r) => r.id === l.id))
       rows.push({ id: l.id, name: l.title || l.id, status: "missing" });
   rows.sort((a, b) => a.id.localeCompare(b.id));
+  const columns = useRecordColumns(viewer, `hub-${kind}`, [
+    "Registry",
+    "Public hub",
+  ]);
   const reason = (row: Candidate) => {
     if (!listed.get(row.id)?.published) return "Private";
     if (!view.features[kind]) return "Published; flag off, not listed";
@@ -380,29 +410,25 @@ function KindPanel({
     return "Published; not listed";
   };
   return (
-    <section className="panel ai-hub-panel" aria-label={`${label} publication`}>
+    <section
+      className="panel ai-hub-panel"
+      aria-label={`${label} publication`}
+      data-records
+    >
       <div className="panel-head">
-        <h2>{label}</h2>
+        <div className="heading-with-help">
+          <h2>{label}</h2>
+          {!view.features[kind] && (
+            <Help label={`About ${label} publication`}>
+              The <code>{`public_hub_${kind}`}</code> flag is off. Publication
+              choices are retained until the flag is enabled.
+            </Help>
+          )}
+        </div>
         <span className={view.features[kind] ? "status-on" : "status-off"}>
           {view.features[kind] ? "Public listing on" : "Public listing off"}
         </span>
-        {view.source === "console" && writable && (
-          <button
-            type="button"
-            className="identity-button"
-            disabled={busy}
-            onClick={onRevert}
-          >
-            Revert to YAML
-          </button>
-        )}
       </div>
-      {!view.features[kind] && (
-        <p className="ai-hub-hint">
-          The <code>{`public_hub_${kind}`}</code> flag is off, so nothing of
-          this kind is public. Choices made here are kept for when it is on.
-        </p>
-      )}
       {view.candidate_notes?.[kind]?.reason ===
         "skills_unreadable_for_role" && (
         <p className="ai-hub-hint" role="note">
@@ -422,57 +448,86 @@ function KindPanel({
         </p>
       )}
       {!rows.length ? (
-        <p className="ai-hub-hint">No {label.toLowerCase()} in the registry.</p>
+        <div className="list-empty">
+          No {label.toLowerCase()} in the registry.
+        </div>
       ) : (
-        <div className="identity-list ai-hub-list">
-          <div className="identity-list-head">
-            <span>{label.toUpperCase()}</span>
-            <span>REGISTRY</span>
-            <span>PUBLIC HUB</span>
-            <span>PUBLISH</span>
-          </div>
-          {rows.map((row) => {
-            const published = !!listed.get(row.id)?.published;
-            return (
-              <div className="identity-row" key={row.id}>
-                <div>
-                  <strong>{row.name || row.id}</strong>
-                  <small>{row.id}</small>
+        <>
+          <div className="list-toolbar">{columns.menu}</div>
+          <DataList
+            label={`${label} listings`}
+            columns={[
+              { label, width: "1.8fr" },
+              { label: "Registry", width: "0.8fr" },
+              { label: "Public hub", width: "1.3fr" },
+              { label: "", width: "6rem" },
+            ].filter((column) => columns.visible(column.label))}
+          >
+            {rows.map((row) => {
+              const published = !!listed.get(row.id)?.published;
+              return (
+                <div className="identity-row" key={row.id}>
+                  <div>
+                    <strong>{row.name || row.id}</strong>
+                    <small>{row.id}</small>
+                  </div>
+                  {columns.visible("Registry") && (
+                    <span>
+                      <span
+                        className={
+                          row.status === "active" || row.status === "published"
+                            ? "status-on"
+                            : "status-off"
+                        }
+                      >
+                        {row.status}
+                      </span>
+                    </span>
+                  )}
+                  {columns.visible("Public hub") && <span>{reason(row)}</span>}
+                  <div>
+                    {writable && (
+                      <RowMenu label={`Manage ${row.id}`}>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onToggle(row.id, !published)}
+                        >
+                          {published ? "Unpublish" : "Publish"}
+                        </button>
+                      </RowMenu>
+                    )}
+                  </div>
                 </div>
-                <span>
-                  <span
-                    className={
-                      row.status === "active" || row.status === "published"
-                        ? "status-on"
-                        : "status-off"
-                    }
-                  >
-                    {row.status}
-                  </span>
-                </span>
-                <span>{reason(row)}</span>
-                <label className="ai-hub-toggle">
-                  <input
-                    type="checkbox"
-                    checked={published}
-                    disabled={!writable || busy}
-                    aria-label={`Publish ${row.id} to hub`}
-                    onChange={(event) => onToggle(row.id, event.target.checked)}
-                  />
-                  <span>{published ? "Published" : "Private"}</span>
-                </label>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </DataList>
+        </>
       )}
-      <h3 className="ai-hub-preview-title">Public preview</h3>
-      {view.preview[kind].length ? (
-        <div className="ai-hub-preview">
-          <PublicHubListingCards kind={kind} items={view.preview[kind]} />
-        </div>
-      ) : (
-        <p className="ai-hub-hint">Nothing of this kind is public right now.</p>
+      <details className="feature-group">
+        <summary>Public preview</summary>
+        {view.preview[kind].length ? (
+          <div className="ai-hub-preview">
+            <PublicHubListingCards kind={kind} items={view.preview[kind]} />
+          </div>
+        ) : (
+          <div className="list-empty">
+            Nothing of this kind is public right now.
+          </div>
+        )}
+      </details>
+      {view.source === "console" && writable && (
+        <details className="feature-group">
+          <summary>Publication source</summary>
+          <button
+            type="button"
+            className="identity-button"
+            disabled={busy}
+            onClick={onRevert}
+          >
+            Revert to YAML
+          </button>
+        </details>
       )}
     </section>
   );
@@ -504,13 +559,17 @@ function HubCacheEditor({
       aria-label="Skill listing cache policy"
     >
       <div className="panel-head">
-        <h2>Skill listing cache</h2>
+        <h2 aria-label="Skill listing cache">
+          Skill listing cache
+          <Help>
+            Per-replica cache for anonymous discovery. Applies to new reads
+            without restart. Publication controls and authenticated access
+            remain separate.
+          </Help>
+        </h2>
         <span className="count-pill">{source}</span>
       </div>
-      <p className="ai-hub-hint">
-        Per-replica cache for anonymous discovery. Applies to new reads without
-        restart. Publication controls and authenticated access remain separate.
-      </p>
+
       <form
         onSubmit={async (event) => {
           event.preventDefault();
@@ -525,24 +584,28 @@ function HubCacheEditor({
               ["read_timeout", "Read timeout", "100ms–30s; default 5s"],
             ] as const
           ).map(([key, label, help]) => (
-            <label key={key}>
-              <span id={`hub-cache-${key}-label`}>{label}</span>
-              <input
-                aria-labelledby={`hub-cache-${key}-label`}
-                aria-describedby={`hub-cache-${key}-help`}
-                required
-                maxLength={64}
-                value={draft[key]}
-                disabled={!writable || busy}
-                onChange={(event) => {
-                  setDirty(true);
-                  setDraft({ ...draft, [key]: event.target.value });
-                }}
-              />
-              <small id={`hub-cache-${key}-help`}>
-                {help} · {declared?.[key] ? source : "Default"}
-              </small>
-            </label>
+            <div key={key} className="field-with-help">
+              <label>
+                <span id={`hub-cache-${key}-label`}>{label}</span>
+                <input
+                  aria-labelledby={`hub-cache-${key}-label`}
+                  aria-describedby={`hub-cache-${key}-help`}
+                  required
+                  maxLength={64}
+                  value={draft[key]}
+                  disabled={!writable || busy}
+                  onChange={(event) => {
+                    setDirty(true);
+                    setDraft({ ...draft, [key]: event.target.value });
+                  }}
+                />
+              </label>
+              <Help>
+                <span id={`hub-cache-${key}-help`} className="help-paragraph">
+                  {help} · {declared?.[key] ? source : "Default"}
+                </span>
+              </Help>
+            </div>
           ))}
         </div>
         {writable && (

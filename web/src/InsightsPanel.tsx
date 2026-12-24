@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Coins, RefreshCcw, XCircle } from "lucide-react";
 import { api, number } from "./api";
@@ -188,13 +189,15 @@ export function InsightsPanel({
       </div>
       <section className="panel analysis-status" aria-label="Wasted spend">
         <div className="analysis-section-head">
-          <h2>Wasted spend</h2>
-          <span className="muted">
-            Earlier sends of retried or fallen-back requests, requests that
-            ended in an error, and answers that failed an evaluation, from the
-            ledger. Unknown amounts are never counted as zero.
-            {wasted.truncated ? " Only the largest groups are listed." : ""}
-          </span>
+          <h2 aria-label="Wasted spend">
+            Wasted spend
+            <Help>
+              Earlier sends of retried or fallen-back requests, requests that
+              ended in an error, and answers that failed an evaluation, from the
+              ledger. Unknown amounts are never counted as zero.
+              {wasted.truncated ? " Only the largest groups are listed." : ""}
+            </Help>
+          </h2>
         </div>
         {wasted.groups.length === 0 ? (
           <div className="analysis-empty-note" role="status">
@@ -236,17 +239,20 @@ export function InsightsPanel({
       </section>
       <section className="panel analysis-status" aria-label="Failures">
         <div className="analysis-section-head">
-          <h2>Failures</h2>
-          <span className="muted">
-            Failed provider sends, tool calls and gateway errors, grouped, most
-            frequent first. Gateway {failures.gateway_version || "unknown"}.
-            {failures.truncated
-              ? " More groups exist than one answer holds."
-              : ""}
-            {failures.read_store === "analytics_store"
-              ? " Read from the analytics store."
-              : ""}
-          </span>
+          <h2 aria-label="Failures">
+            Failures
+            <Help>
+              Failed provider sends, tool calls and gateway errors, grouped,
+              most frequent first. Gateway{" "}
+              {failures.gateway_version || "unknown"}.
+              {failures.truncated
+                ? " More groups exist than one answer holds."
+                : ""}
+              {failures.read_store === "analytics_store"
+                ? " Read from the analytics store."
+                : ""}
+            </Help>
+          </h2>
         </div>
         <div className="insight-status-filter" role="group" aria-label="Status">
           {failureStatuses.map((st) => (

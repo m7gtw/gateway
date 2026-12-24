@@ -80,6 +80,9 @@ func managedKeyCacheProfile(c, base *config.Config) (config.ManagedKeyCachePolic
 	if c.Features["identity_ownership"] {
 		reasons = append(reasons, "identity_ownership")
 	}
+	if c.Features["budget_limits"] || c.Features["tpm_limits"] {
+		reasons = append(reasons, "quota_identity")
+	}
 	if c.Features["mcp_user_oauth"] {
 		reasons = append(reasons, "mcp_user_oauth")
 	}
@@ -194,7 +197,7 @@ func cloneManagedKey(k *config.Key) *config.Key {
 	return &out
 }
 func managedKeyWeight(k *config.Key) int64 {
-	n := int64(416 + len(k.ID) + len(k.Principal) + len(k.Team) + len(k.Kind))
+	n := int64(464 + len(k.ID) + len(k.Principal) + len(k.Team) + len(k.Kind) + len(k.OrganizationID) + len(k.ProjectID) + len(k.CreatedBy))
 	for _, a := range [][]string{k.AllowedSourceCIDRs, k.AllowedModels, k.Scopes, k.Require.Tags, k.TeamRequire.Tags, k.TeamExcluded} {
 		n += int64(len(a)) * 24
 		for _, s := range a {

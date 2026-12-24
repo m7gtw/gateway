@@ -125,6 +125,11 @@ func TestPassthroughRefusalsBeforeSend(t *testing.T) {
 	if call(s, "POST", "/v1/passthrough/public", testToken, "").Code != 422 {
 		t.Fatal("guardrail bypass")
 	}
+	c.Features["guardrails"] = false
+	c.PriceBook = nil
+	if got := call(s, "POST", "/v1/passthrough/public", testToken, ""); got.Code != 422 || !strings.Contains(got.Body.String(), "model_price_required") {
+		t.Fatalf("unpriced alias: %d %s", got.Code, got.Body.String())
+	}
 	if sends.Load() != 0 {
 		t.Fatal("refused request dispatched")
 	}
@@ -209,13 +214,17 @@ func TestPassthroughSSEBytesNoKeepaliveAndUsage(t *testing.T) {
 		if w.Code != 200 || w.Body.String() != raw {
 			t.Fatal("opaque SSE modified", w.Code, w.Body.String())
 		}
+		if len(observer.states) != 1 {
+			t.Fatalf("expected one SSE usage observation, got %d", len(observer.states))
+		}
 		u := observer.states[0]
 		if u.inputTokens == nil || u.outputTokens == nil || *u.inputTokens != 13 || *u.outputTokens != 21 {
 			t.Fatal("SSE usage not metered")
 		}
 		c.Features["stream_usage"] = false
 		w = call(s, "POST", "/v1/passthrough/public", testToken, "")
-		if w.Body.String() != raw || observer.states[1].inputTokens != nil || observer.states[1].outputTokens != nil {
+		if w.Code != 200 || w.Body.String() != raw || len(observer.states) != 2 ||
+			observer.states[1].inputTokens != nil || observer.states[1].outputTokens != nil {
 			t.Fatal("flag-off fabricated counters or changed bytes")
 		}
 	})
@@ -270,21 +279,27 @@ func TestPassthroughQuotaPrimaryAndNotSent(t *testing.T) {
 	if a.ProviderID != "a" || a.Model != "public" || a.KeyID != "test" || a.ProfileError == "" || !a.EnforceBudget || !a.EnforceTPM || !a.GlobalBudgetsEnabled || !a.ProviderBudgetsEnabled {
 		t.Fatal("incomplete raw admission identity")
 	}
-	if observer.states[0].attempts != 0 || observer.states[0].sends != 0 {
-		t.Fatal("invented quota-refused dispatch")
+	if len(observer.states) != 1 || observer.states[0].attempts != 0 || observer.states[0].sends != 0 {
+		t.Fatalf("incorrect quota-refused observations: %+v", observer.states)
+	}
+	if writer.record != 1 || writer.begin != 0 || writer.finalize != 0 {
+		t.Fatalf("quota refusal should record usage before any dispatch receipt: %+v", writer)
 	}
 	q.denied = false
 	w = call(s, "POST", "/v1/passthrough/public", testToken, "not json")
-	if w.Code != 200 || sent.Load() != 1 || writer.begin != 2 || writer.finalize != 2 {
+	if w.Code != 200 || sent.Load() != 1 || writer.record != 1 || writer.begin != 1 || writer.finalize != 1 || len(observer.states) != 2 {
 		t.Fatal("no applicable quota must not block", w.Code, writer.begin, writer.finalize)
 	}
 	u := observer.states[1]
-	if u.inputTokens != nil || u.outputTokens != nil || u.valuation != nil || u.attempts != 1 || u.sends != 1 || !u.durable.complete() {
+	if u.inputTokens != nil || u.outputTokens != nil || u.attempts != 1 || u.sends != 1 || u.durable == nil || !u.durable.complete() {
 		t.Fatal("opaque completion fabricated measurement or lost receipt")
+	}
+	if u.valuation == nil || u.valuation.tokens != nil || u.valuation.reason != "answer_not_measured" || u.durable.recoveryEstimate == nil {
+		t.Fatal("opaque send lost its pricing evidence or acquired provider counters")
 	}
 	c.Providers[0].Network = &config.ProviderNetwork{}
 	w = call(s, "POST", "/v1/passthrough/public", testToken, "opaque")
-	if w.Code != 503 || sent.Load() != 1 || observer.states[2].attempts != 0 || observer.states[2].sends != 0 {
+	if w.Code != 503 || sent.Load() != 1 || len(observer.states) != 3 || observer.states[2].attempts != 0 || observer.states[2].sends != 0 {
 		t.Fatal("unavailable transport counted as dispatched", w.Code)
 	}
 	c.Providers[0].Network = nil

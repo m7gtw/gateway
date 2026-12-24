@@ -9,10 +9,9 @@ import (
 	"github.com/m7gtw/gateway/internal/store"
 )
 
-// geminiUnresolvedUsage is final Gemini usage no rate can price: each
-// must leave the valuation unknown. prices the flex
-// tier, provisioned traffic and the image modality these cases first held
-// (TestGeminiTiersAndMediaAreValued); what is left are impossible numbers.
+// geminiUnresolvedUsage exercises invalid counter and tier evidence.
+// The stream must preserve the refusal of that evidence and derive any
+// estimated cost from observed text.
 var geminiUnresolvedUsage = map[string]string{
 	"inconsistent total":      `{"promptTokenCount":10,"candidatesTokenCount":2,"totalTokenCount":99}`,
 	"details exceed count":    `{"promptTokenCount":10,"candidatesTokenCount":2,"totalTokenCount":12,"promptTokensDetails":[{"modality":"AUDIO","tokenCount":11}]}`,
@@ -33,7 +32,7 @@ func geminiUnresolvedChunk(text, finish, usage string) string {
 // The usage parser's refusal used to be cleared by the walk over the
 // same event, so the stream ended with no reason and, after an earlier
 // valid running count, valued that stale count.
-func TestGeminiStreamUnresolvedUsageStaysUnknown(t *testing.T) {
+func TestGeminiStreamUnresolvedUsageIsEstimated(t *testing.T) {
 	running := `{"promptTokenCount":10,"candidatesTokenCount":1,"totalTokenCount":11}`
 	for name, usage := range geminiUnresolvedUsage {
 		for _, earlier := range []bool{false, true} {
@@ -41,7 +40,7 @@ func TestGeminiStreamUnresolvedUsageStaysUnknown(t *testing.T) {
 			if earlier {
 				stream = geminiUnresolvedChunk("Hel", "", running) + stream
 			}
-			v := &valuationAttempt{rate: &store.RateSnapshot{ModelID: "m", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"}}
+			v := &valuationAttempt{model: "m", inputPayload: []byte(`{"input":"hello"}`), rate: &store.RateSnapshot{ModelID: "m", Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"}}
 			result := copyStreamWithUsage(context.Background(), httptest.NewRecorder(), strings.NewReader(stream), "generate_content", v)
 			if result.Status != "reported" {
 				t.Fatalf("%s (earlier count %t): status %q", name, earlier, result.Status)
@@ -49,8 +48,8 @@ func TestGeminiStreamUnresolvedUsageStaysUnknown(t *testing.T) {
 			if v.reason != "specialized_usage_unresolved" || v.tokens != nil {
 				t.Errorf("%s (earlier count %t): reason %q tokens %+v", name, earlier, v.reason, v.tokens)
 			}
-			valued := store.EvaluateUsage(store.UsageEvent{Status: 200, InputTokens: result.InputTokens, OutputTokens: result.OutputTokens}, v.rate, v.reason)
-			if valued.State != "unknown" {
+			valued := v.evaluate(store.UsageEvent{Status: 200, InputTokens: result.InputTokens, OutputTokens: result.OutputTokens}, v.rate, v.reason)
+			if valued.State != "estimated" || valued.AmountUSD == nil || len(valued.Basis) == 0 {
 				t.Errorf("%s (earlier count %t): valued %+v", name, earlier, valued)
 			}
 		}
@@ -81,7 +80,7 @@ func TestGeminiStreamUnresolvedUsageStaysUnknown(t *testing.T) {
 // A Messages usage that reads but does not account for its cache writes
 // is the same case: it used to set nothing, so the previous event's count
 // (or, with none, the measured counters) was valued.
-func TestMessagesStreamUnaccountedCacheWritesStayUnknown(t *testing.T) {
+func TestMessagesStreamUnaccountedCacheWritesAreEstimated(t *testing.T) {
 	start := func(usage string) string {
 		return sseEvent("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"m","content":[],"usage":`+usage+`}}`)
 	}
@@ -95,12 +94,12 @@ func TestMessagesStreamUnaccountedCacheWritesStayUnknown(t *testing.T) {
 		"writes at the start, no breakdown": start(`{"input_tokens":10,"cache_creation_input_tokens":100,"output_tokens":1}`) + text + delta(`{"output_tokens":50}`) + stop,
 		"breakdown no longer adds up":       start(`{"input_tokens":10,"cache_creation_input_tokens":100,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":0},"output_tokens":1}`) + text + delta(`{"output_tokens":50,"cache_creation_input_tokens":120}`) + stop,
 	} {
-		v := &valuationAttempt{rate: &store.RateSnapshot{ModelID: "m", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"}}
+		v := &valuationAttempt{model: "m", inputPayload: []byte(`{"input":"hello"}`), rate: &store.RateSnapshot{ModelID: "m", Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"}}
 		result := copyStreamWithUsage(context.Background(), httptest.NewRecorder(), strings.NewReader(stream), "messages", v)
 		if v.reason != "specialized_usage_unresolved" || v.tokens != nil {
 			t.Errorf("%s: reason %q tokens %+v (status %s)", name, v.reason, v.tokens, result.Status)
 		}
-		if valued := store.EvaluateUsage(store.UsageEvent{Status: 200, InputTokens: result.InputTokens, OutputTokens: result.OutputTokens}, v.rate, v.reason); valued.State != "unknown" {
+		if valued := v.evaluate(store.UsageEvent{Status: 200, InputTokens: result.InputTokens, OutputTokens: result.OutputTokens}, v.rate, v.reason); valued.State != "estimated" || valued.AmountUSD == nil || len(valued.Basis) == 0 {
 			t.Errorf("%s: valued %+v", name, valued)
 		}
 	}

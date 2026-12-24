@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import {
   lifecycleBootSettings,
   readLifecycleBootSettings,
@@ -24,12 +25,15 @@ export function LifecycleSettingsTable({
       aria-label="Lifecycle settings"
     >
       <div className="panel-head">
-        <h3>Lifecycle settings</h3>
+        <h3 aria-label="Lifecycle settings">
+          Lifecycle settings
+          <Help>
+            Applied to this replica at startup. Changes require a rollout.
+          </Help>
+        </h3>
         <span className="badge">Graceful shutdown</span>
       </div>
-      <p className="feature-help boot-settings-help">
-        Applied to this replica at startup. Changes require a rollout.
-      </p>
+
       <table className="boot-settings-table">
         <caption className="boot-settings-caption">
           Applied lifecycle durations

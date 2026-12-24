@@ -1,4 +1,4 @@
-# m7gtw: dependency review of every pull request.
+# m7gtw: dependency review of every pull request (called by pipeline.yml).
 #
 # Fails a pull request that adds or upgrades a dependency with a known
 # vulnerability of any severity, in any scope (the security gate's npm audit
@@ -22,14 +22,11 @@
 # Public repository only: the job's condition skips it anywhere else.
 name: Dependency review
 
+# Called by pipeline.yml on every pull request (its required check).
 on:
-  pull_request:
+  workflow_call:
 
 permissions: {}
-
-concurrency:
-  group: dependency-review-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   review:

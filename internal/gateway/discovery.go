@@ -88,6 +88,13 @@ func discoveryTarget(p *config.Provider) (kind, endpoint string, err error) {
 // discoverConnection returns the cached listing of one connection. The cache
 // key changes with anything that could change what the connection sees.
 func (s *Server) discoverConnection(ctx context.Context, p *config.Provider) (catalogSnapshot, bool, error) {
+	return s.discoverConnectionListing(ctx, p, "connection:"+p.ID)
+}
+
+func (s *Server) discoverConnectionListing(ctx context.Context, p *config.Provider, cacheKey string) (catalogSnapshot, bool, error) {
+	if p.AuthType() == config.AuthClientSubscription {
+		return catalogSnapshot{}, false, errDiscoveryUnsupported
+	}
 	captured, poolIdentity, captureErr := primaryCredentialCapture(p)
 	if captureErr != nil {
 		return catalogSnapshot{}, false, captureErr
@@ -103,7 +110,10 @@ func (s *Server) discoverConnection(ctx context.Context, p *config.Provider) (ca
 		key = config.Secret(p.APIKeyEnv)
 	}
 	authJSON, _ := json.Marshal(p.Auth)
-	fingerprint := sha256.Sum256([]byte(strings.Join([]string{p.ID, p.BaseURL, p.Protocol, p.APIVersion, string(authJSON), key, string(poolIdentity)}, "\x00")))
+	// Fixed headers can select an upstream account or project. Include them
+	// only in the private cache fingerprint, just like the credential.
+	headersJSON, _ := json.Marshal(p.Headers)
+	fingerprint := sha256.Sum256([]byte(strings.Join([]string{p.ID, p.BaseURL, p.Protocol, p.APIVersion, string(authJSON), string(headersJSON), key, string(poolIdentity)}, "\x00")))
 	version := p.APIVersion
 	if version == "" {
 		version = "2023-06-01"
@@ -114,7 +124,7 @@ func (s *Server) discoverConnection(ctx context.Context, p *config.Provider) (ca
 	auth := catalogAuth{Provider: p, APIVersion: version, Sign: func(req *http.Request) error {
 		return s.authorizeUpstream(withoutClientHeaders(req.Context()), req, p, nil)
 	}}
-	snapshot, stale, err := s.cachedCatalog(ctx, kind, "connection:"+p.ID, hex.EncodeToString(fingerprint[:]), endpoint, auth)
+	snapshot, stale, err := s.cachedCatalog(ctx, kind, cacheKey, hex.EncodeToString(fingerprint[:]), endpoint, auth)
 	if err != nil {
 		return snapshot, stale, err
 	}
@@ -139,8 +149,12 @@ func (s *Server) connectionModelCatalog(w http.ResponseWriter, r *http.Request, 
 		problem(w, 404, "provider_not_found", "Provider connection not found")
 		return
 	}
+	s.writeConnectionCatalog(w, r, provider, "connection:"+provider.ID)
+}
+
+func (s *Server) writeConnectionCatalog(w http.ResponseWriter, r *http.Request, provider *config.Provider, cacheKey string) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	snapshot, stale, err := s.discoverConnection(r.Context(), provider)
+	snapshot, stale, err := s.discoverConnectionListing(r.Context(), provider, cacheKey)
 	if providerNotSent(err) {
 		// gateway:problem-policy pool primary unavailable is not-sent admission, not provider health failure
 		writeUpstreamProblem(w, r.Context(), err)
@@ -167,7 +181,7 @@ func (s *Server) connectionModelCatalog(w http.ResponseWriter, r *http.Request, 
 // wildcardListing expands "prefix/*" aliases into the concrete models a key
 // may call. A failing listing keeps the plain wildcard and is retried after a
 // minute, so a down provider never slows every /v1/models call.
-func (s *Server) wildcardListing(ctx context.Context, c *config.Config, k *config.Key, model config.Model) []string {
+func (s *Server) wildcardListing(ctx context.Context, c *config.Config, k *config.Key, model config.Model) []catalogModel {
 	if !c.Features["provider_model_discovery"] || len(model.Targets) == 0 {
 		return nil
 	}
@@ -193,19 +207,20 @@ func (s *Server) wildcardListing(ctx context.Context, c *config.Config, k *confi
 		return nil
 	}
 	s.discoveryFailures.Delete(provider.ID)
-	ids := []string{}
+	models := []catalogModel{}
 	for _, m := range snapshot.Models {
 		id := prefix + m.ID
 		// An inactive entry (an Azure deployment still creating, a retired
 		// Groq model) would not answer, so it is not advertised. routedBy
 		// also rejects an ID that is not a valid wildcard suffix.
-		// With catalog_review only an approved model is advertised.
+		// Connections under model review advertise only approved entries.
 		if (m.Active == nil || *m.Active) && allowed(k, id) && routedBy(c, id) == model.ID && (!catalogReviewOn(c) || resolvesModel(c, id)) {
-			ids = append(ids, id)
+			m.ID = id
+			models = append(models, m)
 		}
 	}
-	sort.Strings(ids)
-	return ids
+	sort.Slice(models, func(i, j int) bool { return models[i].ID < models[j].ID })
+	return models
 }
 
 // routedBy names the alias that serves id: itself when exact, else the

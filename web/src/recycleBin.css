@@ -1,0 +1,15 @@
+.recycle-bin-page {
+  display: grid;
+  gap: var(--density-gap);
+  min-width: 0;
+}
+.recycle-bin-page .page-heading {
+  margin: 0;
+}
+.recycle-filters select {
+  inline-size: 10rem;
+}
+
+.recycle-bin-page .identity-row > .row-menu {
+  justify-self: end;
+}

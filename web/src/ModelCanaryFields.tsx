@@ -1,6 +1,7 @@
 import "./latencyRouting.css";
 import type { Model } from "./api";
 import { goDurationSeconds } from "./ModelAdaptiveFields";
+import { Help } from "./Help";
 
 type Canary = NonNullable<Model["canary"]>;
 
@@ -173,17 +174,21 @@ export function ModelCanaryFields({
       className="target-routing latency-policy"
       aria-label="Canary routing policy"
     >
-      <legend>Canary</legend>
-      <p>
-        Send a share of keys, sessions or requests to one canary target. The
-        stable side never reaches the canary; the canary side falls back to the
-        stable targets. Promotion is an ordinary save.
-      </p>
-      <small>
-        {enabled
-          ? "Canary routing enabled"
-          : "Canary routing disabled; an alias with a policy routes to its stable targets only"}
-      </small>
+      <legend>
+        Canary
+        <Help>
+          Send a share of keys, sessions or requests to one canary target. The
+          stable side never reaches the canary; the canary side falls back to
+          the stable targets. Promotion is an ordinary save.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {
+            "Canary routing disabled; an alias with a policy routes to its stable targets only"
+          }
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -248,10 +253,10 @@ export function ModelCanaryFields({
               />
             </label>
           )}
-          <small>
+          <Help>
             A key or session keeps its side while the share holds; raising the
             share moves new keys to the canary, never the other way.
-          </small>
+          </Help>
           {(shadowEnabled || p.shadow) && (
             <div className="canary-shadow" aria-label="Shadow copy">
               <label>
@@ -274,11 +279,11 @@ export function ModelCanaryFields({
                 />
                 Copy requests to a shadow target
               </label>
-              <small>
-                {shadowEnabled
-                  ? "Shadow copies enabled"
-                  : "Shadow copies disabled; stored setting is inactive"}
-              </small>
+              {!shadowEnabled && (
+                <small>
+                  {"Shadow copies disabled; stored setting is inactive"}
+                </small>
+              )}
               {p.shadow && (
                 <>
                   <label>
@@ -322,11 +327,11 @@ export function ModelCanaryFields({
                       }
                     />
                   </label>
-                  <small>
+                  <Help>
                     The copy is charged to the caller and tagged shadow; its
                     answer is discarded and never cached. Stateful calls, files,
                     batches and realtime are never copied.
-                  </small>
+                  </Help>
                 </>
               )}
             </div>
@@ -343,11 +348,13 @@ export function ModelCanaryFields({
                 />
                 Roll back automatically
               </label>
-              <small>
-                {rollbackEnabled
-                  ? "Automatic rollback enabled"
-                  : "Automatic rollback disabled; stored thresholds are inactive"}
-              </small>
+              {!rollbackEnabled && (
+                <small>
+                  {
+                    "Automatic rollback disabled; stored thresholds are inactive"
+                  }
+                </small>
+              )}
               {p.auto_rollback && (
                 <>
                   <label>
@@ -417,12 +424,12 @@ export function ModelCanaryFields({
                       }}
                     />
                   </label>
-                  <small>
+                  <Help>
                     Past a threshold the share drops to 0 at once and the change
                     is saved as a routing version. Raising it again is yours.
                     The teams listed may also roll it back on their evaluator's
                     pass rate (route experiments).
-                  </small>
+                  </Help>
                 </>
               )}
             </div>

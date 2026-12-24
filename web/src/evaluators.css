@@ -5,7 +5,7 @@
 .evaluator-page,
 .evaluator-editor {
   display: grid;
-  gap: 14px;
+  gap: 0.875rem;
   min-width: 0;
 }
 .evaluators > *,
@@ -19,12 +19,12 @@
   .link-button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   border: 0;
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-primary);
   cursor: pointer;
   text-decoration: none;
@@ -47,10 +47,10 @@
   )
   label {
   display: grid;
-  gap: 5px;
+  gap: 0.3125rem;
   min-width: 0;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 :is(
@@ -66,8 +66,8 @@
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text-high);
-  padding: 8px 10px;
-  font-size: 12px;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.75rem;
 }
 :is(.evaluator-page, .evaluator-editor, .evaluator-dialog)
   :is(input, select, textarea, button):focus-visible {
@@ -82,18 +82,18 @@
 .evaluator-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 5px 0 0;
+  gap: 0.25rem;
+  margin: 0.3125rem 0 0;
 }
 .evaluator-chip {
   display: inline-block;
-  padding: 1px 7px;
+  padding: 1px 0.4375rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 999px;
   color: var(--color-text-body);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
-  line-height: 16px;
+  line-height: 1rem;
   white-space: nowrap;
 }
 .evaluator-chip.is-type-llm_judge,
@@ -144,7 +144,7 @@
   padding: 0;
   color: var(--color-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   text-align: left;
   overflow-wrap: anywhere;
@@ -160,7 +160,7 @@
   max-width: 100%;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--color-text-high);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -168,7 +168,7 @@
 .evaluator-figure {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 .evaluator-sparkline {
@@ -186,21 +186,21 @@
 }
 .evaluator-templates {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .evaluator-templates li {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   align-content: start;
   justify-items: start;
 }
 .evaluator-templates small {
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
@@ -210,20 +210,20 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .evaluator-head > div:first-child {
-  flex: 1 1 260px;
+  flex: 1 1 16.25rem;
   min-width: 0;
 }
 .evaluator-head h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 1.25rem;
   overflow-wrap: anywhere;
 }
 .evaluator-head p {
-  margin: 6px 0 0;
-  font-size: 12px;
+  margin: 0.375rem 0 0;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .evaluator-head .identity-actions {
@@ -233,13 +233,13 @@
 .evaluator-note,
 .evaluator-warning {
   margin: 0;
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--color-line-strong);
   border-left: 3px solid var(--color-info);
   border-radius: 8px;
   background: var(--color-surface-raised);
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -248,37 +248,37 @@
 }
 .evaluator-tab {
   display: grid;
-  gap: 14px;
+  gap: 0.875rem;
   min-width: 0;
 }
 .evaluator-tab > * {
   min-width: 0;
 }
 .evaluator-panel {
-  padding: 14px 16px;
+  padding: 0.875rem 1rem;
   min-width: 0;
 }
 .evaluator-panel h3,
 .evaluator-test h3 {
-  margin: 0 0 6px;
-  font-size: 14px;
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
 }
 .evaluator-panel h4,
 .evaluator-test h4 {
-  margin: 14px 0 6px;
-  font-size: 12px;
+  margin: 0.875rem 0 0.375rem;
+  font-size: 0.75rem;
 }
 .evaluator-panel p {
-  margin: 4px 0;
-  font-size: 12px;
+  margin: 0.25rem 0;
+  font-size: 0.75rem;
 }
 .evaluator-panel-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 .evaluator-panel-head h3 {
   margin: 0;
@@ -286,27 +286,27 @@
 .evaluator-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  font-size: 11px;
+  gap: 0.625rem;
+  font-size: 0.6875rem;
   color: var(--color-text-soft);
 }
 .evaluator-legend i {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 4px;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
   border-radius: 2px;
 }
 .evaluator-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.625rem;
 }
 .evaluator-stats > div {
   display: grid;
-  gap: 3px;
+  gap: 0.1875rem;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 10px;
   background: var(--color-surface);
@@ -314,28 +314,28 @@
 .evaluator-stats span,
 .evaluator-stats small {
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .evaluator-stats strong {
   color: var(--color-text);
-  font-size: 18px;
+  font-size: 1.125rem;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .evaluator-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.875rem;
 }
 .evaluator-toolbar {
-  font-size: 12px;
+  font-size: 0.75rem;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .evaluator-toolbar label {
-  flex: 0 1 180px;
+  flex: 0 1 11.25rem;
 }
 .evaluator-segments {
   display: inline-flex;
@@ -347,9 +347,9 @@
   border: 0;
   background: var(--color-surface);
   color: var(--color-text-body);
-  padding: 7px 12px;
+  padding: 0.4375rem 0.75rem;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .evaluator-segments button + button {
@@ -370,23 +370,23 @@
 .evaluator-jobs,
 .evaluator-test-rows {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evaluator-bars li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: center;
 }
 .evaluator-bar-label {
   overflow-wrap: anywhere;
 }
 .evaluator-bar-track {
-  height: 8px;
+  height: 0.5rem;
   border-radius: 4px;
   background: var(--color-surface-strong);
   overflow: hidden;
@@ -399,8 +399,8 @@
 }
 .evaluator-facts li {
   display: grid;
-  grid-template-columns: minmax(64px, auto) minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-template-columns: minmax(4rem, auto) minmax(0, 1fr) auto;
+  gap: 0.625rem;
   align-items: baseline;
 }
 .evaluator-facts li > * {
@@ -417,9 +417,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 12px;
+  gap: 0.25rem 0.75rem;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--color-line);
   border-left: 3px solid var(--color-line-strong);
   border-radius: 8px;
@@ -456,7 +456,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 0.25rem 0.625rem;
   flex: 1 1 100%;
 }
 .evaluator-results p,
@@ -464,60 +464,60 @@
 .evaluator-test-result p {
   flex: 1 1 100%;
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 .evaluator-preview-text b {
   color: var(--color-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
 }
 .evaluator-version-pick {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   color: var(--color-text);
 }
 .evaluator-version-pick input {
   accent-color: var(--color-primary-strong);
 }
 .evaluator-version-meta {
-  flex: 1 1 220px;
+  flex: 1 1 13.75rem;
   color: var(--color-text-soft);
 }
 .evaluator-version-actions {
   display: inline-flex;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .evaluator-events li > strong {
   flex: 0 0 auto;
   text-transform: capitalize;
 }
 .evaluator-events li > span {
-  flex: 1 1 220px;
+  flex: 1 1 13.75rem;
   color: var(--color-text-body);
 }
 .evaluator-jobs li > span:nth-child(2) {
-  flex: 1 1 200px;
+  flex: 1 1 12.5rem;
 }
 .evaluator-job-target {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 0.25rem 0.625rem;
   align-items: baseline;
 }
 
 /* The readable spec and the diff of two specs. */
 .evaluator-spec {
-  margin: 8px 0 0;
-  padding: 12px 14px;
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 0.875rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
   background: var(--color-bg-deep);
   color: var(--color-text-high);
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -527,7 +527,7 @@
   border-radius: 8px;
   background: var(--color-bg-deep);
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.55;
   overflow: hidden;
 }
@@ -541,17 +541,17 @@
   background: var(--color-surface-raised);
   color: var(--color-text-soft);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .evaluator-diff-head span {
-  padding: 5px 10px;
+  padding: 0.3125rem 0.625rem;
 }
 .evaluator-diff-cell {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
-  padding: 1px 10px;
+  padding: 1px 0.625rem;
   color: var(--color-text-body);
 }
 .evaluator-diff-cell.is-left {
@@ -565,7 +565,7 @@
 }
 .evaluator-diff-mark {
   flex: none;
-  width: 10px;
+  width: 0.625rem;
   color: var(--color-text-faint);
   user-select: none;
 }
@@ -592,10 +592,10 @@
   min-width: 0;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evaluator-compare-stats :is(th, td) {
-  padding: 6px 10px;
+  padding: 0.375rem 0.625rem;
   border-top: 1px solid var(--color-line);
   text-align: left;
   font-variant-numeric: tabular-nums;
@@ -606,7 +606,7 @@
 .evaluator-compare-stats thead th {
   border-top: 0;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .evaluator-compare-stats tbody th {
   color: var(--color-text-soft);
@@ -614,69 +614,41 @@
 }
 
 /* Dialogs. */
-.evaluator-backdrop {
-  justify-content: center;
-  align-items: flex-start;
-  overflow: auto;
-}
-.evaluator-dialog {
-  width: min(480px, calc(100vw - 32px));
-  margin: 12vh auto 24px;
-  padding: 18px 20px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 12px;
-  background: var(--color-surface);
-  color: var(--color-text-body);
-  font-size: 12px;
-  line-height: 1.55;
-}
-.evaluator-dialog:focus {
-  outline: none;
-}
-.evaluator-dialog h3 {
-  margin: 0 0 8px;
-  color: var(--color-text);
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-.evaluator-dialog p {
-  margin: 6px 0;
-}
 .evaluator-dialog-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 12px 0;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
 }
 .evaluator-dialog-foot {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
 }
 .evaluator-dry {
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
   border-radius: 8px;
   background: var(--color-surface-raised);
 }
 .evaluator-publish-facts,
 .evaluator-preview dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px 16px;
-  margin: 8px 0;
+  grid-template-columns: repeat(auto-fit, minmax(9.375rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0;
 }
 .evaluator-publish-facts dt,
 .evaluator-preview dt {
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .evaluator-publish-facts dd,
 .evaluator-preview dd {
   margin: 2px 0 0;
   color: var(--color-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -684,7 +656,7 @@
 .evaluator-preview dd small {
   display: block;
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 400;
 }
 
@@ -692,24 +664,25 @@
 .evaluator-editor-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
+  gap: 0.875rem;
+  align-items: stretch;
 }
 @media (min-width: 1100px) {
   .evaluator-editor-columns {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   }
-  .evaluator-test {
+  .evaluator-test-content {
     position: sticky;
-    top: 12px;
+    top: 0.75rem;
   }
 }
 .evaluator-editor-columns > * {
   min-width: 0;
+  margin-bottom: 0;
 }
 .evaluator-editor .identity-form {
   display: grid;
-  gap: 14px;
+  gap: 0.875rem;
 }
 .evaluator-editor .identity-form > * {
   min-width: 0;
@@ -717,7 +690,7 @@
 }
 .evaluator-editor .identity-grid small {
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 400;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -730,27 +703,27 @@
 .evaluator-choices,
 .evaluator-filter-field {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   margin: 0;
-  padding: 10px 12px 12px;
+  padding: 0.625rem 0.75rem 0.75rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 10px;
   min-width: 0;
 }
 .evaluator-choices legend,
 .evaluator-filter-field legend {
-  padding: 0 6px;
+  padding: 0 0.375rem;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .evaluator-choices {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11.25rem, 1fr));
 }
 .evaluator-choices label {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
   cursor: pointer;
 }
@@ -761,12 +734,12 @@
 .evaluator-choices strong {
   display: block;
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evaluator-choices small {
   display: block;
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 .evaluator-choices > small {
@@ -777,8 +750,8 @@
 }
 .evaluator-preview {
   display: grid;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
   border-radius: 8px;
   background: var(--color-surface);
   justify-items: start;
@@ -797,22 +770,22 @@
 }
 .evaluator-preview p {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evaluator-paths summary {
   cursor: pointer;
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 .evaluator-paths p {
-  margin: 6px 0;
-  font-size: 11px;
+  margin: 0.375rem 0;
+  font-size: 0.6875rem;
 }
 .evaluator-paths ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 6px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(16.25rem, 1fr));
+  gap: 0.375rem 0.875rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -823,7 +796,7 @@
   justify-items: start;
   min-width: 0;
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .evaluator-paths .trace-chip {
   max-width: 100%;
@@ -834,32 +807,34 @@
   text-align: left;
 }
 .evaluator-test {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
+  padding: 0.875rem 1rem;
   min-width: 0;
 }
-.evaluator-test > * {
+.evaluator-test-content {
+  display: grid;
+  gap: 0.625rem;
+}
+.evaluator-test-content > * {
   min-width: 0;
 }
 .evaluator-test p {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 .evaluator-test-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .evaluator-test-controls label {
-  flex: 1 1 140px;
+  flex: 1 1 8.75rem;
 }
 .evaluator-manual,
 .evaluator-test-result {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
 }
 .evaluator-manual > *,
@@ -868,7 +843,7 @@
 }
 .evaluator-manual section {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .evaluator-manual h4 {
   margin: 0;
@@ -884,7 +859,7 @@
   resize: vertical;
 }
 .evaluator-verdict {
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--color-line);
   border-left: 3px solid var(--color-line-strong);
   border-radius: 8px;
@@ -892,32 +867,32 @@
 }
 .evaluator-verdict summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 
 /* Pending runs in the trace detail. */
 .evaluation-pending {
-  margin: 12px 0 0;
+  margin: 0.75rem 0 0;
 }
 .evaluation-pending h4 {
-  margin: 0 0 6px;
-  font-size: 13px;
+  margin: 0 0 0.375rem;
+  font-size: 0.8125rem;
 }
 .evaluation-pending ul {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evaluation-pending li {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 0.25rem 0.625rem;
   align-items: baseline;
-  padding: 6px 10px;
+  padding: 0.375rem 0.625rem;
   border: 1px solid var(--color-line);
   border-left: 3px solid var(--color-info);
   border-radius: 8px;
@@ -975,31 +950,31 @@
 .evaluator-field-warning,
 .evaluator-editor .identity-grid small.evaluator-field-warning {
   color: var(--color-warning-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .evaluator-filter-field > small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
 /* The evaluator page's Monitors tab (evaluation monitors). */
 .evaluator-monitors-tab {
   display: grid;
-  gap: 18px;
-  padding: 14px 16px;
+  gap: 1.125rem;
+  padding: 0.875rem 1rem;
   min-width: 0;
 }
 .evaluator-monitors-section {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
 }
 .evaluator-monitors-section h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text);
 }
 .evaluator-monitor-list code {
@@ -1007,7 +982,7 @@
 }
 .evaluator-monitor-list {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1016,22 +991,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 0.25rem 0.625rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .evaluator-monitor-list small,
 .evaluator-monitor-templates small {
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .evaluator-monitor-templates {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .evaluator-monitor-templates h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 .evaluator-monitor-templates .identity-link {
@@ -1044,34 +1019,34 @@
 /* Evaluators, part two: the template library, the code editor,
    the decision model's builder and the runs. */
 .evaluator-dialog:has(.evaluator-gallery) {
-  width: min(1040px, calc(100vw - 32px));
+  width: min(65rem, calc(100vw - 2rem));
   max-width: none;
 }
 .evaluator-scratch {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
-  margin: 0 0 12px;
+  grid-template-columns: repeat(auto-fit, minmax(11.25rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
   padding: 0;
   list-style: none;
 }
 .evaluator-scratch li {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .evaluator-scratch small {
   color: var(--color-text-soft);
 }
 .evaluator-gallery {
   display: grid;
-  grid-template-columns: minmax(160px, 200px) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(10rem, 12.5rem) minmax(0, 1fr);
+  gap: 1rem;
   min-width: 0;
 }
 .evaluator-gallery-rail {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   min-width: 0;
 }
 .evaluator-gallery-rail .trace-chip {
@@ -1084,7 +1059,7 @@
 }
 .evaluator-gallery-main {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
   align-content: start;
 }
@@ -1093,8 +1068,8 @@
 }
 .evaluator-gallery-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1103,10 +1078,10 @@
 }
 .evaluator-gallery-card {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   width: 100%;
   height: 100%;
-  padding: 10px;
+  padding: 0.625rem;
   border: 1px solid var(--color-line);
   border-radius: 8px;
   background: var(--color-surface);
@@ -1123,7 +1098,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .evaluator-gallery-card small {
   color: var(--color-text-soft);
@@ -1135,23 +1110,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evaluator-recommended {
   display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 .evaluator-code {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
 }
 .evaluator-code-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .evaluator-code-body {
   display: grid;
@@ -1163,43 +1138,43 @@
 }
 .evaluator-code-gutter {
   margin: 0;
-  padding: 8px 6px;
+  padding: 0.5rem 0.375rem;
   text-align: right;
   color: var(--color-text-faint);
   background: var(--color-surface-raised);
-  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  font: 0.75rem/1.5 var(--font-mono, ui-monospace, monospace);
   user-select: none;
 }
 .evaluator-code-body textarea {
   margin: 0;
-  padding: 8px;
+  padding: 0.5rem;
   border: 0;
   border-radius: 0;
   resize: vertical;
   min-width: 0;
-  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  font: 0.75rem/1.5 var(--font-mono, ui-monospace, monospace);
   white-space: pre;
   overflow: auto;
 }
 .evaluator-field {
-  margin-right: 4px;
+  margin-right: 0.25rem;
 }
 .evaluator-decision {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 .evaluator-runs {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .evaluator-runs > li {
   display: grid;
-  gap: 6px;
-  padding: 10px;
+  gap: 0.375rem;
+  padding: 0.625rem;
   border: 1px solid var(--color-line);
   border-radius: 8px;
   min-width: 0;
@@ -1207,11 +1182,11 @@
 .evaluator-run-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: baseline;
 }
 .evaluator-progress {
-  height: 6px;
+  height: 0.375rem;
   border-radius: 3px;
   background: var(--color-line);
   overflow: hidden;

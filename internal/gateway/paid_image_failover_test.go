@@ -32,6 +32,7 @@ func paidImageFixture(t *testing.T, protocol, model string, first http.HandlerFu
 	for i := range c.Providers {
 		c.Providers[i].Protocol, c.Providers[i].APIKeyEnv, c.Providers[i].Auth = protocol, "TEST_IMAGE_KEY", nil
 		c.Models[0].Targets[i].Model = model
+		addTestMediaPrices(c, c.Providers[i].ID, "per_image", model)
 	}
 	c.Models[0].Capabilities = []string{"images"}
 	return s, &second
@@ -134,6 +135,7 @@ func TestBFLPollRunsInsideTheDestinationSlot(t *testing.T) {
 	c.Providers[0].Protocol, c.Providers[0].APIKeyEnv, c.Providers[0].Auth = "bfl", "TEST_BFL_KEY", nil
 	c.Models[0].Capabilities = []string{"images"}
 	c.Models[0].Targets[0].Model = "flux-pro-1.1"
+	addTestMediaPrices(c, "a", "per_image", "flux-pro-1.1")
 	c.Features["destination_limits"] = true
 	c.Models[0].Targets[0].Admission = &config.TargetAdmission{MaxConcurrency: 1, QueueCapacity: 1, QueueTimeout: "5s"}
 	done := make(chan int, 1)
@@ -192,6 +194,7 @@ func TestReplicateWaitFitsTheHeaderTimeout(t *testing.T) {
 	c.Providers[0].Protocol, c.Providers[0].Auth = "replicate", nil
 	c.Models[0].Capabilities = []string{"images"}
 	c.Models[0].Targets[0].Model = "owner/model"
+	addTestMediaPrices(c, "a", "per_image", "owner/model")
 	if got := jsonCall(s, "/v1/images/generations", `{"model":"public","prompt":"x"}`); got.Code != 200 || prefer.Load() != "" {
 		t.Fatalf("%d prefer=%q", got.Code, prefer.Load())
 	}

@@ -4,83 +4,71 @@
      16px, as on every other page (the explanation panels are 13px). */
   font-size: var(--font-size-xs);
 }
-.entitlements-explanation {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 18px;
-  margin-bottom: 24px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--color-primary-a14);
-  color: var(--muted);
-}
-.entitlements-explanation svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--color-primary);
-}
-.entitlements-explanation p {
-  margin: 0;
-  line-height: 1.65;
-}
 .entitlement-section,
 .entitlement-editor {
-  margin: 24px 0 0;
-  padding: 22px;
+  padding: var(--density-gap);
   min-width: 0;
 }
 .entitlement-section-header {
   display: flex;
-  gap: 18px;
+  gap: 1.125rem;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 18px;
+  margin-bottom: 1.125rem;
 }
 .entitlement-section-header h2,
 .entitlement-editor h2 {
-  font-size: 18px;
-  margin: 0 0 10px;
+  font-size: 1.125rem;
+  margin: 0 0 0.625rem;
 }
 .entitlement-section-header p {
   color: var(--muted);
   margin: 0;
   line-height: 1.6;
 }
-.entitlement-section .table-scroll {
-  max-width: 100%;
-}
 .entitlement-section .data-table {
-  min-width: 740px;
+  min-width: 0;
+  table-layout: fixed;
 }
-.entitlement-section td code {
-  display: block;
-  margin-top: 6px;
+.entitlement-section .data-table :is(th, td) {
+  white-space: normal;
   overflow-wrap: anywhere;
+  padding: var(--density-row-y) 0.375rem;
+}
+.entitlement-section .data-table :is(th, td):last-child {
+  width: 6rem;
+  text-align: right;
+}
+.entitlement-section td small {
+  display: block;
+  color: var(--color-text-faint);
+}
+.entitlement-editor > .more-section {
+  margin-bottom: 0.75rem;
 }
 .entitlement-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .entitlement-editor-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 18px 0;
+  gap: 1rem;
+  margin: 1.125rem 0;
 }
 .entitlement-editor label:not(.entitlement-checkbox) {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   color: var(--muted);
 }
 .entitlement-editor input:not([type="checkbox"]),
 .entitlement-editor select {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
-  padding: 10px 12px;
+  min-height: 3rem;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -102,14 +90,14 @@
 .entitlement-editor fieldset {
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 14px;
-  margin-bottom: 16px;
+  padding: 0.875rem;
+  margin-bottom: 1rem;
 }
 .entitlement-checkbox {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 10px 0;
+  gap: 0.625rem;
+  margin: 0.625rem 0;
 }
 .entitlement-checkbox input {
   flex: none;
@@ -127,17 +115,17 @@
   }
   .entitlement-section,
   .entitlement-editor {
-    padding: 16px;
+    padding: 1rem;
   }
 }
 .entitlement-feature-filters {
   display: grid;
   grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 0.75rem;
 }
 .entitlement-feature-filters label {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
   color: var(--muted);
 }
@@ -145,8 +133,8 @@
 .entitlement-feature-filters select {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
-  padding: 10px 12px;
+  min-height: 2.5rem;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -155,19 +143,19 @@
 }
 .entitlement-feature-count {
   color: var(--muted);
-  margin: 14px 0;
+  margin: 0.875rem 0;
 }
 .entitlement-feature-list,
 .entitlement-right-list {
-  max-height: 430px;
+  max-height: 26.875rem;
   overflow-y: auto;
 }
 .entitlement-feature-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
-  padding: 14px 0;
+  gap: 1rem;
+  padding: 0.875rem 0;
   border-top: 1px solid var(--border);
   min-width: 0;
 }
@@ -179,7 +167,7 @@
   overflow-wrap: anywhere;
 }
 .entitlement-feature-row p {
-  margin: 8px 0;
+  margin: 0.5rem 0;
   line-height: 1.6;
   color: var(--muted);
 }
@@ -189,15 +177,15 @@
 .entitlement-feature-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  flex: 0 0 210px;
+  gap: 0.375rem;
+  flex: 0 0 13.125rem;
   justify-content: flex-end;
 }
 .entitlement-feature-badges span {
   border: 1px solid var(--border);
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .entitlement-right-filters {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -205,18 +193,18 @@
 .entitlement-editor label.entitlement-right-option {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 0.625rem;
   margin: 0;
-  padding: 12px 0;
+  padding: 0.75rem 0;
   border-top: 1px solid var(--border);
 }
 .entitlement-right-option input {
   flex: none;
-  margin-top: 4px;
+  margin-top: 0.25rem;
 }
 .entitlement-right-option > span {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
 }
 .entitlement-right-option small {
@@ -228,7 +216,7 @@
   }
   .entitlement-feature-row {
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
   }
   .entitlement-feature-badges {
     flex: auto;

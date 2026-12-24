@@ -27,7 +27,7 @@ A chat question that was already answered can come back from the cache, without 
 | --- | --- |
 | What it does | Turns on the per-alias chat answer cache: exact, or by meaning of the last user message through an embeddings alias |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with an enabled `semantic_cache` policy answers repeated questions from the cache; a hit records no new tokens; each miss with `embedding_model` costs one extra embedding; answers are stored encrypted in PostgreSQL (or in Redis with `distributed_semantic_cache`) |
 | When off | Chat requests proceed without the cache and carry no `X-Gateway-Cache` header; `GET` and `DELETE /api/v1/admin/semantic-cache` answer `404 feature_disabled` |
 | Requires | A `semantic_cache` policy on a chat alias that is not auto-routed; PostgreSQL, or the Redis cache backend with `distributed_semantic_cache`; an embeddings alias only for matching by meaning |
@@ -198,7 +198,7 @@ The `share` field is in YAML, the model API (`semantic_cache.share`) and the con
 | --- | --- |
 | What it does | Applies the exact chat cache rules below to every chat cache policy, exact or semantic |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Keys begin with the organization and team and cover the whole normalized request; a client may ask a shorter lifetime; a hit has a known valuation of zero and is logged as `chat_cache_hit`; a new key space starts, so entries stored before are not read |
 | When off | The cache works as described in the sections above; a hit is valued `unknown/cache_hit`; `X-Gateway-Cache-TTL` and `cache.ttl` do not apply |
 | Requires | `semantic_cache` |
@@ -216,7 +216,7 @@ features:
 | --- | --- |
 | What it does | Lets a chat cache policy share answers past the team with `semantic_cache.share` |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `share: organization` serves every team of the caller's organization and `share: all` every organization; a shared bucket also shares its trimming and tells one tenant that another asked the same thing |
 | When off | `share` is saved but ignored, and every key begins with the organization and team |
 | Requires | `exact_chat_cache` (which requires `semantic_cache`) |
@@ -308,7 +308,7 @@ There are two ways to make a request cache-only, both behind the operator flag `
 | --- | --- |
 | What it does | Honors `Cache-Control: only-if-cached` on a request and `cache_only` on a key: the answer comes from the chat answer cache or is a `504` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A cache-only request that finds an answer gets it as any hit; one that finds none gets `504 cache_miss_only_if_cached` and no provider is called, so it has no provider cost; rate limits, concurrency, quota admission and input guardrails still apply |
 | When off | `only-if-cached` is ignored and the request is served as any other; a key's stored `cache_only` is kept but not read |
 | Requires | `semantic_cache`; to get hits, a `semantic_cache` policy on the alias |
@@ -464,7 +464,7 @@ A cache group is not the Redis `cache_backend.namespace`. The namespace is one o
 | --- | --- |
 | What it does | Honors `X-Gateway-Cache-Group`, the body field `cache.group` and `cache_group` on a key: the request reads and writes the chat answer cache in that group alone |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request in a group never reads the default space or another group, and a request without a group never reads a group; an invalid name answers `400`; `DELETE /api/v1/admin/semantic-cache?team=&group=` purges one group. No extra provider cost |
 | When off | The header, the body field and a key's stored `cache_group` are not read, and every request uses the default space as before; a purge with `team` or `group` answers `404 feature_disabled` |
 | Requires | `semantic_cache`; to get hits, a `semantic_cache` policy on the alias |
@@ -606,7 +606,7 @@ The number is a measurement, not an estimate. The call's usage and cost are kept
 | --- | --- |
 | What it does | Stores each chat answer with the tokens, the valued cost and the latency of the call that produced it, and records them on every hit as what the hit saved, apart from spend |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A stored answer carries up to 1 KiB more, sealed with it. A hit's usage event records the saved cost, tokens and latency; the usage query, the request journey, request events and three counters show them. A hit still spends nothing. No extra provider call |
 | When off | Answers are stored without the record, hits record no saving, and the saving metrics of the usage query answer `400 feature_disabled`. Savings recorded earlier stay in the database |
 | Requires | `semantic_cache`. A saved cost also needs [`usage_valuation`](/docs/features/usage-valuation/#usage_valuation-flag) and a price for the model when the answer is stored; without them the saved cost is unknown |
@@ -739,7 +739,7 @@ When you run Redis for the [exact cache](/docs/operate/cache-backends/), you can
 | --- | --- |
 | What it does | Keeps the chat answer cache in the configured Redis cache backend instead of PostgreSQL |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every replica on the same Redis namespace shares hits and PostgreSQL carries no chat cache reads or writes; the shared cache starts empty; a boot with the flag on checks the connection and refuses to start if it fails |
 | When off | The chat cache uses PostgreSQL; Redis entries expire with their TTL |
 | Requires | `semantic_cache` and a **Redis** `cache_backend`; memory and Memcached are refused at load and on every flag or backend change |

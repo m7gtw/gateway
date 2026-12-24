@@ -14,7 +14,7 @@ The gateway extracts the text of PDFs and images as markdown, page by page, with
 | --- | --- |
 | What it does | Serves document OCR at `/v1/ocr` (Mistral OCR shape) through models with the `ocr` capability; documents by https or data URL |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /v1/ocr` is served, with quota and ledger as for other inference |
 | When off | `POST /v1/ocr` answers `404 feature_disabled` |
 | Requires | nothing else |

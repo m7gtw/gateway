@@ -44,7 +44,7 @@ Both flags default to `false`.
 | --- | --- |
 | What it does | Enforces the restrictive authorization profile bound to a named console user |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A bound user's effective permissions are the base role's, narrowed to the role's `permissions`, on every request |
 | When off | Definitions and bindings are kept and can be staged; a bound user is denied rather than given the full built-in role (caution below) |
 | Requires | `console_users` and `granular_rbac`, else startup fails with `custom_roles requires console_users and granular_rbac` |
@@ -63,7 +63,7 @@ features:
 | --- | --- |
 | What it does | The administrative API and console writers for definitions and bindings ([administrative API](#administrative-api)) |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A built-in global administrator creates, edits, assigns, clears and adopts definitions and bindings |
 | When off | `GET /api/v1/admin/custom-roles` still reads; every writer answers `404 feature_disabled` "Custom role management is disabled" |
 | Requires | `ui`, `console_users` and `granular_rbac`, else startup fails with `custom_roles_management requires ui, console_users and granular_rbac`; [`console_users`](/docs/features/access-control/#console_users-flag) needs PostgreSQL |

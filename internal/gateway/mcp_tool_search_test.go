@@ -63,6 +63,7 @@ func toolSearchFixture(t *testing.T, embeddings http.Handler) (*Server, *bytes.B
 	c.Keys[0].Team = "platform"
 	c.Keys[0].AllowedModels = []string{"public", "embed"}
 	c.Models = append(c.Models, config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "embedder"}}})
+	addTestTextPrices(c, "a", "embedder")
 	weather, hr, finance := upstream.URL+"/weather", upstream.URL+"/hr", upstream.URL+"/finance"
 	c.MCP = []config.MCPServer{
 		{ID: "weather", Name: "Weather", URL: weather, Transport: "streamable_http", Scopes: []string{"team:platform"}},

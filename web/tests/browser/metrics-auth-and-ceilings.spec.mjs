@@ -1,11 +1,13 @@
+import { fillKeyPrincipal } from "./form-dialog.mjs";
+import { keySetting, openKeySettings } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // With metrics_auth on, a global administrator can create a key with
 // the metrics:read scope for the Prometheus scrape; a team administrator
 // never sees the option. A Vertex AI connection edits its static request
 // labels as name: value lines.
-async function openKeys(page, role, features = {}) {
+async function openKeys(page, role, features = {}, { create = true } = {}) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const config = structuredClone(fixtures.config);
   Object.assign(config.features, features);
@@ -54,7 +56,8 @@ async function openKeys(page, role, features = {}) {
   });
   if (await nav.isVisible()) await nav.click();
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page.getByRole("button", { name: "Create key", exact: true }).click();
+  if (create)
+    await page.getByRole("button", { name: "Create key", exact: true }).click();
   return () => created;
 }
 
@@ -63,18 +66,19 @@ test("metrics:read is offered to global administrators with metrics_auth on", as
 }) => {
   const created = await openKeys(page, "admin", { metrics_auth: true });
   const form = page.locator(".identity-form");
-  const scope = form.getByLabel(/Metrics scrape \(metrics:read\)/);
+  await openFold(form, "Access");
+  const scope = form.getByRole("checkbox", { name: /^Metrics scrape/ });
   await expect(scope).toBeVisible();
   await scope.check();
   await expect(form.locator(".identity-form-foot")).toContainText(
     "metrics:read",
   );
-  await form.getByLabel("Alias", { exact: true }).fill("Prometheus scrape");
-  await form.getByLabel("Principal", { exact: true }).fill("Prometheus");
-  await form.getByLabel("Team").selectOption(fixtures.teams[0].id);
   await form
-    .getByRole("button", { name: "Generate key", exact: false })
-    .click();
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Prometheus scrape");
+  await fillKeyPrincipal(form, "Prometheus");
+  await form.getByLabel("Team").selectOption(fixtures.teams[0].id);
+  await form.getByRole("button", { name: "Create key", exact: true }).click();
   await expect.poll(() => created()?.scopes).toContain("metrics:read");
 });
 
@@ -82,9 +86,11 @@ test("metrics:read is hidden with the flag off and from team administrators", as
   page,
 }) => {
   await openKeys(page, "admin");
+  await openFold(page.locator(".identity-form"), "Access");
   await expect(page.getByLabel(/Metrics scrape/)).toHaveCount(0);
   await page.unroute("**/api/v1/admin/**");
   await openKeys(page, "team_admin", { metrics_auth: true });
+  await openFold(page.locator(".identity-form"), "Access");
   await expect(page.getByLabel(/Metrics scrape/)).toHaveCount(0);
 });
 
@@ -95,7 +101,7 @@ test("request ceilings of a key are read and saved from the key list", async ({
 }) => {
   const key = fixtures.keys[0];
   let saved;
-  await openKeys(page, "admin", { request_ceilings: true });
+  await openKeys(page, "admin", { request_ceilings: true }, { create: false });
   // Registered after the fixture routes, so it answers first.
   await page.route(
     `**/api/v1/admin/keys/${key.id}/request-ceiling`,
@@ -132,11 +138,8 @@ test("request ceilings of a key are read and saved from the key list", async ({
       });
     },
   );
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: `Request ceilings of ${key.alias}` })
+  await keySetting(await openKeySettings(page, key.alias), "Request ceilings")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const panel = page.getByRole("region", {
     name: `Request ceilings of ${key.alias}`,

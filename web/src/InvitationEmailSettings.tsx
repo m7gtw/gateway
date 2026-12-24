@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { Mail, RotateCcw, Save, Send } from "lucide-react";
 import { api, type Config } from "./api";
@@ -154,9 +155,22 @@ export function InvitationEmailSettings({
       aria-label="Invitation e-mail settings"
     >
       <div className="panel-head">
-        <h3>
-          <Mail size={16} /> Invitation e-mail
-        </h3>
+        <div className="heading-with-help">
+          <h3>
+            <Mail size={16} /> Invitation e-mail
+          </h3>
+          <Help>
+            Invitations with an e-mail address are sent over SMTP. The message
+            carries only the single-use link, never a key or password; the mail
+            system can read that link, so keep expiry short.
+            {envelope?.sso_only &&
+              " Single sign-on is configured: an invitation only pre-provisions the user, who signs in through SSO."}
+            {envelope?.sso_only &&
+              (envelope.trust.require_verified_email === false
+                ? " The claim accepts a sign-in without a verified e-mail (require_verified_email: false in YAML)."
+                : " The claim needs a verified e-mail from the identity provider (require_verified_email, set in YAML).")}
+          </Help>
+        </div>
         <span>
           {envelope
             ? envelope.source === "none"
@@ -165,17 +179,7 @@ export function InvitationEmailSettings({
             : "Loading"}
         </span>
       </div>
-      <p>
-        Invitations with an e-mail address are sent over SMTP. The message
-        carries only the single-use link, never a key or password; the mail
-        system can read that link, so keep expiry short.
-        {envelope?.sso_only &&
-          " Single sign-on is configured: an invitation only pre-provisions the user, who signs in through SSO."}
-        {envelope?.sso_only &&
-          (envelope.trust.require_verified_email === false
-            ? " The claim accepts a sign-in without a verified e-mail (require_verified_email: false in YAML)."
-            : " The claim needs a verified e-mail from the identity provider (require_verified_email, set in YAML).")}
-      </p>
+
       {envelope?.error && (
         <div className="identity-message" role="alert">
           {envelope.error}

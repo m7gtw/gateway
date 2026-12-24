@@ -15,7 +15,7 @@ A flag whose dependency is off makes the configuration invalid, and the gateway 
 | --- | --- |
 | What it does | Turns on four independent stream clocks; each new request snapshots its first-byte, idle, maximum duration and client-write limits |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A streaming operation is bounded by the [four clocks](#four-clocks) instead of `network.request_timeout`; a model can override them with `models[].stream_timeouts` |
 | When off | Streaming keeps the `network.request_timeout` deadline (default `2m`); clock values stay in the configuration but are inactive, and Infrastructure shows Disabled |
 | Requires | Nothing else |
@@ -32,7 +32,7 @@ features:
 | --- | --- |
 | What it does | Lets a client lower its own deadlines with `X-Gateway-Timeout-Ms` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A whole number from 1 to 86400000 lowers the buffered deadline or the enabled stream ceilings, never extends them; any other value answers `400 invalid_request` ("X-Gateway-Timeout-Ms must be a whole number of milliseconds from 1 to 86400000"); the header is never forwarded to the provider |
 | When off | The header is ignored, valid or invalid |
 | Requires | Nothing else |
@@ -49,7 +49,7 @@ features:
 | --- | --- |
 | What it does | Turns on a versioned, audited override of the network stream clocks for new requests, from the console and the API |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Providers → Resilience** and `GET`/`PUT`/`DELETE /api/v1/admin/stream-timeouts` read and write a PostgreSQL override; see [Runtime editor](#runtime-editor) |
 | When off | The three routes answer `404 feature_disabled` ("Stream timeout management is disabled"); clocks change only in the YAML, and only the YAML applies; a saved console override stays stored, untouched, and applies again when the flag is turned back on |
 | Requires | `stream_timeouts` and `ui` (otherwise `stream_timeout_management requires stream_timeouts and ui`), and PostgreSQL (without storage the routes answer `503 storage_unavailable`) |

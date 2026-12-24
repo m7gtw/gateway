@@ -26,11 +26,15 @@ func TestWildcardAliasRoutesAnyProviderModel(t *testing.T) {
 	c := s.config.Load()
 	c.Models = append(c.Models, config.Model{ID: "a/*", Targets: []config.Target{{Provider: "a", Model: "*"}}})
 	c.Keys[0].AllowedModels = []string{"a/*"}
+	addTestTextPrices(c, "a", "meta-llama/Llama-3.3-70B")
 	chat := func(model string) *httptest.ResponseRecorder {
 		return call(s, "POST", "/v1/chat/completions", testToken, `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 	}
 	if got := chat("a/meta-llama/Llama-3.3-70B"); got.Code != 200 || seen != "meta-llama/Llama-3.3-70B" {
 		t.Fatal(got.Code, seen, got.Body.String())
+	}
+	if got := chat("a/unpriced-model"); got.Code != 422 || !strings.Contains(got.Body.String(), "model_price_required") || seen != "meta-llama/Llama-3.3-70B" {
+		t.Fatalf("unpriced wildcard target: %d %s, last dispatched model %q", got.Code, got.Body, seen)
 	}
 	if got := chat("public"); got.Code != 403 {
 		t.Fatal("key outside its wildcard", got.Code)

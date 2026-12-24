@@ -21,6 +21,11 @@ func gitopsFixture(t *testing.T, mode string, prune bool) (*Server, string, stri
 	s.base.Features["admin_model_editor"] = true
 	s.base.GitOps = config.GitOpsConfig{SourceOfTruth: mode, Prune: prune}
 	s.base.DeclaredFeatures = map[string]bool{"ui": true}
+	s.base.ApplyFeatureOverrides(nil)
+	if err := s.base.CaptureSessionKeyring(); err != nil {
+		t.Fatal(err)
+	}
+	addTestTextPrices(s.base, "a", "console-model", "other")
 	s.SetStore(db, 0)
 	ctx := context.Background()
 	// Console rows written while the database was the source of truth: an
@@ -144,6 +149,7 @@ func TestGitOpsConfigurationAndAuthorization(t *testing.T) {
 		}
 	}
 	s, cookie := adminFixture(t)
+	s.config.Load().Features["gitops_source_of_truth"] = false
 	if got := adminGet(s, "/api/v1/admin/source-of-truth", cookie); got.Code != 404 {
 		t.Fatalf("flag off %d", got.Code)
 	}

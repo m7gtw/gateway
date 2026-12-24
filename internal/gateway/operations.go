@@ -104,7 +104,7 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		if !s.inferenceEnabled(w, r, op.capability) {
 			return
 		}
-		k := s.callerFor(w, r, "route:"+op.capability)
+		k := s.callerForInference(w, r, "route:"+op.capability)
 		if k == nil {
 			return
 		}
@@ -258,7 +258,10 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 			modelForbidden(w, r, k, alias)
 			return
 		}
-		model, _ := s.current(r).ResolveModel(alias)
+		model, resolved := s.resolveProbeModel(w, r, alias)
+		if !resolved {
+			return
+		}
 		if model == nil || model.Disabled {
 			problem(w, 404, "model_not_found", "Unknown model")
 			return
@@ -564,7 +567,11 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 		if !s.prepareQuota(w, r, model, dialect, quotaPayload) {
 			return
 		}
-		if !s.beginDurableUsage(w, r) {
+		receiptPayload := quotaPayload
+		if op.capability == "image_edits" {
+			receiptPayload = edit.summary()
+		}
+		if !s.beginDurableUsage(w, r, model, dialect, receiptPayload) {
 			return
 		}
 		cacheStarted := spanNow(r)
@@ -866,6 +873,14 @@ func (s *Server) operation(declared operation) http.HandlerFunc {
 			parent := telemetry.FromContext(ctx)
 			attempt := parent.Child()
 			started := time.Now()
+			if !s.admitTargetPrice(r, alias, target, op.capability) {
+				if nextTarget {
+					skipped = i
+					continue
+				}
+				modelPriceRequired(w, alias)
+				return
+			}
 			releaseDestination, admissionErr := s.acquireDestination(ctx, s.current(r), target, provider)
 			if admissionErr != nil {
 				if nextTarget && ctx.Err() == nil {

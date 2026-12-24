@@ -1,5 +1,6 @@
 import "./latencyRouting.css";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 /** Mirrors the server's prompt compression validation. */
 export function promptCompressionError(model: Model): string {
@@ -36,19 +37,21 @@ export function ModelCompressionFields({
       className="target-routing latency-policy"
       aria-label="Prompt compression policy"
     >
-      <legend>Prompt compression</legend>
-      <p>
-        Conservative: extra empty lines in prose (text with code fences,
-        indented lines or diffs is left whole) and a message that repeats the
-        one just before it word for word. Lines are never edited; system, tool,
-        JSON, image and other non-text messages are never touched; nothing is
-        summarized.
-      </p>
-      <small>
-        {enabled
-          ? "Global prompt compression enabled"
-          : "Global prompt compression disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Prompt compression
+        <Help>
+          Conservative: extra empty lines in prose (text with code fences,
+          indented lines or diffs is left whole) and a message that repeats the
+          one just before it word for word. Lines are never edited; system,
+          tool, JSON, image and other non-text messages are never touched;
+          nothing is summarized.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Global prompt compression disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -87,10 +90,10 @@ export function ModelCompressionFields({
               }
             />
           </label>
-          <small>
+          <Help>
             0 compresses every eligible request. Answers report the effect in
             X-Gateway-Prompt-Compression (bytes before and after).
-          </small>
+          </Help>
           {error && <p role="alert">{error}</p>}
         </>
       )}

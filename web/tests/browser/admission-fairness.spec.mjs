@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 function routingStatus() {
   return {
@@ -148,10 +149,11 @@ for (const width of [1440, 390])
       )
       .toBe(true);
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Routing and health",
+    );
     await page.getByLabel("Configure destination admission").first().check();
     const fair = page.getByLabel("Tenant fairness").first();
     await fair.getByLabel("Share the queue fairly across tenants").check();
@@ -161,9 +163,9 @@ for (const width of [1440, 390])
       .fill("org-gold=3\norg-silver=2");
     await expect
       .poll(() =>
-        page
-          .locator(".editor")
-          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+          (e) => e.scrollWidth <= e.clientWidth + 1,
+        ),
       )
       .toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
@@ -188,10 +190,11 @@ for (const width of [1440, 390])
 test("fairness flag off hides the editor fields", async ({ page }) => {
   await open(page, { enabled: false });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   await page.getByLabel("Configure destination admission").first().check();
   await expect(page.getByLabel("Tenant fairness")).toHaveCount(0);
 });

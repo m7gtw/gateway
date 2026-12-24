@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 for (const width of [1440, 390])
   for (const mode of ["denied", "malformed"])
     test(`license safe status activation and ${mode} ${width}`, async ({
@@ -65,6 +65,7 @@ for (const width of [1440, 390])
       await page
         .getByRole("button", { name: "Settings & sources", exact: true })
         .click();
+      await openSettingsGroup(page, "Settings");
       if (await nav.isVisible()) {
         await expect(nav).toHaveAttribute("aria-expanded", "false");
         await expect
@@ -123,6 +124,7 @@ for (const width of [1440, 390])
         .locator(".sidebar nav")
         .getByRole("button", { name: "Settings & sources", exact: true })
         .click();
+      await openSettingsGroup(page, "Settings");
       await expect(page.getByLabel("Enterprise license key")).toHaveValue("");
       expect(fail).toBe(true);
     });
@@ -186,6 +188,7 @@ for (const width of [1440, 390])
         .locator(".sidebar nav")
         .getByRole("button", { name: "Settings & sources", exact: true })
         .click();
+      await openSettingsGroup(page, "Settings");
       const panel = page.getByRole("region", { name: "Enterprise license" });
       await expect(panel).toContainText("Status: valid · Source: yaml");
       await expect(panel).toContainText("Read only");
@@ -266,6 +269,7 @@ for (const width of [1440, 390])
         .locator(".sidebar nav")
         .getByRole("button", { name: "Settings & sources", exact: true })
         .click();
+      await openSettingsGroup(page, "Settings");
       if (await nav.isVisible()) {
         await expect(nav).toHaveAttribute("aria-expanded", "false");
         await expect

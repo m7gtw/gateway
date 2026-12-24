@@ -1,3 +1,6 @@
+import { Modal } from "./Modal";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -14,6 +17,7 @@ export function UsageTagsPage({
   csrf: string;
 }) {
   const [snapshot, setSnapshot] = useState<UsageTagSnapshot | null>(null);
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,6 +95,7 @@ export function UsageTagsPage({
         throw new Error("Invalid tag policy response");
       if (!controller.signal.aborted) {
         setSnapshot(value);
+        setEditing(false);
         setDraft(JSON.stringify(value.effective, null, 2));
       }
     } catch (cause) {
@@ -99,34 +104,209 @@ export function UsageTagsPage({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+  function editPolicy() {
+    if (!snapshot) return;
+    setDraft(JSON.stringify(snapshot.effective, null, 2));
+    setEditing(true);
+  }
+
   return (
-    <div className="usage-tags-page">
+    <div className="usage-tags-page usage-tag-admin">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">GOVERNANCE / USAGE METADATA</div>
-          <h1>Usage tags</h1>
-          <p>
-            Define a finite taxonomy for request attribution, with no change to
-            authorization or provider payloads.
-          </p>
-        </div>
+        <PageTitle title="Usage tags">
+          Define the labels clients can use for request attribution. Labels are
+          client declarations and must never carry secrets or drive billing or
+          access decisions.
+        </PageTitle>
+        {enabled && !snapshot && !busy && error && (
+          <button className="primary" onClick={() => setReload((v) => v + 1)}>
+            Refresh tag policy
+          </button>
+        )}
+        {writable && snapshot && (
+          <button className="primary" onClick={editPolicy} disabled={busy}>
+            Edit tag policy
+          </button>
+        )}
       </div>
-      {!enabled ? (
-        <section className="panel">
-          <h2>
-            {config?.features.usage_tags
-              ? "Global administrator access required"
-              : "Usage tags are disabled"}
-          </h2>
-          <p>
-            Taxonomy management is separate from authorized historical usage
-            filters.
-          </p>
-        </section>
-      ) : (
-        <section className="panel usage-tag-policy">
-          <header>
+      {!enabled && (
+        <p>
+          {config?.features.usage_tags
+            ? "Global administrator access required"
+            : "Usage tags are disabled"}
+        </p>
+      )}
+      {!(enabled && snapshot && writable && editing) && error && (
+        <p role="alert" className="insight-error">
+          Tag policy unavailable: {error}
+        </p>
+      )}
+      {enabled && !snapshot && busy && (
+        <p role="status">Loading tag taxonomy…</p>
+      )}
+      {enabled && snapshot && (
+        <>
+          {writable && editing && (
+            <Modal
+              title="Edit tag policy"
+              onClose={() => setEditing(false)}
+              busy={busy}
+            >
+              {error && (
+                <p role="alert" className="identity-message">
+                  {error}
+                </p>
+              )}
+              <section className="usage-tag-policy">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void save();
+                  }}
+                >
+                  <div className="field-with-help">
+                    <label>
+                      Allowed values policy JSON
+                      <textarea
+                        aria-label="Allowed values policy JSON"
+                        rows={8}
+                        autoFocus
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        disabled={!writable || busy}
+                        spellCheck={false}
+                      />
+                    </label>
+                    <Help>
+                      Up to 16 names, 32 unique values each, 1–64 ASCII slug
+                      characters; policy JSON up to 16 KiB. An empty
+                      allowed_values object accepts no nonempty request tags.
+                      Optional defaults_by_team, defaults_by_model and
+                      defaults_by_key map IDs to 1–8 permitted labels per scope.
+                      Values apply in team, model, key, then client order.
+                      Scoped defaults require usage_tag_scoped_defaults. The
+                      usage_tag_defaults flag controls application, while
+                      disabled defaults stay editable. An empty request object
+                      keeps defaults. For example:
+                      <code>
+                        {
+                          '{"allowed_values":{"environment":["production"]},"defaults_by_team":{"team_id":{"environment":"production"}}}'
+                        }
+                      </code>
+                    </Help>
+                  </div>
+
+                  <div className="usage-tag-actions">
+                    <button
+                      type="button"
+                      className="identity-button"
+                      onClick={() => setEditing(false)}
+                      disabled={busy}
+                    >
+                      Cancel
+                    </button>
+                    <button className="primary" disabled={busy} type="submit">
+                      Save tag policy
+                    </button>
+                    <button
+                      className="identity-button"
+                      disabled={busy || snapshot.source !== "console"}
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Restore the YAML tag taxonomy? Historical events stay unchanged.",
+                          )
+                        )
+                          void save(true);
+                      }}
+                    >
+                      Revert tag policy to YAML
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </Modal>
+          )}
+          <section
+            className="panel usage-tag-policy"
+            data-records
+            aria-label="Allowed request labels"
+          >
             <h2>Allowed request labels</h2>
+            {Object.keys(snapshot.effective.allowed_values).length ? (
+              <div className="usage-tag-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Tag</th>
+                      <th scope="col">Allowed values</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(snapshot.effective.allowed_values).map(
+                      ([name, values]) => (
+                        <tr key={name}>
+                          <td>
+                            <strong>{name}</strong>
+                            <small>{values.length} values</small>
+                          </td>
+                          <td>
+                            {values.length <= 3 ? (
+                              values.join(", ")
+                            ) : (
+                              <details className="feature-group">
+                                <summary>
+                                  {values.slice(0, 2).join(", ")} +
+                                  {values.length - 2} more
+                                </summary>
+                                <p>{values.join(", ")}</p>
+                              </details>
+                            )}
+                          </td>
+                          <td>
+                            <span className="status-on">Allowed</span>
+                          </td>
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p>No request labels are configured.</p>
+            )}
+          </section>
+          <details className="feature-group panel usage-tag-policy">
+            <summary>Tag policy and request metadata</summary>
+            <div className="usage-tag-facts">
+              <span>Source: {snapshot.source}</span>
+              <span>Global configuration v{snapshot.version}</span>
+              <span>
+                Team defaults:{" "}
+                {config?.features.usage_tag_defaults ? "Enabled" : "Disabled"}
+              </span>
+              <span>
+                {Object.keys(snapshot.effective.defaults_by_team ?? {}).length}{" "}
+                / 128 team defaults
+              </span>
+              <span>
+                Model and key defaults:{" "}
+                {config?.features.usage_tag_scoped_defaults
+                  ? "Enabled"
+                  : "Disabled"}{" "}
+                ·{" "}
+                {Object.keys(snapshot.effective.defaults_by_model ?? {}).length}{" "}
+                / 128 models ·{" "}
+                {Object.keys(snapshot.effective.defaults_by_key ?? {}).length} /
+                256 keys
+              </span>
+              <span>
+                {Object.keys(snapshot.effective.allowed_values).length} / 16
+                names
+              </span>
+            </div>
             <button
               className="identity-button"
               disabled={busy}
@@ -134,145 +314,32 @@ export function UsageTagsPage({
             >
               Refresh tag policy
             </button>
-          </header>
-          <p>
-            Clients may declare permitted values; tags do not prove their
-            origin. Never use these labels for billing, access decisions, or
-            secrets.
-          </p>
-          {snapshot && (
-            <>
-              <div className="usage-tag-facts">
-                <span>Source: {snapshot.source}</span>
-                <span>Global configuration v{snapshot.version}</span>
-                <span>
-                  Team defaults:{" "}
-                  {config?.features.usage_tag_defaults ? "Enabled" : "Disabled"}
+            <details className="feature-group">
+              <summary>Effective policy JSON</summary>
+              <pre aria-label="Effective tag policy JSON">
+                {JSON.stringify(snapshot.effective, null, 2)}
+              </pre>
+            </details>
+            {!writable && <p>The usage_tag_management feature is disabled.</p>}
+            <h3 aria-label="Explicit request metadata">
+              Explicit request metadata
+              <Help>
+                <span className="help-paragraph">
+                  One header, up to eight pairs and 2 KiB. Unknown labels are
+                  rejected after authentication and admission. The gateway never
+                  forwards this header to a provider or includes it in trace
+                  attributes, metric labels or cache identity.
                 </span>
-                <span>
-                  {
-                    Object.keys(snapshot.effective.defaults_by_team ?? {})
-                      .length
-                  }{" "}
-                  / 128 team defaults
+                <span className="help-paragraph">
+                  Historical tags remain stored when capture is disabled, while
+                  API/UI/CSV projections hide them. Exact filters can query
+                  retired permitted values while the feature is active.
                 </span>
-                <span>
-                  Model and key defaults:{" "}
-                  {config?.features.usage_tag_scoped_defaults
-                    ? "Enabled"
-                    : "Disabled"}{" "}
-                  ·{" "}
-                  {
-                    Object.keys(snapshot.effective.defaults_by_model ?? {})
-                      .length
-                  }{" "}
-                  / 128 models ·{" "}
-                  {Object.keys(snapshot.effective.defaults_by_key ?? {}).length}{" "}
-                  / 256 keys
-                </span>
-                <span>
-                  {Object.keys(snapshot.effective.allowed_values).length} / 16
-                  names
-                </span>
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void save();
-                }}
-              >
-                <label>
-                  Allowed values policy JSON
-                  <textarea
-                    aria-label="Allowed values policy JSON"
-                    rows={12}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    disabled={!writable || busy}
-                    spellCheck={false}
-                  />
-                </label>
-                <p>
-                  Up to 16 names, 32 unique values each, 1–64 ASCII slug
-                  characters; policy JSON up to 16 KiB. An empty allowed_values
-                  object accepts no nonempty request tags.
-                </p>
-                <p>
-                  Optional defaults_by_team maps authenticated team IDs to 1–8
-                  permitted labels each (up to 128 teams within the same 16 KiB
-                  policy). Names are not IDs. References may remain latent until
-                  that team exists; they never grant access. Explicit client
-                  values override defaults; an empty object does not clear them.
-                </p>
-                <pre>
-                  {
-                    '{"allowed_values":{"environment":["production","staging"]},"defaults_by_team":{"team_generated_id":{"environment":"production"}}}'
-                  }
-                </pre>
-                <p>
-                  Optional defaults_by_model (model alias IDs, up to 128) and
-                  defaults_by_key (key IDs, up to 256) add 1–8 permitted labels
-                  each on top of the team defaults. Precedence, lowest first:
-                  team, model, key, then the request&apos;s X-Gateway-Tags
-                  header. They need the usage_tag_scoped_defaults flag; with it
-                  off the server refuses to save them.
-                </p>
-                <p>
-                  The usage_tag_defaults flag controls application. Disabled
-                  defaults stay validated and editable without changing
-                  historical requests. Defaults are labels, not verified billing
-                  attribution.
-                </p>
-                <div className="usage-tag-actions">
-                  {writable && (
-                    <>
-                      <button className="primary" disabled={busy} type="submit">
-                        Save tag policy
-                      </button>
-                      <button
-                        className="identity-button"
-                        disabled={busy || snapshot.source !== "console"}
-                        type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Restore the YAML tag taxonomy? Historical events stay unchanged.",
-                            )
-                          )
-                            void save(true);
-                        }}
-                      >
-                        Revert tag policy to YAML
-                      </button>
-                    </>
-                  )}
-                  {!writable && (
-                    <p>The usage_tag_management feature is disabled.</p>
-                  )}
-                </div>
-              </form>
-              <h3>Explicit request metadata</h3>
-              <pre>{'X-Gateway-Tags: {"environment":"production"}'}</pre>
-              <p>
-                One header, up to eight pairs and 2 KiB. Unknown labels are
-                rejected after authentication and admission. The gateway never
-                forwards this header to a provider or includes it in trace
-                attributes, metric labels or cache identity.
-              </p>
-              <p>
-                Historical tags remain stored when capture is disabled, while
-                API/UI/CSV projections hide them. Exact filters can query
-                retired permitted values while the feature is active.
-              </p>
-            </>
-          )}
-          {error && (
-            <p role="alert" className="insight-error">
-              Tag policy unavailable: {error}
-            </p>
-          )}
-          {busy && !snapshot && <p>Loading tag taxonomy…</p>}
-        </section>
+              </Help>
+            </h3>
+            <pre>{'X-Gateway-Tags: {"environment":"production"}'}</pre>
+          </details>
+        </>
       )}
     </div>
   );

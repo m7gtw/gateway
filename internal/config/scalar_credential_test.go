@@ -6,7 +6,7 @@ import (
 )
 
 func TestScalarCredentialHTTPFieldValueAdmission(t *testing.T) {
-	c := &Config{Version: 1, Keys: []Key{{ID: "test", Kind: "virtual", Principal: "test", SHA256: strings.Repeat("aa", 32), AllowedModels: []string{"model"}}}, Models: []Model{{ID: "model", Targets: []Target{{Provider: "legacy", Model: "synthetic"}}}}, Providers: []Provider{{ID: "legacy", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "SCALAR_BOOT_SECRET"}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "test", Kind: "virtual", Principal: "test", SHA256: strings.Repeat("aa", 32), AllowedModels: []string{"model"}}), Models: []Model{{ID: "model", Targets: []Target{{Provider: "legacy", Model: "synthetic"}}}}, Providers: []Provider{{ID: "legacy", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "SCALAR_BOOT_SECRET"}}}
 	t.Setenv("SCALAR_BOOT_SECRET", "synthetic")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)

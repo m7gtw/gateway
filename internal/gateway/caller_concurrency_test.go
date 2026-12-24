@@ -103,6 +103,7 @@ func concurrencyFixture(t *testing.T, policies ...config.RatePolicy) (*Server, *
 	hash := sha256.Sum256([]byte(secondConcurrencyToken))
 	c.Keys = append(c.Keys, config.Key{ID: "second", Principal: "app2", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), Team: "t1", AllowedModels: []string{"public"}, Scopes: []string{"route:*"}})
 	c.Models = append(c.Models, config.Model{ID: "big", Targets: []config.Target{{Provider: "a", Model: "big"}}})
+	addTestTextPrices(c, "a", "big")
 	c.RatePolicies = policies
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { u.unblock(); srv.Close() })
@@ -301,6 +302,7 @@ func TestConcurrencyKeyAndTeamCapsBothApply(t *testing.T) {
 func TestConcurrencySemanticFallbackDoesNotCountTwice(t *testing.T) {
 	s, c, _, srv := concurrencyFixture(t, config.RatePolicy{ID: "key_cap", Subject: "key", SubjectID: "test", MaxConcurrent: 1})
 	c.Models[0].Targets = []config.Target{{Provider: "a", Model: "small"}}
+	addTestTextPrices(c, "a", "small")
 	c.Models[0].ContextWindowFallback = "big"
 	status, h, body := finished(t, srv, testToken, "public", "hi", false)
 	if status != 200 || h.Get("X-Gateway-Fallback") != "context_window:big" || h.Get("X-Gateway-Fallback-Refused") != "" {

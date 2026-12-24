@@ -53,14 +53,37 @@ func (s *Server) mcpExecutionAccess(w http.ResponseWriter, r *http.Request) (*co
 		// serves it is on; validation keeps every upstream off it then.
 		return s.gatewayToolsAccess(w, r, k)
 	}
-	for _, registry := range c.MCP {
+	if trusted := s.mcpExecutionTrust(r, k, id); trusted != nil {
+		return k, trusted
+	}
+	problem(w, 404, "not_found", "MCP server unavailable")
+	return nil, nil
+}
+
+func (s *Server) mcpExecutionTrust(r *http.Request, k *config.Key, id string) *config.MCPExecutionServer {
+	if trusted, permitted := s.mcpBootExecutionTrust(r, k, id); trusted != nil || !permitted {
+		return trusted
+	}
+	// A console-approved server is trusted only when no boot entry claims the
+	// ID; its grants are the approvals of the reviewed snapshot.
+	if trusted := s.activeManagedTrust(r.Context(), r, id); trusted != nil {
+		for _, grant := range trusted.Tools {
+			if mcpToolAllowed(grant, k) {
+				return trusted
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Server) mcpBootExecutionTrust(r *http.Request, k *config.Key, id string) (*config.MCPExecutionServer, bool) {
+	for _, registry := range s.current(r).MCP {
 		if registry.ID != id || registry.Disabled || registry.Transport != "streamable_http" {
 			continue
 		}
 		for _, scope := range registry.Scopes {
-			if !mcpScopeAllowed(c, k, registry.ID, scope) {
-				problem(w, 404, "not_found", "MCP server unavailable")
-				return nil, nil
+			if !mcpScopeAllowed(s.current(r), k, registry.ID, scope) {
+				return nil, false
 			}
 		}
 		// Trust is taken from immutable boot config, not the mutable registry snapshot.
@@ -69,24 +92,15 @@ func (s *Server) mcpExecutionAccess(w http.ResponseWriter, r *http.Request) (*co
 			if trusted.ID == id && trusted.EndpointURL == registry.URL {
 				for _, grant := range trusted.Tools {
 					if mcpToolAllowed(grant, k) {
-						return k, trusted
+						return trusted, true
 					}
 				}
 			}
 		}
 	}
-	// A console-approved server is trusted only when no boot entry claims the
-	// ID; its grants are the approvals of the reviewed snapshot.
-	if trusted := s.activeManagedTrust(r.Context(), r, id); trusted != nil {
-		for _, grant := range trusted.Tools {
-			if mcpToolAllowed(grant, k) {
-				return k, trusted
-			}
-		}
-	}
-	problem(w, 404, "not_found", "MCP server unavailable")
-	return nil, nil
+	return nil, true
 }
+
 func (s *Server) mcpTools(w http.ResponseWriter, r *http.Request) {
 	op := mcpOp{kind: mcpListTools}
 	if replay := mcpReplayOf(r.Context()); replay != nil && replay.op.kind != mcpCallTool {

@@ -52,7 +52,7 @@ func TestQuotaFinanceReviewRecoveredBilledAmountAndMediaIdempotencePostgres(t *t
 				input, output, measured = 0, 0, &count
 			}
 			generic := store.UsageEvent{At: time.Now().UTC(), KeyID: a.KeyID, Team: a.TeamID, Operation: "chat", Model: a.Model, Provider: a.ProviderID, Status: 200, InputTokens: &input, OutputTokens: &output}
-			if err := db.BeginDurableUsage(ctx, a.ID, generic); err != nil {
+			if err := db.BeginDurableUsage(ctx, a.ID, generic, nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := db.FinalizeDurableUsage(ctx, a.ID, generic, nil, false); err != nil {

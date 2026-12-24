@@ -255,6 +255,7 @@ func TestRequestPolicyUnsupportedParametersRefuseOrDrop(t *testing.T) {
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: srv.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Capabilities = []string{"chat"}
 	c.Models[0].Targets = []config.Target{{Provider: "claude", Model: "claude-test"}}
+	addTestTextPrices(c, "claude", "claude-test")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -355,6 +356,7 @@ func TestRequestPolicyNativeResponsesAndMessages(t *testing.T) {
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: srv.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Capabilities = []string{"messages"}
 	c.Models[0].Targets = []config.Target{{Provider: "claude", Model: "claude-test", MaxOutputTokens: 10, RequestDefaults: map[string]any{"temperature": 0.4, "reasoning_effort": "low"}}}
+	addTestTextPrices(c, "claude", "claude-test")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

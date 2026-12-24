@@ -87,6 +87,11 @@ func TestExactChatCacheTenantScope(t *testing.T) {
 	if got := strings.Join(exactCacheScope(c, u, k, policy), "|"); got != "org:acme|team:blue|key:k1" {
 		t.Fatal(got)
 	}
+	u.projectID = "p1"
+	if got := strings.Join(exactCacheScope(c, u, k, policy), "|"); got != "org:acme|team:blue|project:p1|key:k1" {
+		t.Fatal(got)
+	}
+	u.projectID = ""
 	// share needs the cross-tenant flag; without it the tenant prefix stays.
 	policy.Share = "all"
 	if got := strings.Join(exactCacheScope(c, u, k, policy), "|"); got != "org:acme|team:blue|key:k1" {
@@ -101,17 +106,21 @@ func TestExactChatCacheTenantScope(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	// End to end: two keys of two teams share only with share and the flag.
+	// End to end: exercise two teams and the organization boundary.
 	f := exactChatFixture(t, true)
 	cfg := f.s.config.Load()
+	model, ok := cfg.ResolveModel("public")
+	if len(cfg.Keys) != 2 || !ok || model.SemanticCache == nil {
+		t.Fatal("cache fixture needs two keys and a cached public alias")
+	}
 	cfg.Keys[0].Team, cfg.Keys[1].Team = "blue", "red"
-	cfg.Models[0].SemanticCache.Scope = "team"
+	model.SemanticCache.Scope = "team"
 	body := chatBody(user("shared question"))
 	cacheState(t, f, testToken, body)
 	if got := cacheState(t, f, semOtherToken, body); got != "miss" {
 		t.Fatalf("another team hit: %s", got)
 	}
-	cfg.Models[0].SemanticCache.Share = "organization"
+	model.SemanticCache.Share = "organization"
 	if got := cacheState(t, f, semOtherToken, chatBody(user("org question"))); got != "miss" {
 		t.Fatal(got)
 	}
@@ -128,7 +137,17 @@ func TestExactChatCacheTenantScope(t *testing.T) {
 	if got := cacheState(t, f, semOtherToken, chatBody(user("org question 2"))); got != "miss" {
 		t.Fatalf("share organization without an organization: %s", got)
 	}
-	cfg.Models[0].SemanticCache.Share = "all"
+	cfg.Keys[0].OrganizationID, cfg.Keys[1].OrganizationID = "acme", "beta"
+	orgBody := chatBody(user("tenant question"))
+	cacheState(t, f, testToken, orgBody)
+	if got := cacheState(t, f, semOtherToken, orgBody); got != "miss" {
+		t.Fatalf("organization sharing crossed tenants: %s", got)
+	}
+	cfg.Keys[1].OrganizationID = "acme"
+	if got := cacheState(t, f, semOtherToken, orgBody); got != "hit" {
+		t.Fatalf("organization sharing did not reach another team: %s", got)
+	}
+	model.SemanticCache.Share = "all"
 	cacheState(t, f, testToken, chatBody(user("all question")))
 	if got := cacheState(t, f, semOtherToken, chatBody(user("all question"))); got != "hit" {
 		t.Fatalf("share all with the flag: %s", got)
@@ -142,6 +161,9 @@ func TestExactChatCacheRequestTTLCappedByAlias(t *testing.T) {
 	expiry := func() time.Duration {
 		mem.mu.Lock()
 		defer mem.mu.Unlock()
+		if mem.lru.Len() == 0 {
+			t.Fatal("request did not populate the cache")
+		}
 		e := mem.lru.Front().Value.(*semanticMemoryRecord)
 		return time.Until(e.expires)
 	}
@@ -166,8 +188,11 @@ func TestExactChatCacheRequestTTLCappedByAlias(t *testing.T) {
 	cacheState(t, legacy, testToken, chatBody(user("short")), "X-Gateway-Cache-TTL", "30")
 	lm := legacy.s.semanticMem.(*semanticMemory)
 	lm.mu.Lock()
+	defer lm.mu.Unlock()
+	if lm.lru.Len() == 0 {
+		t.Fatal("request did not populate the legacy cache")
+	}
 	d := time.Until(lm.lru.Front().Value.(*semanticMemoryRecord).expires)
-	lm.mu.Unlock()
 	if d < 59*time.Minute {
 		t.Fatalf("legacy honored the client ttl: %s", d)
 	}
@@ -179,8 +204,18 @@ func TestExactChatCacheHitZeroCostAndLog(t *testing.T) {
 	if v.State != "known" || v.Reason != "cache_hit" || v.AmountUSD == nil || *v.AmountUSD != "0" {
 		t.Fatalf("%+v", v)
 	}
-	if v := evaluateUsage(store.UsageEvent{Status: 200}, nil, "cache_hit"); v.State != "unknown" || v.Reason != "cache_hit" {
-		t.Fatalf("legacy hit: %+v", v)
+	legacy := exactChatFixture(t, false)
+	cacheState(t, legacy, testToken, chatBody(user("legacy")))
+	editLiveConfig(legacy.s, func(c *config.Config) {
+		c.Features["usage_analytics"], c.Features["usage_valuation"] = true, true
+	})
+	capture := &valuationCapture{}
+	legacy.s.SetUsageRepository(capture)
+	if got := cacheState(t, legacy, testToken, chatBody(user("legacy"))); got != "hit" {
+		t.Fatalf("legacy cache: %s", got)
+	}
+	if _, value := capture.last(t); value.State != "known" || value.Reason != "cache_hit" || value.AmountUSD == nil || *value.AmountUSD != "0" {
+		t.Fatalf("legacy cache valuation: %+v", value)
 	}
 	f := exactChatFixture(t, true)
 	var logs bytes.Buffer

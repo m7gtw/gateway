@@ -15,7 +15,7 @@ Typical cases:
 | --- | --- |
 | What it does | Prices exact provider/model pairs with operator-reviewed USD text-token rates, or one media unit price |
 | Edition | [Community](editions.md) |
-| Default | `true` when omitted (compiled default, its data-integrity value); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An entry in effect wins over every automatic price for what it prices, and the answer says `source: manual`; global admins and viewers see the book in **Settings & sources** (an operator sees no prices) |
 | When off | No entry prices anything and none is listed; models keep their automatic price or stay unknown. The `price_book:` YAML is still validated |
 | Requires | Nothing else. [Price book management](price-book-management.md#price_book_management-flag) requires this flag |
@@ -93,7 +93,7 @@ In the console, global admin and viewer see the list in **Settings & sources**. 
 
   Without an entry, the automatic price applies.
 - What it prices, it prices whole: text-token rates (with the tiers it names), or one media unit. The catalog's cache, media-token and long-context prices for that model are not mixed into a manual text rate, so cached or media tokens it does not price stay unknown.
-- The response identifies `source: manual` and `manual_fallback: true`. When an automatic price was available and the entry replaced it, it also says `override: true`, and the catalogs' votes stay listed. A conflict between catalogs is not an override: no automatic price was available.
+- The response identifies `source: manual` and `manual_fallback: true`. When an automatic price was available and the entry replaced it, it also says `override: true`, and the catalogs' votes stay listed. A manual rate replacing the higher automatic rate also reports `override: true` and retains the catalog disagreement warning.
 - With [valuation](usage-valuation.md) on, the manual price goes into the per-event estimate, frozen at the time of the call, with the same `source`, `manual_fallback` and `override`; with the [span store](traces.md), the request and attempt spans carry `price.source: manual` and, for an override, `price.override: true`. Changing the YAML later does not reprice the past.
 - To go back to the automatic price for a model, remove its entry. An entry effective in the future changes nothing until its date.
 - The manual price is a reference: the `cost` [routing strategy](routing-strategies.md) ranks targets by the price that wins, but [budgets](budgets-and-tpm.md) use separate approved rates.

@@ -13,7 +13,7 @@ It is one more gate: the local user binding is still required, and the group doe
 | --- | --- |
 | What it does | Additional OIDC sign-in restriction by verified group claim; no role grants |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | an OIDC login whose signed ID token lacks the required groups is denied with the generic login error; every active [named provider](/docs/features/oidc-providers/) also needs its own `group_policy` |
 | When off | the groups claim is not checked; a supplied `group_policy` object is still validated |
 | Requires | [`oidc_login`](/docs/features/oidc/#oidc_login-flag) and, for the legacy `admin.oidc` profile, an explicit `session_epoch` |

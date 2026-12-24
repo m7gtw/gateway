@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, type Config, type Team } from "./api";
 
@@ -57,15 +58,18 @@ export function ScimGroupsPanel({
   return (
     <section className="panel identity-form" aria-label="SCIM groups">
       <div className="panel-head">
-        <h3>SCIM groups</h3>
+        <h3 aria-label="SCIM groups">
+          SCIM groups
+          <Help>
+            The identity provider manages groups and their members. A group
+            gives its members access to a team only after you bind it here, and
+            never administrator access. Removing someone from the group in the
+            IdP removes that access.
+          </Help>
+        </h3>
         <span>{groups.length} from the identity provider</span>
       </div>
-      <p>
-        The identity provider manages groups and their members. A group gives
-        its members access to a team only after you bind it here, and never
-        administrator access. Removing someone from the group in the IdP removes
-        that access.
-      </p>
+
       {message && (
         <div className="identity-message" role="status">
           {message}

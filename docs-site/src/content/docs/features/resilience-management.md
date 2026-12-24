@@ -11,7 +11,7 @@ Adjust the [circuit breaker](/docs/features/resilience/) threshold and duration 
 | --- | --- |
 | What it does | Turns on versioned, audited management of the circuit breaker policy from the console and the API |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Providers → Circuit breaker policy** and `GET`/`PUT`/`DELETE /api/v1/admin/resiliency` read and write a PostgreSQL override that all replicas apply without a restart |
 | When off | `GET`, `PUT` and `DELETE /api/v1/admin/resiliency` answer `404 feature_disabled` ("Resilience management is disabled"); the policy can only be changed in the YAML, and only the YAML applies; a saved console override stays stored, untouched, and applies again when the flag is turned back on |
 | Requires | [`circuit_breaker`](/docs/features/resilience/#circuit_breaker-flag) and `ui` (otherwise the configuration is refused with `resilience_management requires circuit_breaker and ui`), and PostgreSQL (otherwise `PostgreSQL is required: set GATEWAY_DATABASE_URL ...`) |

@@ -1,5 +1,6 @@
 import "./latencyRouting.css";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 export type ContextOverflowPolicy = {
   escalate?: boolean;
@@ -79,19 +80,24 @@ export function ModelContextOverflowFields({
       className="target-routing latency-policy"
       aria-label="Context overflow policy"
     >
-      <legend>Context overflow</legend>
-      <p>
-        When a request is clearly larger than the targets&apos; declared maximum
-        input tokens: move it to a target that fits, drop the oldest turns
-        (system prompt and tool calls with their results kept), or replace them
-        with a summary from another alias, billed to the caller. Otherwise it is
-        refused. X-Gateway-Context-Overflow says what was done.
-      </p>
-      <small>
-        {enabled
-          ? "Context overflow enabled"
-          : "Context overflow disabled (context_overflow); stored policy is inactive"}
-      </small>
+      <legend>
+        Context overflow
+        <Help>
+          When a request is clearly larger than the targets&apos; declared
+          maximum input tokens: move it to a target that fits, drop the oldest
+          turns (system prompt and tool calls with their results kept), or
+          replace them with a summary from another alias, billed to the caller.
+          Otherwise it is refused. X-Gateway-Context-Overflow says what was
+          done.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {
+            "Context overflow disabled (context_overflow); stored policy is inactive"
+          }
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -174,12 +180,12 @@ export function ModelContextOverflowFields({
               onChange={(e) => set({ target_percent: number(e.target.value) })}
             />
           </label>
-          <small>
+          <Help>
             Order: move, then drop, then summarize (with both chosen, dropping
             wins). The estimate is below the real token count, so the share
             leaves room. A summary is a request of the caller&apos;s key to that
             alias: its budget, rate limits and logs see it.
-          </small>
+          </Help>
           {error && <p role="alert">{error}</p>}
         </>
       )}

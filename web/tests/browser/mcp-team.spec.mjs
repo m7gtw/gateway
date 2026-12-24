@@ -100,16 +100,21 @@ for (const width of [1440, 390])
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = await open(page, { width });
-    await expect(page.locator(".content h1")).toHaveText("Team MCP");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Team MCP");
     const subs = page.getByRole("region", { name: "MCP submissions" });
     await expect(subs.getByRole("table")).toContainText("Waiting for review");
     await expect(subs.getByRole("table")).toContainText("lookup");
     await expect(
       subs.getByRole("button", { name: "Withdraw weather" }),
     ).toHaveCount(0);
+    await expect(subs.getByLabel("Server ID")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Propose a server", exact: true })
+      .click();
     await subs.getByLabel("Server ID").fill("docs");
     await subs.getByLabel("Name").fill("Docs");
     await subs.getByLabel("Endpoint URL").fill("https://docs.example.com/mcp");
+    await subs.getByText("Reviewer notes", { exact: true }).click();
     await subs.getByLabel("Notes for the reviewer").fill("search our docs");
     await subs.getByRole("button", { name: "Submit for review" }).click();
     await expect.poll(() => writes.length).toBe(1);
@@ -124,7 +129,12 @@ for (const width of [1440, 390])
         notes: "search our docs",
       },
     });
-    await subs.getByRole("button", { name: "Withdraw tickets" }).click();
+    await page
+      .getByRole("button", { name: "Manage tickets", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Withdraw tickets", exact: true })
+      .click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1]).toEqual({
       method: "DELETE",
@@ -133,8 +143,17 @@ for (const width of [1440, 390])
     });
     const sessions = page.getByRole("region", { name: "MCP sessions" });
     await expect(sessions).toContainText("claude-code 2.1");
-    await sessions
-      .getByRole("button", { name: "End mcs_0123456789abcdef01234567" })
+    await page
+      .getByRole("button", {
+        name: "Manage mcs_0123456789abcdef01234567",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "End mcs_0123456789abcdef01234567",
+        exact: true,
+      })
       .click();
     await expect.poll(() => writes.length).toBe(3);
     expect(writes[2].path).toBe(

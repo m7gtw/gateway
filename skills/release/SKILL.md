@@ -1,63 +1,67 @@
 ---
 name: release
-description: Cut an m7gtw release end to end, from the version bump to the published image, the verified signatures, the release notes, the docs deployed and the blog posts of every feature it ships. Use for every release, final or candidate; it is the only way a release is made.
+description: Release m7gtw by merging a passing product pull request. Choose the version label, verify the published artifacts and signatures, and roll back through a revert pull request.
 ---
 
 # Release
 
-The whole procedure of a release, so it never depends on memory. Run the steps in order; each names the command and what you should see. A step that fails stops the release until it is fixed: never skip one, never move a tag.
+A product merge to `main` is a release. CI builds the candidate for the pull request's tree and version. Deliver promotes that candidate after the merge. Documentation and site-only changes follow the site workflow when they touch its inputs. [Continuous integration](../../docs/ci.md)
 
-`<version>` is `x.y.z` (a final) or `x.y.z-rc.N` (a private candidate: steps 11 to 13 do not apply); `<tag>` is `v<version>`.
+## Choose the version before merging
 
-## Before you start
+- Leave both release labels unset for a patch. Use this for fixes and for a revert that rolls back a release.
+- Apply `release:minor` for a new backward-compatible feature.
+- Apply `release:major` for a breaking change. If both labels are present, major wins.
 
-- `main` is green on the fast gate and every change meant for this release is merged, and the pull request run of `main`'s latest commit passed every job, its release gate and release build included (a release promotes a `main` that is already green; a red release job is fixed before the bump, not found by it).
-- `scripts/check-release-content.py` passes: every user-facing entry under `[Unreleased]` links its docs page, every new feature and flag links its English post (written as the maintainers' blog guide describes).
-- The private lists (personal data, other products' names) are the repository's Actions secrets `PRIVATE_DATA_VALUES` and `NEUTRAL_NAMES_LIST`; the CI's private-lists job fails closed without them.
+Add user-facing changes to `[Unreleased]` in `CHANGELOG.md`. Link the relevant documentation and draft feature post as required by the contributor guide. Deliver uses the entries added since the previous tag for the release page.
 
-## Steps
+Use the normal integration pipeline. Confirm `required` is green and the candidate carries the version implied by the current tags and labels. If either changes, rerun CI on the pull request before merging. Deliver needs a candidate from a successful run for the merged tree and the selected version.
 
-1. **Version bump.** Set `<version>` in `release/next-version` (the version the pull request's release build stamps into the image and the binaries; the tag must name it), `deploy/npx/package.json`, the executable's default (`version` in `cmd/gateway/command.go`), `info.version` of `api/openapi.yaml` and the Helm chart's `version` and `appVersion` (`deploy/helm/gateway/Chart.yaml`), all without the `v` (`TestDevelopmentVersionMatchesTheNPXPackage` holds them equal). Move every place that pins the released image to it: the hosted-platform templates and Terraform defaults in `deploy/platforms/` and `.do/`, `deploy/terraform/local`, the README's and the Quickstart's examples (`git grep -n '<previous version>'` lists them). Refresh the API contract baseline in the isolated runner, which copies the file it writes back: `python3 scripts/sandbox.py run --writes api/openapi-release-surface.txt -- env GATEWAY_REFRESH_API_BASELINE=<version> go test ./api -run TestAPIContractAgainstRelease`, then the same without the variable (and without `--writes`) passes. Only the paths `--writes` names come back; any other change is shown as a diff and refused. Put the same `<version>` in the examples of `docs/install-binary.md` (they name the newest release with binaries). `python3 scripts/check-release-version.py` must print `declared and pinned everywhere`: the pull request's CI runs it and the tag refuses a tree where any declared file or deploy pin names another version.
-2. **Change log.** `CHANGELOG.md` is the one change log, and it is public. Close its `[Unreleased]` as `## [<version>] - <date>` and open an empty `[Unreleased]` above it; every entry is written for users and links its docs page, and the entries of new features and flags link their posts (`scripts/check-release-content.py` checks both). At the bottom, point `[Unreleased]` at `compare/<tag>...HEAD` and add the line of `<version>` (`compare/<previous tag>...<tag>`). The release content check fails without the declared version's section. The **Breaking** entries move with the section: `TestAPIContractAgainstRelease` reads them only under `[Unreleased]`, and the baseline refreshed in step 1 already holds the new contract.
-3. **Notes.** The notes file is optional: the release page takes `release/notes/<tag>.md` when it exists and is not empty, else the change log's `## [<version>]` section, else its `[Unreleased]` section; nothing is refused for lack of it. For a final release write it anyway, as the body of the GitHub release page: what it is, install (`docker pull ghcr.io/m7gtw/gateway:<version>`, `helm install ... --version <version>`, and one line pointing at the binaries below with `https://m7gtw.com/docs/start/install-binary/`; the workflow appends the file list, their SHA-256 and the verification commands itself, so the notes never repeat them), verify (the `cosign verify` and `gh attestation verify` commands of step 10, with the digest left for the workflow), and a link to the release post `https://m7gtw.com/blog/m7gtw-<x-y-z>/`.
-4. **Pull request.** Look at every new image or PDF first. Commit steps 1 to 3 on the release branch and run `python3 scripts/integration-pipeline.py --title 'm7gtw <version>' --body-file <description>` from it (the description carries the verification section the pipeline requires: what ran, real or stand-in, what was not verified and why): the tests of what the branch touches in the isolated runner, one squashed commit by the neutral identity, the pull request, its required checks (the release gate and the release build among them), the fast-forward of `main` to the very commit they passed on.
-5. **Site.** The same command then waits for `Deploy the site` on that commit: the docs of the new version go live now; the feature posts are still drafts and stay out of the build. If the deploy run fails, fix the cause and rerun it (`gh run rerun <run> --repo m7gtw/gateway --failed`); the workflow is the only deploy.
-6. **Release gate and build, on the pull request.** The run of step 4 ran the release gate (the race round, the fuzzing and the browser suite run daily on `main`; a red daily run is a warning on the tag's summary and an issue for the next pull request, not a refusal) and built, scanned and recorded the release (the image, the six binaries, their offline replay and SBOMs) on the very commit `main` now holds. Before tagging, check it:
+## Watch delivery
 
-    ```sh
-    python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <public commit>
-    ```
+Find the Deliver run for the merge commit and watch it. For sensitive changes, an authorized reviewer approves the `release` environment before promotion.
 
-    It must print `release evidence: pull_request run <id> passed all <n> release jobs`. A failed job: fix the cause if it is a defect (a new pull request), or, for a failure its log shows is not about the commit, rerun only it: `gh run rerun <run> --repo m7gtw/gateway --failed` (the evidence check takes each job's latest attempt). For the pull request's run, the scheduled `rerun-infrastructure-failures.yml` does that rerun by itself within fifteen minutes, up to three attempts of a run, and opens an issue when they did not clear it ([CI](../../docs/ci.md#failures-that-are-not-about-the-commit)). The build's artifacts are kept 30 days; for an older commit start a manual run on `main` first (`gh workflow run ci.yml --repo m7gtw/gateway --ref main`).
-7. **The tag publishes it.** The tag builds and checks nothing again: its evidence job takes the pull request's run on the tagged commit (refused at once while it is still going or when it did not pass) and checks its build record (this commit, `release/next-version`'s version, every digest); the publish job downloads that run's image, binaries and SBOMs and checks each against the record.
-8. **Tag.** In the public clone: `git tag <tag> && git push origin <tag>`. A tag cannot be moved: GitHub keeps the release and the registry keeps the digest, and a version is never rebuilt with other bytes. If the run fails after the push, fix it and cut the next version (or the next `-rc.N`); never delete and re-push a tag.
-9. **Approve.** The publish job waits in the protected `release` environment: Actions, the run, **Review deployments**, approve. Only then is anything pushed to GHCR. The release page is written by the workflow's release-page job from `release/notes/<tag>.md` with the digests, never by a person or a personal token. If the publish job failed, re-run it: it downloads the same artifacts again and checks them against the evidence job's digests. Nothing reruns the tag's workflow for you: when its log shows an infrastructure cause (a transparency log or a registry that did not answer), the scheduled workflow opens the issue `The release of <tag> failed on infrastructure: rerun it by hand` with the run, the failed job, the cause and the command. Once the service is back, run `gh run rerun <run> --repo m7gtw/gateway --failed` and approve in **Review deployments** once.
-10. **Verify without credentials.** From a machine logged in to nothing, never this one (AGENTS.md rule 15: the released executable is m7gtw's code): a throwaway VM or container with none of this machine's files or credentials:
+```sh
+gh run list --repo m7gtw/gateway --workflow deliver.yml --branch main --commit "$MERGE_SHA"
+gh run watch "$RUN_ID" --repo m7gtw/gateway --exit-status
+gh release view "v$VERSION" --repo m7gtw/gateway
+```
 
-    ```sh
-    cosign verify \
-      --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/<tag> \
-      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-      ghcr.io/m7gtw/gateway@<index digest>
-    gh attestation verify oci://ghcr.io/m7gtw/gateway@<index digest> --repo m7gtw/gateway
-    docker pull ghcr.io/m7gtw/gateway:<version>
-    helm pull oci://ghcr.io/m7gtw/charts/gateway --version <version>
-    gh release download <tag> --repo m7gtw/gateway --dir assets && cd assets
-    sha256sum --check SHA256SUMS
-    cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-      --certificate-identity https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/<tag> \
-      --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
-    gh attestation verify m7gtw-<version>-linux-amd64.tar.gz --repo m7gtw/gateway
-    ```
+Check the release page for the version, new changelog entries, image and chart digests, and downloadable assets. The Deliver run's `delivery-record` identifies the original CI run and build revision. If there is an infrastructure failure, follow the maintainer rerun procedure. [Infrastructure reruns](../../docs/ci.md#failures-that-are-not-about-the-commit)
 
-    The first four pass anonymously (`gh` needs a sign-in of any account). The release page must hold 16 files; `sha256sum` reports eight `OK` (the signatures are not listed in `SHA256SUMS`). Unpack the archive of your machine and run `gateway version`: the version, the tagged commit and `"modified":false`. On the first release with binaries, also start a Windows executable on Windows, which no earlier check ran. A package of a personal account is created private on its first push and does not follow the repository's visibility: on the first publication of a new package, a maintainer makes it public by hand (package settings, **Change visibility**), then the pulls above are retried.
-11. **Record.** Copy the digests, the chart digest, the SHA-256 of `SHA256SUMS` (the record's `assets`), the tag run and the gates from the run's `release-record` artifact and summary into the version's section of `RELEASED.md`, the public release record (newest first, as the earlier ones: the upgrade note, the table, the verification command). The gates are two lines: the pull request run the evidence job accepted (its summary names it) and its commit.
-12. **Blog.** `python3 scripts/sandbox.py run --writes 'site/landing/src/content/blog/**.md' -- python3 scripts/publish-release-posts.py <version>` (in the isolated runner; the posts it writes come back): every post the version's sections link leaves draft with the release date and a line linking the release page, and the release post `m7gtw-<x-y-z>` is written (or its list updated) linking each of them. A second run prints `nothing to do`. Read the release post and add a paragraph of your own above **What it ships** if the release needs it.
-13. **Record the release for the checks.** `python3 scripts/sandbox.py run --writes scripts/release-content-baseline.json -- python3 scripts/check-release-content.py --record-baseline` (in the isolated runner): writes the version, `HEAD` and the flag catalog to `scripts/release-content-baseline.json`. From now on every gate checks this release's posts are published and linked, and new entries and flags are compared with it. Then `python3 scripts/sandbox.py run -- python3 scripts/check-release-content.py` must print `OK`.
-14. **Docs and site.** Commit steps 11 to 13 on a branch and integrate it: `python3 scripts/integration-pipeline.py --title 'm7gtw <version>: release record and posts' --body-file <description>`. After the merge `Deploy the site` deploys only what changed, which now includes the posts, the release post and the feeds, and prints what it uploaded; the pipeline waits for it. If that run fails, fix the cause and rerun it until it passes; the release is not done before that.
-15. **Check the live site.** The daily run checks the record too: once `v<version>` is tagged, a missing RELEASED section or an unpublished release post turns it red (`scripts/check-release-version.py --recorded`), which the daily run reports by opening an issue for the next pull request. `curl -sI https://m7gtw.com/blog/m7gtw-<x-y-z>/` answers 200; the post is on `https://m7gtw.com/blog/releases/rss.xml`; the docs pages the change log links answer 200.
+## Verify publication
 
-## Who does what
+Set `VERSION` to the published version without `v`. Copy `IMAGE_DIGEST` and `CHART_DIGEST` from the release page. Use cosign v3, GitHub CLI and an empty download directory.
 
-- The maintainer cutting the release runs every step except 9 and the first-publication visibility change of step 10, which need a repository administrator (an approval in GitHub and a package setting).
-- A feature change never releases, pushes or deploys; it delivers its feature with its docs page, its CHANGELOG entry linking the page and its English post as a draft.
+```sh
+IDENTITY=https://github.com/m7gtw/gateway/.github/workflows/deliver.yml@refs/heads/main
+ISSUER=https://token.actions.githubusercontent.com
+SIGNER=m7gtw/gateway/.github/workflows/deliver.yml
+IMAGE="ghcr.io/m7gtw/gateway@$IMAGE_DIGEST"
+CHART="ghcr.io/m7gtw/charts/gateway@$CHART_DIGEST"
+
+cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$IMAGE"
+cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$CHART"
+gh attestation verify "oci://$IMAGE" --repo m7gtw/gateway \
+  --signer-workflow "$SIGNER" --source-ref refs/heads/main
+
+gh release download "v$VERSION" --repo m7gtw/gateway --dir assets
+cd assets
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" SHA256SUMS
+sha256sum --check SHA256SUMS
+gh attestation verify "m7gtw-$VERSION-linux-amd64.tar.gz" --repo m7gtw/gateway \
+  --signer-workflow "$SIGNER" --source-ref refs/heads/main
+```
+
+For v0.1.9 and earlier, use the signer identity recorded for that tag in [RELEASED.md](../../RELEASED.md).
+
+## Publish the release post
+
+The blog convention is an English release post under `site/landing/src/content/blog/en/`, named `m7gtw-X-Y-Z.md` with category `release` and the published version in its front matter. Link to the GitHub release page and the feature posts for the entries it shipped. Publish those feature drafts with their release links. A site-only pull request can ship these updates, then the site workflow publishes the site and feeds.
+
+Deliver leaves `RELEASED.md` as the historical record. Use the GitHub release page and the Deliver run's artifact for the current record.
+
+## Roll back
+
+Open a pull request that reverts the affected change. Leave both release labels unset. Run it through the same checks and merge to publish a new patch. Keep every published tag in place. Never move or delete one.

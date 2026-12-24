@@ -20,7 +20,7 @@ Both operator flags default to false. `model_registry` requires `ui`; it is inde
 | --- | --- |
 | What it does | Turns on the public external-model research registry: the `/registry` portal and `GET /v1/registry/models` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads the catalog with no credential. Each replica fetches the public sources within `model_registry.fetch_timeout` and reuses a snapshot for `model_registry.cache_ttl` |
 | When off | `/v1/registry/models` and its detail route answer `404 feature_disabled` (`Public model registry disabled`), and every dependent research surface is hidden. Visitor copies already made cannot be recalled |
 | Requires | `ui` (otherwise the configuration is refused with `model_registry requires ui`). It grants no inference and does not need `external_model_catalog` |
@@ -32,7 +32,7 @@ Both operator flags default to false. `model_registry` requires `ui`; it is inde
 | --- | --- |
 | What it does | Lets administrators manage the registry's source and cache settings as a versioned override |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The policy editor in Model catalog and `GET`/`PUT`/`DELETE /api/v1/admin/model-registry/settings` save and revert the override, with audit; a save applies to new fetches and cache lookups |
 | When off | The settings routes answer `404 feature_disabled` (`ModelRegistry policy management is disabled`); a stored override stays dormant and applies again when the flag is turned back on |
 | Requires | `model_registry` (otherwise `model_registry_management requires model_registry`) and PostgreSQL |
@@ -128,7 +128,7 @@ Enable the default-off operator flag `model_registry_filters` together with `mod
 | --- | --- |
 | What it does | Adds same-offer filters and exact sortable research columns to the public registry |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The portal shows the filter form and the sortable table; `GET /v1/registry/models` accepts the query fields below and returns `filters_enabled: true`, full-snapshot `facets` and `columns` |
 | When off | The ordinary catalog stays available; the advanced query fields answer `400`, and `facets` arrays are empty |
 | Requires | `model_registry` (otherwise `model_registry_filters requires model_registry`) |

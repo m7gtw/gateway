@@ -270,6 +270,7 @@ func promptCacheServer(t *testing.T, u *dialectUpstream, ingress, upstream, mode
 	s := translationServer(t, u, ingress, upstream)
 	c := s.base
 	c.Models[0].Targets[0].Model = model
+	c.PriceBook[0].ModelID = model
 	c.Models[0].Targets[0].PromptCache = cache
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
@@ -350,11 +351,12 @@ func TestPromptCacheValuationPricesWritesAndReads(t *testing.T) {
 	if v.State != "known" || v.AmountUSD == nil || strings.TrimRight(*v.AmountUSD, "0") != "0.000735" {
 		t.Fatalf("valuation %+v", v)
 	}
-	// Without the one-hour price, the one-hour writes are not priced as
-	// five-minute ones: the cost stays unknown.
+	// Estimate the missing one-hour cache write price at the base input rate.
 	rate.CacheWrite1hPerMillion = ""
-	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: &tokens}, rate, ""); v.State != "unknown" || v.Reason != "cache_price_unavailable" {
+	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: &tokens}, rate, ""); v.State != "estimated" || v.Reason != "nearest_field_estimate" {
 		t.Fatalf("missing 1h price %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.000535")
 	}
 	// Converse reports the split in cacheDetails.
 	meter = &providerMeter{pinned: "anthropic.claude-haiku-5-5"}

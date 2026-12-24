@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, time, type MCPExecutionView } from "./api";
 import "./mcpExecution.css";
@@ -107,19 +108,23 @@ export function MCPExecutionAuditPanel({
       <div className="mcp-execution-heading">
         <div>
           <div className="eyebrow violet">MCP / EXECUTION TRAIL</div>
-          <h2>Execution trail</h2>
-          <p>
-            One record per authorized tool listing and call, written before
-            anything is sent. Arguments, results and credentials are never
-            stored; a call that was sent without a recorded outcome is shown as
-            uncertain.
-            {(audit?.retention_days || retention) > 0 &&
-              ` Kept ${audit?.retention_days || retention} days (boot setting).`}
-            {audit &&
-              (audit.require_record
-                ? " A call is refused when its record cannot be written first."
-                : " A call is sent even when its record cannot be written; the gap is logged.")}
-          </p>
+          <h2 aria-label="Execution trail">
+            Execution trail
+            <Help>
+              One record per authorized tool listing and call, written before
+              anything is sent. Arguments, results and credentials are never
+              stored. An uncertain call was sent without a recorded outcome.
+              {(audit?.retention_days || retention) > 0 &&
+                ` Kept ${audit?.retention_days || retention} days (boot setting).`}
+            </Help>
+          </h2>
+          {audit && (
+            <p>
+              {audit.require_record
+                ? "A call is refused when its record cannot be written first."
+                : "A call is sent even when its record cannot be written; the gap is logged."}
+            </p>
+          )}
         </div>
       </div>
       <div className="mcp-execution-grid">

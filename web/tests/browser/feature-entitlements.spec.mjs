@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, revealHelp } from "./fixtures.mjs";
 const metadata = (id, group, scope = "tenant", enterprise = false) => ({
   id,
   group,
@@ -125,6 +126,10 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const state = await setup(page);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Feature catalog and refresh" })
+      .click();
     const panel = page.getByRole("region", {
       name: "Feature applicability catalog",
     });
@@ -132,7 +137,7 @@ for (const width of [1440, 390])
       panel.getByRole("heading", { name: "Feature applicability" }),
     ).toBeVisible();
     await panel
-      .getByLabel("Feature applicability", { exact: true })
+      .getByRole("combobox", { name: "Feature applicability", exact: true })
       .selectOption("operator");
     await expect(panel.locator("code")).toHaveText([
       "guardrails",
@@ -144,9 +149,13 @@ for (const width of [1440, 390])
       .fill("guardrail");
     await expect(panel.locator("code")).toHaveText(["guardrails"]);
     await page
+      .locator('tr:has(strong[title="starter"])')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page
       .getByRole("button", { name: "Edit plan starter", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Plan editor" });
+    const editor = formDialog(page, /^(New|Edit) plan$/);
     await expect(
       editor.getByLabel("auto_routing", { exact: true }),
     ).toBeDisabled();
@@ -161,7 +170,7 @@ for (const width of [1440, 390])
     await editor.getByLabel("semantic_cache", { exact: true }).uncheck();
     await editor.getByLabel("chat_completions", { exact: true }).check();
     await editor.getByLabel("Search plan rights", { exact: true }).fill("chat");
-    await expect(editor.getByRole("checkbox")).toHaveCount(2); // chat plus disable-plan
+    await expect(editor.getByRole("checkbox")).toHaveCount(1); // the status fold stays closed
     await editor.getByLabel("Search plan rights", { exact: true }).clear();
     await expect
       .poll(() =>
@@ -196,17 +205,22 @@ test("feature flag off keeps the legacy profile visible and reports extra rights
   page,
 }) => {
   await setup(page, { enabled: false });
+  await page.locator(".page-heading .help-tip-button").click();
   await expect(
     page.getByText(
-      "Additional tenant feature enforcement is disabled; extra rights remain dormant.",
+      "Enable tenant feature enforcement to activate additional rights.",
       { exact: false },
     ),
   ).toBeVisible();
+  await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
   await page.getByRole("button", { name: "Edit plan starter" }).click();
   await expect(
-    page
-      .getByRole("form", { name: "Plan editor" })
-      .getByLabel("exact_cache", { exact: true }),
+    formDialog(page, /^(New|Edit) plan$/).getByLabel("exact_cache", {
+      exact: true,
+    }),
   ).toBeEnabled();
 });
 test("malformed applicability metadata fails closed rather than showing a plan editor", async ({
@@ -224,15 +238,19 @@ test("new feature grant conflict retains reviewed version and selected rights", 
   page,
 }) => {
   const state = await setup(page, { conflict: true });
+  await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
   await page.getByRole("button", { name: "Edit plan starter" }).click();
-  const editor = page.getByRole("form", { name: "Plan editor" });
+  const editor = formDialog(page, /^(New|Edit) plan$/);
   await editor.getByLabel("chat_completions", { exact: true }).check();
   await editor.getByRole("button", { name: "Save plan", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Plan changed");
   await expect(
     editor.getByLabel("chat_completions", { exact: true }),
   ).toBeChecked();
-  await expect(editor).toContainText("Reviewed entity version 3");
+  await expect(editor).toContainText("Reviewing version 3");
   expect(state.writes[0].body.version).toBe(3);
 });
 test("viewer cannot access plan feature controls or request the private catalog", async ({
@@ -254,8 +272,12 @@ test("feature ceiling context change invalidates a held mutation reply", async (
       release = resolve;
     });
   await setup(page, { conflict: true, mutationGate: { enter, wait: held } });
+  await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
   await page.getByRole("button", { name: "Edit plan starter" }).click();
-  const editor = page.getByRole("form", { name: "Plan editor" });
+  const editor = formDialog(page, /^(New|Edit) plan$/);
   await editor.getByRole("button", { name: "Save plan", exact: true }).click();
   await entered;
   try {
@@ -289,9 +311,9 @@ test("feature ceiling context change invalidates a held mutation reply", async (
     await expect(editor).toHaveCount(0);
     release();
     await expect(
-      page.getByText(
-        "Additional tenant feature enforcement is disabled; extra rights remain dormant.",
-        { exact: false },
+      await revealHelp(
+        page,
+        "Enable tenant feature enforcement to activate additional rights.",
       ),
     ).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 )
 
 // TestQuotaBackfillOffPeriodPostgres: requests served while budgets
@@ -176,4 +177,64 @@ func TestQuotaReservationKeepsResponseModelsPostgres(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, `SELECT state,input_tokens,output_tokens FROM gateway_quota_reservations WHERE id=$1`, id).Scan(&state, &in, &out); err != nil || state != "settled" || in != 11 || out != 1 {
 		t.Fatalf("settled as %s %d/%d err %v", state, in, out, err)
 	}
+}
+
+func TestQuotaReservesAndSettlesEstimatedRatePostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	team, err := s.CreateTeam(ctx, "Estimated rate team", "estimated-rate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := strings.Repeat("d", 64)
+	evidence := usagerepo.EstimateEvidence{ProviderID: "test", ModelID: "unpriced", Provider: []*usagerepo.EstimateScope{{Text: usagerepo.TokenPrices{Input: "1", Output: "2"}}}}
+	rate := evidence.BudgetRate(nil, 100, "", "", false)
+	rate.Connection = conn
+	cfg := config.QuotaConfig{Policies: []config.QuotaPolicy{{ID: "estimate_budget", Subject: "team", SubjectID: team.ID, BudgetUSD: "1", BudgetPeriod: "day"}}}
+	id := strings.Repeat("e", 32)
+	admission := QuotaAdmission{ID: id, KeyID: "estimate-key", TeamID: team.ID, Model: "alias", ProviderID: "test",
+		UpstreamModel: "unpriced", Connection: conn, InputTokens: 100, OutputTokens: 100, EnforceBudget: true, EstimatedRate: &rate}
+	res, err := s.ReserveQuota(ctx, cfg, admission)
+	if err != nil || res == nil || res.ReservedUnits != 300_000_000 || res.Rate == nil || !res.Rate.Estimated {
+		t.Fatalf("unpriced model reservation = %+v, %v", res, err)
+	}
+	in, out := int64(10), int64(5)
+	for range 2 {
+		if err := s.SettleQuota(ctx, id, &in, &out, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var charged int64
+	if err := s.pool.QueryRow(ctx, `SELECT actual_units FROM gateway_quota_reservations WHERE id=$1`, id).Scan(&charged); err != nil || charged != 20_000_000 {
+		t.Fatalf("estimated settlement = %d, %v", charged, err)
+	}
+	t.Run("unproven usage keeps the hold", func(t *testing.T) {
+		for _, tc := range []struct {
+			id      string
+			in, out int64
+		}{
+			{strings.Repeat("1", 32), 1, 1},
+			{strings.Repeat("2", 32), 100, 300},
+		} {
+			admission.ID = tc.id
+			if _, err := s.ReserveQuota(ctx, cfg, admission); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := s.SettleQuota(ctx, tc.id, &tc.in, &tc.out, false, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var state string
+			var actual *int64
+			var reserved int64
+			var hasProof bool
+			if err := s.pool.QueryRow(ctx, `SELECT state,actual_units,reserved_units,input_tokens IS NOT NULL OR output_tokens IS NOT NULL FROM gateway_quota_reservations WHERE id=$1`, tc.id).Scan(&state, &actual, &reserved, &hasProof); err != nil {
+				t.Fatal(err)
+			}
+			if state != "unknown" || actual != nil || reserved != 300_000_000 || hasProof {
+				t.Fatalf("state=%s actual=%v held=%d proof=%t", state, actual, reserved, hasProof)
+			}
+		}
+		assertQuotaLedgerConserved(t, s, "repeated finalization without a measurement")
+	})
 }

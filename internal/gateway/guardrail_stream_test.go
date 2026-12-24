@@ -407,6 +407,8 @@ func newStreamLab(t *testing.T) *streamLab {
 		config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-test"}}},
 		config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
 	c.Keys[0].AllowedModels = []string{"public", "claude"}
+	addTestTextPrices(c, "claude", "claude-test")
+	addTestTextPrices(c, "a", "omni-moderation-latest")
 	c.Guardrails = []config.Guardrail{{ID: "mod-out", Name: "Moderation out", Mode: "block", Stages: []string{"output"}, Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	c.GuardrailStreaming = config.GuardrailStreaming{WindowBytes: 128}
 	if err := c.Validate(); err != nil {

@@ -62,12 +62,6 @@ func (c *Config) CatalogApprovalAt(family, providerID, modelID string, now time.
 	return best, found
 }
 
-// ApprovedCatalogPrice is the approved text rate in effect, if one is.
-func (c *Config) ApprovedCatalogPrice(providerID, modelID string, now time.Time) (CatalogApproval, bool) {
-	row, ok := c.CatalogApprovalAt("price", providerID, modelID, now)
-	return row, ok && row.Kind == "price"
-}
-
 // CatalogModelApproved says an exact model may be served through a
 // wildcard alias while catalog_review is on.
 func (c *Config) CatalogModelApproved(providerID, modelID string, now time.Time) bool {
@@ -75,29 +69,19 @@ func (c *Config) CatalogModelApproved(providerID, modelID string, now time.Time)
 	return ok && row.Kind == "model"
 }
 
-// wildcardServingApproved says a resolved model may be served under
-// catalog_review: an exactly declared alias always may; a model reached
-// through a wildcard alias only when every target the wildcard filled in
-// is an approved model of its connection.
-func (c *Config) wildcardServingApproved(alias string, concrete *Model, now time.Time) bool {
-	if concrete == nil || !c.FeatureOn("catalog_review") {
+// wildcardServingApproved requires an approval for dynamic targets on
+// connections that have an effective model decision in the review archive.
+func (c *Config) wildcardServingApproved(concrete *Model, now time.Time) bool {
+	if concrete == nil || !c.FeatureOn("catalog_review") || len(c.CatalogArchive) == 0 {
 		return true
 	}
-	for i := range c.Models {
-		if c.Models[i].ID == alias {
-			return true
-		}
-	}
-	declaredID, ok := c.longestWildcard(alias)
-	if !ok {
-		return true
-	}
-	for i := range c.Models {
-		if c.Models[i].ID != declaredID {
+	for _, target := range concrete.Targets {
+		if !target.resolvedFromWildcard || c.CatalogModelApproved(target.Provider, target.Model, now) {
 			continue
 		}
-		for j, t := range c.Models[i].Targets {
-			if t.Model == "*" && (j >= len(concrete.Targets) || !c.CatalogModelApproved(concrete.Targets[j].Provider, concrete.Targets[j].Model, now)) {
+		for _, row := range c.CatalogArchive {
+			if row.ProviderID == target.Provider && catalogFamily(row.Kind) == "model" &&
+				(row.InEffect || !row.EffectiveFrom.After(now)) {
 				return false
 			}
 		}

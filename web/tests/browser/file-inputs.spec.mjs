@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold, openModelFold } from "./fixtures.mjs";
 
 // The read-only file inputs view on the provider page and the alias
 // editor's File defaults, which are saved with the rest of the model.
@@ -108,10 +109,11 @@ async function openEditor(page, options) {
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Request and streaming",
+  );
   return state;
 }
 
@@ -206,7 +208,9 @@ for (const width of [1440, 390])
       name: "File defaults",
       exact: true,
     });
-    await expect(field.getByText("File defaults enabled")).toBeVisible();
+    await expect(
+      field.getByRole("combobox", { name: "Resolution", exact: true }),
+    ).toBeVisible();
     await expect(field.getByLabel("Resolution")).toHaveValue("");
     await field.getByLabel("Resolution").selectOption("low");
     await field.getByLabel("First page").fill("1");
@@ -278,6 +282,7 @@ test("an alias has no file defaults field with the flag off and nothing stored",
   page,
 }) => {
   await openEditor(page, {});
+  await openModelFold(page, "Context and inputs");
   await expect(page.getByLabel("Request body limit")).toBeVisible();
   await expect(
     page.getByRole("group", { name: "File defaults", exact: true }),

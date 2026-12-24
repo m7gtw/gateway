@@ -23,6 +23,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 )
 
 func terminalClockChat() string {
@@ -32,7 +33,7 @@ func observeTerminalClock(data string, err error) (streamUsageResult, *quotaRequ
 	q := &quotaRequest{profile: "chat", reservation: &store.QuotaReservation{UpstreamModel: "model"}}
 	rate := valuationRate()
 	rate.ModelID = "model"
-	value := &valuationAttempt{rate: rate, profile: "chat", attempts: 1}
+	value := &valuationAttempt{rate: rate, profile: "chat", model: "model", attempts: 1, inputPayload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}
 	result := copyStreamWithUsage(context.Background(), httptest.NewRecorder(), io.MultiReader(strings.NewReader(data), errorReader{err}), "chat", value, q)
 	return result, q, value
 }
@@ -120,12 +121,16 @@ func TestStreamTerminalClockMoneyPostgres(t *testing.T) {
 		event.TraceID = strings.Repeat("a", 32)
 		event.InputTokens, event.OutputTokens = result.InputTokens, result.OutputTokens
 		event.Tokens = value.tokens
-		valuation := store.EvaluateUsage(event, value.rate, value.reason)
-		if known && valuation.State != "known" || !known && valuation.State != "unknown" {
+		reason := value.reason
+		if !known {
+			reason = usagerepo.IndeterminateValuationReason(reason)
+		}
+		valuation := value.evaluate(event, value.rate, reason)
+		if known && valuation.State != "known" || !known && (valuation.State != "estimated" || valuation.AmountUSD == nil || len(valuation.Basis) == 0) {
 			t.Fatalf("financial state=%s", valuation.State)
 		}
 		id := corekit.RandomHex(16)
-		if err := db.BeginDurableUsage(ctx, id, event); err != nil {
+		if err := db.BeginDurableUsage(ctx, id, event, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.FinalizeDurableUsage(ctx, id, event, &valuation, !known); err != nil {
@@ -291,7 +296,7 @@ func TestStreamCacheReplayAttributionPostgres(t *testing.T) {
 	}
 	defer conn.Close(context.Background())
 	var count int
-	if err := conn.QueryRow(context.Background(), `SELECT count(*) FROM gateway_usage_valuations v JOIN gateway_usage_events e ON e.id=v.usage_id WHERE e.request_id IN('cache-clock-pg-0','cache-clock-pg-1') AND v.reason='cache_hit' AND v.amount_usd IS NULL AND e.input_tokens IS NULL AND e.output_tokens IS NULL AND e.avoided_input_tokens IS NOT NULL AND e.cache_kind IN('exact','semantic')`).Scan(&count); err != nil || count != 2 {
+	if err := conn.QueryRow(context.Background(), `SELECT count(*) FROM gateway_usage_valuations v JOIN gateway_usage_events e ON e.id=v.usage_id WHERE e.request_id IN('cache-clock-pg-0','cache-clock-pg-1') AND v.reason='cache_hit' AND v.state='known' AND v.amount_usd=0 AND e.input_tokens IS NULL AND e.output_tokens IS NULL AND e.avoided_input_tokens IS NOT NULL AND e.cache_kind IN('exact','semantic')`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("cache valuation=%d %v", count, err)
 	}
 }

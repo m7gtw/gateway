@@ -61,6 +61,8 @@
         },
         "releaseWorkflow": {
           "type": "string",
+          "description": "GitHub workflow URL without a ref. Verification pins the workflow on refs/heads/main.",
+          "default": "https://github.com/m7gtw/gateway/.github/workflows/deliver.yml",
           "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$"
         },
         "failureAction": {

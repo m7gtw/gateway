@@ -44,7 +44,11 @@ func newOrgAdminLab(t *testing.T) *orgAdminLab {
 func newOrgAdminLabWith(t *testing.T, upstream string) *orgAdminLab {
 	t.Helper()
 	s, db, admin := ownershipFixture(t, upstream)
-	l := &orgAdminLab{t: t, s: s, db: db, admin: admin, csrf: strings.Split(admin, ".")[1]}
+	csrf := cookieCSRF(admin)
+	if csrf == "" {
+		t.Fatal("bootstrap session is missing its CSRF token")
+	}
+	l := &orgAdminLab{t: t, s: s, db: db, admin: admin, csrf: csrf}
 	editLiveConfig(s, func(c *config.Config) {
 		for _, flag := range []string{"organizations", "organization_management", "granular_rbac", "team_deletion", "audit_explorer", "organization_admins"} {
 			c.Features[flag] = true
@@ -106,12 +110,21 @@ func (l *orgAdminLab) user(body string) (string, string) {
 
 // login opens a session and returns its cookie and CSRF token.
 func (l *orgAdminLab) login(secret string) (string, string) {
+	l.t.Helper()
 	got := adminProviderRequest(l.s, "POST", "/api/admin/login", "", "", `{"token":"`+secret+`"}`)
 	if got.Code != 200 {
 		l.t.Fatal("login", got.Code, got.Body.String())
 	}
-	cookie := got.Result().Cookies()[0].String()
-	return cookie, strings.Split(cookie, ".")[2]
+	cookies := got.Result().Cookies()
+	if len(cookies) == 0 {
+		l.t.Fatal("login returned no session cookie")
+	}
+	cookie := cookies[0].String()
+	csrf := cookieCSRF(cookie)
+	if csrf == "" {
+		l.t.Fatal("login session is missing its CSRF token")
+	}
+	return cookie, csrf
 }
 
 func (l *orgAdminLab) exec(query string, args ...any) {

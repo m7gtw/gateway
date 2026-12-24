@@ -68,6 +68,7 @@ func newReversibleLab(t *testing.T, rails ...config.Guardrail) *reversibleLab {
 		config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-test"}}},
 		config.Model{ID: "msgchat", Capabilities: []string{"messages"}, Targets: c.Models[0].Targets})
 	c.Keys[0].AllowedModels = []string{"public", "claude", "msgchat"}
+	addTestTextPrices(c, "claude", "claude-test")
 	lab.c = c
 	if len(rails) == 0 {
 		rails = []config.Guardrail{reversiblePII()}

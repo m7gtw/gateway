@@ -10,7 +10,7 @@ It is for teams that already keep authorization rules in a policy server, such a
 | --- | --- |
 | What it does | Asks the service at `external_authorization.endpoint` for one decision per client request that counts in a key's limits, and refuses the request unless the answer is an explicit allow; an operator control |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | each counted request waits for one HTTP call of at most `timeout` (200 ms by default) before it goes on; a refusal answers `403 external_authorization_denied`, a missing decision `503 external_authorization_unavailable`; the decision is in the request event |
 | When off | nothing is asked and nothing is recorded; a request costs one flag read more |
 | Requires | `external_authorization.endpoint`: with the flag on and no endpoint the gateway does not start (`external_authorization requires external_authorization.endpoint`) |

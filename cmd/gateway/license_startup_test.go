@@ -52,7 +52,7 @@ listen: invalid-bind
 features: {ui: true, enterprise_license: true, %s: true}
 storage: {database_url_env: LICENSE_STARTUP_DB, provider_encryption_key_env: LICENSE_STARTUP_ENCRYPTION}
 admin: {token_sha256_env: LICENSE_STARTUP_ADMIN, session_key_env: LICENSE_STARTUP_SESSION, allow_insecure_http: true}
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+keys: [{id: test, team: platform, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", auth: {type: none}}]
 models: [{id: public, targets: [{provider: provider, model: exact-model}]}]
 `, feature, strings.Repeat("c", 64))

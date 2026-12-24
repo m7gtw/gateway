@@ -6,14 +6,14 @@ Alert channels send alerts when a team crosses a budget threshold, a guardrail b
 
 | Flag | What it turns on |
 | --- | --- |
-| `alert_channels` | Delivery and reading of channels |
+| `alert_channels` | On in the shipped profile. Delivery and reading of channels |
 | `alert_channel_management` | Creating, testing, and resending from the console and the API |
 | `alert_digests` | Default off; additive durable periodic summaries for channels whose `digest.enabled` is true; requires `alert_channels` |
 | `operational_alerts` | The [operational events](#operational-events): open circuit, provider errors or latency, database down, usage write, secret manager and telemetry export failures (requires `alert_channels`) |
-| `alert_rules` | Default off; [alert rules](alert-rules.md): rules you configure over the request log and the stored spans, the Alerts screen, a backtest and built-in rules. Their alerts are delivered by the channels below |
+| `alert_rules` | On in the shipped profile. [alert rules](alert-rules.md): rules you configure over the request log and the stored spans, the Alerts screen, a backtest and built-in rules. Their alerts are delivered by the channels below |
 | `alert_signing_rotation` | Default off; [rotate a webhook signing secret](#rotate-a-webhook-signing-secret) with an overlap in which every delivery carries a signature with the new and with the previous secret (requires `alert_channels`) |
 
-Every flag on this page is `false` when omitted (compiled default) and in the shipped `config/gateway.yaml`, is an operator control, and changes at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/<flag>` when `feature_management` is on. [`alert_rules`](alert-rules.md#alert_rules-flag) and [`alert_webhook_headers`](#alert_webhook_headers-flag) are documented in their own sections.
+Every flag on this page is `false` when omitted from custom YAML (compiled default). The shipped profile enables `alert_channels` and `alert_rules`. All of these flags are operator controls and change at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/<flag>` when `feature_management` is on. [`alert_rules`](alert-rules.md#alert_rules-flag) and [`alert_webhook_headers`](#alert_webhook_headers-flag) are documented in their own sections.
 
 ### `alert_channels` flag
 
@@ -21,7 +21,7 @@ Every flag on this page is `false` when omitted (compiled default) and in the sh
 | --- | --- |
 | What it does | Delivers durable alerts to webhook, Slack, Microsoft Teams, email and PagerDuty channels through a retrying outbox |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Channels under `alerting.channels` receive the [events](#events) they subscribe to, through the PostgreSQL outbox ([how delivery works](#how-delivery-works)) |
 | When off | No alert is delivered and channels cannot be read; every flag below that requires it is refused by configuration validation |
 | Requires | PostgreSQL storage |
@@ -33,7 +33,7 @@ Every flag on this page is `false` when omitted (compiled default) and in the sh
 | --- | --- |
 | What it does | Creates, tests, edits, disables and resends alert channels from the API and the console |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Alert channels** in the console and `PUT /api/v1/admin/alert-channels/{id}`, **Test** and **Retry** work; console channels are stored encrypted |
 | When off | Channels come only from the YAML |
 | Requires | `alert_channels` and `ui` |
@@ -45,7 +45,7 @@ Every flag on this page is `false` when omitted (compiled default) and in the sh
 | --- | --- |
 | What it does | Records the [operational events](#operational-events) on state transitions for subscribed channels |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every replica evaluates its own state once per `alerting.operational.interval` in the background; never on the request path |
 | When off | No operational event is recorded; every remembered state is forgotten, so turning it on again starts clean |
 | Requires | `alert_channels` |
@@ -57,7 +57,7 @@ Every flag on this page is `false` when omitted (compiled default) and in the sh
 | --- | --- |
 | What it does | Additive, durable periodic summaries for channels whose `digest.enabled` is true ([periodic digests](#periodic-additive-digests)) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Opted-in channels also receive one summary per window; individual notifications continue unchanged |
 | When off | Digest materialization and claims pause; cursor, membership, frozen snapshots and failures are kept |
 | Requires | `alert_channels` |
@@ -69,7 +69,7 @@ Every flag on this page is `false` when omitted (compiled default) and in the sh
 | --- | --- |
 | What it does | Rotates a webhook signing secret with an overlap in which every delivery carries a `v1` signature with the new and with the previous secret |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | [Rotate a webhook signing secret](#rotate-a-webhook-signing-secret) is available |
 | When off | Deliveries are signed with the current secret only |
 | Requires | `alert_channels` |
@@ -253,7 +253,7 @@ Some receivers want a header of their own: a bearer token, an API key, a tenant 
 | --- | --- |
 | What it does | Lets a webhook channel send up to 10 headers of its own, each with a plain value or the name of an environment variable that holds a secret one |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each delivery, test notifications included, carries the channel's `headers`; secret values are read from the variable at each send and never stored, logged or returned |
 | When off | Headers are kept but not sent, and a write cannot add or change them; a channel's other fields stay editable |
 | Requires | `alert_channels`; operator control |
@@ -354,6 +354,97 @@ Every route below needs a console session or an admin Bearer token, the role's p
 | `POST /api/v1/admin/alert-channels/{id}/test` | Sends one synthetic message to the channel now, bounded to 10 seconds |
 | `GET /api/v1/admin/alert-deliveries` | The delivery outbox, newest first, with each delivery's state and attempts |
 | `POST /api/v1/admin/alert-deliveries/{channel}/{alert}/retry` | Queues a failed delivery again with a fresh attempt budget |
+
+## Event webhooks
+
+Send signed gateway events to your own receiver. A global administrator with `event_webhooks:manage` configures endpoints in **Settings → Webhooks** or via the admin API. Endpoints export gateway-wide metadata, including events from any organization. The payload contains event-specific identifiers and state. It carries neither key material nor captured prompts or responses.
+
+### `event_webhooks` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Delivers signed gateway events and shows their endpoint and delivery history |
+| Edition | [Community](editions.md) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | The admin endpoints and Webhooks page are available. Enabled destinations receive subscribed events through the PostgreSQL outbox |
+| When off | The API returns 404 and the dispatcher pauses. Source records and queued deliveries are preserved |
+| Requires | PostgreSQL storage and the [control-plane encryption key](#create-an-endpoint) to provision destinations. The console also requires the UI |
+| Change it | YAML or at run time from **Settings & sources** or `PUT /api/v1/admin/features/event_webhooks` when `feature_management` is on |
+
+### Create an endpoint
+
+1. Configure the provider encryption key used for managed control-plane credentials (by default, `GATEWAY_PROVIDER_ENCRYPTION_KEY`). Enable the flag. In **Settings → Webhooks**, choose **Add endpoint**.
+2. Enter an ID, an HTTPS receiver URL and the events to send. Save the signing secret shown in the creation response into the receiver's secret store. **Manage → Rotate secret** creates a fresh secret, shows it once and switches subsequent attempts immediately. The API encrypts both the URL and the signing secret at rest and shows only the URL origin on reads.
+3. Open **Manage → Send test event**. The API queues a `webhook.test` event with empty data. Refresh **Deliveries** and look for **Delivered** with the receiver's 2xx status. A refused destination shows a delivery error without an HTTP status.
+
+For YAML bootstrap, set the fields below at startup. The first running replica to register the ID copies the settings into PostgreSQL. Use an environment variable containing a secret with 32–256 bytes. The default `version: 0` registers a new ID. For a later edit or rotation, set the current endpoint version and the desired fields, then restart. Changing the secret reference or its value rotates the key. For YAML deletion, supply just `id`, the current `version` and `delete: true`. Removing an entry alone leaves its stored endpoint active.
+
+To prepare the declaration in **Settings → Webhooks**, select **Prepare YAML declaration** in the endpoint editor. Enter the full receiver URL and the environment variable name, then choose **Preview YAML**. Merge the endpoint into `event_webhooks.endpoints` in the gateway configuration and restart the gateway.
+
+```yaml
+features:
+  event_webhooks: true
+event_webhooks:
+  endpoints:
+    - id: operations
+      url: https://receiver.example/events
+      events: [key.created, key.revoked, budget.threshold]
+      enabled: true
+      signing_secret_env: OPERATIONS_WEBHOOK_SECRET
+```
+
+| Field | Default and bounds |
+| --- | --- |
+| `event_webhooks.endpoints` | Empty. Up to 32 active endpoints across YAML, the API and the console |
+| `id` | Required. 1–64 lowercase letters, digits, underscores and hyphens, starting with a letter |
+| `url` | Required to create. At most 2,048 bytes. Credentials and fragments are refused. Plain HTTP requires `alerting.allow_loopback_http` and a loopback destination. HTTPS to private IPs requires `alerting.allowed_private_cidrs`. The same DNS checks and redirect refusal as alert webhooks apply |
+| `events` | Required. One or more unique subscriptions from the table below |
+| `enabled` | `true`. A disabled endpoint pauses pending delivery |
+| `version` | `0` to register an ID. A positive version applies a YAML edit or deletion only when it matches the stored version, as in API and console edits |
+| `delete` | `false`. Set `true` with only `id` and a positive `version` to retire a YAML endpoint |
+| `signing_secret_env` | Required for YAML bootstrap. The variable name starts with an ASCII letter or underscore and has up to 128 ASCII letters, digits or underscores. API creation and rotation generate a 64-character secret |
+
+| Event | Source and data |
+| --- | --- |
+| `key.created`, `key.revoked` | Committed managed-key create or explicit revoke audit record. Includes the key ID |
+| `key.expired` | Key lifecycle observes the current managed credential expiring. Includes the key ID, team and expiry |
+| `budget.threshold` | Durable quota threshold alert. Includes the policy, subject, dimension, threshold and basis |
+| `provider.unhealthy`, `provider.recovered` | A replica observes a provider target circuit leaving or returning to the closed state. Includes the provider, target and replica |
+| `model.not_listed` | The model listing check finds a configured upstream ID absent from a successfully fetched list. Includes the alias, provider and upstream ID |
+| `alert.fired` | An alert rule opens an alert. Includes the alert and rule IDs and its scope |
+
+### Verify and retry a delivery
+
+The receiver gets an HTTP POST with a JSON body containing `id`, `type`, `created_at` and `data`. `X-Gateway-Event` gives the type. `X-Gateway-Signature` has the form `t=<unix-seconds>,v1=<hex-digest>`. Compute HMAC-SHA256 with the endpoint secret over the ASCII timestamp, a dot and the unmodified body bytes. Compare the digest in constant time and enforce a timestamp tolerance. Accept duplicates safely using `Idempotency-Key`. `X-Request-Id` and `traceparent` correlate the send to its source or to a gateway-generated delivery context.
+
+A 2xx response completes a delivery. Network failures and HTTP 408, 429 and 5xx are retried up to eight attempts, starting after 30 seconds and doubling to at most one hour. Each attempt has a 10-second HTTP timeout. **Deliveries** filters by endpoint, event or status. **Retry** requeues an eligible failed delivery using its original event ID and body. A crash after the receiver accepts a request can cause that delivery to repeat.
+
+The gateway looks for source events after the endpoint starts, with a seven-day lookback bound. Pending deliveries remain queued through a pause. Replacing the destination URL cancels outstanding deliveries to the former destination. Changing a subscription stops attempts for that event. Deleting an endpoint erases its credentials and preserves delivery history under its reserved ID.
+
+### Event webhook API
+
+Send the current endpoint `version` to edit, delete or rotate it. A conflicting write returns 409. Create with `version: 0`. An edit can omit `url` to preserve the stored value.
+
+| Method and path | Action |
+| --- | --- |
+| `GET /api/v1/admin/event-webhooks` | List endpoint settings and supported events |
+| `GET /api/v1/admin/event-webhooks/{id}` | Read one endpoint's settings, including its URL origin and current version |
+| `PUT /api/v1/admin/event-webhooks/{id}` | Create or update `url`, `events` and `enabled`. Creation returns the generated signing secret once |
+| `DELETE /api/v1/admin/event-webhooks/{id}` | Retire an endpoint and erase its credentials while keeping delivery history. In the console, use **Manage → Delete** on the endpoint row |
+| `POST /api/v1/admin/event-webhooks/{id}/rotate` | Rotate the signing secret and return its new value once |
+| `POST /api/v1/admin/event-webhooks/{id}/test` | Queues one signed `webhook.test` delivery to the endpoint now, so you can check that the receiver accepts and verifies it |
+| `GET /api/v1/admin/event-webhook-deliveries` | List deliveries with their latest status, newest first |
+| `POST /api/v1/admin/event-webhooks/{id}/deliveries/{event_id}/retry` | Requeue an eligible failed delivery with its original event ID and body |
+
+`GET /api/v1/admin/event-webhook-deliveries` accepts these optional query parameters.
+
+- `endpoint` filters deliveries by the webhook endpoint ID.
+- `event` filters deliveries by an event type. Use `webhook.test` to see test deliveries.
+- `status` filters deliveries by state. Choose `pending`, `delivered` or `failed`.
+- `limit` sets the maximum number of deliveries returned, from 1 to 100. The default is 50.
+- `offset` skips that many matching deliveries, from 0 to 10,000. Start at the default of 0. When `has_more` is true, use `next_offset` for the next page.
+
+Migration 461 adds endpoint and event snapshot tables. Existing alerts and deliveries require no backfill.
 
 ## See also
 

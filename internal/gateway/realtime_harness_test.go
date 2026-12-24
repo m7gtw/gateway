@@ -157,14 +157,13 @@ func (p *rtProvider) accept(t *testing.T) *rtPeer {
 	return nil
 }
 
-// rtConnect opens a session as a raw client; on 101 it returns the client
-// and the provider side of the same session.
+// rtConnect opens a session as a raw client and requires a successful upgrade.
 func rtConnect(t *testing.T, addr string, provider *rtProvider) (*rtPeer, *rtPeer, string) {
 	t.Helper()
 	conn, br, status := dialRealtime(t, addr, "/v1/realtime?model=public", testToken)
 	if !strings.Contains(status, "101") {
 		conn.Close()
-		return nil, nil, status
+		t.Fatalf("realtime upgrade failed: %s", status)
 	}
 	_ = conn.SetDeadline(time.Time{})
 	client := newRTPeer(t, conn, br, true)
@@ -181,6 +180,7 @@ func rtTestServer(t *testing.T, provider *rtProvider, setup ...func(*Server)) (*
 	c.Models[0].Capabilities = []string{"chat", "realtime"}
 	c.Providers[0].ID = "openai_rt"
 	c.Models[0].Targets[0].Provider = "openai_rt"
+	addTestTextPrices(c, "openai_rt", c.Models[0].Targets[0].Model)
 	s.realtimeState.poll = 20 * time.Millisecond
 	s.realtimeState.grace = 300 * time.Millisecond
 	for _, f := range setup {

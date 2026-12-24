@@ -351,6 +351,7 @@ func TestResponsesCompactRealOpenAI(t *testing.T) {
 	editLiveConfig(s, func(c *config.Config) {
 		c.Providers[0].APIKeyEnv = "COMPACT_OPENAI_KEY"
 		c.Models[0].Targets[0].Model = model
+		addTestTextPrices(c, "a", model)
 		c.Models[0].Capabilities = []string{"responses"}
 		c.Features["openai_responses"] = true
 	})

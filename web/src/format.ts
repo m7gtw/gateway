@@ -109,3 +109,21 @@ export function formatSignedUSD(amount: string | null | undefined): string {
     ? `-${formatUSD(text.slice(1))}`
     : formatUSD(text);
 }
+
+// A dashboard amount: cents for anything from one cent, "< US$0.01" below
+// it (the exact amount stays in `exact`, for a tooltip), never a zero for an
+// amount that is not zero.
+export function dashboardUSD(amount: number): { text: string; exact: string } {
+  const exact = formatUSD(String(amount));
+  if (amount === 0) return { text: formatUSD("0"), exact };
+  if (Math.abs(amount) < 0.01) return { text: `< ${formatUSD("0.01")}`, exact };
+  return { text: formatUSD(amount.toFixed(2)), exact };
+}
+
+// A small amount with two significant digits (US$0.000085), for a cost per
+// request far below a cent; from a cent up, cents.
+export function smallUSD(v: number): string {
+  if (v === 0 || v >= 0.01) return dashboardUSD(v).text;
+  const digits = Math.max(2, -Math.floor(Math.log10(v)) + 1);
+  return `US$${v.toFixed(digits)}`;
+}

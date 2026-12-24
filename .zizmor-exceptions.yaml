@@ -8,3 +8,8 @@
 rules:
 # The public repository's workflows have no accepted finding: their caches
 # are restored only on a pull request and saved only by a push to main.
+  - id: self-repository
+    paths:
+      - .github/workflows/pipeline.yml: 1
+    statement: The reusable dependency review is called with "./" on purpose. The suggested "$/" form is not yet read by the rest of the supply chain - Syft records it as an external GitHub component with no licence (the licence policy then fails) and the pinned-dependency check had to special-case it - and "./" resolves to the same workflow file in this repository at the same commit, so it adds no third-party code.
+

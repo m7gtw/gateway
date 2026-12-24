@@ -37,7 +37,7 @@ export type CalculatorRequest = CalculatorSelection & {
   service_tier?: Exclude<CalculatorTier, "default">;
 };
 export type CalculatorQuote = {
-  status: "available" | "partial" | "unknown" | "conflict";
+  status: "available" | "estimated" | "partial" | "unknown" | "conflict";
   currency: "USD";
   basis_id: string;
   source: CalculatorSource;
@@ -67,6 +67,7 @@ export type CalculatorQuote = {
   manual_fallback?: boolean;
   override?: boolean;
   reason?: string;
+  basis?: string[];
   service_tier?: string;
   warnings: string[];
   coverage: string[];

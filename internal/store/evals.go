@@ -193,10 +193,8 @@ type EvalEvaluator struct {
 type EvalRun struct {
 	ID     string `json:"id"`
 	TeamID string `json:"team_id"`
-	// OrganizationID is the organization the run is recorded in: its
-	// team's when it was created, with organizations on, and none with
-	// organizations off, exactly as a request log row records it. The
-	// caller decides (the gateway knows the flag); the store only writes.
+	// OrganizationID is the tenant the team belonged to when the run was
+	// created. The caller supplies it, as for a request log row.
 	OrganizationID  string          `json:"-"`
 	Name            string          `json:"name"`
 	DatasetID       string          `json:"dataset_id"`

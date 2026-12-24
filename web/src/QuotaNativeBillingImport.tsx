@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { financeImportBody } from "./QuotaFinanceTypes";
@@ -77,72 +78,77 @@ export function QuotaNativeBillingImport({
     }
   }
   return (
-    <section
-      className="quota-native-import"
-      aria-labelledby="native-billing-title"
-    >
-      <div>
-        <h2 id="native-billing-title">Provider cost exports</h2>
+    <details className="feature-group">
+      <summary>Provider cost exports</summary>
+      <section
+        className="quota-native-import"
+        aria-labelledby="native-billing-title"
+      >
+        <div>
+          <h2 id="native-billing-title" aria-label="Provider cost exports">
+            Provider cost exports
+            <Help>
+              Import original OpenAI Costs pages, Anthropic Cost Report pages,
+              or selected Google Billing rows. Amounts retain their published
+              precision. These exports remain aggregate costs and do not prove
+              individual request usage or invoice completeness.
+            </Help>
+          </h2>
+        </div>
         <p>
-          Import original OpenAI Costs pages, Anthropic Cost Report pages, or
-          selected Google Billing rows. Amounts retain their published
-          precision. These exports remain aggregate costs and do not prove
-          individual request usage or invoice completeness.
+          Supply a statement with id, source, account_id, provider_id,
+          connection fingerprint, period_start/end in UTC, coverage and pages.
+          OpenAI amounts are USD; Anthropic amounts are cents. Google exports
+          must be prefiltered to the intended billing cohort and use USD. No
+          provider credential belongs in this form.
         </p>
-      </div>
-      <p>
-        Supply a statement with id, source, account_id, provider_id, connection
-        fingerprint, period_start/end in UTC, coverage and pages. OpenAI amounts
-        are USD; Anthropic amounts are cents. Google exports must be prefiltered
-        to the intended billing cohort and use USD. No provider credential
-        belongs in this form.
-      </p>
-      {version === null ? (
-        <button type="button" disabled={busy} onClick={() => void start()}>
-          Start native import
-        </button>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <label htmlFor="native-billing-json">
-            Native billing statement JSON
-          </label>
-          <textarea
-            id="native-billing-json"
-            rows={10}
-            spellCheck={false}
-            value={raw}
-            onChange={(e) => setRaw(e.target.value)}
-            disabled={busy}
-            maxLength={512 * 1024}
-          />
-          <div className="quota-native-actions">
-            <span>
-              Draft finance version {version}. Conflicts require reviewing and
-              starting a new draft.
-            </span>
-            <button type="submit" disabled={busy || !raw.trim()}>
-              Import native export
-            </button>
-            <button
-              type="button"
+        {version === null ? (
+          <button type="button" disabled={busy} onClick={() => void start()}>
+            Start native import
+          </button>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <label htmlFor="native-billing-json">
+              Native billing statement JSON
+            </label>
+            <textarea
+              id="native-billing-json"
+              rows={10}
+              spellCheck={false}
+              value={raw}
+              onChange={(e) => setRaw(e.target.value)}
               disabled={busy}
-              onClick={() => {
-                setVersion(null);
-                setRaw("");
-                setError("");
-              }}
-            >
-              Discard draft
-            </button>
-          </div>
-        </form>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </section>
+              maxLength={512 * 1024}
+            />
+            <div className="quota-native-actions">
+              <span>
+                Draft finance version {version}. Conflicts require reviewing and
+                starting a new draft.
+              </span>
+              <button type="submit" disabled={busy || !raw.trim()}>
+                Import native export
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setVersion(null);
+                  setRaw("");
+                  setError("");
+                }}
+              >
+                Discard draft
+              </button>
+            </div>
+          </form>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </section>
+    </details>
   );
 }

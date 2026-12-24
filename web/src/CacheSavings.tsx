@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, number } from "./api";
 import { type AnalyticsFilters } from "./analyticsQuery";
@@ -52,7 +53,15 @@ export function CacheSavings({
       <div className="analysis-section-head">
         <div>
           <div className="eyebrow">CHAT ANSWER CACHE</div>
-          <h2>What did cache hits save?</h2>
+          <h2 aria-label="What did cache hits save?">
+            What did cache hits save?
+            <Help>
+              The cost, tokens and time of the provider calls these hits
+              replaced, as recorded when each call ran. Not an estimate, and not
+              spend. A hit whose stored answer has no record counts as unknown,
+              never as zero.
+            </Help>
+          </h2>
         </div>
         <label className="analysis-inline-label">
           Savings grouping
@@ -71,11 +80,7 @@ export function CacheSavings({
           </select>
         </label>
       </div>
-      <p className="analysis-table-note">
-        The cost, tokens and time of the provider calls these hits replaced, as
-        recorded when each call ran. Not an estimate, and not spend. A hit whose
-        stored answer has no record counts as unknown, never as zero.
-      </p>
+
       {error && (
         <p className="form-error" role="alert">
           {error}

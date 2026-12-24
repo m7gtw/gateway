@@ -1,3 +1,4 @@
+import { controlHeight } from "./fixtures.mjs";
 import { readFileSync } from "node:fs";
 import { test, expect, auditNow } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -126,7 +127,8 @@ const orphanObject = {
 // at least the tap target, 44 px high and 44 px wide (a link: 44 px high),
 // and none is left without a name.
 async function targetsAreTouchSized(page) {
-  const small = await page.evaluate(() => {
+  const minimum = await controlHeight(page);
+  const small = await page.evaluate((minimum) => {
     const out = [];
     const roots = [
       document.querySelector('section[aria-label="Artifacts"]'),
@@ -141,8 +143,8 @@ async function targetsAreTouchSized(page) {
         const box = target.getBoundingClientRect();
         if (!box.width && !box.height) continue;
         if (el.closest("fieldset:disabled")) continue;
-        const wide = el.tagName === "A" || box.width >= 44;
-        if (box.height < 44 || !wide)
+        const wide = el.tagName === "A" || box.width >= minimum;
+        if (box.height < minimum || !wide)
           out.push(
             `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30)}" ${Math.round(box.width)}x${Math.round(box.height)}`,
           );
@@ -154,8 +156,8 @@ async function targetsAreTouchSized(page) {
         if (!named) out.push(`${el.tagName.toLowerCase()} without a name`);
       }
     return out;
-  });
-  expect(small).toEqual([]);
+  }, minimum);
+  expect(small, small.join("; ")).toEqual([]);
 }
 
 // The page's frame holds at every width: nothing is wider than the
@@ -223,12 +225,12 @@ async function frameHolds(page) {
     }
     return out;
   });
-  expect(found).toEqual([]);
+  expect(found, found.join("; ")).toEqual([]);
 }
 
 // Each width and theme of the audit, with the checks above.
 async function everyWidth(page, check) {
-  for (const width of [1440, 390])
+  for (const width of [1440, 1280, 1024, 390])
     for (const theme of ["light", "dark"]) {
       await page.setViewportSize({ width, height: width > 500 ? 1000 : 844 });
       await page.evaluate((t) => {
@@ -308,7 +310,7 @@ test("the console lists, shares and deletes artifacts, and opens them in their o
         json: { name: failedObject.name, deleted: true },
       });
     }
-    if (path === `/artifacts/${id}/sharing`) {
+    if (path === `/artifacts/${id}/sharing` && method === "PUT") {
       writes.push(JSON.parse(route.request().postData()));
       items = [{ ...page1, visibility: "team" }, long];
       return route.fulfill({ json: items[0] });
@@ -339,14 +341,8 @@ test("the console lists, shares and deletes artifacts, and opens them in their o
   await expect(
     page.getByRole("link", { name: /Incident review/ }),
   ).toHaveAttribute("title", long.title);
-  // The section tabs: a selected one, each naming the panel it controls.
-  const library = page.getByRole("tab", { name: "Library" });
-  await expect(library).toHaveAttribute("aria-selected", "true");
-  await expect(library).toHaveAttribute(
-    "aria-controls",
-    "artifacts-section-library",
-  );
-  await expect(page.getByRole("tabpanel", { name: "Library" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Pages" })).toBeVisible();
+  await expect(page.locator(".artifacts-page details[open]")).toHaveCount(0);
   await everyWidth(page, async () => {
     await targetsAreTouchSized(page);
     await frameHolds(page);
@@ -400,7 +396,9 @@ test("the console lists, shares and deletes artifacts, and opens them in their o
   // The settings have a tab of their own: each checkbox sits next to its
   // label, each setting's source shares its label's row, and each client
   // line is a code block with its Copy button.
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page
+    .getByText("Artifact policy and agent setup", { exact: true })
+    .click();
   const settings = page.getByRole("form", { name: "Artifact settings" });
   await expect(settings).toBeVisible();
   const box = await settings.getByLabel("Public links").boundingBox();
@@ -431,8 +429,10 @@ test("the console lists, shares and deletes artifacts, and opens them in their o
 
   // The objects: one of the store configured now is deleted at once;
   // another store's is adopted once copied.
-  await page.getByRole("tab", { name: "Objects" }).click();
-  const objects = page.getByRole("tabpanel", { name: "Objects" });
+  await page.getByText("Stored objects", { exact: true }).click();
+  const objects = page
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: /^Stored objects$/ }) });
   await expect(objects.getByText("2 pages, 1 object")).toBeVisible();
   await expect(
     objects.getByRole("button", { name: `Delete object ${orphanObject.name}` }),
@@ -443,6 +443,9 @@ test("the console lists, shares and deletes artifacts, and opens them in their o
   });
   await auditNow(page);
   await objects
+    .getByRole("button", { name: `Manage ${failedObject.name}` })
+    .click();
+  await page
     .getByRole("button", { name: `Delete object ${failedObject.name}` })
     .click();
   await expect(objects.getByText("Object deleted.")).toBeVisible();
@@ -456,7 +459,6 @@ test("the console lists, shares and deletes artifacts, and opens them in their o
   ).toBeVisible();
   expect(writes[2]).toEqual({ store: other });
 
-  await page.getByRole("tab", { name: "Library" }).click();
   page.once("dialog", (d) => d.accept());
   await page
     .getByRole("row", { name: /Quarterly plan/ })

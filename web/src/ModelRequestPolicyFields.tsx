@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Model, RequestParameterValue, Target } from "./api";
+import { Help } from "./Help";
 
 // Closed allowlist of request_defaults/request_overrides, by value
 // kind; the gateway validates the same list and ranges on save.
@@ -52,8 +53,10 @@ function ParameterRows({
   const unused = parameterNames.filter((name) => !(values && name in values));
   return (
     <div className="request-parameter-rows" role="group" aria-label={label}>
-      <div className="editor-label">{label}</div>
-      <small>{help}</small>
+      <div className="editor-label">
+        {label}
+        <Help>{help}</Help>
+      </div>
       {entries.map(([name, value], index) => {
         const kind = parameterKinds[name] || "word";
         const set = (v: RequestParameterValue) =>
@@ -217,17 +220,19 @@ export function TargetRequestPolicyFields({
       className="target-routing"
       aria-label="Target request parameter policy"
     >
-      <legend>Request parameters</legend>
-      <p>
-        Applied to every attempt on this target, before translation; each
-        fallback target keeps its own. Logs name the parameters, never their
-        values.
-      </p>
-      <small>
-        {enabled
-          ? "Request parameter policy enabled"
-          : "Request parameter policy disabled; the stored policy is inactive"}
-      </small>
+      <legend>
+        Request parameters
+        <Help>
+          Applied to every attempt on this target, before translation; each
+          fallback target keeps its own. Logs name the parameters, never their
+          values.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          Request parameter policy disabled; the stored policy is inactive
+        </small>
+      )}
       <ParameterRows
         label="Defaults"
         help="Set only when the client did not send the parameter."
@@ -265,10 +270,10 @@ export function TargetRequestPolicyFields({
           }}
         />
       </label>
-      <small>
+      <Help>
         Lowers a larger max_tokens, max_completion_tokens or max_output_tokens;
         a request without a limit gets this one.
-      </small>
+      </Help>
       <label>
         Drop parameters <small>(comma separated)</small>
         <input
@@ -300,15 +305,15 @@ export function TargetRequestPolicyFields({
         />
         Drop sampling parameters (temperature, top_p, top_k)
       </label>
-      <small>
+      <Help>
         For the Claude models that refuse them. Removed like the names above and
         reported the same way.
-      </small>
-      <small>
+      </Help>
+      <Help>
         A name is a top-level field. A path removes a member below one: a dot
         enters an object and [*] every element of a list, as in
         tools[*].input_examples or metadata.user_id.
-      </small>
+      </Help>
     </fieldset>
   );
 }
@@ -337,12 +342,12 @@ export function TargetThinkingModeField({
         <option value="budget">Token budget (default)</option>
         <option value="adaptive">Adaptive, with an effort</option>
       </select>
-      <small>
+      <Help>
         Anthropic and Bedrock Claude targets only. Choose adaptive for the
         Claude models that refuse a thinking token budget (Opus 4.7 and later,
         Sonnet 5 and later, Haiku 5.5): reasoning_effort then becomes adaptive
         thinking with that effort.
-      </small>
+      </Help>
     </label>
   );
 }
@@ -378,12 +383,12 @@ export function TargetResponseModelsField({
           onChange(next);
         }}
       />
-      <small>
+      <Help>
         Up to eight exact model IDs this target may answer with besides its
         model, such as a dated snapshot. Token limits (tpm, tpd) without a
         budget settle only on a declared name; a budget uses its approved rate's
         list.
-      </small>
+      </Help>
     </label>
   );
 }
@@ -404,17 +409,20 @@ export function ModelUnsupportedParametersField({
       className="target-routing"
       aria-label="Unsupported request parameters"
     >
-      <legend>Unsupported request parameters</legend>
-      <p>
-        When a translated target (Anthropic, Gemini, Bedrock, Cohere, OCI or the
-        Responses API) does not support a request field. Dropped fields are
-        named in the X-Gateway-Dropped-Parameters header and the request log.
-      </p>
-      <small>
-        {enabled
-          ? "Request parameter policy enabled"
-          : "Request parameter policy disabled; the stored choice is inactive"}
-      </small>
+      <legend>
+        Unsupported request parameters
+        <Help>
+          When a translated target (Anthropic, Gemini, Bedrock, Cohere, OCI or
+          the Responses API) does not support a request field. Dropped fields
+          are named in the X-Gateway-Dropped-Parameters header and the request
+          log.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          Request parameter policy disabled; the stored choice is inactive
+        </small>
+      )}
       <label>
         Unsupported parameters
         <select

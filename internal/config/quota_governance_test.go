@@ -7,7 +7,11 @@ import (
 
 func TestQuotaGovernanceCanonicalSubjectsSoftThresholdsAndClone(t *testing.T) {
 	for _, subject := range []string{"key", "team", "model", "user", "project", "organization"} {
-		q := QuotaConfig{Policies: []QuotaPolicy{{ID: "test_limit", Subject: subject, SubjectID: "exact_identity", BudgetUSD: "0.001", BudgetPeriod: "day", SoftBudget: true, AlertThresholds: []int{80, 100}}}}
+		id := "exact_identity"
+		if subject == "project" {
+			id = "my_team/exact_identity"
+		}
+		q := QuotaConfig{Policies: []QuotaPolicy{{ID: "test_limit", Subject: subject, SubjectID: id, BudgetUSD: "0.001", BudgetPeriod: "day", SoftBudget: true, AlertThresholds: []int{80, 100}}}}
 		if e := ValidateQuotaConfig(q); e != nil {
 			t.Fatalf("%s: %v", subject, e)
 		}

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Wrench } from "lucide-react";
 import { api, number } from "./api";
@@ -130,17 +131,19 @@ export function ToolCallsPanel({
             aria-label="Tool performance"
           >
             <div className="analysis-section-head">
-              <h2>Tool performance</h2>
-              <span className="muted">
-                Per tool, most called first: calls, failed calls, success and
-                error rate, and the mean latency of the calls with a duration.
-                {answer.truncated
-                  ? " This range holds more tools and steps than one answer: narrow it for every tool."
-                  : ""}
-                {answer.read_store === "analytics_store"
-                  ? " Read from the analytics store."
-                  : ""}
-              </span>
+              <h2 aria-label="Tool performance">
+                Tool performance
+                <Help>
+                  Per tool, most called first: calls, failed calls, success and
+                  error rate, and the mean latency of the calls with a duration.
+                  {answer.truncated
+                    ? " This range holds more tools and steps than one answer: narrow it for every tool."
+                    : ""}
+                  {answer.read_store === "analytics_store"
+                    ? " Read from the analytics store."
+                    : ""}
+                </Help>
+              </h2>
             </div>
             <ScrollTable label="Tools in this selection" stack="sm">
               <table className="quality-table">
@@ -202,7 +205,13 @@ export function ToolCallsPanel({
             aria-label="Tool usage over time"
           >
             <div className="analysis-section-head">
-              <h2>Tool usage over time</h2>
+              <h2 aria-label="Tool usage over time">
+                Tool usage over time
+                <Help>
+                  Calls per {interval}, the failed part on top; an empty{" "}
+                  {interval} is a gap, not a zero.
+                </Help>
+              </h2>
               <span className="quality-legend">
                 {toolParts.map(([label, color]) => (
                   <span key={label}>
@@ -210,10 +219,6 @@ export function ToolCallsPanel({
                     {label}
                   </span>
                 ))}
-              </span>
-              <span className="muted">
-                Calls per {interval}, the failed part on top; an empty{" "}
-                {interval} is a gap, not a zero.
               </span>
             </div>
             <TimeSeriesChart

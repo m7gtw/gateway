@@ -65,3 +65,18 @@ func TestClientsPolicyMatching(t *testing.T) {
 		t.Fatal("the team policy's alerts")
 	}
 }
+
+func TestProjectQuotaMatchesTheOwningTeam(t *testing.T) {
+	policy := config.QuotaPolicy{Subject: "project", SubjectID: "team_a/research"}
+	project := QuotaAttribution{ProjectID: "research"}
+	if !Matching(policy, QuotaAdmission{TeamID: "team_a", Tenant: "org_a"}, project) {
+		t.Fatal("key in the project's team missed its project quota")
+	}
+	if Matching(policy, QuotaAdmission{TeamID: "team_b", Tenant: "org_b"}, project) {
+		t.Fatal("another team's project with the same ID matched the quota")
+	}
+	if Matching(config.QuotaPolicy{Subject: "organization", SubjectID: "old_account"},
+		QuotaAdmission{TeamID: "team_a", Tenant: "org_a"}, QuotaAttribution{OrganizationID: "old_account"}) {
+		t.Fatal("historical quota account was accepted as the key's organization")
+	}
+}

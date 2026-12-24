@@ -24,6 +24,8 @@ The gateway lists and calls MCP tools for API keys under the same access control
 
 Each flag is described in full under [Feature flags for MCP tools](#feature-flags-for-mcp-tools).
 
+The shipped profile enables the MCP registry and its inventory editor. To run your first tool, enable MCP execution at startup, register a server, review its tools and grant the calling team access. Enable [MCP ingress](/docs/features/mcp-ingress/) to connect an MCP client.
+
 ## Two ways to register a server
 
 | | YAML (boot trust) | Console (`mcp_connect`) |
@@ -484,7 +486,7 @@ The flags below build on each other: `mcp_registry` first, then `mcp_execution`,
 | --- | --- |
 | What it does | Turns on the MCP server catalog, visible to each key by scope |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /v1/mcp/servers` lists the servers whose scopes the key holds (with `mcp:read`) |
 | When off | `GET /v1/mcp/servers` answers `404 feature_disabled` |
 | Requires | nothing else |
@@ -501,7 +503,7 @@ features:
 | --- | --- |
 | What it does | Lets admins create, edit and disable MCP registry entries from the console and the admin API |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT /api/v1/admin/mcp/servers/{id}` and `DELETE /api/v1/admin/mcp/servers/{id}` create, override and remove registry entries |
 | When off | those routes answer `404 feature_disabled`; the YAML entries stay in force |
 | Requires | `ui`, `mcp_registry` and PostgreSQL |
@@ -518,16 +520,19 @@ features:
 | --- | --- |
 | What it does | Lists and calls explicitly authorized tools over pinned Streamable HTTP trust, from the YAML (boot) settings above |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | `/v1/mcp/servers/{id}/tools` and `/v1/mcp/servers/{id}/tools/call` run, with the [limits](#network-protections-and-limits) above |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Gateway keys can use `/v1/mcp/servers/{id}/tools` and `/v1/mcp/servers/{id}/tools/call` for tools explicitly granted to them, subject to the [network protections and limits](#network-protections-and-limits). The shipped profile starts with no servers or tool grants. |
 | When off | those routes answer `404 feature_disabled` |
-| Requires | `mcp_registry` |
+| Requires | `mcp_registry` and `mcp_execution.protocol_version` (shipped as `"2025-11-25"`) |
 | Change it | restart only (a startup flag) |
 
 ```yaml
 features:
   mcp_registry: true
   mcp_execution: true
+
+mcp_execution:
+  protocol_version: "2025-11-25"
 ```
 
 ### `mcp_connect` flag
@@ -536,8 +541,8 @@ features:
 | --- | --- |
 | What it does | Adds MCP servers at run time or imports `mcp.json` as drafts, executable only after an admin approves tools from a versioned snapshot, with drift quarantine |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | the **MCP servers** screen and `/api/v1/admin/mcp/managed-servers` follow the [console cycle](#from-the-console) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Authorized admins can use **MCP servers** and `/api/v1/admin/mcp/managed-servers` to register remote servers and test them within the boot egress policy. Keys can run tools only after an admin approves the tool and grants access. |
 | When off | the managed-server routes answer `404 feature_disabled`; console-managed servers are not called |
 | Requires | `mcp_execution`, `mcp_registry`, `ui` and PostgreSQL |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/mcp_connect` when `feature_management` is on |
@@ -553,7 +558,7 @@ features:
 | --- | --- |
 | What it does | Browses the [official MCP Registry](https://registry.modelcontextprotocol.io) live to find servers to connect |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Discover** and `GET /api/v1/admin/mcp/catalog` query the public registry from the gateway, with a 10 min cache; nothing becomes executable |
 | When off | `GET /api/v1/admin/mcp/catalog` answers `404 feature_disabled` |
 | Requires | nothing else; **Use** needs `mcp_connect` to fill in a draft |
@@ -570,7 +575,7 @@ features:
 | --- | --- |
 | What it does | Stores a per-team upstream credential (BYOK), encrypted, used instead of the boot credential for that team's keys |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT /api/v1/admin/mcp/servers/{id}/credentials/{team}` stores the team's credential; the listing shows only the teams, never the value |
 | When off | the credential routes answer `404 feature_disabled` and stored team credentials are not used: the team's keys use the boot credential; the stored credentials stay encrypted and are used again when the flag is turned back on |
 | Requires | `mcp_execution` and the control-plane encryption key (`storage.provider_encryption_key_env`) |
@@ -587,7 +592,7 @@ features:
 | --- | --- |
 | What it does | Per-user OAuth 2.1 (PKCE, RFC 9728/8414 discovery, `resource`) to servers declared `auth: per_user_oauth`, as described in [per-user OAuth](#per-user-oauth) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | each user connects in **MCP connections**; tokens are stored encrypted per console user and never fall back to team credentials |
 | When off | a call to a `per_user_oauth` server answers `503 mcp_user_oauth_disabled`; the OAuth connection routes answer `404 feature_disabled` |
 | Requires | `mcp_execution`, `console_users` and the control-plane encryption key (`storage.provider_encryption_key_env`); a `per_user_oauth` server also needs `mcp_execution.oauth_redirect_url` |
@@ -604,7 +609,7 @@ features:
 | --- | --- |
 | What it does | Runs the explicit reachability and tool discovery [health check](#health-check) against trusted servers from the API and console |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/mcp/servers/{id}/health` and the catalog card run a check within 10 s; results stay in process memory |
 | When off | the health routes answer `404 feature_disabled` |
 | Requires | `mcp_execution` and `ui` |
@@ -621,7 +626,7 @@ features:
 | --- | --- |
 | What it does | Lets servers declared `auth: client_credentials` run with a token the gateway mints through the OAuth client credentials grant; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | calls to such a server carry the cached token described in [OAuth client credentials](#oauth-client-credentials) |
 | When off | the tools of a server declared `auth: client_credentials` answer `503 mcp_client_credentials_disabled`, and nothing is requested from the token endpoint |
 | Requires | `mcp_execution` |
@@ -639,7 +644,7 @@ features:
 | --- | --- |
 | What it does | Lets servers declared `auth: aws_sigv4` run, with every request signed by the gateway's AWS identity; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | requests to such a server are signed as described in [AWS SigV4](#aws-sigv4) |
 | When off | the tools of a server declared `auth: aws_sigv4` answer `503 mcp_aws_sigv4_disabled`, and no AWS credential is loaded |
 | Requires | `mcp_execution` |
@@ -657,7 +662,7 @@ features:
 | --- | --- |
 | What it does | Lets a tool grant restrict named arguments of a call to a bounded list of exact values or a numeric ceiling ([argument conditions](#argument-conditions)); an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | a YAML grant and a console approval may carry `arguments`; a call outside them answers `403 mcp_argument_denied` before anything is sent |
 | When off | a configuration with `tools[].arguments` does not load (`arguments requires the mcp_argument_conditions feature`) and an approval that carries them answers `404 feature_disabled`: a condition is refused, never ignored. **Conditions already stored with a console approval stay enforced**: turning the flag off never widens a grant. To lift a condition, approve the tool again without it |
 | Requires | `mcp_execution` |

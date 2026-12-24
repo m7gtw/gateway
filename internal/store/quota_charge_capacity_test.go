@@ -60,18 +60,12 @@ func TestQuotaChargeCapacityPostgresUpgradeAndAtomicReservation(t *testing.T) {
 	if e = s.CreateManagedKey(ctx, key, quotaCapDigest("synthetic-quota-key"), "cap-key", 0); e != nil {
 		t.Fatal("managed_key")
 	}
-	org, e := s.WriteQuotaAccount(ctx, QuotaAccount{Kind: "organization", Name: "Financial org"}, "cap-org")
-	if e != nil {
-		t.Fatal("financial_organization")
+	project := config.Project{ID: "quota_project", TeamID: key.Team, Name: "Quota project"}
+	if _, e = s.WriteProject(ctx, Project{Project: project}, "create-project"); e != nil {
+		t.Fatal(e)
 	}
-	project, e := s.WriteQuotaAccount(ctx, QuotaAccount{Kind: "project", Name: "Financial project", ParentID: org.ID}, "cap-project")
-	if e != nil {
-		t.Fatal("financial_project")
-	}
-	if _, e = s.WriteQuotaAttribution(ctx, QuotaAttribution{KeyID: key.ID, UserID: person.ID, ProjectID: project.ID, OrganizationID: org.ID}, "cap-attribution"); e != nil {
-		t.Fatal("explicit_financial_attribution")
-	}
-	pairs := [][2]string{{"key", key.ID}, {"team", key.Team}, {"model", "public"}, {"user", person.ID}, {"project", project.ID}, {"organization", org.ID}, {"end_user", key.Team}}
+
+	pairs := [][2]string{{"key", key.ID}, {"team", key.Team}, {"model", "public"}, {"user", person.ID}, {"project", config.ProjectSubjectID(key.Team, project.ID)}, {"organization", config.DefaultOrganizationID}, {"end_user", key.Team}}
 	q := config.QuotaConfig{Rates: []config.QuotaRate{{ProviderID: "provider", Model: "upstream", Connection: strings.Repeat("a", 64), InputUSDPerMillion: "1", OutputUSDPerMillion: "1", Revision: "cap_approved"}}}
 	for _, p := range pairs {
 		q.Policies = append(q.Policies, config.QuotaPolicy{ID: "policy_" + p[0], Subject: p[0], SubjectID: p[1], TPM: 100000, TPD: 1000000, BudgetUSD: "1", BudgetPeriod: "day"})
@@ -82,7 +76,7 @@ func TestQuotaChargeCapacityPostgresUpgradeAndAtomicReservation(t *testing.T) {
 	if e = config.ValidateQuotaConfig(q); e != nil {
 		t.Fatal("public_configuration_rejected")
 	}
-	a := QuotaAdmission{ID: strings.Repeat("b", 32), RequestID: "charge-cap-independent", TraceID: strings.Repeat("c", 32), KeyID: key.ID, TeamID: key.Team, Model: "public", ProviderID: "provider", UpstreamModel: "upstream", Connection: strings.Repeat("a", 64), EndUser: "user_one", InputTokens: 1, OutputTokens: 1, EnforceTPM: true, EnforceTPD: true, EnforceBudget: true}
+	a := QuotaAdmission{ID: strings.Repeat("b", 32), RequestID: "charge-cap-independent", TraceID: strings.Repeat("c", 32), KeyID: key.ID, TeamID: key.Team, ProjectID: project.ID, OwnerUserID: person.ID, Tenant: config.DefaultOrganizationID, Model: "public", ProviderID: "provider", UpstreamModel: "upstream", Connection: strings.Repeat("a", 64), EndUser: "user_one", InputTokens: 1, OutputTokens: 1, EnforceTPM: true, EnforceTPD: true, EnforceBudget: true}
 
 	before := func() string {
 		var value string

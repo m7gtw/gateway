@@ -48,10 +48,8 @@ spec:
                 - entries:
                     - keyless:
                         issuer: https://token.actions.githubusercontent.com
-                        # Exactly this repository's release workflow at a
-                        # final version tag: never a branch, a release
-                        # candidate, another repository or a fork.
-                        subjectRegExp: {{ printf "^%s@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$" (regexQuoteMeta $verification.releaseWorkflow) | squote }}
+                        # Pin the configured workflow on main.
+                        subjectRegExp: {{ printf "^%s$" (regexQuoteMeta (include "gateway.releaseIdentity" .)) | squote }}
                         rekor:
                           url: https://rekor.sigstore.dev
 {{- end }}

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
@@ -169,7 +170,7 @@ func TestReencryptDisabledOperationStillExportsConfiguredRejection(t *testing.T)
 	defer collector.Close()
 	t.Setenv("REENCRYPT_REJECTION_DATABASE", "postgres://example.invalid/never-connect")
 	t.Setenv("REENCRYPT_REJECTION_UPSTREAM", "synthetic-upstream")
-	c := &config.Config{Version: 1, Features: map[string]bool{}, Storage: config.Storage{DatabaseURLEnv: "REENCRYPT_REJECTION_DATABASE"}, Keys: []config.Key{{ID: "test", Principal: "synthetic", Kind: "virtual", SHA256: strings.Repeat("33", 32), AllowedModels: []string{"synthetic"}}}, Providers: []config.Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.invalid/v1", APIKeyEnv: "REENCRYPT_REJECTION_UPSTREAM"}}, Models: []config.Model{{ID: "synthetic", Targets: []config.Target{{Provider: "p", Model: "upstream"}}}}, Telemetry: config.Telemetry{OTLP: config.OTLPEndpoints{LogsEndpoint: collector.URL + "/v1/logs", TracesEndpoint: collector.URL + "/v1/traces", Protocol: config.OTLPProtocolJSON}}}
+	c := &config.Config{Version: 1, Features: map[string]bool{}, Storage: config.Storage{DatabaseURLEnv: "REENCRYPT_REJECTION_DATABASE"}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "test", Principal: "synthetic", Kind: "virtual", SHA256: strings.Repeat("33", 32), AllowedModels: []string{"synthetic"}}), Providers: []config.Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.invalid/v1", APIKeyEnv: "REENCRYPT_REJECTION_UPSTREAM"}}, Models: []config.Model{{ID: "synthetic", Targets: []config.Target{{Provider: "p", Model: "upstream"}}}}, Telemetry: config.Telemetry{OTLP: config.OTLPEndpoints{LogsEndpoint: collector.URL + "/v1/logs", TracesEndpoint: collector.URL + "/v1/traces", Protocol: config.OTLPProtocolJSON}}}
 	for _, feature := range config.FeatureCatalog {
 		c.Features[feature.ID] = false
 	}

@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import fs from "node:fs";
 import { fixtures } from "./fixtures.mjs";
@@ -442,7 +443,7 @@ async function openEvals(page) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Evals", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
 }
 
 for (const width of [1440, 390]) {
@@ -451,13 +452,17 @@ for (const width of [1440, 390]) {
   }) => {
     const calls = await mock(page, width);
     await openEvals(page);
-    await page.getByRole("button", { name: "Remote endpoints" }).click();
+    await page.getByText("Remote endpoints", { exact: true }).click();
     const panel = page.getByLabel("Remote endpoints", { exact: true });
     await expect(panel.getByText("No remote endpoint yet.")).toBeVisible();
-    await panel.getByLabel("Name").fill("app");
-    await panel.getByLabel("URL (https)").fill("https://app.example.com/eval");
-    await panel.getByLabel("Mode").selectOption("callback");
-    await panel.getByRole("button", { name: "Create endpoint" }).click();
+    await panel.getByRole("button", { name: "New endpoint" }).click();
+    const endpoint = formDialog(page, "New remote endpoint");
+    await endpoint.getByLabel("Name").fill("app");
+    await endpoint
+      .getByLabel("URL (https)")
+      .fill("https://app.example.com/eval");
+    await endpoint.getByLabel("Mode").selectOption("callback");
+    await endpoint.getByRole("button", { name: "Create endpoint" }).click();
     await expect(panel.getByLabel("Signing secret")).toContainText("whsec_");
     await expect(panel.getByText("https://app.example.com/eval")).toBeVisible();
     await shot(page, "remote-endpoints", width);
@@ -465,7 +470,7 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: "Close remote endpoints" }).click();
 
     await page.getByRole("button", { name: "New experiment" }).click();
-    const form = page.getByLabel("Experiment form");
+    const form = formDialog(page, "New experiment");
     await form.getByLabel("Trials per item").fill("3");
     await form.getByLabel("Run sessions as conversations").check();
     await form.getByLabel("Judge sessions with helpful").check();
@@ -499,7 +504,8 @@ for (const width of [1440, 390]) {
     await expect(
       list.getByLabel(`Judge cost of ${runs[0].name}`),
     ).toContainText("$0.0008");
-    await list
+    await page.getByRole("button", { name: `Manage ${runs[0].name}` }).click();
+    await page
       .getByRole("button", { name: `Open run ${runs[0].name}` })
       .click();
     const detail = page.getByLabel("Run detail");

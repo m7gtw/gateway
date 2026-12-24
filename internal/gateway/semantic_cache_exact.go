@@ -29,16 +29,25 @@ import (
 //   - a hit is valued as known with zero provider cost (reason cache_hit)
 //     and logged, besides the cache kind already in usage and analytics.
 
-// cacheHitZeroCost is the valuation reason of a hit under exact_chat_cache:
+// cacheHitZeroCost is the valuation reason of any served chat cache hit:
 // evaluateUsage turns it into a known zero.
 const cacheHitZeroCost = "cache_hit_zero_cost"
+const providerErrorNotBilled = "provider_error_not_billed"
 
-// evaluateUsage is store.EvaluateUsage, with an exact-cache hit valued as
+// evaluateUsage is store.EvaluateUsage, with any chat cache hit valued as
 // known at zero: no provider was called.
 func evaluateUsage(e store.UsageEvent, rate *store.RateSnapshot, reason string) store.UsageValuation {
 	if reason == cacheHitZeroCost {
 		zero := "0"
 		return store.UsageValuation{State: "known", Reason: "cache_hit", AmountUSD: &zero, InputAmountUSD: &zero, OutputAmountUSD: &zero}
+	}
+	if reason == providerErrorNotBilled {
+		zero := "0"
+		return store.UsageValuation{State: "known", Reason: providerErrorNotBilled, AmountUSD: &zero}
+	}
+	if reason == subscriptionCoveredIndeterminate {
+		return store.UsageValuation{State: usagerepo.ValuationCovered, Reason: usagerepo.ReasonCoveredBySubscription,
+			Basis: []string{usagerepo.DurableOutcomeIndeterminate + ": admission selected the caller's provider plan"}}
 	}
 	if reason == subscriptionCovered || reason == subscriptionCoveredUnpriced {
 		// A person's own provider plan paid: an answered request
@@ -91,10 +100,18 @@ func exactCacheScope(c *config.Config, u *usageState, k *config.Key, p *config.S
 			return shared
 		}
 	}
+	return chatCacheTenantScope(u, team, p)
+}
+
+func chatCacheTenantScope(u *usageState, team string, p *config.SemanticCachePolicy) []string {
+	scope := []string{"org:" + u.organization, "team:" + team}
 	if p.EffectiveScope() == "team" && team != "" {
-		return []string{"org:" + org, "team:" + team}
+		return scope
 	}
-	return []string{"org:" + org, "team:" + team, "key:" + u.keyID}
+	if u.projectID != "" {
+		scope = append(scope, "project:"+u.projectID)
+	}
+	return append(scope, "key:"+u.keyID)
 }
 
 // lastMessageMeta is the part of the last message the exact key covers

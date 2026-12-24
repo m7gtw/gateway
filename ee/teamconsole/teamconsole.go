@@ -20,6 +20,9 @@ var errNoStorage = errors.New("no database configured")
 func init() {
 	eehooks.MembershipRoles = membershipRoles
 	eehooks.TeamAdminModels = teamAdminModels
+	eehooks.RevalueAccessPolicies = append(eehooks.RevalueAccessPolicies, func(c *config.Config, access *store.RevalueAccess) {
+		access.MembershipRoles = c.Features["membership_roles"]
+	})
 }
 
 // membershipRoles validates explicit per-team roles. They must cover

@@ -50,6 +50,7 @@ func TestSemanticFallbacksOnContextAndPolicyRefusals(t *testing.T) {
 		{ID: "safe", Targets: []config.Target{{Provider: "a", Model: "safe"}}},
 	}
 	c.Keys[0].AllowedModels = []string{"public", "big", "safe"}
+	addTestTextPrices(c, "a", "small", "big", "safe")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

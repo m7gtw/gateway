@@ -4,7 +4,16 @@ export type FeatureContext = Pick<
   Config,
   "admin_role" | "features" | "feature_access"
 > &
-  Partial<Pick<Config, "admin_user_id" | "viewer_team_ids" | "permissions">>;
+  Partial<
+    Pick<
+      Config,
+      | "admin_user_id"
+      | "admin_organization_id"
+      | "admin_team_ids"
+      | "viewer_team_ids"
+      | "permissions"
+    >
+  >;
 const scopedRoles = ["user", "team_viewer", "team_admin"];
 
 export function scopedFeatureMode(
@@ -51,6 +60,8 @@ export function featureAccessKey(
   return JSON.stringify([
     config?.admin_role,
     config?.admin_user_id,
+    config?.admin_organization_id,
+    config?.admin_team_ids,
     config?.viewer_team_ids,
     config?.permissions,
     !!config?.features.feature_plan_entitlements,

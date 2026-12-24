@@ -53,6 +53,7 @@ func TestGeminiSignatureStaysWithGemini(t *testing.T) {
 		c.Models[0].Targets = nil
 		for _, id := range ids {
 			c.Models[0].Targets = append(c.Models[0].Targets, config.Target{Provider: id, Model: "m-" + id})
+			addTestTextPrices(c, id, "m-"+id)
 		}
 	}
 	tools := `[{"type":"function","function":{"name":"weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]`

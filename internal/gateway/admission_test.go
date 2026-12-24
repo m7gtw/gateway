@@ -22,6 +22,128 @@ func admissionFixture(t *testing.T, max, queue int, timeout string) (*Server, *c
 	c.Models[0].Targets[0].Admission = &config.TargetAdmission{MaxConcurrency: max, QueueCapacity: queue, QueueTimeout: timeout}
 	return s, c, c.Models[0].Targets[0], &c.Providers[0]
 }
+
+func TestDestinationAdmissionWildcardWithoutPolicy(t *testing.T) {
+	s := fixture(t, "https://one.example/v1")
+	c := s.config.Load()
+	c.Features["destination_limits"] = true
+	c.Features["wildcard_aliases"] = true
+	ordinary := c.Models[0]
+	p := &c.Providers[0]
+	c.Models = append(c.Models, config.Model{
+		ID:      "upstream/*",
+		Targets: []config.Target{{Provider: p.ID, Model: "*"}},
+	})
+
+	for _, alias := range []string{ordinary.ID, "upstream/dynamic-model"} {
+		t.Run(alias, func(t *testing.T) {
+			model, ok := c.ResolveModel(alias)
+			if !ok || model == nil || len(model.Targets) != 1 {
+				t.Fatalf("resolve %q: %v", alias, model)
+			}
+			release, err := s.acquireDestination(context.Background(), c, model.Targets[0], p)
+			if err != nil {
+				t.Fatalf("admit %q: %v", alias, err)
+			}
+			release()
+		})
+	}
+
+	next := *c
+	next.Models = []config.Model{c.Models[len(c.Models)-1]}
+	s.config.Store(&next)
+	if release, err := s.acquireDestination(context.Background(), c, ordinary.Targets[0], p); !errors.Is(err, ErrDestinationRemoved) {
+		release()
+		t.Fatalf("removed ordinary target: got %v, want %v", err, ErrDestinationRemoved)
+	}
+}
+
+func TestDestinationAdmissionWildcardSharesLimit(t *testing.T) {
+	s := fixture(t, "https://one.example/v1")
+	c := s.config.Load()
+	c.Features["destination_limits"] = true
+	c.Features["wildcard_aliases"] = true
+	c.Features["routing_strategies"] = true
+	ordinary, p := c.Models[0].Targets[0], &c.Providers[0]
+	c.Models = append(c.Models, config.Model{
+		ID:      "upstream/*",
+		Targets: []config.Target{{Provider: p.ID, Model: "*", Admission: &config.TargetAdmission{MaxConcurrency: 1}}},
+	})
+	resolve := func(alias string) config.Target {
+		t.Helper()
+		model, ok := c.ResolveModel(alias)
+		if !ok || model == nil || len(model.Targets) != 1 {
+			t.Fatalf("resolve %q: %v", alias, model)
+		}
+		return model.Targets[0]
+	}
+	first := resolve("upstream/dynamic-one")
+	second := resolve("upstream/dynamic-two")
+	exact := resolve("upstream/" + ordinary.Model)
+	if first.Model == second.Model || first.Model == "*" || second.Model == "*" || exact.Model != ordinary.Model {
+		t.Fatalf("unexpected resolved models: %q, %q, %q", first.Model, second.Model, exact.Model)
+	}
+
+	ctx := context.Background()
+	release, err := s.acquireDestination(ctx, c, first, p)
+	if err != nil {
+		t.Fatalf("admit first wildcard model: %v", err)
+	}
+	defer release()
+	host := serverHost{s}
+	if local, _ := host.DestinationInFlight(c, second, p); local != 1 {
+		t.Errorf("wildcard busy count = %d, want 1", local)
+	}
+	var metrics strings.Builder
+	s.writeRoutingMetrics(&metrics)
+	if !strings.Contains(metrics.String(), "gateway_destination_in_flight 1\n") {
+		t.Errorf("in-flight metrics do not count the held wildcard slot: %s", metrics.String())
+	}
+	if releaseSecond, err := s.acquireDestination(ctx, c, second, p); !errors.Is(err, ErrDestinationOverflow) {
+		releaseSecond()
+		t.Fatalf("second wildcard model: got %v, want %v", err, ErrDestinationOverflow)
+	}
+	releaseExact, err := s.acquireDestination(ctx, c, exact, p)
+	if err != nil {
+		t.Fatalf("admit independently declared exact destination: %v", err)
+	}
+	releaseExact()
+	release()
+	if local, _ := host.DestinationInFlight(c, second, p); local != 0 {
+		t.Errorf("wildcard busy count after release = %d, want 0", local)
+	}
+	releaseSecond, err := s.acquireDestination(ctx, c, second, p)
+	if err != nil {
+		t.Fatalf("admit second wildcard model after release: %v", err)
+	}
+	releaseSecond()
+
+	rows, _ := s.routingDestinations()
+	if len(rows) != 1 || !rows[0].Observed || rows[0].ModelID != "*" || rows[0].InFlight != 0 || rows[0].Counters["admitted"] != uint64(2) {
+		t.Fatalf("want one wildcard destination with two admissions and no held slots, got %+v", rows)
+	}
+}
+
+func BenchmarkDestinationAdmissionExact(b *testing.B) {
+	target := config.Target{Provider: "upstream", Model: "sample-model"}
+	c := &config.Config{
+		Features:  map[string]bool{"destination_limits": true, "routing_strategies": true},
+		Providers: []config.Provider{{ID: target.Provider, Protocol: "openai", BaseURL: "https://one.example/v1"}},
+		Models:    []config.Model{{ID: "sample", Targets: []config.Target{target}}},
+	}
+	s := &Server{admission: newDestinationAdmission()}
+	s.config.Store(c)
+	ctx, provider := context.Background(), &c.Providers[0]
+	b.ReportAllocs()
+	for b.Loop() {
+		release, err := s.acquireDestination(ctx, c, target, provider)
+		if err != nil {
+			b.Fatal(err)
+		}
+		release()
+	}
+}
+
 func waitAdmissionQueue(t *testing.T, s *Server, count int) {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)
@@ -208,7 +330,7 @@ func TestDestinationAdmissionHoldsSlotForEntireStream(t *testing.T) {
 		t.Fatal("stream did not finish")
 	}
 	items, _ = s.routingDestinations()
-	if items[0].InFlight != 0 {
+	if len(items) != 1 || items[0].InFlight != 0 {
 		t.Fatal("stream leaked slot")
 	}
 }

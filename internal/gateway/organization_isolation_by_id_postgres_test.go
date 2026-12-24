@@ -286,6 +286,9 @@ func TestOrganizationIsolationResourcesByIDPostgres(t *testing.T) {
 			config.Model{ID: "claude-alias", Capabilities: []string{"chat", "messages"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}},
 			config.Model{ID: "coder", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "box", Model: "gpt-4.1-mini"}}},
 			config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "embed", Model: "bow-64"}}})
+		addTestTextPrices(c, "a", "good-model")
+		addTestTextPrices(c, "box", "gpt-4.1-mini")
+		addTestTextPrices(c, "embed", "bow-64")
 	})
 	if err := l.s.RefreshControl(t.Context()); err != nil {
 		t.Fatal("the configuration of the test", err)

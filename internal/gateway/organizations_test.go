@@ -147,8 +147,20 @@ func TestOrganizationsPostgres(t *testing.T) {
 	if len(acmeReport.ByTeam) != 1 || acmeReport.ByTeam[0].Name != team.ID || acmeReport.Summary.Requests != int64(len(page.Items)) {
 		t.Fatal("the organization's analytics do not count the requests its log lists", acmeReport.ByTeam, acmeReport.Summary.Requests, len(page.Items))
 	}
-	if got := adminGet(s, "/api/admin/logs?"+window+"&organization="+acme.ID+"&team="+legacy.ID, admin); got.Code != 400 {
-		t.Fatal("team and organization together", got.Code)
+	for _, scope := range []struct {
+		team  string
+		count int
+	}{{team.ID, len(page.Items)}, {legacy.ID, 0}} {
+		got := adminGet(s, "/api/admin/logs?"+window+"&organization="+acme.ID+"&team="+scope.team, admin)
+		var filtered store.LogPage
+		if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &filtered) != nil || len(filtered.Items) != scope.count {
+			t.Fatalf("organization/team intersection for %s: %d %s", scope.team, got.Code, got.Body.String())
+		}
+		for _, item := range filtered.Items {
+			if item.Team != scope.team || item.Organization != acme.ID {
+				t.Fatalf("organization/team intersection leaked an event: %+v", item)
+			}
+		}
 	}
 	if got := adminGet(s, "/api/admin/analytics?"+window+"&organization=org:x", admin); got.Code != 400 {
 		t.Fatal("malformed organization filter", got.Code)

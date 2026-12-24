@@ -237,7 +237,7 @@ func (s *module) stampResult(ctx context.Context, sc *store.EvalScore) error {
 		}
 	}
 	if sc.OrganizationID == "" {
-		// As a request records it: none with organizations off.
+		// Use the team tenant when no request or run supplied one.
 		org, err := s.RecordedOrganization(ctx, sc.TeamID)
 		if err != nil {
 			return err

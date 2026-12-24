@@ -33,9 +33,10 @@ export function PromptHistory({
       </header>
       <p>
         {delegatedPublication
-          ? "Inspect an authorized revision. Publishing requires the current explicit owner-team publication action, feature and plan rights."
-          : "Inspect an authorized revision. Publishing requires a global administrator."}
+          ? "Publishing requires the current explicit owner-team publication action, feature and plan rights."
+          : "Publishing requires a global administrator."}
       </p>
+
       {!versions.length ? (
         <p>
           No persisted revisions. Publishing the reviewed YAML draft creates

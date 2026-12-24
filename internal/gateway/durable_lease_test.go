@@ -118,7 +118,7 @@ func TestDurableLeaseRenewalStatesPostgres(t *testing.T) {
 	e := valuationEvent("platform")
 	live, abandoned, finalized, recovered := corekit.RandomHex(16), corekit.RandomHex(16), corekit.RandomHex(16), corekit.RandomHex(16)
 	for _, id := range []string{live, abandoned, finalized, recovered} {
-		if err := db.BeginDurableUsage(ctx, id, e); err != nil {
+		if err := db.BeginDurableUsage(ctx, id, e, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -203,6 +203,9 @@ func TestDurableActiveStreamRenewalAndReleasePostgres(t *testing.T) {
 			s := fixture(t, provider.URL)
 			c := s.config.Load()
 			c.Features["durable_usage"], c.Features["usage_analytics"] = true, true
+			if len(c.Models) != 1 {
+				t.Fatalf("fixture has %d models, want 1", len(c.Models))
+			}
 			c.Models[0].RequestTimeout = "10m"
 			s.SetStore(db, 0)
 			requestCtx, cancel := context.WithCancel(ctx)
@@ -266,7 +269,7 @@ func TestDurableRecoveryWorkerRenewsBeforeRecoveryPostgres(t *testing.T) {
 	defer conn.Close(ctx)
 	live, abandoned := corekit.RandomHex(16), corekit.RandomHex(16)
 	for _, id := range []string{live, abandoned} {
-		if err := db.BeginDurableUsage(ctx, id, valuationEvent("platform")); err != nil {
+		if err := db.BeginDurableUsage(ctx, id, valuationEvent("platform"), nil); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -24,7 +24,7 @@ features:
 | --- | --- |
 | What it does | The Traces screen, the trace detail with its three views and five tabs, and the routes [below](#api) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Traces** appears under **Observability** for every role with `logs:read`; every request span also carries `config_fingerprint`, `config_version` and `policy_revisions` ([configuration at the time](#configuration-at-the-time)), three map lookups per request |
 | When off | The routes answer `404 feature_disabled`, the menu entry is hidden, and a trace still opens in the simpler trace drawer of the span store. Nothing is deleted |
 | Requires | `span_store` (and its `usage_analytics`) and `ui`. A tenant read: with `feature_plan_entitlements` a team's plan decides whether its readers have it |
@@ -36,7 +36,7 @@ features:
 | --- | --- |
 | What it does | [Replay](#replay-a-request): an operator sends a captured request again as a new request of their own |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Replay** appears on the trace detail and the request details for sessions holding `requests:replay` and `content_sent:read` of the team. It resends captured content and it spends, on the operator's own limits, so it is a flag of its own: a team can have the explorer without it |
 | When off | The **Replay** action is hidden and `POST /api/v1/admin/requests/{id}/replay` answers `404 feature_disabled`; recorded replays stay |
 | Requires | `content_capture`, `span_store` and `evaluation_tracing`; with any of them off the route answers `404 feature_disabled`. A tenant action: with `feature_plan_entitlements` the plan of the request's team decides |
@@ -48,7 +48,7 @@ features:
 | --- | --- |
 | What it does | [Replay of MCP operations](#replay-an-mcp-operation): reads always, a tool call only of a tool its server declares read-only |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The MCP operations of a team whose [capture policy](/docs/features/content-capture/#mcp-operations) keeps the `sent` view are recorded for replay: the operation as sent and the tool's annotations, never the answer. **Replay** on an MCP operation sends it again through the MCP execution path, or refuses it with the reason. MCP listings read each tool's `readOnlyHint` and `destructiveHint`, and a console server's review approves them |
 | When off | No MCP operation is recorded for replay, listings read no annotations, and a replay of an MCP operation answers `404 feature_disabled`. Records and replays already made stay |
 | Requires | `request_replay` and `mcp_execution`; a replay also needs `content_capture_evaluation` and a policy that keeps the `sent` view. A tenant action: with `feature_plan_entitlements` the plan of the operation's team decides |

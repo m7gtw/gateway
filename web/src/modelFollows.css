@@ -1,12 +1,12 @@
 /* Moving alias fields of the model editor. */
 .follows-toggle {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
 }
 .follows-resolution {
-  margin-top: 10px;
-  font-size: 13px;
+  margin-top: 0.625rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -14,28 +14,28 @@
   font-size: inherit;
 }
 .follows-candidates {
-  margin: 8px 0 0;
+  margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .follows-candidates li {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 2px 0.5rem;
   align-items: baseline;
-  padding: 6px 8px;
+  padding: 0.375rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 6px;
 }
 .follows-candidates li > span:last-child {
   flex-basis: 100%;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .follows-candidate-status {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
   color: var(--muted);

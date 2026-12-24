@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { readKeyRotationStatus } from "./keyRotationState";
 import "./KeyRotationStatus.css";
 
@@ -28,7 +29,17 @@ export function KeyRotationStatus({ value }: { value: unknown }) {
               </dd>
             </div>
             <div>
-              <dt>Provider current / previous</dt>
+              <dt>
+                Provider current / previous
+                <Help>
+                  New output always uses the current key. Previous session
+                  verification ends at the absolute deadline and never renews an
+                  expired or revoked session. Retiring it also invalidates older
+                  signed Responses and Conversations IDs, which have no embedded
+                  expiry. The PostgreSQL semantic answer cache starts cold;
+                  distributed cache and captured-content keys are separate.
+                </Help>
+              </dt>
               <dd>
                 {policy.provider.current_configured
                   ? "Configured"
@@ -88,24 +99,18 @@ export function KeyRotationStatus({ value }: { value: unknown }) {
               </dd>
             </div>
             <div>
-              <dt>Offline ciphertext limit</dt>
+              <dt>
+                Offline ciphertext limit
+                <Help>
+                  Re-encryption requires a backup and an offline operation, with
+                  all gateway replicas, workers and other writers stopped. The
+                  command policy needs no gateway restart; this panel neither
+                  runs the command nor changes host secrets.
+                </Help>
+              </dt>
               <dd>{policy.reencrypt.max_ciphertext_mib} MiB per ciphertext</dd>
             </div>
           </dl>
-          <p className="feature-help">
-            New output always uses the current key. Previous session
-            verification ends at the absolute deadline and never renews an
-            expired or revoked session. Retiring it also invalidates older
-            signed Responses and Conversations IDs, which have no embedded
-            expiry. The PostgreSQL semantic answer cache starts cold;
-            distributed cache and captured-content keys are separate.
-          </p>
-          <p className="feature-help">
-            Re-encryption requires a backup and an offline operation, with all
-            gateway replicas, workers and other writers stopped. The command
-            policy needs no gateway restart; this panel neither runs the command
-            nor changes host secrets.
-          </p>
         </>
       )}
     </section>

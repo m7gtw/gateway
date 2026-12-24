@@ -11,6 +11,7 @@ export function ListToolbar({
   children,
   onApply,
   maxLength,
+  active,
 }: {
   label: string;
   query: string;
@@ -21,6 +22,8 @@ export function ListToolbar({
   children?: ReactNode;
   onApply?: () => void;
   maxLength?: number;
+  // Whether any filter is set: the clear button is off when there is nothing to clear.
+  active?: boolean;
 }) {
   return (
     <div className="list-toolbar" role="search" aria-label={`${label} filters`}>
@@ -51,7 +54,13 @@ export function ListToolbar({
       <span className="list-count" role="status">
         {count} of {total}
       </span>
-      <button className="identity-button" type="button" onClick={onReset}>
+      <button
+        className="identity-button"
+        type="button"
+        title={active === false ? "No filter to clear" : "Clear filters"}
+        disabled={active === false}
+        onClick={onReset}
+      >
         <X size={13} /> Clear filters
       </button>
     </div>

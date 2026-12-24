@@ -6,6 +6,7 @@ import {
   cacheIntegerPolicy,
 } from "./cachePolicy.ts";
 import type { Model, SemanticCachePolicy } from "./api";
+import { Help } from "./Help";
 
 function supports(model: Model, capability: string) {
   return (model.capabilities?.length ? model.capabilities : ["chat"]).includes(
@@ -40,17 +41,19 @@ export function ModelSemanticCacheFields({
   );
   return (
     <fieldset className="target-routing" aria-label="Chat answer cache policy">
-      <legend>Chat answer cache</legend>
-      <p>
-        Repeats a stored answer when the conversation is identical up to the
-        last user message and that message is the same, or close enough by
-        meaning. Answers never cross keys, or teams with team scope.
-      </p>
-      <small>
-        {enabled
-          ? "Semantic cache enabled"
-          : "Semantic cache flag disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Chat answer cache
+        <Help>
+          Repeats a stored answer when the conversation is identical up to the
+          last user message and that message is the same, or close enough by
+          meaning. Answers never cross keys, or teams with team scope.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Semantic cache flag disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -208,7 +211,7 @@ export function ModelSemanticCacheFields({
               }
             />
           </label>
-          <small>
+          <Help>
             Zero or empty uses{" "}
             {
               cacheIntegerPolicy("models[].semantic_cache.max_input_chars")
@@ -225,13 +228,13 @@ export function ModelSemanticCacheFields({
                 .maximum
             }
             . Inactive without an embedding model.
-          </small>
-          <small>
+          </Help>
+          <Help>
             TTL between {cacheDurationRange("models[].semantic_cache.ttl")}.
             Calibrate the threshold with the X-Gateway-Cache-Similarity header
             of each hit: it depends on the embedding model. Clients opt out with
             Cache-Control no-cache or no-store, or X-Gateway-Cache: bypass.
-          </small>
+          </Help>
         </>
       )}
     </fieldset>

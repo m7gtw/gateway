@@ -84,7 +84,7 @@ Two more flags matter. `routing_strategies` (on in the shipped configuration) is
 | --- | --- |
 | What it does | Registers the replicas of self-hosted model servers (llama.cpp, MLX, Ollama, vLLM) as pools, health-checks them, routes by replica load and, where the YAML allows it, starts, stops and restarts them |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Pools run on the CPU unless the GPU flags are on too. Supervised replicas are processes of this gateway on this host (see [What the gateway may start](#what-the-gateway-may-start)) |
 | When off | Every replica shows **Blocked** with the reason `flag_off:local_inference` and receives no traffic; supervised model servers are stopped. The generated aliases stay declared but disabled. The pool list (YAML or stored) is kept |
 | Requires | Nothing else. To start model servers: `local_inference.supervise: true` and a runtime path, both YAML only with a restart |
@@ -101,7 +101,7 @@ features:
 | --- | --- |
 | What it does | Lets a pool's replicas use a GPU at all (`gpu.mode` `metal` or `nvidia`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Pools with a `gpu.mode` other than `off` may run, once their backend flag (`local_inference_metal` or `local_inference_nvidia`) is on too |
 | When off | Pools that ask for a GPU show **Blocked** with `flag_off:local_inference_gpu`; CPU pools keep serving |
 | Requires | `local_inference` |
@@ -119,7 +119,7 @@ features:
 | --- | --- |
 | What it does | Allows pools with `gpu.mode: metal` on Apple Silicon: llama.cpp with Metal, MLX and Ollama |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Metal pools start and route. On a Mac every replica shares the one GPU (see [One replica per GPU](#one-replica-per-gpu-or-mig-slice)) |
 | When off | Metal pools show **Blocked** with `flag_off:local_inference_metal` |
 | Requires | `local_inference_gpu` (and through it `local_inference`) |
@@ -138,7 +138,7 @@ features:
 | --- | --- |
 | What it does | Allows pools with `gpu.mode: nvidia`: vLLM, or llama.cpp and Ollama built for CUDA, bound to NVIDIA GPUs |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | NVIDIA pools start and route, one replica per entry of `gpu.devices` or per device `nvidia-smi` reports |
 | When off | NVIDIA pools show **Blocked** with `flag_off:local_inference_nvidia` |
 | Requires | `local_inference_gpu` (and through it `local_inference`). Discovery without `gpu.devices` needs `local_inference.runtimes.nvidia_smi` |
@@ -157,7 +157,7 @@ features:
 | --- | --- |
 | What it does | Binds one replica to each NVIDIA MIG slice by its UUID |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A replica may be bound to a MIG slice, and a registered endpoint's `device` label may start with `MIG-`. The gateway does not create slices or switch a card to MIG mode |
 | When off | A replica whose device is a MIG slice shows **Blocked** with `flag_off:local_inference_mig` |
 | Requires | `local_inference_nvidia` (and through it `local_inference_gpu` and `local_inference`) |

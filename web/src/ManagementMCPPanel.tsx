@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { ProposalCard, type Proposal } from "./AskAI";
 import "./mcpExecution.css";
@@ -238,7 +238,11 @@ export function ManagementMCPPanel({
 }
 
 // PendingAgentChanges lists the changes the user's management MCP keys
-// proposed; #proposal=<id> (the link a tool returns) brings it into view.
+// proposed (console users only: a token session owns no keys); #proposal=<id> (the link a tool returns) brings it into view.
+export function proposalIDFromHash() {
+  return /^#proposal=(askp_[0-9a-f]{32})$/.exec(window.location.hash)?.[1];
+}
+
 export function PendingAgentChanges({ csrf }: { csrf: string }) {
   const [items, setItems] = useState<Proposal[]>([]);
   useEffect(() => {
@@ -256,16 +260,22 @@ export function PendingAgentChanges({ csrf }: { csrf: string }) {
       window.removeEventListener("hashchange", load);
     };
   }, []);
-  const linked = /^#proposal=(askp_[0-9a-f]{32})$/.exec(
-    window.location.hash,
-  )?.[1];
+  const fold = useRef<HTMLDetailsElement>(null);
+  const linked = proposalIDFromHash();
   useEffect(() => {
-    if (linked) document.getElementById(linked)?.scrollIntoView();
+    const target = linked && document.getElementById(linked);
+    if (!target || !fold.current) return;
+    fold.current.open = true;
+    target.scrollIntoView();
   }, [linked, items]);
   if (!items.length) return null;
   return (
-    <aside className="panel" aria-label="Pending agent changes">
-      <h2>Changes your agents proposed</h2>
+    <details
+      ref={fold}
+      className="feature-group"
+      aria-label="Pending agent changes"
+    >
+      <summary>Changes your agents proposed</summary>
       {items.map((p) => (
         <div key={p.id} id={p.id}>
           <ProposalCard
@@ -275,6 +285,6 @@ export function PendingAgentChanges({ csrf }: { csrf: string }) {
           />
         </div>
       ))}
-    </aside>
+    </details>
   );
 }

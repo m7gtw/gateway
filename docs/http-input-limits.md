@@ -105,7 +105,7 @@ The **Settings & sources** page shows their applied value, built-in default, sou
 | --- | --- |
 | What it does | Shows read-only captured startup settings and their provenance (applied value, default, source, rollout requirement); visibility only |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources** shows the startup-settings cards, and `GET /api/v1/admin/config` adds their rows (here `infrastructure.settings`; other pages add `network_settings`, `pool_settings`, `cache_settings` and more); reading them grants no access and changes no listener |
 | When off | The rows are omitted and the cards hidden; every limit they describe is still enforced |
 | Requires | `ui`, else validation fails with `boot_settings_view requires ui`; readers also need the configuration-read permission |
@@ -229,7 +229,7 @@ The optional `boot_settings_management` flag defaults to `false` and requires `u
 | --- | --- |
 | What it does | Saves a versioned policy for the three HTTP durations and the listen backlog, adopted at the next process restart |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → Restart-required settings** and `GET`/`PUT`/`DELETE /api/v1/admin/boot-settings` work; a save is stored in PostgreSQL with actor/request-ID audit; nothing restarts and the running listener is unchanged |
 | When off | `/api/v1/admin/boot-settings` answers `404 feature_disabled` (`Restart settings management is disabled`); a saved override stays stored, dormant, and the next startup uses YAML/defaults |
 | Requires | `ui` and a database (`storage.database_url_env`), else validation fails with `boot_settings_management requires ui and storage`; global admin to save or revert, global viewer to read |

@@ -6,7 +6,27 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/config"
 )
+
+// callerForInference keeps empty-catalog refusals inside ordinary key admission
+// and request recording. Catalog reads and stored resources use their own admission.
+func (s *Server) callerForInference(w http.ResponseWriter, r *http.Request, scope string) *config.Key {
+	k := s.callerFor(w, r, scope)
+	if k == nil || !s.requireConfiguredModels(w, r) {
+		return nil
+	}
+	return k
+}
+
+func (s *Server) requireConfiguredModels(w http.ResponseWriter, r *http.Request) bool {
+	if len(s.current(r).Models) != 0 {
+		return true
+	}
+	problem(w, http.StatusNotFound, "no_models_configured", "No models are configured. Add a provider and a model alias in the console or admin API.")
+	return false
+}
 
 // inferenceGate admits inference requests. It bounds two things
 // at once: concurrent requests, so one instance cannot be driven past what

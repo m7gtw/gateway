@@ -56,7 +56,8 @@ func newMaintenanceTelemetry(ctx context.Context, c *config.Config, out io.Write
 		}
 		wg.Wait()
 	}
-	c.Telemetry = c.Telemetry.Capture(c.Features["otlp_logs"], c.Features["otlp_traces"], getenv).CaptureResource(version, getenv)
+	c.CaptureOTLPExports(getenv)
+	c.Telemetry = c.Telemetry.CaptureResource(version, getenv)
 	resource := c.Telemetry.Resource()
 	telemetry.SetResource(telemetry.Resource{Version: resource.ServiceVersion, Environment: resource.DeploymentEnvironment, InstanceID: resource.ServiceInstanceID, PodName: resource.K8sPodName, Namespace: resource.K8sNamespaceName})
 	telemetry.SetConsoleURL(resource.ConsoleURL)

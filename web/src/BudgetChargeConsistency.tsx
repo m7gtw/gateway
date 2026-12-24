@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -11,12 +12,14 @@ export type BudgetChargeSummary = {
   charged_usd: string;
   charged: number;
   held: number;
+  estimated_share?: string;
 };
 
 export type BudgetCharge = {
   state: string;
   amount_usd: string | null;
   held_usd?: string;
+  estimated?: boolean;
 };
 
 type Window = {
@@ -35,6 +38,8 @@ type Window = {
   tokens_only: number;
   estimated_usd: string;
   budget_charged_usd: string;
+  estimated_share?: string | null;
+  budget_estimated_share?: string | null;
 };
 
 type Consistency = {
@@ -55,7 +60,8 @@ const differs = (w: Window) =>
 
 export function budgetChargeLabel(charge: BudgetCharge) {
   const state = charge.state.replaceAll("_", " ");
-  if (charge.amount_usd !== null) return `${state} ${charge.amount_usd}`;
+  if (charge.amount_usd !== null)
+    return `${state} ${charge.amount_usd}${charge.estimated ? " estimated" : ""}`;
   if (charge.held_usd) return `${state} (${charge.held_usd} reserved)`;
   return state;
 }
@@ -92,15 +98,18 @@ export function BudgetChargeConsistency({ query }: { query: string }) {
       className="budget-consistency"
       aria-label="Budget charge beside the estimate"
     >
-      <h3>Charged against budget vs estimated cost</h3>
-      <p className="muted">
-        The budget is charged at the approved rate captured when each request
-        was admitted, or at the provider&apos;s invoice after a reconciliation.
-        The estimate uses the price book, with discounts and margins. Where both
-        are known they agree within{" "}
-        {data.charge_accounting.consistency_tolerance_usd} USD unless a reason
-        below applies.
-      </p>
+      <h3 aria-label="Charged against budget vs estimated cost">
+        Charged against budget vs estimated cost
+        <Help>
+          The budget is charged at the approved rate captured when each request
+          was admitted, or at the provider&apos;s invoice after a
+          reconciliation. The estimate uses the price book, with discounts and
+          margins. Where both are known they agree within{" "}
+          {data.charge_accounting.consistency_tolerance_usd} USD unless a reason
+          below applies.
+        </Help>
+      </h3>
+
       <dl className="budget-consistency-totals">
         {(
           [
@@ -109,6 +118,18 @@ export function BudgetChargeConsistency({ query }: { query: string }) {
             ["Differ: discount or margin", t.margin],
             ["Differ: reconciled to the invoice", t.reconciliation],
             ["Only the budget charge known", t.only_budget_known],
+            [
+              "Estimated share of spend (%)",
+              t.estimated_share == null
+                ? "—"
+                : (Number(t.estimated_share) * 100).toFixed(1),
+            ],
+            [
+              "Estimated share of budget charges (%)",
+              t.budget_estimated_share == null
+                ? "—"
+                : (Number(t.budget_estimated_share) * 100).toFixed(1),
+            ],
             ["Only the estimate known (budget held)", t.only_estimate_known],
             ["Neither known", t.neither_known],
             ["Not linked to a reservation", t.unlinked + t.archived],

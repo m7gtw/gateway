@@ -20,7 +20,9 @@ type ImageTokens struct {
 }
 
 type UsageEvent struct {
-	TimeoutKind string `json:"timeout_kind,omitempty"`
+	ProjectID    string `json:"project_id,omitempty"`
+	KeyCreatedBy string `json:"created_by,omitempty"`
+	TimeoutKind  string `json:"timeout_kind,omitempty"`
 	// InternalID is the event's stable internal_event_id, set before the
 	// first write so that a write retried after a timeout is a no-op
 	// when the first one did commit. Not part of the fingerprint.
@@ -29,6 +31,10 @@ type UsageEvent struct {
 	// cache, one-hour writes), when the answer's dialect proves it; it is
 	// not part of the recorded event or its fingerprint.
 	Tokens *config.QuotaTokens `json:"-"`
+	// EstimatedInput and EstimatedOutput count observed request and response text with a tokenizer.
+	EstimatedInput, EstimatedOutput int64   `json:"-"`
+	EstimatedServiceTier            string  `json:"-"`
+	EstimatedMediaUnits             *string `json:"-"`
 	// ImageTokens is the measurement of a token-priced image answer,
 	// split as its usage reports it; like Tokens, it is not part
 	// of the recorded event or its fingerprint.
@@ -198,13 +204,14 @@ type Summary struct {
 }
 
 type AuditEvent struct {
-	At        time.Time `json:"at"`
-	Source    string    `json:"source"`
-	Action    string    `json:"action"`
-	TargetID  string    `json:"target_id"`
-	Actor     string    `json:"actor"`
-	RequestID string    `json:"request_id"`
-	Version   *int64    `json:"version,omitempty"`
+	KeyOwnership json.RawMessage `json:"key_ownership,omitempty"`
+	At           time.Time       `json:"at"`
+	Source       string          `json:"source"`
+	Action       string          `json:"action"`
+	TargetID     string          `json:"target_id"`
+	Actor        string          `json:"actor"`
+	RequestID    string          `json:"request_id"`
+	Version      *int64          `json:"version,omitempty"`
 }
 
 // CacheSaving is what one chat answer cache hit saved. Every field is a

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"math/big"
 	"net/http"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/m7gtw/gateway/internal/lazyregexp"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 )
 
 var durableEventID = lazyregexp.New(`^[a-f0-9]{32}$`)
@@ -32,8 +34,9 @@ type durableReceipt struct {
 	// charged means the provider's charge is proven whatever happens to
 	// the rest of its answer: a speech clip priced by the characters of
 	// its request, once the clip started.
-	charged bool
-	release func()
+	charged          bool
+	release          func()
+	recoveryEstimate *store.UsageValuation
 }
 
 // markCharged records a charge that no longer depends on the answer's end.
@@ -117,7 +120,7 @@ func (d *durableReceipt) complete() bool {
 
 // beginDurableUsage runs after the request was admitted, the usage
 // backlog included (callerFor: refuseForUsageBacklog).
-func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request, model *config.Model, capability string, payload []byte) bool {
 	if !s.captureUsageTags(w, r) || !s.captureAttribution(w, r) {
 		return false
 	}
@@ -137,11 +140,18 @@ func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request) bool 
 	if u.durable != nil {
 		return true
 	}
+	recoveryEstimate := s.durableRecoveryEstimate(r, model, capability, payload)
+	// A new send needs recovery evidence before accepting a receipt. Batch
+	// replay can also observe an already executed line from an older batch.
+	if recoveryEstimate == nil && !providerBatchReplay(r) {
+		modelPriceRequired(w, u.model)
+		return false
+	}
 	if u.internalEventID == "" {
 		u.internalEventID = corekit.RandomHex(16)
 	}
 	span := telemetry.FromContext(r.Context())
-	e := store.UsageEvent{RequestID: span.RequestID, TraceID: span.TraceID, Principal: u.principal, KeyID: u.keyID, Team: u.team, Organization: u.organization, Operation: u.operation, Model: u.model, Tags: config.CloneUsageTags(u.tags), TagSources: config.CloneUsageTags(u.tagSources), OwnerKind: u.ownerKind, OwnerID: u.ownerID, EndUser: u.endUser, SessionID: u.sessionID, FeedbackKey: u.feedbackKey, RequestedModel: u.requestedModel}
+	e := store.UsageEvent{RequestID: span.RequestID, TraceID: span.TraceID, Principal: u.principal, KeyID: u.keyID, Team: u.team, Organization: u.organization, ProjectID: u.projectID, KeyCreatedBy: u.keyCreatedBy, Operation: u.operation, Model: u.model, Tags: config.CloneUsageTags(u.tags), TagSources: config.CloneUsageTags(u.tagSources), OwnerKind: u.ownerKind, OwnerID: u.ownerID, EndUser: u.endUser, SessionID: u.sessionID, FeedbackKey: u.feedbackKey, RequestedModel: u.requestedModel}
 	applyAttribution(&e, u)
 	applyOriginLinks(&e, s.current(r), r, u)
 	// The single charge links the receipt to the reservation the
@@ -155,7 +165,7 @@ func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request) bool 
 	// The receipt is a step of the request's admission, as a realtime
 	// response's is: storage.database.admission_timeout bounds it.
 	ctx, cancel := s.admissionContext(r.Context())
-	err := s.usageRepository().BeginDurableUsage(ctx, u.internalEventID, e)
+	err := s.usageRepository().BeginDurableUsage(ctx, u.internalEventID, e, recoveryEstimate)
 	cancel()
 	if err != nil {
 		// The database did not answer in time: an overload refusal.
@@ -163,9 +173,69 @@ func (s *Server) beginDurableUsage(w http.ResponseWriter, r *http.Request) bool 
 		s.failAs(w, r, "durable_receipt_failed", 503, "durable_usage_unavailable", "Durable receipt unavailable; provider was not called", err)
 		return false
 	}
-	u.durable = &durableReceipt{requestContext: r.Context(), release: s.durableLeases.hold(r.Context(), u.internalEventID)}
+	u.durable = &durableReceipt{requestContext: r.Context(), release: s.durableLeases.hold(r.Context(), u.internalEventID), recoveryEstimate: recoveryEstimate}
 	w.Header().Set("X-Gateway-Usage-Receipt", u.internalEventID)
 	return true
+}
+
+// durableRecoveryEstimate freezes a price before the process can lose the
+// request. The receipt does not prove the selected target or any output;
+// use the largest estimate among the eligible targets for the observed input.
+func (s *Server) durableRecoveryEstimate(r *http.Request, model *config.Model, capability string, payload []byte) *store.UsageValuation {
+	u := usageFor(r)
+	if u.subscription != "" {
+		covered := evaluateUsage(store.UsageEvent{}, nil, subscriptionCoveredIndeterminate)
+		return &covered
+	}
+	if model == nil {
+		return nil
+	}
+	c := s.current(r)
+	feeds := u.valuationFeeds
+	if feeds == nil {
+		feeds = s.cachedValuationFeeds(c)
+		u.valuationFeeds = feeds
+	}
+	var largest *big.Rat
+	var estimate *store.UsageValuation
+	capability = imagePricingCapability(capability)
+	mediaBound := valuationMediaBound(u, capability, payload)
+	for _, target := range model.Targets {
+		rate, _, _ := resolveValuationRate(c, model.ID, target.Provider, target.Model, capability, feeds)
+		attempt := valuationAttempt{rate: rate, model: target.Model, inputPayload: payload, mediaBound: mediaBound, batch: u.providerBatch,
+			requestedTier: valuationRequestedTier(capability, payload),
+			evidence:      estimateEvidenceFromFeeds(c, target.Provider, target.Model, capability, feeds)}
+		if u.quota != nil && u.quota.reservation != nil {
+			if approved := u.quota.reservation.Rate; approved != nil && approved.ProviderID == target.Provider && approved.Model == target.Model {
+				approvedRate := usagerepo.ApprovedRateSnapshot(*approved)
+				if rate == nil || !rate.Manual && !approved.Estimated {
+					attempt.rate = approvedRate
+				}
+			}
+		}
+		value := attempt.recoveryEstimate()
+		if value == nil {
+			continue
+		}
+		amount, ok := new(big.Rat).SetString(*value.AmountUSD)
+		if ok && (largest == nil || amount.Cmp(largest) > 0) {
+			largest, estimate = amount, value
+		}
+	}
+	return estimate
+}
+
+func (v *valuationAttempt) recoveryEstimate() *store.UsageValuation {
+	if v == nil {
+		return nil
+	}
+	event := store.UsageEvent{Status: http.StatusBadGateway}
+	value := v.evaluate(event, v.rate, usagerepo.DurableOutcomeIndeterminate)
+	if value.State != usagerepo.ValuationEstimated || value.AmountUSD == nil {
+		return nil
+	}
+	value.Basis = append(value.Basis, "Receipt admission estimate from observed input; provider execution and output were not observed")
+	return &value
 }
 
 func (s *Server) durableAttemptStarted(ctx context.Context) {
@@ -203,13 +273,11 @@ func (s *Server) recordDurableUsage(ctx context.Context, e store.UsageEvent, u *
 	}
 	uncertain := u.durable.indeterminate()
 	var v *store.UsageValuation
-	if c.Features["usage_valuation"] {
-		rate, reason, tokens := u.valuationInputs()
+	rate, reason, tokens := u.valuationInputs()
+	if c.Features["usage_valuation"] || u.durableValuationRequired(reason) {
 		e.Tokens = tokens
-		if uncertain {
-			reason = "durable_outcome_indeterminate"
-		}
 		value := u.requestValuation(e, rate, reason)
+		u.keepRevaluationProof(e, c, &value)
 		v = &value
 	}
 	e.QuotaReservationID = u.chargeReservation
@@ -242,6 +310,13 @@ func (s *Server) recordDurableUsage(ctx context.Context, e store.UsageEvent, u *
 		u.pendingCharge = charge
 	}
 	return true, s.usageRepository().FinalizeDurableUsage(ctx, u.internalEventID, e, v, uncertain)
+}
+
+// Durable finalization keeps the admission estimate and proven zeroes even
+// when detailed usage valuation is disabled.
+func (u *usageState) durableValuationRequired(reason string) bool {
+	return u.durable != nil && (reason == providerErrorNotBilled || reason == cacheHitZeroCost ||
+		reason == subscriptionCoveredIndeterminate || usagerepo.IsIndeterminateValuation(reason))
 }
 
 // singleChargeStore is the store that commits a quota settlement with its

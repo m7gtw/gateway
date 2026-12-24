@@ -29,7 +29,7 @@ gitops:
 | --- | --- |
 | What it does | Lets `gitops.source_of_truth: file` make the objects the YAML declares read-only in the console and the API |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | With `source_of_truth: file`, declared objects answer `409 source_of_truth_file` to writes and their console overrides are ignored on reload; the dry run lists the difference |
 | When off | Console overrides win; `gitops.source_of_truth: file` fails startup with `gitops.source_of_truth: file requires the gitops_source_of_truth flag` |
 | Requires | PostgreSQL for the dry run and the apply |

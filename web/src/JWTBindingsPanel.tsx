@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, can, type Config, type ManagedKey } from "./api";
 import "./jwt-bindings.css";
@@ -102,7 +104,14 @@ export function JWTBindingsPanel({
       <header>
         <div>
           <div className="eyebrow">CLIENT AUTHENTICATION</div>
-          <h3>Inference JWT bindings</h3>
+          <h3 aria-label="Inference JWT bindings">
+            Inference JWT bindings
+            <Help>
+              Bind an access-token subject to an existing managed identity.
+              Routes, models, team policy, expiry and revocation remain
+              controlled by that identity; token claims cannot grant access.
+            </Help>
+          </h3>
         </div>
         <button
           className="identity-button"
@@ -121,11 +130,7 @@ export function JWTBindingsPanel({
           Add subject binding
         </button>
       </header>
-      <p>
-        Bind an access-token subject to an existing managed identity. Routes,
-        models, team policy, expiry and revocation remain controlled by that
-        identity; token claims cannot grant access.
-      </p>
+
       {data && (
         <div className="jwt-binding-trust">
           <div>
@@ -142,7 +147,7 @@ export function JWTBindingsPanel({
           </div>
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {!draft && error && <p role="alert">{error}</p>}
       {!data && !error ? (
         <p role="status">Loading subject bindings…</p>
       ) : data && !data.bindings.length ? (
@@ -194,108 +199,121 @@ export function JWTBindingsPanel({
         )
       )}
       {draft && (
-        <form
-          className="jwt-binding-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void change(draft, false);
-          }}
-        >
-          <h4>
-            {draft.source === "none" && draft.version === 0
+        <Modal
+          title={
+            draft.source === "none" && draft.version === 0
               ? "New subject binding"
-              : "Edit subject binding"}
-          </h4>
-          <label>
-            Token subject
-            <input
-              required
-              maxLength={255}
-              value={draft.subject}
-              readOnly={draft.version > 0 || draft.source !== "none"}
-              onChange={(event) => {
-                const subject = event.target.value,
-                  existing = data?.bindings.find(
-                    (binding) => binding.subject === subject,
-                  );
-                setDraft(existing ? { ...existing } : { ...draft, subject });
-              }}
-            />
-          </label>
-          <label>
-            Managed key or service account
-            <select
-              aria-label="Managed key or service account"
-              required
-              value={draft.key_id}
-              onChange={(event) =>
-                setDraft({ ...draft, key_id: event.target.value })
-              }
-            >
-              <option value="">Select managed identity</option>
-              {draft.key_id &&
-                !active.some((key) => key.id === draft.key_id) && (
-                  <option value={draft.key_id}>
-                    {draft.key_id} (inactive or unavailable)
+              : "Edit subject binding"
+          }
+          onClose={() => setDraft(null)}
+          busy={busy}
+          help={
+            <Help>
+              Binding version {draft.version}. Saving uses this version;
+              concurrent changes return a conflict. Reverting restores YAML when
+              declared, otherwise the subject becomes unbound.
+            </Help>
+          }
+        >
+          {error && (
+            <p role="alert" className="identity-message">
+              {error}
+            </p>
+          )}
+          <form
+            className="jwt-binding-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void change(draft, false);
+            }}
+          >
+            <label>
+              Token subject
+              <input
+                required
+                maxLength={255}
+                value={draft.subject}
+                readOnly={draft.version > 0 || draft.source !== "none"}
+                onChange={(event) => {
+                  const subject = event.target.value,
+                    existing = data?.bindings.find(
+                      (binding) => binding.subject === subject,
+                    );
+                  setDraft(existing ? { ...existing } : { ...draft, subject });
+                }}
+              />
+            </label>
+            <label>
+              Managed key or service account
+              <select
+                aria-label="Managed key or service account"
+                required
+                value={draft.key_id}
+                onChange={(event) =>
+                  setDraft({ ...draft, key_id: event.target.value })
+                }
+              >
+                <option value="">Select managed identity</option>
+                {draft.key_id &&
+                  !active.some((key) => key.id === draft.key_id) && (
+                    <option value={draft.key_id}>
+                      {draft.key_id} (inactive or unavailable)
+                    </option>
+                  )}
+                {active.map((key) => (
+                  <option key={key.id} value={key.id}>
+                    {key.alias} · {key.kind} · {key.team}
                   </option>
-                )}
-              {active.map((key) => (
-                <option key={key.id} value={key.id}>
-                  {key.alias} · {key.kind} · {key.team}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="jwt-binding-checkbox">
-            <input
-              type="checkbox"
-              checked={draft.disabled}
-              onChange={(event) =>
-                setDraft({ ...draft, disabled: event.target.checked })
-              }
-            />
-            Disable subject authentication
-          </label>
-          <p>
-            Binding version {draft.version}. Saving uses this version;
-            concurrent changes return a conflict. Reverting restores YAML when
-            declared, otherwise the subject becomes unbound.
-          </p>
-          <div className="jwt-binding-actions">
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={busy || !draft.subject || !draft.key_id}
-            >
-              Save binding
-            </button>
-            {draft.source === "console" && (
+                ))}
+              </select>
+            </label>
+            <label className="jwt-binding-checkbox">
+              <input
+                type="checkbox"
+                checked={draft.disabled}
+                onChange={(event) =>
+                  setDraft({ ...draft, disabled: event.target.checked })
+                }
+              />
+              Disable subject authentication
+            </label>
+
+            <div className="jwt-binding-actions">
+              <button
+                className="primary-button"
+                type="submit"
+                disabled={busy || !draft.subject || !draft.key_id}
+              >
+                Save binding
+              </button>
+              {draft.source === "console" && (
+                <button
+                  className="identity-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Revert this override? YAML may restore a different managed identity; without YAML the subject becomes unbound.",
+                      )
+                    )
+                      void change(draft, true);
+                  }}
+                >
+                  Revert override
+                </button>
+              )}
               <button
                 className="identity-button"
                 type="button"
                 disabled={busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Revert this override? YAML may restore a different managed identity; without YAML the subject becomes unbound.",
-                    )
-                  )
-                    void change(draft, true);
-                }}
+                onClick={() => setDraft(null)}
               >
-                Revert override
+                Cancel binding edit
               </button>
-            )}
-            <button
-              className="identity-button"
-              type="button"
-              disabled={busy}
-              onClick={() => setDraft(null)}
-            >
-              Cancel binding edit
-            </button>
-          </div>
-        </form>
+            </div>
+          </form>
+        </Modal>
       )}
     </section>
   );

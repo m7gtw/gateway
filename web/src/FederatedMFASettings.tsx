@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -152,11 +153,13 @@ export function FederatedMFASettings({
     >
       <header className="panel-head">
         <div>
-          <h2>Federated MFA proof</h2>
-          <p>
-            Require explicit signed assurance from a trusted identity provider.
-            Context names alone do not certify factor strength.
-          </p>
+          <h2 aria-label="Federated MFA proof">
+            Federated MFA proof
+            <Help>
+              Require explicit signed assurance from a trusted identity
+              provider. Context names alone do not certify factor strength.
+            </Help>
+          </h2>
         </div>
         <button
           className="identity-button"

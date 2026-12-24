@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import {
+  openRequestCode,
   chatAnswer,
   fakeKey,
   noHorizontalScroll,
@@ -35,7 +36,7 @@ for (const width of [1440, 390])
         });
       },
     });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByRole("button", { name: "Add function tool" }).click();
     await page.getByLabel("Tool 1 name").fill("get_weather");
     await page.getByLabel("Tool 1 description").fill("Weather by city");
@@ -94,10 +95,10 @@ for (const width of [1440, 390])
       },
       { role: "tool", tool_call_id: "call_1", content: '{"sky":"sunny"}' },
     ]);
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
-    await expect(code.locator("pre")).toContainText('"tool_choice": "auto"');
-    await expect(code.locator("pre")).toContainText('"get_weather"');
+    await expect(code.locator("pre")).not.toContainText('"tool_choice"');
+    await expect(code.locator("pre")).not.toContainText('"get_weather"');
     await expect(code).not.toContainText(fakeKey);
     await noHorizontalScroll(page);
   });
@@ -161,7 +162,7 @@ test("MCP tools come only from the servers the key may use and run on click", as
   await page.getByRole("button", { name: "Load tools" }).click();
   await page.getByRole("checkbox", { name: "search" }).check();
   await expect(page.getByText("Offered: mcp_docs_search")).toBeVisible();
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Message", { exact: true }).fill("Where are limits?");
   await page.getByRole("button", { name: "Send message" }).click();
   const panel = page.getByRole("region", { name: "Tool calls to answer" });
@@ -224,7 +225,7 @@ test("code mode sends the model's program to the gateway sandbox on click", asyn
     },
   });
   await page.getByLabel(/Code mode/).check();
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Message", { exact: true }).fill("Count them");
   await page.getByRole("button", { name: "Send message" }).click();
   const panel = page.getByRole("region", { name: "Tool calls to answer" });
@@ -274,7 +275,7 @@ test("without playground_tools there is no Tools group and no tools are sent", a
       path === "/v1/chat/completions" ? chatAnswer("plain") : undefined,
   });
   await expect(page.getByRole("group", { name: "Tools" })).toHaveCount(0);
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(conversation(page)).toContainText("plain");

@@ -23,7 +23,7 @@ Use `providers[].network` when one connection needs a different CA, client certi
 | --- | --- |
 | What it does | Applies each provider's own trust, mTLS and explicit proxy policy (`providers[].network`) to its calls |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A provider with a profile connects with its own CA, client certificate and proxy, in a transport and connection pools of its own. Exact-cache identity includes the captured material, and semantic answer caching is bypassed for that provider (see [Cache identity](#cache-identity)) |
 | When off | A provider with an explicit profile refuses every call with `503 provider_network_unavailable` before sending, and its models report not ready; it never falls back to the global or direct transport. Providers without a profile keep the global network. Profiles stay stored, and an authorized writer may still stage one |
 | Requires | Nothing else. The mounted files and variables a profile names must exist at boot on every replica |
@@ -167,7 +167,7 @@ A **proxy pool** is a named set of outbound HTTP(S) proxies. A provider profile 
 | --- | --- |
 | What it does | Lets a provider network profile require a named outbound proxy pool: ordered failover or round robin over healthy members, bounded in-flight requests and connections, passive member health, and refusal (never direct egress) when no member can connect |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Calls of a provider whose profile sets `proxy_pool` go through one of the pool's members, at most `max_in_flight` (256 by default) at once per replica. `GET /api/v1/admin/proxy-pools` and **Providers → Proxy pools** show member health |
 | When off | A provider that requires a pool refuses with `503 provider_proxy_pool_unavailable` before any provider call, and its models report not ready. `GET /api/v1/admin/proxy-pools` answers `404 feature_disabled`. Pools are still captured at boot: a missing or malformed member URL rejects the configuration |
 | Requires | `provider_network`; the configuration is refused with `proxy_pools requires provider_network` otherwise |

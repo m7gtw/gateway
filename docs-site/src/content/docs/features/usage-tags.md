@@ -69,7 +69,7 @@ The closed list of values is deliberate: it keeps free text (and personal data o
 | --- | --- |
 | What it does | Bounded declared usage metadata with finite allowed values |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Inference requests accept `X-Gateway-Tags` with allowed names and values (`400` otherwise); each request records its tags; analytics, logs, CSVs, valuation and receipts filter and group by tag |
 | When off | A request that sends `X-Gateway-Tags` answers `404 feature_disabled`, and so do the tag filters; recorded tags are kept but hidden |
 | Requires | `usage_analytics` (startup stops with `usage_tags requires usage_analytics`) and a database |
@@ -87,7 +87,7 @@ features:
 | --- | --- |
 | What it does | Finite default usage tags from the authenticated team (`usage_tags.defaults_by_team`) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The default tags of the key's team are applied; the client can swap a default value for another allowed one, but cannot remove it |
 | When off | No default is applied: a request records only the tags its header sends |
 | Requires | `usage_tags` (startup stops with `usage_tag_defaults requires usage_tags`) |
@@ -105,7 +105,7 @@ features:
 | --- | --- |
 | What it does | Default usage tags per model alias and per key on top of the team defaults (`usage_tags.defaults_by_model`, `defaults_by_key`; precedence team, model, key, client header) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Two more layers of defaults apply ([model and key defaults](#model-and-key-defaults)) |
 | When off | `defaults_by_model` and `defaults_by_key` from YAML stay validated but unused, and the API refuses to save them (`403 feature_disabled`) |
 | Requires | `usage_tag_defaults` (startup stops with `usage_tag_scoped_defaults requires usage_tag_defaults`) |
@@ -194,7 +194,7 @@ Writes require a session, same origin, and CSRF, and they go into the audit log 
 | --- | --- |
 | What it does | Versioned management of accepted usage tag values |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A global administrator edits the policy in **Usage tags** or with `PUT` and `DELETE /api/v1/admin/usage-tags` |
 | When off | `GET /api/v1/admin/usage-tags` still reads the policy while `usage_tags` is on; `PUT` and `DELETE` answer `404 feature_disabled`, and the policy comes from the YAML: a saved console override stays stored, untouched, and applies again when the flag is turned back on |
 | Requires | `usage_tags`, `ui` and PostgreSQL; startup stops with `usage_tag_management requires usage_tags and ui`, and without storage the API answers `503 storage_unavailable` |
@@ -229,7 +229,7 @@ With `usage_tag_provenance` (off by default; requires `usage_tags`), each new us
 | --- | --- |
 | What it does | Records which layer set each usage tag (team, model or key default, or the `X-Gateway-Tags` header) with the usage event and shows it in the request journey |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each new usage event records `team`, `model`, `key` or `header` per tag |
 | When off | Nothing is written; sources recorded earlier are hidden |
 | Requires | `usage_tags` (startup stops with `usage_tag_provenance requires usage_tags`) |

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, can, type Config } from "./api";
 import "./playground.css";
@@ -138,11 +139,16 @@ export function GuardrailCatalog({
     <div className="guardrail-catalog">
       <section className="panel" aria-label="Evaluate your guardrails">
         <div className="panel-head">
-          <h2>Evaluate your guardrails</h2>
+          <h2 aria-label="Evaluate your guardrails">
+            Evaluate your guardrails
+            <Help>
+              A case that should fail counts as caught when it is blocked or
+              masked.
+            </Help>
+          </h2>
           <small>
-            {catalog.cases} labeled cases. A case that should fail counts as
-            caught when it is blocked or masked. Provider guardrails are called
-            once per case and billed as usual.
+            {catalog.cases} labeled cases · one billed call per case for
+            provider guardrails
           </small>
         </div>
         {error && (

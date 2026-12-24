@@ -19,11 +19,12 @@ spec.loader.exec_module(profile)
 class DevelopmentProfileTests(unittest.TestCase):
     def test_only_documented_flags_change(self):
         base = (ROOT / "config/gateway.yaml").read_text()
-        activated = profile.development_config(base)
-        self.assertNotEqual(base, activated)
+        disabled = base
         for flag in profile.FLAGS:
-            activated = activated.replace(f"  {flag}: true", f"  {flag}: false", 1)
-        self.assertEqual(base, activated)
+            disabled = disabled.replace(f"  {flag}: true", f"  {flag}: false", 1)
+        self.assertNotEqual(base, disabled)
+        self.assertEqual(base, profile.development_config(disabled))
+        self.assertEqual(base, profile.development_config(base))
         self.assertNotIn("deploy/kubernetes/.env.local", profile.PUBLIC_INPUTS)
         self.assertTrue(all(not p.endswith(".env.local") for p in profile.PUBLIC_INPUTS))
 
@@ -40,8 +41,8 @@ class DevelopmentProfileTests(unittest.TestCase):
         base = (ROOT / "config/gateway.yaml").read_text()
         for drift in (
             base + "\nextra:\n  budget_limits: true\n",
-            base.replace("  budget_limits: false", "  budget_limits: false trailing", 1),
-            base.replace("  budget_limits: false", "  budget_limits: true", 1),
+            base.replace("  budget_limits: true", "  budget_limits: true trailing", 1),
+            base.replace("  budget_limits: true", '  budget_limits: "true"', 1),
         ):
             with self.assertRaises(ValueError):
                 profile.development_config(drift)

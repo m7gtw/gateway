@@ -10,7 +10,7 @@ Price book management lets you edit the [manual price book](pricing.md) from the
 | --- | --- |
 | What it does | Versioned management of the manual price book from the console or the API, with a revision history |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The `/api/v1/admin/price-book` routes below answer and **Settings & sources** shows the editor; each save writes an override and a revision to PostgreSQL |
 | When off | Those routes answer `404 feature_disabled` ("Price book management is disabled"); the YAML `price_book` is the one used; revisions and the saved override stay stored, untouched, and the override applies again when the flag is turned back on |
 | Requires | [`manual_price_catalog`](pricing.md#manual_price_catalog-flag), [`ui`](console.md#ui-flag) and PostgreSQL; otherwise validation refuses the configuration with `price_book_management requires ui and manual_price_catalog`, and without a database the routes answer `503 storage_unavailable` ("Price book storage unavailable") |

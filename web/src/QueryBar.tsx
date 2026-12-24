@@ -193,7 +193,7 @@ export function QueryBar({
       : "";
 
   return (
-    <div className="query-bar">
+    <div className="query-bar" data-records-filter>
       <form
         className="traces-query"
         role="search"

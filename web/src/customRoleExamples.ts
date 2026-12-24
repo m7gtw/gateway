@@ -1,10 +1,10 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 export function customRoleExampleFor(e: Endpoint, origin: string): string {
-  const prefix = `set -eu\nBASE_URL=${quote(origin)}\n: "${"${GATEWAY_ADMIN_TOKEN:?Set GATEWAY_ADMIN_TOKEN to a builtin global administrator token}"}"\nCOOKIE_FILE=$(mktemp)\ntrap 'rm -f "$COOKIE_FILE"' EXIT\nCSRF_TOKEN=$(printf '%s' "$GATEWAY_ADMIN_TOKEN" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)`;
+  const prefix = `set -eu\nBASE_URL=${quote(origin)}\n: "${"${GATEWAY_ADMIN_TOKEN:?Set GATEWAY_ADMIN_TOKEN to a builtin global administrator token}"}"\nCOOKIE_FILE=$(mktemp)\ntrap 'rm -f "$COOKIE_FILE"' EXIT\n${consoleLogin()}`;
   const fetch = `CATALOG=$(curl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL/api/v1/admin/custom-roles")\nprintf '%s' "$CATALOG" | jq '{version,base_fingerprint,base_mismatch,enabled,management_enabled,roles,bindings,permission_catalog}'`;
   if (e.method === "GET") return `${prefix}\n${fetch}`;
-  const auth = `-b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json'`;
   let path = e.path,
     extra = "",
     body = `'{version,expected_base_fingerprint:.base_fingerprint}'`;
@@ -24,5 +24,5 @@ export function customRoleExampleFor(e: Endpoint, origin: string): string {
   } else
     extra =
       "\n# Review the full declared YAML role/binding changes before adoption.";
-  return `${prefix}\n${fetch}${extra}\nprintf '%s' "$CATALOG" | jq ${body} | curl --fail-with-body -sS -X ${e.method} ${auth} --data-binary @- "$BASE_URL${path}"\n# A successful write returns 204; fetch the catalog again before another edit.`;
+  return `${prefix}\n${fetch}${extra}\nprintf '%s' "$CATALOG" | jq ${body} | curl --fail-with-body -sS -X ${e.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${path}"\n# A successful write returns 204; fetch the catalog again before another edit.`;
 }

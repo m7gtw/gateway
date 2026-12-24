@@ -1,19 +1,10 @@
 package config
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func extensionConfig(t *testing.T) *Config {
 	t.Helper()
-	t.Setenv("OPENAI_API_KEY", "synthetic-provider")
-	t.Setenv("GATEWAY_DATABASE_URL", "postgres://synthetic")
-	t.Setenv("GATEWAY_UI_ADMIN_SHA256", strings.Repeat("a", 64))
-	t.Setenv("GATEWAY_UI_VIEWER_SHA256", strings.Repeat("b", 64))
-	t.Setenv("GATEWAY_UI_SESSION_KEY", strings.Repeat("s", 32))
-	t.Setenv("GATEWAY_CLIENT_KEY_SHA256", strings.Repeat("c", 64))
-	t.Setenv("GATEWAY_PROVIDER_ENCRYPTION_KEY", strings.Repeat("d", 64))
+	shippedEnvironment(t)
 	c, err := Load("../../config/gateway.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +12,36 @@ func extensionConfig(t *testing.T) *Config {
 	return c
 }
 
-func TestRoadmapExtensionFlagsAreOptInAndValidateDependencies(t *testing.T) {
+// assertRequiredFeatureEdges checks a feature in isolation so other enabled
+// children of the same prerequisite cannot mask the dependency under test.
+func assertRequiredFeatureEdges(t *testing.T, flag string, deps ...string) {
+	t.Helper()
+	flags := make(map[string]bool)
+	var enable func(string)
+	enable = func(id string) {
+		if flags[id] {
+			return
+		}
+		flags[id] = true
+		for _, parent := range EditionDependencies(id) {
+			enable(parent)
+		}
+	}
+	enable(flag)
+	if err := ValidateEditionDependencies(flags); err != nil {
+		t.Fatalf("positive control for %s: %v", flag, err)
+	}
+	for _, dep := range deps {
+		flags[dep] = false
+		if err := ValidateEditionDependencies(flags); err == nil || missingFlagDependency(flags, flag) != dep {
+			t.Fatalf("%s missing dependency %s: %v", flag, dep, err)
+		}
+		flags[dep] = true
+	}
+}
+
+func TestRoadmapExtensionFlagDefaultsAndDependencies(t *testing.T) {
+	c := extensionConfig(t)
 	for _, tc := range []struct {
 		flag string
 		deps []string
@@ -31,24 +51,10 @@ func TestRoadmapExtensionFlagsAreOptInAndValidateDependencies(t *testing.T) {
 		{"prompt_entitlements", []string{"plan_entitlements", "prompt_scoped_read"}},
 	} {
 		t.Run(tc.flag, func(t *testing.T) {
-			c := extensionConfig(t)
-			if c.Features[tc.flag] || !KnownFeature(tc.flag) || !RuntimeMutableFeature(tc.flag) {
-				t.Fatal("extension must be registered, runtime mutable, and disabled by default")
+			if !c.FeatureRequested(tc.flag) || !KnownFeature(tc.flag) || !RuntimeMutableFeature(tc.flag) {
+				t.Fatal("extension must be registered, runtime mutable, and default on")
 			}
-			c.Features["prompt_scoped_read"] = true
-			c.Features["plan_entitlements"] = true
-			c.Features["usage_tag_management"] = false
-			c.Features[tc.flag] = true
-			if err := c.Validate(); err != nil {
-				t.Fatalf("positive control: %v", err)
-			}
-			for _, dep := range tc.deps {
-				c.Features[dep] = false
-				if err := c.Validate(); err == nil || !strings.Contains(err.Error(), tc.flag+" requires") {
-					t.Fatalf("%s missing dependency %s: %v", tc.flag, dep, err)
-				}
-				c.Features[dep] = true
-			}
+			assertRequiredFeatureEdges(t, tc.flag, tc.deps...)
 		})
 	}
 }

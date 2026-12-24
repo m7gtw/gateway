@@ -37,9 +37,6 @@ func newCacheSavingsFixture(t *testing.T, flag bool) *cacheOnlyFixture {
 		c.Features[name] = true
 	}
 	c.Features[savingsFlag] = flag
-	for _, provider := range []string{"a", "b"} {
-		c.PriceBook = append(c.PriceBook, config.ManualPrice{ProviderID: provider, ModelID: "upstream-model", InputPerMillion: "1", OutputPerMillion: "2", EffectiveFrom: "2026-01-01T00:00:00Z", SourceURL: "https://example.com/prices"})
-	}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +104,7 @@ func spared(origin, hit savingsRow) int64 {
 
 // assertHitSpentNothing checks what a hit records about itself, which
 // cache_hit_savings never changes: the cache kind, no tokens of its own,
-// and the valuation exact_chat_cache gives it (a known zero, reason
-// cache_hit).
+// and the known zero valuation with reason cache_hit.
 func assertHitSpentNothing(t *testing.T, name string, hit savingsRow) {
 	t.Helper()
 	if hit.kind != "exact" || hit.input != nil || hit.output != nil || hit.state != "known" || hit.reason != "cache_hit" || decimalOf(hit.amount) != "0" {
@@ -203,14 +199,15 @@ func savingLines(text string, words ...string) string {
 // the flag is on, a hit on it saves an unknown amount, never an estimate.
 func TestCacheHitSavingsOffAndAnswersStoredBeforePostgres(t *testing.T) {
 	f := newCacheSavingsFixture(t, false)
-	// Without exact_chat_cache a hit's cost is unknown, reason cache_hit.
+	// Legacy cache keys still record the hit as zero provider cost.
 	f.s.config.Load().Features["exact_chat_cache"] = false
 	question := chatBody(user("stored before the flag"))
 	f.record(t, question, "X-Request-Id", "before-origin")
 	hitIn(t, callWith(f.s, testToken, question, "X-Request-Id", "before-hit-off"), "")
 	off := f.event(t, "before-hit-off")
-	if off.kind != "exact" || off.state != "unknown" || off.reason != "cache_hit" || off.amount != nil || off.input != nil || count64(off.avoidedIn) != "3" || count64(off.avoidedOut) != "1" {
-		t.Fatalf("flag off, the hit: kind=%q valuation=%s/%s amount=%s input=%s avoided=%s/%s", off.kind, off.state, off.reason, decimalOf(off.amount), count64(off.input), count64(off.avoidedIn), count64(off.avoidedOut))
+	assertHitSpentNothing(t, "flag off", off)
+	if count64(off.avoidedIn) != "3" || count64(off.avoidedOut) != "1" {
+		t.Fatalf("flag off, avoided tokens=%s/%s", count64(off.avoidedIn), count64(off.avoidedOut))
 	}
 	if off.savedCost != nil || off.savedLatency != nil || off.saving != nil {
 		t.Fatalf("flag off, the hit recorded a saving: cost=%s latency=%s record=%+v", decimalOf(off.savedCost), count64(off.savedLatency), off.saving)
@@ -222,8 +219,9 @@ func TestCacheHitSavingsOffAndAnswersStoredBeforePostgres(t *testing.T) {
 	editLiveConfig(f.s, func(c *config.Config) { c.Features[savingsFlag] = true })
 	hitIn(t, callWith(f.s, testToken, question, "X-Request-Id", "before-hit-on"), "")
 	on := f.event(t, "before-hit-on")
-	if on.kind != "exact" || on.state != "unknown" || on.reason != "cache_hit" || count64(on.avoidedIn) != "3" || count64(on.avoidedOut) != "1" {
-		t.Fatalf("flag on, the hit on an earlier answer: kind=%q valuation=%s/%s avoided=%s/%s", on.kind, on.state, on.reason, count64(on.avoidedIn), count64(on.avoidedOut))
+	assertHitSpentNothing(t, "flag on, earlier answer", on)
+	if count64(on.avoidedIn) != "3" || count64(on.avoidedOut) != "1" {
+		t.Fatalf("flag on, earlier answer avoided tokens=%s/%s", count64(on.avoidedIn), count64(on.avoidedOut))
 	}
 	if on.savedCost != nil || on.savedLatency != nil || on.saving != nil {
 		t.Fatalf("an answer stored without a record saved cost=%s latency=%s record=%+v; want unknown", decimalOf(on.savedCost), count64(on.savedLatency), on.saving)
@@ -244,14 +242,15 @@ func TestCacheHitSavingsOffAndAnswersStoredBeforePostgres(t *testing.T) {
 	}
 }
 
-// A stored call whose cost was not known (here: no price for its model)
+// A stored call made with usage valuation off
 // leaves the saved cost unknown; its tokens and latency were measured and
 // are recorded.
-func TestCacheHitSavingsUnknownWhenTheStoredCallWasUnpricedPostgres(t *testing.T) {
+func TestCacheHitSavingsUnknownWhenTheStoredCallWasUnvaluedPostgres(t *testing.T) {
 	f := newCacheSavingsFixture(t, true)
-	f.s.config.Load().PriceBook = nil
+	f.s.config.Load().Features["usage_valuation"] = false
 	question := chatBody(user("an unpriced stored call"))
 	f.record(t, question, "X-Request-Id", "unpriced-origin")
+	f.s.config.Load().Features["usage_valuation"] = true
 	origin := f.event(t, "unpriced-origin")
 	if origin.state == "known" || origin.amount != nil {
 		t.Fatalf("the stored call was priced: %s %s", origin.state, decimalOf(origin.amount))
@@ -665,6 +664,9 @@ func TestCacheHitSavingsSharedBackend(t *testing.T) {
 			c.Features[name] = true
 		}
 		c.Features[savingsFlag] = flag
+		if len(c.Keys) != 2 {
+			t.Fatalf("shared cache fixture has %d keys, want 2", len(c.Keys))
+		}
 		c.Keys[0].Team, c.Keys[1].Team = "ci", "ci"
 		c.PriceBook = []config.ManualPrice{{ProviderID: "a", ModelID: "upstream-model", InputPerMillion: "1", OutputPerMillion: "2", EffectiveFrom: "2026-01-01T00:00:00Z"}}
 		capture := &valuationCapture{}
@@ -686,7 +688,7 @@ func TestCacheHitSavingsSharedBackend(t *testing.T) {
 		t.Fatalf("the replaying replica: %v %s", w.Header(), w.Body)
 	}
 	hit, spent := read.last(t)
-	if hit.CacheKind != "exact" || hit.InputTokens != nil || spent.State != "unknown" || spent.Reason != "cache_hit" || spent.AmountUSD != nil {
+	if hit.CacheKind != "exact" || hit.InputTokens != nil || spent.State != "known" || spent.Reason != "cache_hit" || spent.AmountUSD == nil || *spent.AmountUSD != "0" {
 		t.Fatalf("the hit itself: kind=%q input=%v valuation=%+v", hit.CacheKind, hit.InputTokens, spent)
 	}
 	saving := hit.CacheSaving

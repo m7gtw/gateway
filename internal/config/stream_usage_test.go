@@ -16,7 +16,10 @@ func TestStreamUsageModeValidates(t *testing.T) {
 	c.Models = append(c.Models, m)
 	// Valid whatever the flag says, so turning stream_usage on later never
 	// activates a value that was never checked.
-	c.Features["stream_usage"] = false
+	c.ApplyFeatureOverrides(map[string]bool{
+		"stream_usage": false, "guardrail_streaming": false, "guardrail_stream_responses_mask": false,
+		"quota_streaming": false, "stream_settle_on_disconnect": false, "stream_settle_overrides": false,
+	})
 	if err := c.Validate(); err != nil || !c.Models[len(c.Models)-1].InjectsStreamUsage() {
 		t.Fatal("inject refused:", err)
 	}

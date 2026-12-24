@@ -52,6 +52,17 @@ func checkEntitlementGrant(ctx context.Context, tx pgx.Tx, before, after []strin
 	}
 	return nil
 }
+
+// The last binding's removal restores access for previously unbound teams.
+// Check the installation-wide expansion even if the removed binding held
+// every right. Call under the entitlement mutation lock.
+func checkLastPlanBindingRemoval(ctx context.Context, tx pgx.Tx, base config.PlanEntitlementsConfig) error {
+	unbound, err := plansUnbound(ctx, tx, base)
+	if err != nil || !unbound {
+		return err
+	}
+	return checkEntitlementGrant(ctx, tx, nil, config.EntitlementRights())
+}
 func activePlanRights(plan config.EntitlementPlan) []string {
 	if plan.Disabled {
 		return nil
@@ -101,12 +112,18 @@ func (s *Store) ApproveEntitlementBase(ctx context.Context, base config.PlanEnti
 	}
 	return tx.Commit(ctx)
 }
+
+type approvedEntitlementBase struct {
+	config.PlanEntitlementsConfig
+	OrganizationCeilings *bool `json:"organization_ceilings_enabled,omitempty"`
+}
+
 func approveEntitlementBaseInTx(ctx context.Context, tx pgx.Tx, base config.PlanEntitlementsConfig, requestID string, features []string) error {
 	if err := base.Validate(); err != nil {
 		return err
 	}
 	var err error
-	var previous config.PlanEntitlementsConfig
+	var approval approvedEntitlementBase
 	var priorFeatures []string
 	var raw []byte
 	var fingerprint string
@@ -116,15 +133,20 @@ func approveEntitlementBaseInTx(ctx context.Context, tx pgx.Tx, base config.Plan
 		return err
 	}
 	if len(raw) > 0 {
-		if err = json.Unmarshal(raw, &previous); err != nil {
+		if err = json.Unmarshal(raw, &approval); err != nil {
 			return err
 		}
-		if err = previous.Validate(); err != nil {
+		if err = approval.Validate(); err != nil {
 			return err
 		}
-		if previous.Fingerprint() != fingerprint {
+		if approval.Fingerprint() != fingerprint {
 			return ErrConflict
 		}
+	}
+	previous := approval.PlanEntitlementsConfig
+	previousOrgCeilings := slices.Contains(priorFeatures, config.OrganizationPlanEntitlementsFlag)
+	if approval.OrganizationCeilings != nil {
+		previousOrgCeilings = *approval.OrganizationCeilings
 	}
 	features = append([]string{}, features...)
 	slices.Sort(features)
@@ -133,8 +155,20 @@ func approveEntitlementBaseInTx(ctx context.Context, tx pgx.Tx, base config.Plan
 	if err = checkEntitlementGrant(ctx, tx, priorFeatures, features); err != nil {
 		return err
 	}
-	if fingerprint == base.Fingerprint() && slices.Equal(priorFeatures, features) {
+	if fingerprint == base.Fingerprint() && slices.Equal(priorFeatures, features) &&
+		approval.OrganizationCeilings != nil && previousOrgCeilings == base.OrganizationCeilings {
 		return nil
+	}
+	if len(raw) != 0 && base.UnboundPlansInert {
+		teamBound, orgBound, err := planBindingStatus(ctx, tx, previous)
+		if err != nil {
+			return err
+		}
+		if teamBound || previousOrgCeilings && orgBound {
+			if err := checkLastPlanBindingRemoval(ctx, tx, base); err != nil {
+				return err
+			}
+		}
 	}
 	beforePlans := basePlanViews(previous)
 	afterPlans := basePlanViews(base)
@@ -183,7 +217,10 @@ func approveEntitlementBaseInTx(ctx context.Context, tx pgx.Tx, base config.Plan
 			return err
 		}
 	}
-	raw, err = json.Marshal(base)
+	raw, err = json.Marshal(approvedEntitlementBase{
+		PlanEntitlementsConfig: base,
+		OrganizationCeilings:   &base.OrganizationCeilings,
+	})
 	if err != nil {
 		return err
 	}

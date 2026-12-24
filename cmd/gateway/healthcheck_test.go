@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -132,21 +131,14 @@ func TestHealthcheckCLIDerivesListenAndRejectsEphemeral(t *testing.T) {
 }
 
 func TestHealthcheckYAMLFieldIsConsumed(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway.yaml")
-	t.Setenv("PROBE_FIELD_TEST_PROVIDER", "synthetic")
-	raw := fmt.Sprintf(`version: 1
-features: {chat_completions: true}
-server:
-  healthcheck_url: http://127.0.0.1:8888/health/ready
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
-providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: PROBE_FIELD_TEST_PROVIDER}]
-models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
-`, strings.Repeat("c", 64))
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
-		t.Fatal(err)
+	const target = "http://127.0.0.1:8888/health/ready"
+	path := lifecycleBootFixture(t, "server: {healthcheck_url: '"+target+"'}")
+	c, err := config.Load(path)
+	if err != nil {
+		t.Fatalf("declarative probe target rejected: %v", err)
 	}
-	if _, err := config.Load(path); err != nil {
-		t.Fatal("declarative probe target rejected")
+	if got, source, err := c.Server.SelectHealthcheckURL(c.Listen, ""); err != nil || got != target || source != "yaml" {
+		t.Fatalf("healthcheck selected %q from %q: %v", got, source, err)
 	}
 }
 

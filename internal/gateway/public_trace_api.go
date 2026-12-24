@@ -145,6 +145,9 @@ func publicSpan(sp store.SpanRow, fields map[string]bool, vis queryVisibility) s
 		dropAttributes(&sp, func(k string) bool { return k == "tool" || k == "call_id" })
 	}
 	redactStructure(&sp, false)
+	if fields["attributes"] && strings.Contains(string(sp.Attributes), `"request_identity"`) {
+		dropAttributes(&sp, func(k string) bool { return k == "request_identity" })
+	}
 	if !fields["attributes"] {
 		sp.Attributes, sp.Events, sp.Links = nil, nil, nil
 	}
@@ -333,19 +336,21 @@ func computeAppTotals(spans []store.SpanRow, withCost bool) *appTotals {
 		t.ModelSpans++
 		t.InputTokens, t.OutputTokens = addInt64(t.InputTokens, sp.InputTokens), addInt64(t.OutputTokens, sp.OutputTokens)
 		switch {
-		case sp.CostState == "known" && sp.CostUSD != nil:
+		case (sp.CostState == "known" || sp.CostState == "estimated") && sp.CostUSD != nil:
 			if v, ok := new(big.Rat).SetString(*sp.CostUSD); ok {
 				cost.Add(cost, v)
 			}
 			if t.CostState == "none" {
-				t.CostState = "known"
+				t.CostState = sp.CostState
+			} else if t.CostState == "known" && sp.CostState == "estimated" {
+				t.CostState = "estimated"
 			} else if t.CostState == "unknown" {
 				t.CostState = "partial"
 			}
 		default:
 			if t.CostState == "none" {
 				t.CostState = "unknown"
-			} else if t.CostState == "known" {
+			} else if t.CostState == "known" || t.CostState == "estimated" {
 				t.CostState = "partial"
 			}
 		}
@@ -846,7 +851,7 @@ func (s *Server) publicPublishEvaluator(w http.ResponseWriter, r *http.Request) 
 		problem(w, 422, "filter_required", "Give the evaluator a filter before publishing it: a judge that calls a model does not run on every span, trace or session")
 		return
 	}
-	if def.MaxDailyCostUSD != nil && def.Type != store.EvaluatorTypeRule && !s.rateOf(c, def.JudgeModel, s.reportPrices(r.Context(), c)).Known {
+	if def.MaxDailyCostUSD != nil && def.Type != store.EvaluatorTypeRule && !s.aliasRateKnown(r.Context(), c, def.JudgeModel) {
 		problem(w, 422, "ceiling_needs_price", "The judge route "+def.JudgeModel+" has no price: a daily cost ceiling cannot be enforced on it. Price the route or remove the ceiling")
 		return
 	}

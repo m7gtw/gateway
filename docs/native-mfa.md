@@ -54,7 +54,7 @@ Authenticator secrets and passkey credentials are encrypted with the provider en
 | --- | --- |
 | What it does | Native console MFA after the first factor; an enrolled or required identity never falls back to one factor |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | a first factor for an enrolled or required identity answers `202` with a pending flow instead of a session; the policy in `admin.local_mfa` applies; every session read consults the identity's MFA state in PostgreSQL |
 | When off | the method switches below have no effect; sign-in and MFA writes for an enrolled or required identity answer `403 native_mfa_unavailable` ("Native console MFA is disabled"); stored factors and the policy are kept |
 | Requires | PostgreSQL, and at least one method switch to be useful |
@@ -71,7 +71,7 @@ features:
 | --- | --- |
 | What it does | Authenticator-app TOTP enrollment and verification (requires local_mfa and the provider encryption key) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `totp` appears in `methods` and `enroll_methods`; `POST /api/v1/admin/mfa/totp/begin` and `/confirm` enroll an app and `verify` accepts a code |
 | When off | enrollment answers `403 mfa_method_unavailable` ("Authenticator-app enrollment is disabled") and verification answers `403 mfa_method_unavailable`; enrolled apps stay stored |
 | Requires | `local_mfa` (without it the switch is inert) and `storage.provider_encryption_key_env` |
@@ -89,7 +89,7 @@ features:
 | --- | --- |
 | What it does | Passkey (WebAuthn) second factor for a known console identity (requires local_mfa and admin.local_mfa.webauthn trust) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | with `admin.local_mfa.webauthn.rp_id` and `origins` set, `webauthn` appears in `methods` and `enroll_methods`, and the `/mfa/webauthn/register/*` and `/mfa/webauthn/authenticate/*` ceremonies run |
 | When off | no passkey ceremony runs and passkeys are not offered; stored passkeys are kept |
 | Requires | `local_mfa` (without it the switch is inert), the `admin.local_mfa.webauthn` trust and `storage.provider_encryption_key_env` |
@@ -107,7 +107,7 @@ features:
 | --- | --- |
 | What it does | One-time console MFA recovery codes (requires local_mfa) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the first enrolled factor returns `recovery_code_count` codes once, `recovery` appears in `methods`, and `POST /api/v1/admin/mfa/recovery-codes` replaces the batch |
 | When off | a recovery code is refused with `403 mfa_method_unavailable` ("Recovery codes are not available"); unused codes stay stored |
 | Requires | `local_mfa` (without it the switch is inert) |

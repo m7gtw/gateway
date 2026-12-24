@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { formatUSD } from "./format";
 import { api } from "./api";
@@ -51,12 +52,14 @@ export function QuotaChildrenPanel({
     <section className="panel quota-section" aria-label="Per-child usage">
       <div className="quota-section-head">
         <div>
-          <h2>Per-child usage</h2>
-          <p>
-            Each child of a template has its own counters in the current UTC
-            windows, highest share of its ceiling first. Committed USD includes
-            open and unknown reservations; it is not confirmed spend.
-          </p>
+          <h2 aria-label="Per-child usage">
+            Per-child usage
+            <Help>
+              Each child of a template has its own counters in the current UTC
+              windows, highest share of its ceiling first. Committed USD
+              includes open and unknown reservations; it is not confirmed spend.
+            </Help>
+          </h2>
         </div>
       </div>
       <label className="quota-child-template">

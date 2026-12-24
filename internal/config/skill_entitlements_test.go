@@ -2,27 +2,12 @@ package config
 
 import "testing"
 
-func TestSkillEntitlementsOptInRuntimeAndDependencies(t *testing.T) {
+func TestSkillEntitlementsDefaultAndRuntimeDependencies(t *testing.T) {
 	c := extensionConfig(t)
-	if c.Features["skill_entitlements"] || !KnownFeature("skill_entitlements") || !RuntimeMutableFeature("skill_entitlements") {
-		t.Fatal("skill entitlement ceiling must be opt-in and runtime mutable")
+	if !c.FeatureRequested("skill_entitlements") || !KnownFeature("skill_entitlements") || !RuntimeMutableFeature("skill_entitlements") {
+		t.Fatal("skill entitlement ceiling must default on and be runtime mutable")
 	}
-	c.Features["skill_entitlements"] = true
-	c.Features["skill_registry"] = true
-	c.Features["plan_entitlements"] = true
-	if e := c.Validate(); e != nil {
-		t.Fatal(e)
-	}
-	for _, dependency := range []string{"skill_registry", "plan_entitlements"} {
-		c := extensionConfig(t)
-		c.Features["skill_entitlements"] = true
-		c.Features["skill_registry"] = true
-		c.Features["plan_entitlements"] = true
-		c.Features[dependency] = false
-		if c.Validate() == nil {
-			t.Fatal("accepted missing dependency", dependency)
-		}
-	}
+	assertRequiredFeatureEdges(t, "skill_entitlements", "skill_registry", "plan_entitlements")
 }
 func TestSkillRegistryPlanRightIsFiniteAndDoesNotGrantLegacyPlans(t *testing.T) {
 	for _, rights := range [][]string{{}, {"skill_registry"}, {"prompt_scoped_read", "skill_registry", "exact_cache", "mcp_execution"}} {

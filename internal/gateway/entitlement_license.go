@@ -87,7 +87,7 @@ func (s *Server) approveEntitlementBase(ctx context.Context, c *config.Config, v
 	if len(catalog.Features) > 0 {
 		ctx = store.WithEntitlementGrantVersion(ctx, version, c.License.Trial.LicenseID, enterpriseRights(catalog)...)
 	}
-	base := c.PlanEntitlements
+	base := c.EntitlementPolicy()
 	if !c.Features["plan_entitlements"] {
 		base = config.PlanEntitlementsConfig{}
 	}

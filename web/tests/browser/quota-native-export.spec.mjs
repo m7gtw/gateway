@@ -1,3 +1,4 @@
+import { controlHeight, openFold } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
 import { setupQuotas } from "./quota-fixture.mjs";
 async function changeConfig(page, patch) {
@@ -86,6 +87,7 @@ async function setup(
       exact: true,
     }),
   ).toBeVisible();
+  if (role === "admin") await openFold(page, "Provider cost exports");
   return {
     writes,
     advance: () => version++,
@@ -110,6 +112,7 @@ test("independent native export preserves duplicate keys for backend validation,
   await page
     .getByRole("button", { name: "Import native export", exact: true })
     .click();
+  await openFold(page, "Provider cost exports");
   await expect(
     page.getByRole("button", { name: "Start native import", exact: true }),
   ).toBeEnabled();
@@ -192,6 +195,7 @@ test("independent native export pending success cannot restore evidence after ro
   await page
     .getByRole("tab", { name: "Finance & reconciliation", exact: true })
     .click();
+  await openFold(page, "Provider cost exports");
   await expect(
     page.getByRole("button", { name: "Start native import", exact: true }),
   ).toBeEnabled();
@@ -250,7 +254,7 @@ for (const width of [1440, 390])
         });
     const styled = await metrics();
     expect(styled.radius).toBeGreaterThanOrEqual(6);
-    expect(styled.height).toBeGreaterThanOrEqual(36);
+    expect(styled.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(styled.border).not.toBe("outset");
     expect(styled.overflow).toBe(false);
     expect(
@@ -272,6 +276,7 @@ test("independent finance observation failure removes stale totals instead of pr
   page,
 }) => {
   await setup(page);
+  await openFold(page, "Imported billing totals");
   const totals = page.getByRole("region", { name: "Imported billing totals" });
   await expect(totals).toContainText("$0.000000000001");
   await page.route("**/quota-finance/report?**", (r) =>
@@ -293,6 +298,7 @@ test("independent finance estimate subtotal displays unknown and legacy coverage
   page,
 }) => {
   await setup(page);
+  await openFold(page, "Imported billing totals");
   const total = page
     .getByRole("region", { name: "Imported billing totals" })
     .locator("article")

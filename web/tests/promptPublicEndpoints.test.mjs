@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 import {
-  endpoints,
-  exampleFor,
-  keyRouteScopes,
-  endpointState,
-} from "../src/endpointCatalog.ts";
+  keyRouteCatalogFrom,
+  keyRouteScopes as scopesFromRoutes,
+} from "../src/keyRouteScopes.ts";
+
+const keyRoutes = keyRouteCatalogFrom(endpoints);
+const keyRouteScopes = (config) => scopesFromRoutes(config, keyRoutes);
 
 test("published prompt key scopes follow each default-off feature", () => {
   const config = {

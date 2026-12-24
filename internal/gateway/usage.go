@@ -14,8 +14,10 @@ import (
 // skeleton: answer_skeleton.go). Payloads are never persisted or logged;
 // this is used only to extract provider counters.
 type usageCapture struct {
-	body     []byte
-	skeleton answerSkeleton
+	body          []byte
+	rawTextSource []byte
+	estimateText  bool
+	skeleton      answerSkeleton
 	// tail keeps the last usageTailBytes of an embeddings answer, whose usage
 	// follows every vector, for an answer whose skeleton still passes the
 	// bound (Vertex AI gemini-embedding-001, 2026-11-29).
@@ -36,7 +38,7 @@ const usageTailBytes = 4 << 10
 const usageCaptureLimit = 4 << 20
 
 func newUsageCapture(state *usageState) *usageCapture {
-	c := &usageCapture{}
+	c := &usageCapture{estimateText: state != nil && state.valuation != nil}
 	if state != nil && state.operation == "embeddings" {
 		c.tail = make([]byte, 0, 2*usageTailBytes)
 	}
@@ -47,6 +49,9 @@ func newUsageCapture(state *usageState) *usageCapture {
 }
 
 func (c *usageCapture) Write(p []byte) (int, error) {
+	if c.estimateText {
+		c.rawTextSource = append(c.rawTextSource, p[:min(len(p), valuationTextLimit-len(c.rawTextSource))]...)
+	}
 	if c.images != nil {
 		c.images.write(p)
 	}
@@ -77,6 +82,9 @@ func (c *usageCapture) Write(p []byte) (int, error) {
 func (c *usageCapture) parse(state *usageState) {
 	observeQuotaResponse(state, c.body)
 	markValuationResponse(state, c.body)
+	if state != nil && state.valuation != nil && state.valuation.tokens == nil {
+		state.valuation.outputText = valuationText(nil, c.rawTextSource)
+	}
 	if state == nil {
 		return
 	}
@@ -181,6 +189,9 @@ func (u *usageMember) UnmarshalJSON(b []byte) error {
 func (c *usageCapture) parseGemini(state *usageState) {
 	observeQuotaResponse(state, c.body)
 	markValuationResponse(state, c.body)
+	if state != nil && state.valuation != nil && state.valuation.tokens == nil {
+		state.valuation.outputText = valuationText(nil, c.rawTextSource)
+	}
 	if state == nil {
 		return
 	}

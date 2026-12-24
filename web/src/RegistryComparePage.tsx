@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -90,14 +91,17 @@ function SourceECI({ data }: { data: ComparisonSnapshot }) {
       className="comparison-eci-source"
       aria-label="General ECI source provenance"
     >
-      <h2>General capability · original ECI source</h2>
+      <h2 aria-label="General capability · original ECI source">
+        General capability · original ECI source
+        <Help>
+          Window: {source.window}. Points have no percentage scale or fixed
+          ceiling. Sampling counts are unavailable; benchmark coverage and
+          selection bias apply.
+        </Help>
+      </h2>
       <p>{source.attribution}</p>
       <p>{source.method}</p>
-      <p>
-        Window: {source.window}. Points have no percentage scale or fixed
-        ceiling. Sampling counts are unavailable; benchmark coverage and
-        selection bias apply.
-      </p>
+
       <p>
         {source.stale ? "Stale source capture" : "Source capture"} · fetched{" "}
         <time dateTime={source.fetched_at}>
@@ -608,9 +612,16 @@ export function RegistryComparePage() {
                 aria-label="Selected comparison models"
               >
                 <div>
-                  <h2>
-                    Your comparison <span>{ids.length} / 6</span>
-                  </h2>
+                  <div className="heading-with-help">
+                    <h2>
+                      Your comparison <span>{ids.length} / 6</span>
+                    </h2>
+                    <Help>
+                      ECI is an external general-capability index in points, not
+                      a percentage or a local workload result. Only exact source
+                      labels in known text modes can match.
+                    </Help>
+                  </div>
                   <button
                     className="registry-button subtle"
                     disabled={!ids.length}
@@ -709,11 +720,7 @@ export function RegistryComparePage() {
                     </button>
                   </div>
                 </div>
-                <p className="comparison-hint">
-                  ECI is an external general-capability index in points, not a
-                  percentage or a local workload result. Only exact source
-                  labels in known text modes can match.
-                </p>
+
                 {copied && <p role="status">{copied}</p>}
               </section>
               <details

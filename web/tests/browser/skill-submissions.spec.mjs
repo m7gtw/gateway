@@ -137,6 +137,7 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const writes = await setup(page, { role: "user" });
+    await page.getByText("Submission review", { exact: true }).click();
     const panel = page.getByRole("region", { name: "Skill submissions" });
     await expect(
       panel.getByRole("heading", { name: "Skill submissions", exact: true }),
@@ -187,6 +188,7 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const writes = await setup(page, { role: "admin" });
+    await page.getByText("Submission review", { exact: true }).click();
     const panel = page.getByRole("region", { name: "Skill submissions" });
     await expect(
       panel.getByRole("heading", { name: "Skill review queue", exact: true }),

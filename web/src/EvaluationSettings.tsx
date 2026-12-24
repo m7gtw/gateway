@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import "./evaluationSettings.css";
@@ -307,7 +308,7 @@ function SettingsView({
     part === "evaluators" ? (settings.evaluation.evaluators ?? []) : [];
   return (
     <details
-      className={`${part === "evaluators" ? "panel " : ""}evaluation-settings is-${part}`}
+      className={`${part === "evaluators" ? "panel " : ""}feature-group evaluation-settings is-${part}`}
       data-testid="evaluation-settings"
     >
       <summary>
@@ -318,10 +319,10 @@ function SettingsView({
           <div key={name}>
             <dt>
               <code>{name}</code>
+              {help && <Help>{help}</Help>}
             </dt>
             <dd>
               {value} <small>({mark(source)})</small>
-              {help && <small className="setting-help">{help}</small>}
             </dd>
           </div>
         ))}

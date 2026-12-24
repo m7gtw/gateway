@@ -37,11 +37,7 @@ export function PlaygroundPrompt({
   gatewayKey: string;
   disabled: boolean;
   session: number;
-  onLoad: (
-    chat: ReturnType<typeof promptToChat>,
-    ref: PromptRef,
-    contentHash: string,
-  ) => void;
+  onLoad: (chat: ReturnType<typeof promptToChat>, ref: PromptRef) => void;
 }) {
   const [prompts, setPrompts] = useState<PromptSummary[] | null>(null);
   const [id, setID] = useState("");
@@ -52,7 +48,6 @@ export function PlaygroundPrompt({
   const [json, setJSON] = useState("{}");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState("");
   const abort = useRef<AbortController | null>(null);
   useEffect(() => {
     abort.current?.abort();
@@ -64,7 +59,6 @@ export function PlaygroundPrompt({
     setValues({});
     setJSON("{}");
     setError("");
-    setLoaded("");
     setBusy(false);
   }, [session]);
   useEffect(() => () => abort.current?.abort(), []);
@@ -108,7 +102,6 @@ export function PlaygroundPrompt({
     setID(next);
     setRevisions([]);
     setDetail(null);
-    setLoaded("");
     const a = start();
     try {
       const data = await api<unknown>(
@@ -170,12 +163,11 @@ export function PlaygroundPrompt({
         a.signal,
       );
       if (a.signal.aborted) return;
-      onLoad(
-        promptToChat(r.messages),
-        { id, revision: r.revision, variables: vars.variables },
-        r.contentHash,
-      );
-      setLoaded(`Loaded ${id} revision ${r.revision}.`);
+      onLoad(promptToChat(r.messages), {
+        id,
+        revision: r.revision,
+        variables: vars.variables,
+      });
     } catch (e) {
       fail(a, e, "The prompt could not be rendered.");
     } finally {
@@ -313,11 +305,6 @@ export function PlaygroundPrompt({
             </>
           )}
         </>
-      )}
-      {loaded && (
-        <p className="muted" role="status">
-          {loaded}
-        </p>
       )}
       {error && (
         <p className="form-error" role="status">

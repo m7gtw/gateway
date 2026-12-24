@@ -321,17 +321,32 @@ for (const width of [1440, 390])
     await page.goto(`/ui/#/logs/request/${fixtures.event.request_id}`);
     await page.locator(".app-shell").waitFor();
     const panel = page.getByRole("region", { name: "Request journey" });
-    const sends = panel.getByRole("list", { name: "Provider sends" });
-    await expect(sends.getByRole("listitem")).toHaveCount(2);
-    await expect(sends.getByRole("listitem").first()).toContainText(
-      "Send 1 openai-primary · gpt-upstream · Provider error · HTTP 503",
+    const attempts = panel.getByRole("region", { name: "Upstream attempts" });
+    const sends = attempts.getByRole("listitem");
+    await expect(sends).toHaveCount(2);
+    const first = sends.nth(0);
+    const final = sends.nth(1);
+    await expect(first.locator("summary")).toContainText("Attempt 1");
+    await expect(first.locator("summary")).toContainText(
+      "openai-primary / gpt-upstream",
     );
-    await expect(sends.getByRole("listitem").nth(1)).toContainText(
-      "Send 2 (final) openai-fallback",
+    await expect(first.locator("summary")).toContainText("HTTP 503");
+    await first.locator("summary").click();
+    await expect(
+      first.getByText("Provider error", { exact: true }),
+    ).toBeVisible();
+    await expect(final.locator("summary")).toContainText("Attempt 2 (final)");
+    await expect(final.locator("summary")).toContainText(
+      "openai-fallback / gpt-upstream",
     );
-    await expect(sends.getByRole("listitem").nth(1)).toContainText(
-      "US$0.0021 · 120 in / 40 out",
-    );
+    await final.locator("summary").click();
+    await expect(final.getByText(/US\$\s*0\.0021/)).toBeVisible();
+    await expect(
+      final.getByText("Input tokens", { exact: true }).locator(".."),
+    ).toContainText("120");
+    await expect(
+      final.getByText("Output tokens", { exact: true }).locator(".."),
+    ).toContainText("40");
     await expect(
       panel.getByText(/Not recorded: Each provider send's target/),
     ).toBeVisible();
@@ -355,9 +370,12 @@ test("a journey without sends shows no send list", async ({ page }) => {
   await page.locator(".app-shell").waitFor();
   const panel = page.getByRole("region", { name: "Request journey" });
   await expect(panel.getByText("Upstream provider")).toBeVisible();
-  await expect(panel.getByRole("list", { name: "Provider sends" })).toHaveCount(
-    0,
-  );
+  await expect(
+    panel
+      .getByRole("region", { name: "Upstream attempts" })
+      .locator(".inspection-facts")
+      .getByText("Outcome", { exact: true }),
+  ).toHaveCount(0);
 });
 
 test("the journey names which layer set each usage tag", async ({ page }) => {

@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 const quote = (v: string) => `'${v.replaceAll("'", "'\\''")}'`;
 export function federatedMFAExample(e: Endpoint, origin: string): string {
@@ -7,7 +8,7 @@ BASE_URL=${quote(origin)}
 : "\${GATEWAY_ADMIN_TOKEN:?Set a builtin global administrator token}"
 COOKIE_FILE=$(mktemp)
 trap 'rm -f "$COOKIE_FILE"' EXIT
-CSRF_TOKEN=$(printf '%s' "$GATEWAY_ADMIN_TOKEN" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)
+${consoleLogin()}
 CURRENT=$(curl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL${path}")`;
   if (e.method === "GET") return `${setup}\nprintf '%s' "$CURRENT" | jq .`;
   const review =
@@ -29,7 +30,7 @@ printf '%s' "$CURRENT" | jq '{version,expected_base_fingerprint:.base_fingerprin
 printf '%s' "$CURRENT" | jq '{source,declared,effective,base_mismatch,enabled,access}'
 printf '%s' "$CURRENT" | jq -e '.access.write==true' >/dev/null
 # A configured requirement blocks sign-in while federated_mfa is off; staging is still available.
-${payload} | curl --fail-with-body -sS -X ${e.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL${e.path}"
+${payload} | curl --fail-with-body -sS -X ${e.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${e.path}"
 # 204 means committed. Reload the catalog before another reviewed edit.
 curl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL${path}" | jq .`;
 }

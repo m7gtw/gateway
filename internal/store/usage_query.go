@@ -52,6 +52,8 @@ var UsageQueryDimensions = map[string]string{
 	// owner_kind is user, workload or empty (no owner), so the Analytics
 	// screen can narrow the owner breakdown to people or workloads.
 	"owner_kind": "coalesce(e.owner_kind,'')",
+	"project_id": "coalesce(e.team||'/'||e.project_id,'')",
+	"created_by": "coalesce(e.key_created_by,'')",
 	// origin is how the request entered: app for a row without
 	// one. The gateway offers it with evaluation_tracing on.
 	"origin": "coalesce(e.origin,'app')",
@@ -83,7 +85,7 @@ var UsageQueryDimensions = map[string]string{
 // final usage or cached-token price is partial, counters that do not add
 // up are inconsistent, a call a person's own plan paid for is covered,
 // and anything else (no price, no valuation row) is unavailable. The lists are the package's own constants.
-var pricingStatusExpr = "(CASE WHEN e.status < 200 OR e.status >= 300 THEN '' WHEN v.state='known' THEN 'complete' WHEN v.state='covered' THEN 'covered' WHEN v.state='partial' OR v.reason IN (" + sqlTextList(usagerepo.PricingPartialReasons) + ") THEN 'partial' WHEN v.reason IN (" + sqlTextList(usagerepo.PricingInconsistentReasons) + ") THEN 'inconsistent' ELSE 'unavailable' END)"
+var pricingStatusExpr = "(CASE WHEN e.status < 200 OR e.status >= 300 THEN '' WHEN v.state='known' THEN 'complete' WHEN v.state='estimated' THEN 'estimated' WHEN v.state='covered' THEN 'covered' WHEN v.state='partial' OR v.reason IN (" + sqlTextList(usagerepo.PricingPartialReasons) + ") THEN 'partial' WHEN v.reason IN (" + sqlTextList(usagerepo.PricingInconsistentReasons) + ") THEN 'inconsistent' ELSE 'unavailable' END)"
 
 // sqlTextList writes fixed identifiers as SQL text literals.
 func sqlTextList(values []string) string {
@@ -127,22 +129,25 @@ var UsageQueryMetrics = map[string]string{
 	"cache_read_tokens":    "coalesce(sum(e.cache_read_tokens),0)::bigint",
 	"cache_write_tokens":   "coalesce(sum(coalesce(e.cache_write_tokens,0)+coalesce(e.cache_write_1h_tokens,0)) FILTER (WHERE e.measured_input_tokens IS NOT NULL),0)::bigint",
 	"prompt_token_reports": "count(*) FILTER (WHERE e.measured_input_tokens IS NOT NULL)",
-	"cost_usd":             "sum(v.amount_usd) FILTER (WHERE v.state='known')",
+	"cost_usd":             "sum(v.amount_usd) FILTER (WHERE v.amount_usd IS NOT NULL)",
 	// The cost of one request (cost_request_insights):
 	// percentiles of the known amounts, each an actual request's amount
 	// (percentile_disc), the largest and the mean; unknown is left out.
-	"p50_cost_usd":      "percentile_disc(0.5) WITHIN GROUP (ORDER BY v.amount_usd) FILTER (WHERE v.state='known')",
-	"p95_cost_usd":      "percentile_disc(0.95) WITHIN GROUP (ORDER BY v.amount_usd) FILTER (WHERE v.state='known')",
-	"p99_cost_usd":      "percentile_disc(0.99) WITHIN GROUP (ORDER BY v.amount_usd) FILTER (WHERE v.state='known')",
-	"max_cost_usd":      "max(v.amount_usd) FILTER (WHERE v.state='known')",
-	"avg_cost_usd":      "round(avg(v.amount_usd) FILTER (WHERE v.state='known'),12)",
-	"priced_requests":   "count(*) FILTER (WHERE v.state='known')",
-	"unpriced_requests": "count(*) FILTER (WHERE v.state IS DISTINCT FROM 'known')",
-	"avg_latency_ms":    "round(coalesce(avg(e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
-	"p50_latency_ms":    "round(coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
-	"p95_latency_ms":    "round(coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
-	"p99_latency_ms":    "round(coalesce(percentile_cont(0.99) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
-	"avg_ttfb_ms":       "round(avg(e.ttfb_ms) FILTER (WHERE " + countedRequest("e.") + ")::numeric,1)::float8",
+	"p50_cost_usd":       "percentile_disc(0.5) WITHIN GROUP (ORDER BY v.amount_usd) FILTER (WHERE v.amount_usd IS NOT NULL)",
+	"p95_cost_usd":       "percentile_disc(0.95) WITHIN GROUP (ORDER BY v.amount_usd) FILTER (WHERE v.amount_usd IS NOT NULL)",
+	"p99_cost_usd":       "percentile_disc(0.99) WITHIN GROUP (ORDER BY v.amount_usd) FILTER (WHERE v.amount_usd IS NOT NULL)",
+	"max_cost_usd":       "max(v.amount_usd) FILTER (WHERE v.amount_usd IS NOT NULL)",
+	"avg_cost_usd":       "round(avg(v.amount_usd) FILTER (WHERE v.amount_usd IS NOT NULL),12)",
+	"priced_requests":    "count(*) FILTER (WHERE v.amount_usd IS NOT NULL)",
+	"unpriced_requests":  "count(*) FILTER (WHERE v.amount_usd IS NULL)",
+	"estimated_requests": "count(*) FILTER (WHERE v.state='estimated')",
+	"estimated_cost_usd": "sum(v.amount_usd) FILTER (WHERE v.state='estimated')",
+	"estimated_share":    "coalesce(sum(v.amount_usd) FILTER (WHERE v.state='estimated'),0)/nullif(sum(v.amount_usd),0)",
+	"avg_latency_ms":     "round(coalesce(avg(e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
+	"p50_latency_ms":     "round(coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
+	"p95_latency_ms":     "round(coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
+	"p99_latency_ms":     "round(coalesce(percentile_cont(0.99) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE " + countedRequest("e.") + "),0)::numeric,1)::float8",
+	"avg_ttfb_ms":        "round(avg(e.ttfb_ms) FILTER (WHERE " + countedRequest("e.") + ")::numeric,1)::float8",
 	// What the chat answer cache saved (cache_hit_savings): the hits, the
 	// tokens their stored answers measured, and the cost and latency
 	// recorded on each hit from the call that produced its answer. Nothing
@@ -223,7 +228,7 @@ func (q UsageQuery) needsValuation() bool {
 		return true
 	}
 	for _, m := range q.Metrics {
-		if m == "priced_requests" || m == "unpriced_requests" || UsageQueryMoneyMetric(m) {
+		if m == "priced_requests" || m == "unpriced_requests" || m == "estimated_requests" || m == "estimated_share" || UsageQueryMoneyMetric(m) {
 			return true
 		}
 	}
@@ -234,7 +239,7 @@ func (q UsageQuery) needsValuation() bool {
 // amount: the spend and the cost of one request.
 func UsageQueryMoneyMetric(m string) bool {
 	switch m {
-	case "cost_usd", "p50_cost_usd", "p95_cost_usd", "p99_cost_usd", "max_cost_usd", "avg_cost_usd":
+	case "cost_usd", "estimated_cost_usd", "p50_cost_usd", "p95_cost_usd", "p99_cost_usd", "max_cost_usd", "avg_cost_usd":
 		return true
 	}
 	return false
@@ -338,7 +343,7 @@ func (s *Store) UsageQuery(ctx context.Context, q UsageQuery) (UsageQueryResult,
 	nGroup := len(selects)
 	metrics := append([]string{}, q.Metrics...)
 	if q.needsValuation() {
-		for _, extra := range []string{"priced_requests", "unpriced_requests"} {
+		for _, extra := range []string{"priced_requests", "unpriced_requests", "estimated_requests", "estimated_cost_usd", "estimated_share"} {
 			if !containsString(metrics, extra) {
 				metrics = append(metrics, extra)
 			}
@@ -351,7 +356,7 @@ func (s *Store) UsageQuery(ctx context.Context, q UsageQuery) (UsageQueryResult,
 	for _, m := range metrics {
 		expr := UsageQueryMetrics[m]
 		orderBy[m] = expr
-		if UsageQueryMoneyMetric(m) || m == "saved_cost_usd" {
+		if UsageQueryMoneyMetric(m) || m == "saved_cost_usd" || m == "estimated_share" {
 			// Exact decimal text for the answer; the numeric value orders.
 			expr = "trim_scale(" + expr + ")::text"
 		}

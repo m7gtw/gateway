@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold, controlHeight } from "./fixtures.mjs";
 import {
   activeCatalog,
   policyV2,
@@ -172,7 +173,7 @@ for (const width of [1440, 390])
       box: getComputedStyle(el).boxSizing,
       background: getComputedStyle(el).backgroundColor,
     }));
-    expect(style.height).toBeGreaterThanOrEqual(40);
+    expect(style.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(style.box).toBe("border-box");
     expect(style.background).not.toBe("rgb(255, 255, 255)");
     await page
@@ -209,10 +210,11 @@ for (const width of [1440, 390])
     expect(state.queries).toContain("/resilience?version=2");
     await page.goto("/ui/#/models");
     await page.locator(".app-shell").waitFor();
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Routing and health",
+    );
     const group = page
       .getByRole("group", { name: "Active target health", exact: true })
       .first();
@@ -378,12 +380,6 @@ for (const [name, change, after] of [
         name: "Resilience policy",
         exact: true,
       });
-    await panel
-      .getByRole("button", { name: "Edit resilience policy", exact: true })
-      .click();
-    await panel
-      .getByRole("textbox", { name: "Open duration", exact: true })
-      .fill("20s");
     const configReads = () =>
       state.queries.filter((q) => q.startsWith("/config?")).length;
     const reads = configReads();
@@ -391,13 +387,31 @@ for (const [name, change, after] of [
       name: "Stream timeouts",
       exact: true,
     });
+    let release;
+    const refreshGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/v1/admin/config{,?*}", async (route) => {
+      await refreshGate;
+      await route.fallback();
+    });
     await stream
       .getByRole("button", { name: "Edit stream timeouts", exact: true })
       .click();
     await stream.getByLabel("Idle between bytes", { exact: true }).fill("0s");
-    await stream
-      .getByRole("button", { name: "Save stream timeouts", exact: true })
-      .click();
+    try {
+      await stream
+        .getByRole("button", { name: "Save stream timeouts", exact: true })
+        .click();
+      await panel
+        .getByRole("button", { name: "Edit resilience policy", exact: true })
+        .click();
+      await panel
+        .getByRole("textbox", { name: "Open duration", exact: true })
+        .fill("20s");
+    } finally {
+      release();
+    }
     await expect.poll(configReads).toBeGreaterThan(reads);
     await expect(panel).toContainText(after);
     await expect(

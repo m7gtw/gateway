@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -137,22 +138,23 @@ for (const [width, height] of [
   }) => {
     await page.setViewportSize({ width, height });
     const { writes } = await mockOrgAdmin(page);
-    await expect(page.locator(".content h1")).toHaveText("Acme");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Acme");
     await expect(
       page.locator('[aria-label="Organization ceilings"]'),
     ).toContainText("Global admin · read only");
     const budgets = page.locator('[aria-label="Organization budgets"]');
+    const editor = formDialog(page, /^((New|Edit) quota policy)$/);
     await expect(budgets).toContainText("acme-team");
     await expect(budgets).toContainText("US$ 50 per month");
 
     // A new budget offers only its teams, keys and users.
-    await budgets.getByRole("button", { name: "Add budget" }).click();
+    await page.getByRole("button", { name: "Add budget" }).click();
     await expect(
-      budgets.getByLabel("Subject", { exact: true }).locator("option"),
-    ).toHaveText(["Team", "API key", "Attributed user"]);
-    await budgets.getByLabel("Policy ID").fill("acme-new");
-    await budgets.getByLabel("Budget USD").fill("20");
-    await budgets.getByRole("button", { name: "Save quota policy" }).click();
+      editor.getByLabel("Subject", { exact: true }).locator("option"),
+    ).toHaveText(["Team", "API key", "Key owner (user)"]);
+    await editor.getByLabel("Policy ID").fill("acme-new");
+    await editor.getByLabel("Budget USD").fill("20");
+    await editor.getByRole("button", { name: "Save quota policy" }).click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]).toMatchObject({
       method: "PUT",
@@ -170,23 +172,33 @@ for (const [width, height] of [
     });
 
     // Another organization's team is refused by the server, and said so.
-    await budgets.getByRole("button", { name: "Add budget" }).click();
-    await budgets.getByLabel("Policy ID").fill("acme-foreign");
-    await budgets.getByLabel("Subject ID").fill("team_globex");
-    await budgets.getByLabel("TPM ceiling").fill("10");
-    await budgets.getByRole("button", { name: "Save quota policy" }).click();
-    await expect(page.locator(".identity-message")).toContainText(
-      "outside your organization",
-    );
+    await page.getByRole("button", { name: "Add budget" }).click();
+    await editor.getByLabel("Policy ID").fill("acme-foreign");
+    await editor.getByLabel("Subject ID").fill("team_globex");
+    await editor.getByLabel("TPM ceiling").fill("10");
+    await editor.getByRole("button", { name: "Save quota policy" }).click();
+    await expect(
+      page
+        .locator(".identity-message")
+        .filter({ hasText: "outside your organization" }),
+    ).toContainText("outside your organization");
+
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
 
     // Rate limits carry the configuration version.
+    await page.locator("summary").filter({ hasText: "Rate limits" }).click();
     const rates = page.locator('[aria-label="Organization rate limits"]');
     await expect(rates).toContainText("60 requests per minute");
-    await rates
+    await page
+      .getByRole("button", { name: "Manage rate limit acme-rpm", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit rate limit acme-rpm" })
       .click();
-    await rates.getByLabel("Requests per minute").fill("30");
-    await rates.getByRole("button", { name: "Save rate limit" }).click();
+    const rateEditor = formDialog(page, "Edit acme-rpm");
+    await rateEditor.getByLabel("Requests per minute").fill("30");
+    await rateEditor.getByRole("button", { name: "Save rate limit" }).click();
+    await expect(rateEditor).toHaveCount(0);
     await expect
       .poll(() => writes.find((w) => w.path === "/rate-policies/acme-rpm"))
       .toMatchObject({
@@ -198,6 +210,7 @@ for (const [width, height] of [
       });
 
     // Its model aliases, with the gateway alias each one shadows.
+    await page.locator("summary").filter({ hasText: "Model aliases" }).click();
     const panel = page.locator('[aria-label="Organization model aliases"]');
     await expect(panel).toContainText("fast");
     await expect(panel).toContainText(
@@ -289,6 +302,7 @@ test("a global admin sees and edits any organization's model aliases", async ({
     return route.fulfill({ json: data });
   });
   await openPage(page, "Organizations");
+  await page.locator("summary").filter({ hasText: "Model aliases" }).click();
   const panel = page.locator('[aria-label="Organization model aliases"]');
   await expect(panel).toContainText("fast");
   await page

@@ -33,7 +33,7 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "feature_disabled", "Realtime is disabled")
 		return
 	}
-	k := s.callerFor(w, r, "route:realtime")
+	k := s.callerForInference(w, r, "route:realtime")
 	if k == nil {
 		return
 	}
@@ -95,6 +95,10 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 		model = filtered
 	}
 	target := model.Targets[0]
+	if !s.admitTargetPrice(r, alias, target, "realtime") {
+		modelPriceRequired(w, alias)
+		return
+	}
 	p := s.providerByID(c, target.Provider)
 	if p == nil || (p.Protocol != "" && p.Protocol != "openai") {
 		problem(w, 422, "capability_unsupported", "Realtime needs an OpenAI-compatible provider")
@@ -114,7 +118,10 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 	}
 	rs := &rtSession{s: s, r: r, cfg: c, key: k, usage: u, id: corekit.RandomHex(16), ceiling: c.Realtime.SessionCeiling(), active: map[string]*rtResponse{}, audioBytesPerSecond: realtimeDefaultAudioBytesPerSecond}
 	span := telemetry.FromContext(r.Context())
-	rs.quotaBase = store.QuotaAdmission{RequestID: span.RequestID, TraceID: span.TraceID, KeyID: u.keyID, TeamID: u.team, Model: u.model, ProviderID: p.ID, UpstreamModel: target.Model, Connection: config.QuotaConnection(*p), Realtime: true, AttributionGroup: u.attribution.Group, Tenant: u.organization, AttributionGroupsEnabled: s.current(r).Features["attribution_groups"], CustomerOrg: u.customer.Org, CustomerTeam: u.customer.Team, CustomerMember: u.customer.Member}
+	rs.quotaBase = store.QuotaAdmission{ProjectID: u.projectID, RequestID: span.RequestID, TraceID: span.TraceID, KeyID: u.keyID, TeamID: u.team, Model: u.model, ProviderID: p.ID, UpstreamModel: target.Model, Connection: config.QuotaConnection(*p), Realtime: true, AttributionGroup: u.attribution.Group, Tenant: u.organization, AttributionGroupsEnabled: s.current(r).Features["attribution_groups"], CustomerOrg: u.customer.Org, CustomerTeam: u.customer.Team, CustomerMember: u.customer.Member}
+	if u.ownerKind == config.OwnerKindUser {
+		rs.quotaBase.OwnerUserID = u.ownerID
+	}
 	if c.Features["end_user_budgets"] {
 		rs.quotaBase.EndUser = u.endUser
 	}

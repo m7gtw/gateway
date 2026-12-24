@@ -1,0 +1,109 @@
+/* ⌘K palette: a compact list over a dimmed page, near the top. */
+.command-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 14vh;
+  background: color-mix(in srgb, var(--color-shadow) 45%, transparent);
+}
+.command-palette {
+  width: min(36rem, 92vw);
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.875rem;
+  background: var(--color-surface-raised, var(--color-surface));
+  box-shadow: 0 1.25rem 3rem
+    color-mix(in srgb, var(--color-shadow) 45%, transparent);
+}
+.command-palette-search {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-text-faint);
+}
+.command-palette-search input {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--density-text, 0.8125rem);
+  outline: none;
+  box-shadow: none;
+}
+.command-palette-search kbd {
+  padding: 0.125rem 0.375rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.25rem;
+  font-size: 0.6875rem;
+}
+.command-palette-list {
+  max-height: 22rem;
+  margin: 0;
+  padding: 0.375rem;
+  overflow-y: auto;
+  list-style: none;
+}
+.command-palette-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 0.375rem;
+  color: var(--color-text-body);
+  font-size: var(--density-text, 0.8125rem);
+  cursor: pointer;
+}
+.command-palette-list li small {
+  color: var(--color-text-faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.command-palette-list li.active {
+  background: var(--color-menu-item-active);
+  color: var(--color-text-high);
+}
+.command-palette-list .command-palette-empty {
+  color: var(--color-text-faint);
+  cursor: default;
+}
+
+/* The rail's search field, above the menu. */
+.palette-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: calc(100% - 1rem);
+  margin: 0 0.5rem 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-console-fill-quiet);
+  color: var(--color-console-text-soft, var(--color-text-faint));
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.palette-button span {
+  flex: 1;
+  text-align: left;
+}
+.palette-button kbd {
+  font-size: 0.6875rem;
+  opacity: 0.8;
+}
+.palette-button:hover,
+.palette-button:focus-visible {
+  border-color: var(--color-line-strong);
+  color: var(--color-console-text, var(--color-text));
+}

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, number } from "./api";
 
@@ -174,7 +175,7 @@ function bucketRow(label: string, hint: string, b: CacheBucket) {
     <tr key={label}>
       <td>
         {label}
-        <small>{hint}</small>
+        <Help>{hint}</Help>
       </td>
       <td>{number(b.turns)}</td>
       <td>{b.turns ? pct(b.hit_rate) : "—"}</td>

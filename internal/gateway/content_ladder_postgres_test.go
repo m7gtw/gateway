@@ -137,6 +137,7 @@ func newLadderLab(t *testing.T, analyticsStore bool) *ladderLab {
 		}
 		c.Guardrails = []config.Guardrail{{ID: "pii-in", Name: "PII in", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"input"}}}
 		c.Models = append(c.Models, config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}})
+		addTestTextPrices(c, "a", "judge-model")
 	})
 	l.s.spans = newSpanWriter(l.s, l.s.newSpanSink(l.db), config.SpanStoreWriter{QueueSize: 1024, BatchSize: 100, Flush: 20 * time.Millisecond, MaxConnections: 2})
 	l.s.spans.start()

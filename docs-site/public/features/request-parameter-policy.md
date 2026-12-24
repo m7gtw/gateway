@@ -44,7 +44,7 @@ With the flag off, the fields stay stored and validated but nothing is applied: 
 | --- | --- |
 | What it does | Applies the per-target `request_defaults`, `request_overrides`, `max_output_tokens` and `drop_parameters` and the per-alias `unsupported_parameters` to every attempt, before translation |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each attempt's body is rebuilt from the client's body with its target's policy (see [What happens to a request](#what-happens-to-a-request)); a removed field is reported in `X-Gateway-Dropped-Parameters`; under a budget or TPM policy the reservation is computed from the body the target receives |
 | When off | Requests go out exactly as the client sent them; the policy fields stay stored and validated, and the console shows a stored policy as inactive |
 | Requires | Nothing else; a policy only acts on aliases that declare one |

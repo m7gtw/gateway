@@ -1,25 +1,12 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
-import { api, can, type Config } from "./api";
+import { api, can, type Config, type Team } from "./api";
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { useKeyLookup, type Project } from "./keyOwnership";
 import { quotaTime, quotaAmount } from "./QuotaHelpers";
 import "./QuotaGovernancePage.css";
 
-type Account = {
-  id: string;
-  kind: "project" | "organization";
-  name: string;
-  parent_id: string;
-  version: number;
-  disabled: boolean;
-  created_at: string;
-};
-type Attribution = {
-  key_id: string;
-  user_id: string;
-  project_id: string;
-  organization_id: string;
-  version: number;
-  disabled: boolean;
-};
 type Alert = {
   dimension?: string;
   id: string;
@@ -35,22 +22,6 @@ type Alert = {
   created_at: string;
   acknowledged_at?: string;
 };
-type DraftAccount = Omit<Account, "id" | "created_at"> & { id?: string };
-const blankAccount = (): DraftAccount => ({
-  kind: "organization",
-  name: "",
-  parent_id: "",
-  version: 0,
-  disabled: false,
-});
-const blankAttribution = (): Attribution => ({
-  key_id: "",
-  user_id: "",
-  project_id: "",
-  organization_id: "",
-  version: 0,
-  disabled: false,
-});
 export function QuotaGovernancePage({
   config,
   csrf,
@@ -82,11 +53,21 @@ export function QuotaGovernancePage({
     config.viewer_team_ids,
     config.permissions,
   ]);
-  const [accounts, setAccounts] = useState<Account[]>([]),
-    [attributions, setAttributions] = useState<Attribution[]>([]),
-    [alerts, setAlerts] = useState<Alert[]>([]);
-  const [account, setAccount] = useState<DraftAccount | null>(null),
-    [attribution, setAttribution] = useState<Attribution | null>(null);
+  const showProjects =
+    !!config.features.identity_management && can(config, "keys:read");
+  const manageProjects =
+    showProjects &&
+    config.admin_role === "admin" &&
+    !config.admin_organization_id &&
+    can(config, "teams:manage");
+  const teams =
+    useKeyLookup<{ data: Team[] }>(
+      showProjects && can(config, "teams:read") ? "/teams" : "",
+      context,
+    )?.data?.data || [];
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [draft, setDraft] = useState<Project | null>(null);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false),
@@ -103,11 +84,10 @@ export function QuotaGovernancePage({
     setLoading(true);
     setError("");
     try {
-      const [a, b, c] = await Promise.all([
-        api<{ items: Account[] }>("/quota-accounts", { signal: abort.signal }),
-        api<{ items: Attribution[] }>("/quota-attributions", {
-          signal: abort.signal,
-        }),
+      const [a, c] = await Promise.all([
+        showProjects
+          ? api<{ items: Project[] }>("/projects", { signal: abort.signal })
+          : { items: [] },
         api<{ items: Alert[] }>(`/quota-alerts?limit=50&offset=${offset}`, {
           signal: abort.signal,
         }),
@@ -118,14 +98,9 @@ export function QuotaGovernancePage({
         abort.signal.aborted
       )
         return;
-      if (
-        !Array.isArray(a.items) ||
-        !Array.isArray(b.items) ||
-        !Array.isArray(c.items)
-      )
+      if (!Array.isArray(a.items) || !Array.isArray(c.items))
         throw new Error("Invalid governance response");
-      setAccounts(a.items);
-      setAttributions(b.items);
+      setProjects(a.items);
       setAlerts(c.items);
     } catch (e) {
       if (
@@ -133,8 +108,7 @@ export function QuotaGovernancePage({
         epoch === generation.current &&
         !abort.signal.aborted
       ) {
-        setAccounts([]);
-        setAttributions([]);
+        setProjects([]);
         setAlerts([]);
         setError((e as Error).message);
       }
@@ -144,11 +118,9 @@ export function QuotaGovernancePage({
   }
   useEffect(() => {
     active.current = enabled;
-    setAccounts([]);
-    setAttributions([]);
+    setProjects([]);
     setAlerts([]);
-    setAccount(null);
-    setAttribution(null);
+    setDraft(null);
     setBusy(false);
     if (enabled) void load();
     return () => {
@@ -156,14 +128,15 @@ export function QuotaGovernancePage({
       generation.current++;
       controller.current?.abort();
     };
-  }, [context, offset]);
+  }, [context, offset, showProjects, manageProjects]);
   async function mutate(
     path: string,
     method: string,
     body: unknown,
     done: () => void,
   ) {
-    if (!manage || busy) return;
+    if (!(path.startsWith("/projects") ? manageProjects : manage) || busy)
+      return;
     const epoch = generation.current;
     setBusy(true);
     setError("");
@@ -195,393 +168,176 @@ export function QuotaGovernancePage({
     );
   return (
     <div className="quota-governance">
-      <header className="quota-section-head">
-        <div>
-          <h2>Financial attribution & alerts</h2>
-          <p>
-            Budget accounts classify usage. They do not grant API access,
-            membership or organization isolation.
-          </p>
-        </div>
-        <button
-          className="identity-button"
-          disabled={loading || busy}
-          onClick={() => void load()}
-        >
-          Refresh governance
-        </button>
-      </header>
-      {error && (
-        <p role="alert" className="error-banner">
-          {error}
-        </p>
+      {!(draft && manageProjects) && error && <p role="alert">{error}</p>}
+      {showProjects && (
+        <section className="panel quota-section" data-records>
+          <header className="quota-section-head">
+            <h3>Projects</h3>
+            {manageProjects && (
+              <button
+                className="identity-button primary"
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    id: "",
+                    name: "",
+                    team_id: teams.length === 1 ? teams[0].id : "",
+                    organization_id: "",
+                    disabled: false,
+                    source: "console",
+                    version: 0,
+                  })
+                }
+              >
+                New project
+              </button>
+            )}
+          </header>
+          {!projects.length && (
+            <p>{loading ? "Loading projects…" : "No projects."}</p>
+          )}
+          {!!projects.length && (
+            <div className="quota-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Team</th>
+                    <th>Status</th>
+                    {manageProjects && <th>Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((project) => (
+                    <tr key={`${project.team_id}/${project.id}`}>
+                      <td title={project.id}>{project.name}</td>
+                      <td title={project.team_id}>
+                        {teams.find((t) => t.id === project.team_id)?.name ||
+                          project.team_id}
+                      </td>
+                      <td>
+                        {project.disabled ? "Disabled" : "Active"}
+                        {project.source === "yaml" && " · YAML"}
+                      </td>
+                      {manageProjects && (
+                        <td>
+                          {project.source === "console" && (
+                            <RowMenu label={`Manage ${project.name}`}>
+                              <button
+                                type="button"
+                                onClick={() => setDraft(project)}
+                              >
+                                Edit
+                              </button>
+                            </RowMenu>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {draft && manageProjects && (
+            <Modal
+              title={draft.version ? "Edit project" : "New project"}
+              onClose={() => setDraft(null)}
+              busy={busy}
+            >
+              <form
+                className="identity-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const { id, team_id, name, disabled, version } = draft;
+                  const path = version
+                    ? `/projects/${encodeURIComponent(team_id)}/${encodeURIComponent(id)}`
+                    : "/projects";
+                  void mutate(
+                    path,
+                    version ? "PUT" : "POST",
+                    { id, team_id, name, disabled, version },
+                    () => setDraft(null),
+                  );
+                }}
+              >
+                {error && <p role="alert">{error}</p>}
+                <label>
+                  Team
+                  <select
+                    name="team_id"
+                    required
+                    value={draft.team_id}
+                    disabled={!!draft.version || busy}
+                    onChange={(event) =>
+                      setDraft({ ...draft, team_id: event.target.value })
+                    }
+                  >
+                    <option value="">Select a team</option>
+                    {teams.map((team) => (
+                      <option value={team.id} key={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Project ID
+                  <input
+                    required
+                    value={draft.id}
+                    disabled={!!draft.version || busy}
+                    pattern="[a-z][a-z0-9_\-]{1,63}"
+                    onChange={(event) =>
+                      setDraft({ ...draft, id: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Name
+                  <input
+                    name="name"
+                    required
+                    value={draft.name}
+                    disabled={busy}
+                    maxLength={100}
+                    onChange={(event) =>
+                      setDraft({ ...draft, name: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.disabled}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setDraft({ ...draft, disabled: event.target.checked })
+                    }
+                  />{" "}
+                  Disabled
+                </label>
+                <button className="identity-button primary" disabled={busy}>
+                  Save project
+                </button>
+              </form>
+            </Modal>
+          )}
+        </section>
       )}
-      <section className="panel quota-section">
-        <div className="quota-section-head">
-          <div>
-            <h3>Budget accounts</h3>
-            <p>
-              Up to 500 accounts. IDs are generated by the database; kind and
-              parent are immutable.
-            </p>
-          </div>
-          {manage && (
-            <button
-              className="identity-button"
-              onClick={() => setAccount(blankAccount())}
-            >
-              Create budget account
-            </button>
-          )}
-        </div>
-        {account && (
-          <form
-            className="quota-editor"
-            aria-label="Budget account editor"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const { id, ...body } = account;
-              void mutate(
-                id
-                  ? `/quota-accounts/${encodeURIComponent(id)}`
-                  : "/quota-accounts",
-                id ? "PUT" : "POST",
-                body,
-                () => setAccount(null),
-              );
-            }}
-          >
-            <div className="quota-editor-grid">
-              <label>
-                Account kind
-                <select
-                  aria-label="Account kind"
-                  value={account.kind}
-                  disabled={busy || !!account.id}
-                  onChange={(e) =>
-                    setAccount({
-                      ...account,
-                      kind: e.target.value as Account["kind"],
-                      parent_id: "",
-                    })
-                  }
-                >
-                  <option value="organization">Organization</option>
-                  <option value="project">Project</option>
-                </select>
-              </label>
-              <label>
-                Account name
-                <input
-                  aria-label="Account name"
-                  value={account.name}
-                  maxLength={100}
-                  required
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAccount({ ...account, name: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Parent organization
-                <select
-                  aria-label="Parent organization"
-                  value={account.parent_id}
-                  disabled={
-                    busy || !!account.id || account.kind === "organization"
-                  }
-                  onChange={(e) =>
-                    setAccount({ ...account, parent_id: e.target.value })
-                  }
-                >
-                  <option value="">No parent</option>
-                  {accounts
-                    .filter((a) => a.kind === "organization" && !a.disabled)
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} · {a.id}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-            <label className="quota-checkbox">
-              <input
-                type="checkbox"
-                checked={account.disabled}
-                onChange={(e) =>
-                  setAccount({ ...account, disabled: e.target.checked })
-                }
-              />
-              Disable account (existing attributions then fail closed)
-            </label>
-            <p>
-              Reviewed account version {account.version}; refresh does not
-              replace this draft.
-            </p>
-            <div className="identity-actions">
-              <button className="identity-button primary" disabled={busy}>
-                Save budget account
-              </button>
-              <button
-                type="button"
-                className="identity-button"
-                onClick={() => setAccount(null)}
-                disabled={busy}
-              >
-                Cancel account
-              </button>
-            </div>
-          </form>
-        )}
-        <div className="quota-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name / ID</th>
-                <th>Kind / parent</th>
-                <th>State</th>
-                {manage && <th>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    {a.name}
-                    <code>{a.id}</code>
-                  </td>
-                  <td>
-                    {a.kind}
-                    <code>{a.parent_id || "No parent"}</code>
-                  </td>
-                  <td>
-                    {a.disabled ? "Disabled" : "Active"} · v{a.version}
-                  </td>
-                  {manage && (
-                    <td>
-                      <button
-                        className="identity-button"
-                        onClick={() => {
-                          const {
-                            id,
-                            kind,
-                            name,
-                            parent_id,
-                            version,
-                            disabled,
-                          } = a;
-                          setAccount({
-                            id,
-                            kind,
-                            name,
-                            parent_id,
-                            version,
-                            disabled,
-                          });
-                        }}
-                      >
-                        Edit {a.name}
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!accounts.length && <p>No budget accounts configured.</p>}
-      </section>
-      <section className="panel quota-section">
-        <div className="quota-section-head">
-          <div>
-            <h3>Key financial attribution</h3>
-            <p>
-              Only managed API keys. Users require an active membership in the
-              key’s team. Projects must belong to the selected organization.
-              These bindings never authorize inference.
-            </p>
-          </div>
-          {manage && (
-            <button
-              className="identity-button"
-              onClick={() => setAttribution(blankAttribution())}
-            >
-              Attribute API key
-            </button>
-          )}
-        </div>
-        {attribution && (
-          <form
-            className="quota-editor"
-            aria-label="Key attribution editor"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void mutate(
-                `/quota-attributions/${encodeURIComponent(attribution.key_id)}`,
-                "PUT",
-                attribution,
-                () => setAttribution(null),
-              );
-            }}
-          >
-            <div className="quota-editor-grid">
-              <label>
-                Managed key ID
-                <input
-                  aria-label="Attribution key ID"
-                  value={attribution.key_id}
-                  required
-                  disabled={busy || attribution.version > 0}
-                  onChange={(e) =>
-                    setAttribution({ ...attribution, key_id: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                User ID
-                <input
-                  aria-label="Attribution user ID"
-                  value={attribution.user_id}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAttribution({ ...attribution, user_id: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Organization
-                <select
-                  aria-label="Attribution organization"
-                  value={attribution.organization_id}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAttribution({
-                      ...attribution,
-                      organization_id: e.target.value,
-                      project_id: "",
-                    })
-                  }
-                >
-                  <option value="">No organization</option>
-                  {accounts
-                    .filter((a) => a.kind === "organization" && !a.disabled)
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} · {a.id}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Project
-                <select
-                  aria-label="Attribution project"
-                  value={attribution.project_id}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAttribution({
-                      ...attribution,
-                      project_id: e.target.value,
-                    })
-                  }
-                >
-                  <option value="">No project</option>
-                  {accounts
-                    .filter(
-                      (a) =>
-                        a.kind === "project" &&
-                        !a.disabled &&
-                        a.parent_id === attribution.organization_id,
-                    )
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} · {a.id}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-            <label className="quota-checkbox">
-              <input
-                type="checkbox"
-                checked={attribution.disabled}
-                onChange={(e) =>
-                  setAttribution({ ...attribution, disabled: e.target.checked })
-                }
-              />
-              Disable this financial attribution
-            </label>
-            <p>
-              Reviewed binding version {attribution.version}. Disabling a
-              binding removes it from future reservations; historical charges
-              retain their captured identities.
-            </p>
-            <div className="identity-actions">
-              <button className="identity-button primary" disabled={busy}>
-                Save attribution
-              </button>
-              <button
-                className="identity-button"
-                type="button"
-                disabled={busy}
-                onClick={() => setAttribution(null)}
-              >
-                Cancel attribution
-              </button>
-            </div>
-          </form>
-        )}
-        <div className="quota-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>API key</th>
-                <th>User / project / organization</th>
-                <th>State</th>
-                {manage && <th>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {attributions.map((a) => (
-                <tr key={a.key_id}>
-                  <td>
-                    <code>{a.key_id}</code>
-                  </td>
-                  <td>
-                    <code>{a.user_id || "No user"}</code>
-                    <code>{a.project_id || "No project"}</code>
-                    <code>{a.organization_id || "No organization"}</code>
-                  </td>
-                  <td>
-                    {a.disabled ? "Disabled" : "Active"} · v{a.version}
-                  </td>
-                  {manage && (
-                    <td>
-                      <button
-                        className="identity-button"
-                        onClick={() => setAttribution({ ...a })}
-                      >
-                        Edit attribution {a.key_id}
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!attributions.length && <p>No financial attributions configured.</p>}
-      </section>
-      <section className="panel quota-section">
-        <h3>Budget alerts</h3>
-        <p>
-          Durable in-app notifications from explicitly configured thresholds.
-          Committed amounts include reservations, not invoices. Acknowledging
-          does not alter consumption or limits. No email or messaging
-          integration is implied.
-        </p>
+      <section
+        className="panel quota-section"
+        data-records={!showProjects || undefined}
+      >
+        <h3 aria-label="Budget alerts">
+          Budget alerts
+          <Help>
+            Durable in-app notifications from explicitly configured thresholds.
+            Committed amounts include reservations, not invoices. Acknowledging
+            does not alter consumption or limits. No email or messaging
+            integration is implied.
+          </Help>
+        </h3>
         <div className="quota-table-wrap">
           <table>
             <thead>

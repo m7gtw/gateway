@@ -260,6 +260,37 @@ function concurrency(
     items,
   };
 }
+export function readVersionedRateStatus(raw: unknown, config: Config) {
+  if (
+    !record(raw) ||
+    raw.schema_version !== 2 ||
+    raw.configuration_version !== config.version ||
+    !Array.isArray(raw.items) ||
+    !Array.isArray(config.rate_policies)
+  )
+    return null;
+  // Config can omit mode. V2 reports observed policies in the same snapshot.
+  const observed = new Set(
+    raw.items
+      .filter(record)
+      .filter((row) => row.mode === "observe")
+      .map((row) => row.id),
+  );
+  return readRateStatus(
+    raw,
+    config.features.rate_limit_observe_mode
+      ? {
+          ...config,
+          rate_policies: config.rate_policies.map((p) =>
+            p.mode === undefined && observed.has(p.id)
+              ? { ...p, mode: "observe" }
+              : p,
+          ),
+        }
+      : config,
+  );
+}
+
 export function readRateStatus(
   raw: unknown,
   config: Config,

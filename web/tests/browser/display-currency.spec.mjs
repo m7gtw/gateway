@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 // Fx_display: the display currency is chosen per user, and a stale
 // rate is announced instead of converting.
@@ -85,6 +85,7 @@ async function open(page, { stale = false } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Cost attribution");
   return {
     panel: page.getByRole("region", { name: "Display currency" }),
     writes,

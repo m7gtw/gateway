@@ -1,12 +1,12 @@
 .registry-quality-page .quality-heading {
-  padding: 36px 0 24px;
+  padding: 2.25rem 0 1.5rem;
 }
 .registry-quality-page .quality-heading h1 {
-  font-size: clamp(28px, 4vw, 44px);
-  margin: 10px 0;
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  margin: 0.625rem 0;
 }
 .registry-quality-page .quality-heading p {
-  max-width: 840px;
+  max-width: 52.5rem;
   color: var(--color-text-soft);
   line-height: 1.7;
 }
@@ -20,20 +20,20 @@
     var(--color-surface-raised-acc),
     var(--color-surface-af2)
   );
-  padding: 22px;
-  margin-bottom: 20px;
+  padding: 1.375rem;
+  margin-bottom: 1.25rem;
   min-width: 0;
 }
 .registry-quality-page .quality-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 1rem;
 }
 .registry-quality-page label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
+  gap: 0.5rem;
+  font-size: 0.75rem;
   font-weight: 650;
   min-width: 0;
 }
@@ -46,52 +46,43 @@
   border: 1px solid var(--color-line-strong);
   color: var(--color-text-high);
   border-radius: 9px;
-  min-height: 42px;
-  padding: 10px;
+  min-height: 2.625rem;
+  padding: 0.625rem;
   font: inherit;
 }
 .registry-quality-page .quality-actions,
 .registry-quality-page .quality-pagination,
 .registry-quality-page .quality-links {
   display: flex;
-  gap: 12px;
+  gap: 0.75rem;
   align-items: center;
   flex-wrap: wrap;
-  margin: 18px 0;
+  margin: 1.125rem 0;
 }
 .registry-quality-page .quality-pagination {
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .registry-quality-page .quality-filters p,
 .registry-quality-page .quality-source p,
 .registry-quality-page .quality-source li {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
   line-height: 1.7;
 }
 .registry-quality-page h2 {
-  font-size: 18px;
-  margin: 0 0 10px;
+  font-size: 1.125rem;
+  margin: 0 0 0.625rem;
 }
 .registry-quality-page .quality-summary {
   display: flex;
   justify-content: space-between;
   align-items: start;
-  gap: 16px;
+  gap: 1rem;
 }
 .registry-quality-page .quality-summary span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
-}
-.registry-quality-page .quality-notice {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--color-text-body);
-  padding: 14px 16px;
-  border: 1px solid var(--color-tertiary-a66);
-  border-radius: 10px;
-  background: var(--color-tertiary-a4d);
 }
 .registry-quality-page .quality-scroll {
   max-width: 100%;
@@ -99,11 +90,11 @@
   overflow-x: auto;
   border: 1px solid var(--color-line-strong);
   border-radius: 12px;
-  margin-top: 16px;
+  margin-top: 1rem;
 }
 .registry-quality-page .quality-table {
   width: 100%;
-  min-width: 1050px;
+  min-width: 65.625rem;
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -113,12 +104,12 @@
   white-space: normal;
   overflow-wrap: anywhere;
   vertical-align: top;
-  padding: 17px 14px;
+  padding: 1.0625rem 0.875rem;
   border-bottom: 1px solid var(--color-line-strong);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .registry-quality-page .quality-table th {
-  font-size: 10px;
+  font-size: 0.625rem;
   background: var(--color-surface-raised);
 }
 .registry-quality-page .quality-table th:first-child {
@@ -131,12 +122,12 @@
 .registry-quality-page .quality-table small {
   display: block;
   line-height: 1.6;
-  margin-top: 7px;
-  font-size: 10px;
+  margin-top: 0.4375rem;
+  font-size: 0.625rem;
   color: var(--color-text-soft);
 }
 .registry-quality-page .quality-table strong {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .registry-quality-page code {
   white-space: normal;
@@ -144,15 +135,15 @@
   word-break: break-word;
 }
 .registry-quality-page .quality-links {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .registry-quality-page .quality-links a {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 0.3125rem;
 }
 .registry-quality-page details {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.7;
 }
 .registry-quality-page summary {
@@ -161,8 +152,8 @@
 .registry-quality-page .quality-error {
   border: 1px solid var(--color-danger);
   border-radius: 12px;
-  padding: 20px;
-  font-size: 13px;
+  padding: 1.25rem;
+  font-size: 0.8125rem;
   line-height: 1.7;
 }
 @media (max-width: 700px) {
@@ -172,15 +163,15 @@
   .registry-quality-page .quality-filters,
   .registry-quality-page .quality-results,
   .registry-quality-page .quality-source {
-    padding: 16px;
+    padding: 1rem;
     border-radius: 12px;
   }
   .registry-quality-page .quality-summary {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 0.5rem;
   }
   .registry-quality-page .quality-heading {
-    padding-top: 24px;
+    padding-top: 1.5rem;
   }
 }

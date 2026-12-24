@@ -12,7 +12,7 @@ A coding-agent client can install the skills of the [skill registry](skill-regis
 | --- | --- |
 | What it does | Serves the authenticated plugin marketplace feed of the published skills granted to the calling key's team, with per-revision archives and SHA-256 |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the catalog and archive routes under [API](#api) are served |
 | When off | the feed answers `404 feature_disabled` |
 | Requires | `skill_registry` and `skill_marketplace.public_base_url` |

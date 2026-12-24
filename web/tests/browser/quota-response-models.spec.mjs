@@ -1,8 +1,10 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import {
   setupQuotas,
   quotaCatalog,
   quotaFingerprint,
+  openQuotaFold,
 } from "./quota-fixture.mjs";
 test("response model approvals remain explicit in captured rate draft", async ({
   page,
@@ -16,13 +18,14 @@ test("response model approvals remain explicit in captured rate draft", async ({
   await page
     .getByRole("button", { name: "Refresh quotas", exact: true })
     .click();
+  await openQuotaFold(page, "Approved rates");
   await expect(
     page.getByRole("region", { name: "Approved quota rates" }),
   ).toContainText("Approved responses: model-revision-2026");
   await page
     .getByRole("button", { name: "Edit approved rates", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Approved quota rates editor" });
+  const form = formDialog(page, "Edit approved quota rates");
   await form
     .getByRole("textbox", { name: "Approved rates JSON", exact: true })
     .fill(JSON.stringify([{ ...catalog.rates[0], response_models: ["*"] }]));

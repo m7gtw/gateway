@@ -18,7 +18,7 @@ func TestSystemPromptModelRawAndV20Metadata(t *testing.T) {
 		}
 		return ok
 	}
-	if !decode(raw) {
+	if !decode(raw) || !decode(strings.Replace(raw, `"revision":1`, `"revision":1,"playground_mcp_servers":["reference"]`, 1)) {
 		t.Fatal("validref")
 	}
 	for _, v := range []string{strings.Replace(raw, `"system_prompt":`, `"System_Prompt":`, 1), strings.Replace(raw, `{"prompt_id":"policy.static","owner_team":"platform","revision":1}`, `null`, 1), strings.Replace(raw, `"revision":1`, `"revision":null`, 1), strings.Replace(raw, `"revision":1`, `"revision":1,"revision":2`, 1), strings.Replace(raw, `"prompt_id":`, `"PROMPT_ID":`, 1), strings.TrimSuffix(raw, "}") + `,"model":{"id":"public","targets":[]}}`, strings.TrimSuffix(raw, "}") + `,"Model":{"id":"public","targets":[]}}`} {

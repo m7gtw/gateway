@@ -10,6 +10,7 @@ import { ModelTrajectoryFields } from "./ModelTrajectoryFields";
 import { ModelSessionHoldFields } from "./ModelSessionHoldFields";
 import { ModelRouteTuning } from "./ModelRouteTuning";
 import { ModelTiersFromRankings } from "./ModelTiersFromRankings";
+import { Help } from "./Help";
 
 type Decision = {
   route: string;
@@ -302,30 +303,32 @@ export function ModelAutoRouteFields({
   }
   return (
     <fieldset className="target-routing" aria-label="Auto routing">
-      <legend>Auto routing</legend>
-      {trajectory ? (
-        <p>
-          The alias reads what the agent&apos;s tools returned (tool names,
-          shell commands, results and error flags) and moves the session one
-          tier up after repeated or critical failures and one tier down after
-          writes and passing checks. A turn nothing decides goes to the default,
-          where a session also starts. A key only reaches tiers whose alias it
-          may call.
-        </p>
-      ) : complexity ? (
-        <p>
-          The alias scores the last user message and sends the request to the
-          alias of its tier; a classifier model can decide the tier instead. A
-          key only reaches tiers whose alias it may call; anything else goes to
-          the default.
-        </p>
-      ) : (
-        <p>
-          The alias embeds the last user message and sends the request to the
-          route whose examples it resembles most. A key only reaches routes
-          whose alias it may call; anything else goes to the default.
-        </p>
-      )}
+      <legend>
+        Auto routing
+        {trajectory ? (
+          <Help>
+            The alias reads what the agent&apos;s tools returned (tool names,
+            shell commands, results and error flags) and moves the session one
+            tier up after repeated or critical failures and one tier down after
+            writes and passing checks. A turn nothing decides goes to the
+            default, where a session also starts. A key only reaches tiers whose
+            alias it may call.
+          </Help>
+        ) : complexity ? (
+          <Help>
+            The alias scores the last user message and sends the request to the
+            alias of its tier; a classifier model can decide the tier instead. A
+            key only reaches tiers whose alias it may call; anything else goes
+            to the default.
+          </Help>
+        ) : (
+          <Help>
+            The alias embeds the last user message and sends the request to the
+            route whose examples it resembles most. A key only reaches routes
+            whose alias it may call; anything else goes to the default.
+          </Help>
+        )}
+      </legend>
       <label>
         <input
           type="checkbox"

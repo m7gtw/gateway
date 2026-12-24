@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import { useEffect, useRef, useState } from "react";
 import { Boxes, ArrowUpRight, RefreshCw } from "lucide-react";
@@ -19,17 +20,21 @@ function QualitySource({ data }: { data: QualitySnapshot }) {
       className="quality-source"
       aria-label="Original general-capability source provenance"
     >
-      <h2>General capability, in original ECI points</h2>
+      <h2 aria-label="General capability, in original ECI points">
+        General capability, in original ECI points
+        <Help>
+          Window: {source.window}. Sampling and trial counts are not published
+          in this profile. Scores have no percentage scale or fixed ceiling;
+          source selection, benchmark coverage and sampling bias apply. These
+          are external research facts, not local quality or provider
+          availability.
+        </Help>
+      </h2>
       <p>{source.attribution}</p>
       {uniqueSourceText([data.method, source.method]).map((method, i) => (
         <p key={i}>{method}</p>
       ))}
-      <p>
-        Window: {source.window}. Sampling and trial counts are not published in
-        this profile. Scores have no percentage scale or fixed ceiling; source
-        selection, benchmark coverage and sampling bias apply. These are
-        external research facts, not local quality or provider availability.
-      </p>
+
       <p>
         {source.stale ? "Stale source capture" : "Source capture"} · fetched{" "}
         <time dateTime={source.fetched_at}>
@@ -316,16 +321,19 @@ export function RegistryQualityPage() {
                 aria-label="Original general ECI results"
               >
                 <div className="quality-summary">
-                  <h2>{data.total} matching source models</h2>
+                  <div className="heading-with-help">
+                    <h2>{data.total} matching source models</h2>
+                    <Help>
+                      ECI is not a percentage, coding success rate or local
+                      evaluation. Full-snapshot ranks use deterministic
+                      score-descending/source-ID ordering; original positions
+                      remain visible after filtering. Source credible intervals
+                      have no invented confidence level or sample count.
+                    </Help>
+                  </div>
                   <span>ECI points · original full-snapshot order</span>
                 </div>
-                <p className="quality-notice">
-                  ECI is not a percentage, coding success rate or local
-                  evaluation. Full-snapshot ranks use deterministic
-                  score-descending/source-ID ordering; original positions remain
-                  visible after filtering. Source credible intervals have no
-                  invented confidence level or sample count.
-                </p>
+
                 <div
                   className="quality-scroll"
                   role="region"

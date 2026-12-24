@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { pageScrollWidth } from "./page-scroll.mjs";
 import {
@@ -5,6 +6,7 @@ import {
   quotaCatalog,
   quotaLedger,
   quotaFingerprint,
+  openQuotaFold,
 } from "./quota-fixture.mjs";
 const physical = {
   provider_id: "synthetic-openai",
@@ -44,24 +46,22 @@ for (const width of [1440, 390])
     await page.route("**/api/v1/admin/quota-policies/ledger?**", (route) =>
       route.fulfill({ json: ledger }),
     );
-    await page
-      .getByRole("button", { name: "Refresh quotas", exact: true })
-      .click();
+    // Re-enter with the approved-rate and ledger snapshots installed.
+    await page.reload();
+    await openQuotaFold(page, "Approved rates");
     const rates = page.getByRole("region", { name: "Approved quota rates" });
-    await expect(rates).toContainText("$0.0001 / audio_second");
+    await expect(rates).toContainText("US$0.0001 / audio_second");
     await expect(rates).toContainText("whisper_duration");
     const history = page.getByRole("region", {
       name: "Quota reservations ledger",
     });
     await expect(history).toContainText("2 audio_second");
     await expect(history).toContainText("1.333333 audio_second");
-    await expect(history).toContainText("$0.0001333333");
+    await expect(history).toContainText("US$0.0001333333");
     await page
       .getByRole("button", { name: "Edit approved rates", exact: true })
       .click();
-    const editor = page.getByRole("form", {
-      name: "Approved quota rates editor",
-    });
+    const editor = formDialog(page, "Edit approved quota rates");
     await editor
       .getByRole("textbox", { name: "Approved rates JSON", exact: true })
       .fill(JSON.stringify([{ ...physical, input_usd_per_million: "1" }]));
@@ -93,27 +93,22 @@ for (const width of [1440, 390])
     expect(await pageScrollWidth(page)).toBeLessThanOrEqual(
       page.viewportSize().width,
     );
-    const workspace = page.locator(".budget-workspace");
-    // The inverse control needs a table wider than the viewport: long
-    // fingerprints now wrap inside their cells, so widen it explicitly.
-    await workspace.evaluate((el) => {
-      el.querySelector(".quota-table").style.minWidth = "2400px";
-      el.style.gridTemplateColumns = "auto";
-      el.querySelector('[role="tabpanel"]').style.minWidth = "auto";
+    const scroller = history.locator(".table-scroll");
+    // Widen the ledger and remove its scroll containment for the inverse.
+    await scroller.evaluate((el) => {
+      el.querySelector("table").style.minWidth = "2400px";
+      el.style.overflow = "visible";
     });
     expect(await pageScrollWidth(page)).toBeGreaterThan(
       page.viewportSize().width,
     );
-    await workspace.evaluate((el) => {
-      el.style.removeProperty("grid-template-columns");
-      el.querySelector('[role="tabpanel"]').style.removeProperty("min-width");
-    });
+    await scroller.evaluate((el) => el.style.removeProperty("overflow"));
     // With the workspace constraints back, even the wide table scrolls
     // inside its own container, not the page.
     expect(await pageScrollWidth(page)).toBeLessThanOrEqual(
       page.viewportSize().width,
     );
-    await workspace.evaluate((el) =>
-      el.querySelector(".quota-table").style.removeProperty("min-width"),
+    await scroller.evaluate((el) =>
+      el.querySelector("table").style.removeProperty("min-width"),
     );
   });

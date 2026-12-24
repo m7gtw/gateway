@@ -21,7 +21,7 @@ A pool does not increase a provider's quota, prove two accounts equivalent, gran
 | --- | --- |
 | What it does | Weighted selection of explicit provider credentials for bounded pure-text Chat; other operations use the declared primary |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Qualified text Chat requests are spread over the enabled, resolved entries by `weight`, with process-local smooth weighted round robin. Semantic cache is bypassed for a pooled connection whether the flag is on or off |
 | When off | Every request uses only the explicit primary (`primary_credential_id`). The pool stays declared, and a disabled entry stays unused on every path |
 | Requires | Nothing else. A pool needs static authentication and `primary_credential_id` |
@@ -38,7 +38,7 @@ features:
 | --- | --- |
 | What it does | Per-credential, process-local cooldown for future weighted selection |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A qualified weighted dispatch answered with a status in `credential_cooldown_statuses` (`[401,429]` by default) excludes that credential for its `cooldown` (`30s` by default), shortened by a valid `Retry-After`. State starts cold after a restart |
 | When off | No credential is cooled; weighted selection uses every enabled, resolved entry |
 | Requires | `provider_credential_pools`; the configuration is refused with `provider_credential_cooldowns requires provider_credential_pools` otherwise |

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { isPromptVersion } from "./promptReadGuards";
@@ -99,11 +100,14 @@ export function PromptRenderer({
       className="panel prompt-renderer"
       aria-label="Local prompt preview"
     >
-      <h2>Local published preview</h2>
-      <p>
-        This renders text inside the gateway. It sends no inference request.
-        Values and rendered messages are not persisted.
-      </p>
+      <h2 aria-label="Local published preview">
+        Local published preview
+        <Help>
+          This renders text inside the gateway. It sends no inference request.
+          Values and rendered messages are not persisted.
+        </Help>
+      </h2>
+
       {!available ? (
         <p>
           {enabled

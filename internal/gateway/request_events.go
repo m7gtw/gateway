@@ -18,6 +18,7 @@ import (
 	"github.com/m7gtw/gateway/internal/lazyregexp"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 )
 
 // Per-request audit events. With logging.request_events: stdout,
@@ -205,6 +206,8 @@ func (s *Server) SetRequestEvents(w *RequestEventWriter) { s.requestEvents = w }
 // requestEvent is schema version 1. Every member is always present; null
 // means unknown or not applicable, never zero.
 type requestEvent struct {
+	ProjectID     string `json:"project_id,omitempty"`
+	CreatedBy     string `json:"created_by,omitempty"`
 	Event         string `json:"event"`
 	SchemaVersion int    `json:"schema_version"`
 	RequestID     string `json:"request_id"`
@@ -289,10 +292,11 @@ type requestEventTokens struct {
 }
 
 type requestEventCost struct {
-	Amount   *string `json:"amount"`
-	Currency *string `json:"currency"`
-	State    string  `json:"state"`
-	Reason   *string `json:"reason"`
+	Amount   *string  `json:"amount"`
+	Currency *string  `json:"currency"`
+	State    string   `json:"state"`
+	Reason   *string  `json:"reason"`
+	Basis    []string `json:"basis,omitempty"`
 }
 
 type requestEventPair struct {
@@ -327,9 +331,10 @@ type requestEventJob struct {
 }
 
 type requestEventValuation struct {
-	usage  store.UsageEvent
-	rate   *store.RateSnapshot
-	reason string
+	usage    store.UsageEvent
+	rate     *store.RateSnapshot
+	reason   string
+	estimate valuationEstimate
 	// lines are the request's earlier sends and final its last one
 	// (attempt_charge_lines), taken when the event is offered, so the
 	// event is valued as the ledger records the request.
@@ -340,7 +345,7 @@ type requestEventValuation struct {
 func (j requestEventJob) encode() ([]byte, error) {
 	e := j.event
 	if j.valuation != nil {
-		v := evaluateUsage(j.valuation.usage, j.valuation.rate, j.valuation.reason)
+		v := j.valuation.estimate.evaluate(j.valuation.usage, j.valuation.rate, j.valuation.reason)
 		if len(j.valuation.lines) > 0 {
 			v = store.ComposeAttempts(v, j.valuation.lines, j.valuation.final)
 		}
@@ -350,6 +355,9 @@ func (j requestEventJob) encode() ([]byte, error) {
 		}
 		if v.AmountUSD != nil {
 			e.Cost.Amount, e.Cost.Currency = stringRef(*v.AmountUSD), stringRef("USD")
+		}
+		if v.State == usagerepo.ValuationEstimated {
+			e.Cost.Basis = v.Basis[:min(len(v.Basis), requestEventListLimit)]
 		}
 	}
 	line, err := json.Marshal(e)
@@ -454,6 +462,8 @@ func (s *Server) offerRequestEvent(r *http.Request, c *config.Config, usage *usa
 		Status:   e.Status, TimeoutKind: optionalString(e.TimeoutKind), Stream: usage.stream,
 		KeyID: e.KeyID, Principal: optionalString(e.Principal), Team: optionalString(e.Team),
 		Organization: optionalString(usage.organization),
+		ProjectID:    usage.projectID,
+		CreatedBy:    usage.keyCreatedBy,
 		EndUser:      optionalString(e.EndUser), SessionID: optionalString(e.SessionID),
 		Tags:       map[string]string{},
 		Guardrails: []requestEventGuardrail{},
@@ -534,21 +544,21 @@ func (s *Server) offerRequestEvent(r *http.Request, c *config.Config, usage *usa
 	ev.Parameters.UnsupportedDropped = safeNames(p.unsupported, &ev.Parameters.Omitted, knownChatFields)
 	ev.Parameters.NotApplicable = safeNames(p.skipped, &ev.Parameters.Omitted)
 	job := requestEventJob{event: ev}
-	// Unknown cost is never zero: without valuation the state says so.
 	job.event.Cost.State = "unknown"
-	if !c.Features["usage_valuation"] {
-		job.event.Cost.Reason = stringRef("valuation_disabled")
-	} else {
+	if c.Features["usage_valuation"] || usage.durable != nil {
 		rate, reason, tokens := usage.valuationInputs()
-		if usage.durable != nil && usage.durable.indeterminate() {
-			reason = "durable_outcome_indeterminate"
+		if c.Features["usage_valuation"] || usage.durableValuationRequired(reason) {
+			valued := e
+			valued.Tokens = tokens
+			valued, estimate := usage.prepareValuation(usage.valuation, valued, reason)
+			job.valuation = &requestEventValuation{usage: valued, rate: rate, reason: reason, estimate: estimate}
+			if len(usage.chargeLines) > 0 && usage.valuation != nil {
+				job.valuation.lines, job.valuation.final = slices.Clone(usage.chargeLines), usage.finalLine(valued)
+			}
 		}
-		valued := e
-		valued.Tokens = tokens
-		job.valuation = &requestEventValuation{usage: valued, rate: rate, reason: reason}
-		if len(usage.chargeLines) > 0 && usage.valuation != nil {
-			job.valuation.lines, job.valuation.final = slices.Clone(usage.chargeLines), usage.finalLine(valued)
-		}
+	}
+	if job.valuation == nil {
+		job.event.Cost.Reason = stringRef("valuation_disabled")
 	}
 	w.offer(job)
 }

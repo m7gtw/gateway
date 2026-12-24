@@ -1,5 +1,6 @@
+import { openManage } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { providerRow, fixtures } from "./fixtures.mjs";
 
 // After a provider connection is saved, its card offers the next step: a
 // model on it. The button opens the model catalog on that connection's
@@ -78,7 +79,19 @@ for (const width of [1440, 390])
     page,
   }) => {
     const { catalogReads } = await open(page, { width });
-    // Only the connection without a model offers it.
+    // Inspect both menus: only the connection without an alias offers it.
+    for (const id of ["openai", "claude-plan", "cohere-direct"]) {
+      const manage = providerRow(page, id).getByRole("button", {
+        name: `Manage ${id}`,
+        exact: true,
+      });
+      if (await manage.count()) await manage.click();
+      await expect(
+        page.getByRole("button", { name: /^Add a model from / }),
+      ).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+    await openManage(page, "fresh-connection");
     await expect(
       page.getByRole("button", { name: /^Add a model from / }),
     ).toHaveCount(1);
@@ -86,20 +99,31 @@ for (const width of [1440, 390])
       .getByRole("button", { name: "Add a model from fresh-connection" })
       .click();
     await expect(page).toHaveURL(/#\/models/);
-    await expect(page.getByLabel("Catalog source")).toHaveValue("connection");
+    await expect(
+      page
+        .locator(".external-catalog")
+        .getByRole("combobox", { name: "Catalog source", exact: true }),
+    ).toHaveValue("connection");
     await expect(page.getByLabel("Provider connection")).toHaveValue(
       "fresh-connection",
     );
     await expect
       .poll(() => catalogReads.at(-1))
       .toBe("?source=connection&provider_id=fresh-connection");
+    const source = page
+      .locator(".external-catalog")
+      .getByRole("combobox", { name: "Catalog source", exact: true });
+    await source.selectOption("openrouter");
+    await expect(source).toBeVisible();
+    await expect(source).toHaveValue("openrouter");
   });
 
 test("a role that cannot add models is not offered the step", async ({
   page,
 }) => {
   await open(page, { width: 1440, role: "operator-without-models" });
-  await expect(page.locator(".catalog-foot").first()).toBeVisible();
+  await expect(providerRow(page, "fresh-connection")).toBeVisible();
+  await openManage(page, "fresh-connection");
   await expect(
     page.getByRole("button", { name: /^Add a model from / }),
   ).toHaveCount(0);

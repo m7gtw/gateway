@@ -37,6 +37,23 @@ class CheckFeatureFlags(unittest.TestCase):
     def test_documented_runtime_flags_pass(self):
         self.assertEqual(self.gaps(), ([], []))
 
+    def test_grouped_rows_keep_the_runtime_toggle(self):
+        console = "web/src/pages.tsx"
+
+        def grouped(text):
+            return text.replace(
+                "return (\n    <div>",
+                "const inGroup = features.filter((f) => flagMenuGroup(f) === name);\n  return (\n    <div>",
+            ).replace("features.map", "inGroup.map").replace(
+                "changeFeature(feature.id, !feature.enabled)",
+                "changeFeature(\n              feature.id,\n              !feature.enabled,\n            )",
+            )
+
+        self.assertEqual(self.gaps({console: grouped}), ([], []))
+        gaps, _ = self.gaps({console: lambda text: grouped(text).replace("feature.runtime_mutable &&", "true &&")})
+        self.assertEqual(len(gaps), 102)
+        self.assertTrue(all(surface == "console" for surface, _ in gaps))
+
     def test_an_undocumented_flag_is_reported(self):
         self.assertEqual(self.gaps({CONFIG: NEW_FLAG}), ([("docs", "batch_api")], []))
 

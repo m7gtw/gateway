@@ -42,7 +42,7 @@ Without `OPENAI_API_KEY`, the script uses a placeholder: the gateway starts, but
 
 ## The image
 
-Releases publish the image as `ghcr.io/m7gtw/gateway:<version>` (linux/amd64 and linux/arm64, one tag per version, no `latest`), and [RELEASED.md](../RELEASED.md) records each digest.
+Deliver publishes the image for Linux amd64 and arm64 to `ghcr.io/m7gtw/gateway`. Tags `<version>` and `v<version>` point to the same digest. Use the [GitHub release page](https://github.com/m7gtw/gateway/releases) to find the digest.
 
 You can also build it from the repository, as the [Quickstart](quickstart.md#2-get-the-gateway-image) does.
 
@@ -74,7 +74,9 @@ The release workflow signs every published image keyless with [Sigstore](https:/
 
 ### What a valid signature proves
 
-A valid signature proves that this exact image (by digest) was signed by a job of `.github/workflows/release.yml` at the tag `v<version>` in `m7gtw/gateway`, and that the signature is in Sigstore's public log.
+A valid signature for v0.1.10 or later proves that `deliver.yml` on `main` in `m7gtw/gateway` signed this image digest and logged the signature in Sigstore.
+
+`RELEASED.md` gives the exact verification command for releases v0.1.9 and earlier, which `release.yml` signed at their release tag.
 
 What it does not prove:
 
@@ -86,14 +88,14 @@ What it does not prove:
 
 Use cosign 3.0.1 or later (or 2.6.0 or later). The release writes Sigstore bundles and, from 0.1.4, logs its signatures in Rekor v2 with the time signed by Sigstore's timestamp authority; older verifiers do not read them. Run `cosign initialize` once if your cosign has an old copy of Sigstore's trusted root.
 
-Always pin the **exact** identity, at the tag of the version you deploy, and the version annotation; a loose pattern such as `--certificate-identity-regexp '.*m7gtw.*'` also accepts a fork's signatures. Take the digests from RELEASED:
+For v0.1.10 and later, pin the exact workflow identity on `main` and the version annotation. Take the digests from the [GitHub release page](https://github.com/m7gtw/gateway/releases).
 
 ```sh
-VERSION=0.1.9
-IDENTITY="https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v$VERSION"
+VERSION=0.1.10
+IDENTITY="https://github.com/m7gtw/gateway/.github/workflows/deliver.yml@refs/heads/main"
 ISSUER=https://token.actions.githubusercontent.com
 
-# The image: the index digest RELEASED records for $VERSION.
+# The image index digest from the GitHub release page for $VERSION.
 cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" \
   -a org.opencontainers.image.version="$VERSION" \
   ghcr.io/m7gtw/gateway@sha256:<index digest>
@@ -105,24 +107,27 @@ cosign verify-attestation --type cyclonedx \
 
 # The build provenance, with the GitHub CLI.
 gh attestation verify oci://ghcr.io/m7gtw/gateway@sha256:<index digest> \
-  --repo m7gtw/gateway --cert-identity "$IDENTITY" --deny-self-hosted-runners
+  --repo m7gtw/gateway --signer-workflow m7gtw/gateway/.github/workflows/deliver.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
-**Why both the identity and the annotation.** The signature's payload names the digest, not the tag. Someone able to move the tag `0.0.1` onto an older signed image would pass a check that asks only "signed by this repository"; the identity at `refs/tags/v0.0.1` and `-a org.opencontainers.image.version=0.0.1` both fail it. Verifying by the digest RELEASED records closes the same gap.
+**Why pin the version annotation?** The workflow identity is the same across releases. The signed version annotation catches a tag moved to an older signed image. Verifying the recorded digest also protects against moved tags.
 
-To accept any released version (an admission policy, for example), anchor a regular expression on the whole identity:
+An admission policy for v0.1.10 and later can match this exact identity with an anchored expression:
 
 ```text
-^https://github\.com/m7gtw/gateway/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$
+^https://github\.com/m7gtw/gateway/\.github/workflows/deliver\.yml@refs/heads/main$
 ```
 
-After `helm install` or `helm upgrade`, the chart's notes print these commands for the image it deployed, and warn when it is deployed by tag instead of digest. `imageVerification.releaseWorkflow` names the workflow they pin (the default is this project's).
+For the team-project ownership upgrade, recreate projects under teams and reassign their keys and quota policies before reopening traffic. The migration drops the old financial accounts and key bindings. Rolling back requires the pre-upgrade database backup. See [projects and budget alerts](quota-governance.md).
+
+After `helm install` or `helm upgrade`, the chart prints the verification commands and warns when the deployment uses a tag. `imageVerification.releaseWorkflow` defaults to the project's `deliver.yml` URL. Set a GitHub workflow URL without a ref. The chart pins it to `refs/heads/main`.
 
 ### Enforce it with an admission policy (optional)
 
 With [Kyverno](https://kyverno.io/) 1.13 or later in the cluster, `imageVerification.policy: kyverno` renders a `ClusterPolicy` that:
 
-- admits the gateway image in the release's namespace only when its build provenance was signed by that workflow at a version tag;
+- admits the gateway image in the release's namespace only when its build provenance was signed by that workflow on `main`;
 - rewrites a tag to the verified digest.
 
 With `imageVerification.failureAction: Audit` the policy only reports. The install fails without Kyverno's CRDs.
@@ -884,6 +889,10 @@ Outside Kubernetes, run `gateway migrate` (same `GATEWAY_CONFIG` and database UR
 
 ### How a schema upgrade runs
 
+Migration 458 adds nullable valuation proof and recalculation metadata to the usage ledger. It preserves existing amounts and request fingerprints without a data rewrite. To return to a version before this schema, restore the pre-upgrade backup.
+
+Migration 460 adds the nullable managed-key update time without rewriting keys. Existing keys have an unknown update time until changed. To return to an older binary after migrating, restore the pre-upgrade backup.
+
 PostgreSQL records each applied migration in `gateway_schema_migrations`. How an upgrade runs:
 
 - Startup owns a dedicated database session and holds the migration advisory lock across the upgrade, so replicas that start together apply each migration once.
@@ -965,7 +974,7 @@ curl -X POST https://gateway.example.com/api/v1/admin/panic \
 | --- | --- |
 | What it does | Allows engaging the emergency stop: `POST /api/v1/admin/panic` and the console's **!panic** |
 | Edition | [Community](editions.md) |
-| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A session with `features:manage` (held only by global admins) can engage the stop described above |
 | When off | `POST /api/v1/admin/panic` answers `404 feature_disabled` ("Emergency stop is disabled"). A stop already engaged stays enforced; `GET /api/v1/admin/panic` still reads it and `DELETE /api/v1/admin/panic` still releases it |
 | Requires | Nothing else |

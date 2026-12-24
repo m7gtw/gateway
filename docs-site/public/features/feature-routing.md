@@ -26,6 +26,23 @@ Providers go down, slow down and change their prices. With more than one target 
 | **Attempt timeout** | Bounds how long each provider attempt may take to start answering, so a hung target hands over to the next one inside the total deadline | [`attempt_timeouts`](/docs/operate/network-configuration/#attempt_timeouts-flag) | [Network and timeouts](/docs/operate/network-configuration/#attempt-timeout) |
 | **Emergency stop** | Cuts off all inference, on every replica, with one command | (always) | [Incident response](/docs/security/incident-response/) |
 
+## Set up and test a route
+
+1. Open **Model catalog → Edit routing**, choose a **Routing** preset and review its settings. Select **Apply preset**, then fill in any new targets using their provider's upstream model names.
+2. Set the order in **Fallback targets**, adjust weights and strategy in **Routing and health**, or edit the clocks and retry policy in **Timeouts and retries**. Use **Preview** to check the API body and YAML before saving.
+3. Run **Test it** on the saved alias. The routing path shows the destination and outcome of each observed attempt. **Test targets** probes each target independently and shows those results beside the destinations in the editor. Either test can use provider credit. Reload the catalog and retest after routing changes made elsewhere.
+
+| Preset | Targets and strategy | Retry and timeout settings |
+|---|---|---|
+| Single target | Keeps the first target, clears weights and semantic fallbacks, uses the default strategy | Clears retries and attempt timeout, inherits the request timeout |
+| Fallback | Uses the declared target order and clears weights | One attempt per target, `request_timeout: 120s`, `attempt_timeout: 20s` |
+| Load balance | Sets every `targets[].weight` to `1`. After the weighted first choice, the remaining targets keep their declared order | Same as Fallback |
+| Fallback + retries | Uses the declared target order and clears weights | Same clocks as Fallback, with `retry.max_attempts: 2` per target, `initial_backoff: 100ms` and `max_backoff: 2s` |
+
+Load balance requires [weighted routing](/docs/features/routing-and-admission/#weighted_routing-flag), and Fallback + retries requires [inference retries](/docs/features/inference-retries/#inference_retries-flag) and an eligible capability. The per-attempt timeout takes effect when [attempt timeouts](/docs/operate/network-configuration/#attempt-timeout) are enabled. Latency, adaptive, affinity and canary routing use their own controls.
+
+Presets fill existing settings in the editor. They take effect when you save. Health and circuit labels reflect the available destination observations for the saved configuration. Alias tests report provider attempts in execution order, including retries. When there are more than 64 attempts, the report keeps the first 63 and the final attempt. A target skipped before dispatch has no attempt entry.
+
 ## Fallback across translation refusals
 
 An alias can mix protocols: an OpenAI target and a Gemini target, for example. Each target's encoder accepts only what its API can express; Gemini has no `logprobs`, Anthropic has no `seed`. When the target in turn cannot express the request, the gateway **skips it without calling the provider** and tries the next target. Nothing is sent, no slot or circuit-breaker probe is taken, and the skipped target counts as no attempt for valuation.

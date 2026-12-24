@@ -80,7 +80,7 @@ async function open(page, label) {
     .locator(".sidebar nav")
     .getByRole("button", { name: label, exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText(label);
+  await expect(page.locator(".content h1")).toHaveAccessibleName(label);
   if (await toggle.isVisible()) {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect
@@ -98,12 +98,17 @@ test("team administrator membership roles are sent per team", async ({
 }) => {
   const { writes } = await mock(page);
   await open(page, "Console users");
+  await page.getByRole("button", { name: "Create user", exact: true }).click();
   await page.getByLabel("Display name").first().fill("Mixed admin");
   await page.getByLabel("Access role").first().selectOption("team_admin");
   await page.getByLabel(teamA.name, { exact: false }).first().check();
   await page.getByLabel(teamB.name, { exact: false }).first().check();
-  await page.getByLabel(`Role in ${teamB.id}`).selectOption("member");
-  await page.getByRole("button", { name: "Create user" }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Role in each team" })
+    .click();
+  await page.getByLabel(`Role in ${teamB.name}`).selectOption("member");
+  await page.getByRole("button", { name: "Save user" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.memberships).toEqual([
     { team_id: teamA.id, role: "admin" },
@@ -125,8 +130,12 @@ for (const [width, height] of [
     const team = page.getByRole("combobox", { name: "Team", exact: true });
     await expect(team.locator("option")).toHaveText([
       "Select a team",
-      `${teamA.name} (${teamA.id})`,
+      teamA.name,
     ]);
+    await expect(team.locator("option").last()).toHaveAttribute(
+      "value",
+      teamA.id,
+    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
@@ -144,8 +153,12 @@ test("a member issues keys only in the team that delegates it", async ({
   const team = page.getByRole("combobox", { name: "Team", exact: true });
   await expect(team.locator("option")).toHaveText([
     "Select a team",
-    `${teamB.name} (${teamB.id})`,
+    teamB.name,
   ]);
+  await expect(team.locator("option").last()).toHaveAttribute(
+    "value",
+    teamB.id,
+  );
 });
 
 test("a team administrator delegates key actions to members", async ({
@@ -155,14 +168,18 @@ test("a team administrator delegates key actions to members", async ({
   await open(page, "Teams");
   // Only teams the session administers offer the editor.
   await expect(
-    page.getByRole("button", { name: `Member permissions of ${teamB.name}` }),
+    page.getByRole("button", { name: `Manage ${teamB.name}` }),
   ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: `Manage ${teamA.name}`, exact: true })
+    .click();
   await page
     .getByRole("button", { name: `Member permissions of ${teamA.name}` })
     .click();
-  const form = page.locator(
-    `[aria-label="Member permissions form ${teamA.name}"]`,
-  );
+  const form = page.getByRole("dialog", {
+    name: `Member permissions form ${teamA.name}`,
+    exact: true,
+  });
   await expect(form.getByLabel("Create keys")).toBeChecked();
   await form.getByLabel("Revoke keys").check();
   await form.getByRole("button", { name: "Save member permissions" }).click();

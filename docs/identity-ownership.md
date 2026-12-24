@@ -9,7 +9,7 @@ Every key can have an **owner**: a console user or a **workload** (agent, job, s
 Flag: [`identity_ownership`](#identity_ownership-flag).
 
 :::note[The owner does not change what the key can do]
-Models, routes, team policy, RPM, quotas, and cache still come from the key and the team. The only access rule tied to the owner only takes away: a key whose owner is a deactivated user is refused.
+Models, routes, team policy, RPM and cache still come from the key and team. [User and membership quotas](quota-governance.md) use the key’s recorded user owner. The only access rule tied to the owner only takes away: a key whose owner is a deactivated user is refused.
 :::
 
 ## How to turn it on
@@ -28,7 +28,7 @@ keys:
     owner: {kind: workload, id: billing-batch}
 ```
 
-At most 1,000 workloads can be declared.
+At most 1,000 workloads can be declared. Each key requires `keys[].team`. A project, when selected, must belong to that team. The project catalog allows up to 500 active projects. Disable a project to free a slot.
 
 | Parameter | Default | Allowed values | Effect |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ You can turn the flag on without restarting, in **Settings & sources**. The gate
 | --- | --- |
 | What it does | Team workloads and explicit human or workload key owners, captured on each request |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Keys can have an owner, the **Workloads** screens and routes work, every usage event and durable receipt records the owner, and the logs and analytics filter and group by owner |
 | When off | Owners stop being recorded and the screens are hidden, without deleting the links; the workload routes answer `404 feature_disabled`, and an `owner` on key creation answers `400 ownership_disabled` |
 | Requires | `identity_management`, `team_management`, `console_users` and PostgreSQL |
@@ -139,7 +139,7 @@ Jobs created without the flag keep the polling key's current owner.
 | --- | --- |
 | What it does | Keeps the key owner of a video job from its creation and attributes the job's polls to it, even if the key's owner changes before the job ends |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | New jobs record `owner_kind`/`owner_id` at creation (console: **Owner at creation**), and their status reads and refreshes are attributed to that owner |
 | When off | Video jobs use the owner of the request that queries the job, and the recorded owner is hidden |
 | Requires | `identity_ownership` and [`quota_video`](quota-video.md); without them startup stops with `video_job_owner requires identity_ownership and quota_video` |

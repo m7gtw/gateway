@@ -1,5 +1,10 @@
 import { test, expect } from "./audited.mjs";
 import {
+  requestDetails,
+  openRequestCode,
+  choosePlaygroundEndpoint,
+  matchingPlaygroundModels,
+  playgroundEndpoint,
   fakeKey,
   noHorizontalScroll,
   openPlayground,
@@ -81,19 +86,17 @@ for (const width of [1440, 390])
           ? responsesAnswer("Hi from Responses")
           : undefined,
     });
-    await page.getByLabel("API", { exact: true }).selectOption("responses");
-    await expect(page.getByLabel("Model alias", { exact: true })).toHaveValue(
+    await choosePlaygroundEndpoint(page, "responses");
+    await expect(page.getByLabel("Model", { exact: true })).toHaveValue(
       "resp-a",
     );
-    await expect(page.locator("#playground-aliases option")).toHaveCount(1);
+    await expect(matchingPlaygroundModels(page)).toHaveCount(1);
     await expect(page.getByLabel("Spoken answer")).toHaveCount(0);
     await page.getByLabel("System prompt").fill("Be brief");
     await page.getByLabel("Message", { exact: true }).fill("Hello");
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(conversation(page)).toContainText("Hi from Responses");
-    await expect(page.getByLabel("Last request metadata")).toContainText(
-      "Input 9",
-    );
+    await expect(requestDetails(page)).toContainText("Input tokens9");
     const sent = calls[0];
     expect(sent.path).toBe("/v1/responses");
     expect(sent.headers.authorization).toBe(`Bearer ${fakeKey}`);
@@ -106,12 +109,12 @@ for (const width of [1440, 390])
       max_output_tokens: 128,
       store: false,
     });
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
     await expect(code.locator("pre")).toContainText("/v1/responses");
     await code.getByRole("tab", { name: "Python", exact: true }).click();
     await expect(code.locator("pre")).toContainText("client.responses.create(");
-    await code.getByRole("tab", { name: "TypeScript", exact: true }).click();
+    await code.getByRole("tab", { name: "JavaScript", exact: true }).click();
     await expect(code.locator("pre")).toContainText("client.responses.create(");
     await expect(code).not.toContainText(fakeKey);
     await noHorizontalScroll(page);
@@ -138,7 +141,7 @@ test("responses dialect: a function call is answered with function_call_output",
       ]);
     },
   });
-  await page.getByLabel("API", { exact: true }).selectOption("responses");
+  await choosePlaygroundEndpoint(page, "responses");
   await page.getByRole("button", { name: "Add function tool" }).click();
   await page.getByLabel("Tool 1 name").fill("weather");
   await page.getByLabel("Message", { exact: true }).fill("Weather?");
@@ -261,7 +264,7 @@ for (const width of [1440, 390])
         ]);
       },
     });
-    await page.getByLabel("API", { exact: true }).selectOption("messages");
+    await choosePlaygroundEndpoint(page, "messages");
     await page.getByRole("button", { name: "Add function tool" }).click();
     await page.getByLabel("Tool 1 name").fill("add");
     await page.getByLabel("Tool choice").selectOption("required");
@@ -304,7 +307,7 @@ for (const width of [1440, 390])
         ],
       },
     ]);
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
     await expect(code.locator("pre")).toContainText(
       "anthropic-version: 2023-06-01",
@@ -314,22 +317,22 @@ for (const width of [1440, 390])
     await noHorizontalScroll(page);
   });
 
-test("a parameter the dialect lacks blocks the send instead of being dropped", async ({
+test("Messages omits a Chat-only parameter after changing endpoint", async ({
   page,
 }) => {
   const { calls } = await openPlayground(page, {
     models,
     features: { ...features, playground_parameters: true },
     configPatch: configPatch({}),
+    bearer: () => ({ status: 400, json: {} }),
   });
-  await page.getByLabel("API", { exact: true }).selectOption("messages");
   await page.getByLabel("Seed", { exact: true }).fill("3");
+  await choosePlaygroundEndpoint(page, "messages");
+  await expect(page.getByLabel("Seed", { exact: true })).toHaveCount(0);
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send message" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Seed is not part of the Messages API",
-  );
-  expect(calls).toHaveLength(0);
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0].body).not.toHaveProperty("seed");
 });
 
 test("dialects need their flag and their route flag", async ({ page }) => {
@@ -338,11 +341,9 @@ test("dialects need their flag and their route flag", async ({ page }) => {
     features: { ...features, anthropic_messages: false },
     configPatch: configPatch({}),
   });
-  await expect(
-    page.getByLabel("API", { exact: true }).locator("option"),
-  ).toHaveText([
-    "Chat Completions (/v1/chat/completions)",
-    "Responses (/v1/responses)",
+  await expect(playgroundEndpoint(page).locator("option")).toHaveText([
+    "Chat Completions",
+    "Responses",
   ]);
 });
 
@@ -354,5 +355,7 @@ test("without playground_dialects only Chat Completions is offered", async ({
     features: { ...features, playground_dialects: false },
     configPatch: configPatch({}),
   });
-  await expect(page.getByLabel("API", { exact: true })).toHaveCount(0);
+  await expect(playgroundEndpoint(page).locator("option")).toHaveText([
+    "Chat Completions",
+  ]);
 });

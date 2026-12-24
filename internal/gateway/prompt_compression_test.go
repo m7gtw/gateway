@@ -238,7 +238,8 @@ func TestPromptCompressionEndToEnd(t *testing.T) {
 	build := func(flag bool, policy *config.PromptCompressionPolicy) *Server {
 		t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 		hash := sha256.Sum256([]byte(testToken))
-		c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "prompt_compression": flag}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: upstream.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, Models: []config.Model{{ID: "public", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}, PromptCompression: policy}}}
+		c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "prompt_compression": flag}, Keys: []config.Key{{ID: "test", Team: "platform", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: upstream.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, Models: []config.Model{{ID: "public", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}, PromptCompression: policy}}}
+		addTestTextPrices(c, "a", "upstream-model")
 		s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		t.Cleanup(s.CloseIdleConnections)
 		return s

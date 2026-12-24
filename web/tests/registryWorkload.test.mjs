@@ -9,7 +9,8 @@ import {
   readWorkloadComparison,
 } from "../src/registryWorkload.ts";
 import { workloadResponse, familyID } from "./registryWorkloadFixtures.mjs";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 test("workload typed URLs preserve canonical exact quantities and reject ambiguous scope/profile", () => {
   const d = {
     ...defaultWorkload(),

@@ -29,7 +29,7 @@ type EvalsHost interface {
 	ModuleState(name string, make func() any) any
 	AdmittedFeature(ctx context.Context, team string, flag string) (bool, bool)
 	AliasRateKnown(ctx context.Context, c *config.Config, alias string) bool
-	AliasTokenRate(ctx context.Context, c *config.Config, alias string) (float64, float64, bool)
+	AliasTokenRate(ctx context.Context, c *config.Config, alias string, inputTokens int64) (float64, float64, bool)
 	AnalyticsStore() *clickhousestore.Store
 	AuditEvaluationRead(ctx context.Context, actor string, requestID string, c store.Capture, view string) error
 	// AwaitUsageRetries waits until no usage write of the requests is

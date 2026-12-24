@@ -38,16 +38,22 @@ func calculateAdvisoryQuote(quote *advisoryCostQuote, input costEstimateRequest)
 		quote.RequestsPerDay = *input.RequestsPerDay
 	}
 	defer func() {
-		if quote.KnownSubtotalUSD == nil {
+		subtotal := quote.KnownSubtotalUSD
+		if quote.TotalUSD != nil {
+			subtotal = quote.TotalUSD
+		}
+		if subtotal == nil {
 			return
 		}
-		amount, _ := new(big.Rat).SetString(*quote.KnownSubtotalUSD)
+		amount, _ := new(big.Rat).SetString(*subtotal)
 		requests, _ := new(big.Rat).SetString(quote.RequestsPerDay)
 		daily := new(big.Rat).Mul(amount, requests)
 		dailyText := exactQuoteDecimal(daily)
 		thirtyText := exactQuoteDecimal(new(big.Rat).Mul(daily, big.NewRat(30, 1)))
-		quote.KnownDailySubtotalUSD = &dailyText
-		quote.KnownThirtyDaySubtotalUSD = &thirtyText
+		if quote.KnownSubtotalUSD != nil {
+			quote.KnownDailySubtotalUSD = &dailyText
+			quote.KnownThirtyDaySubtotalUSD = &thirtyText
+		}
 		if quote.TotalUSD != nil {
 			quote.DailyUSD = &dailyText
 			quote.ThirtyDayUSD = &thirtyText
@@ -96,7 +102,7 @@ func calculateAdvisoryQuote(quote *advisoryCostQuote, input costEstimateRequest)
 		add(quote.InputTokens, quote.InputPerMillion, 1000000)
 		add(quote.OutputTokens, quote.OutputPerMillion, 1000000)
 	}
-	if covered {
+	if covered && quote.Status != "estimated" {
 		amount := exactQuoteDecimal(subtotal)
 		quote.KnownSubtotalUSD = &amount
 	}
@@ -109,6 +115,11 @@ func calculateAdvisoryQuote(quote *advisoryCostQuote, input costEstimateRequest)
 	if !covered {
 		quote.Status = "unknown"
 		quote.Reason = "requested_quantities_unpriced"
+		return
+	}
+	if quote.Status == "estimated" {
+		amount := exactQuoteDecimal(subtotal)
+		quote.TotalUSD = &amount
 		return
 	}
 	quote.Status = "available"

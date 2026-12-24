@@ -15,16 +15,16 @@ image:
 # none (default) or kyverno, which renders a Kyverno ClusterPolicy (Kyverno
 # 1.13 or later; the install fails without its CRDs) that admits the gateway
 # image in this release's namespace only when its build provenance was signed
-# by releaseWorkflow at a final vX.Y.Z tag (image.repository is ghcr.io or a
+# by releaseWorkflow on main (image.repository is ghcr.io or a
 # mirror made with cosign copy); failureAction Audit only reports. Kyverno
 # enforces it only once registered, after the pre-install migration Job: put
 # the policy in place before the install it guards. The
 # cluster must reach the registry and Sigstore (Rekor and TUF); air-gapped
 # installs verify before import (https://m7gtw.com/docs/operate/operations/, "Verifying a release
-# image"). Releases are signed from the first public release on.
+# image"). This identity applies to v0.1.10 and later.
 imageVerification:
   policy: none
-  releaseWorkflow: https://github.com/m7gtw/gateway/.github/workflows/release.yml
+  releaseWorkflow: https://github.com/m7gtw/gateway/.github/workflows/deliver.yml
   failureAction: Enforce
 
 gateway:

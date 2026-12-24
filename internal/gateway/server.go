@@ -66,7 +66,8 @@ type Server struct {
 	controlRefreshOK       atomic.Int64
 	controlRefreshFailures atomic.Int64
 	// controlSync is the cross-replica sync's state (control_sync.go).
-	controlSync controlSync
+	controlSync         controlSync
+	modelListingChanged chan struct{} // latest effective configuration needs an advisory listing check
 	// attributionAdopted records that this process already considered
 	// adopting its YAML attribution base.
 	attributionAdopted atomic.Bool
@@ -475,6 +476,7 @@ func NewWithMemoryLimit(c *config.Config, log *slog.Logger, memoryLimit int64) (
 func newServer(c *config.Config, log *slog.Logger, limits config.AdmissionLimits, admissionErr error) *Server {
 	// timeout-policy:outbound catalogClient fetches the public model and pricing catalogs, one GET each; network.* configures the provider clients, not these fetches
 	s := &Server{latency: newLatencyRouter(), adaptive: newAdaptiveRouter(), affinity: newAffinityRouter(), canary: newCanaryRouter(), routingState: newSharedRoutingState(), providerMetrics: telemetry.NewProviderMetrics(), routing: newRoutingManager(), admission: newDestinationAdmission(), breakers: newCircuitBreakers(), base: c, log: telemetry.WithContextLogger(log), client: &http.Client{Transport: &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, ResponseHeaderTimeout: c.Network.HeaderTimeout()}}, catalogCache: map[string]catalogSnapshot{}, catalogClient: &http.Client{Timeout: 5 * time.Second}, inference: newInferenceGate(c.Network.InflightLimit(), limits.BufferedRequestBytes, c.Network.AdmissionWait()), heavyLimit: make(chan struct{}, 4), logs: &logSinks{}, loginBodyLimit: make(chan struct{}, 4), metrics: telemetry.NewMetrics(), opsAlerts: newOperationalMonitor(), alertRules: newAlertRuleEngine(), evaluations: telemetry.NewEvaluationMetrics(), monitors: newMonitorEngine()}
+	s.modelListingChanged = make(chan struct{}, 1)
 	s.baseView.Store(c)
 	s.noteArtifactsPolicy(c)
 	if id := c.Telemetry.ProcessInstanceID(); id != "" {
@@ -574,6 +576,8 @@ type configContextKey struct{}
 type usageContextKey struct{}
 
 type usageState struct {
+	valuationFeeds          map[string]pricingFeed
+	projectID, keyCreatedBy string
 	// shed marks a request the gateway refused because it is overloaded,
 	// before anything was reserved or sent: no inference slot in time, no
 	// durable receipt because the database did not answer, or the usage
@@ -833,7 +837,7 @@ type usageState struct {
 // request goroutine before any helper goroutine starts (the tracer copies
 // the identity when a span is recorded; log records read it afterwards).
 func (u *usageState) syncIdentity() {
-	u.identity = telemetry.Identity{KeyID: u.keyID, Principal: u.principal, Team: u.team, Organization: u.organization}
+	u.identity = telemetry.Identity{KeyID: u.keyID, Principal: u.principal, Team: u.team, Organization: u.organization, ProjectID: u.projectID, KeyCreatedBy: u.keyCreatedBy, OwnerKind: u.ownerKind, OwnerID: u.ownerID}
 }
 
 // logIdentity is the request's identity hierarchy for a log line that
@@ -1149,7 +1153,7 @@ func (s *Server) Handler() http.Handler {
 				usage.adoptMeterTier()
 				usage.settleControlTokens()
 				finished := time.Now()
-				event := store.UsageEvent{At: started, RequestID: id, TraceID: span.TraceID, Principal: usage.principal, KeyID: usage.keyID, Team: usage.team, Organization: usage.organization, Operation: usage.operation, Model: usage.model, Provider: usage.provider, Status: status, DurationMS: time.Since(started).Milliseconds(), InputTokens: usage.inputTokens, OutputTokens: usage.outputTokens, Tags: config.CloneUsageTags(usage.tags), TagSources: config.CloneUsageTags(usage.tagSources), OwnerKind: usage.ownerKind, OwnerID: usage.ownerID, EndUser: usage.endUser, SessionID: usage.sessionID, FeedbackKey: usage.feedbackKey, Attempts: attemptCount(s.current(r), usage), TTFBMS: ttfb(s.current(r), rec, started), CacheKind: usage.cacheKind, AvoidedInputTokens: usage.avoidedInput, AvoidedOutputTokens: usage.avoidedOutput, CachedInputTokens: usage.cachedInput, AutoRoute: usage.autoRoute, AutoRouteBaseline: usage.autoRouteBaseline, MediaUnits: usage.mediaUnits, ImageTokens: usage.valuationImageTokens(), TimeoutKind: usage.timeoutKind, RequestedModel: usage.requestedModel, ServiceTier: usage.serviceTier, ErrorCode: outcomeErrorCode(rec, usage), GuardrailBlocked: blockingGuardrail(usage), StreamSettle: usage.streamSettleRecord()}
+				event := store.UsageEvent{At: started, RequestID: id, TraceID: span.TraceID, Principal: usage.principal, KeyID: usage.keyID, Team: usage.team, Organization: usage.organization, ProjectID: usage.projectID, KeyCreatedBy: usage.keyCreatedBy, Operation: usage.operation, Model: usage.model, Provider: usage.provider, Status: status, DurationMS: time.Since(started).Milliseconds(), InputTokens: usage.inputTokens, OutputTokens: usage.outputTokens, Tags: config.CloneUsageTags(usage.tags), TagSources: config.CloneUsageTags(usage.tagSources), OwnerKind: usage.ownerKind, OwnerID: usage.ownerID, EndUser: usage.endUser, SessionID: usage.sessionID, FeedbackKey: usage.feedbackKey, Attempts: attemptCount(s.current(r), usage), TTFBMS: ttfb(s.current(r), rec, started), CacheKind: usage.cacheKind, AvoidedInputTokens: usage.avoidedInput, AvoidedOutputTokens: usage.avoidedOutput, CachedInputTokens: usage.cachedInput, AutoRoute: usage.autoRoute, AutoRouteBaseline: usage.autoRouteBaseline, MediaUnits: usage.mediaUnits, ImageTokens: usage.valuationImageTokens(), TimeoutKind: usage.timeoutKind, RequestedModel: usage.requestedModel, ServiceTier: usage.serviceTier, ErrorCode: outcomeErrorCode(rec, usage), GuardrailBlocked: blockingGuardrail(usage), StreamSettle: usage.streamSettleRecord()}
 				if providerBatchReplay(r) && config.StandardServiceTier(event.ServiceTier) {
 					// The provider's batch API served it.
 					event.ServiceTier = config.BatchServiceTier
@@ -1494,7 +1498,8 @@ func (s *Server) listedModels(r *http.Request, c *config.Config, k *config.Key) 
 		if !c.FeatureOn("wildcard_aliases") || model.Disabled || !config.IsWildcardAlias(model.ID) || (!modelHasActiveCapability(c, model) || !modelPlanVisible(r, c, &model)) {
 			continue
 		}
-		for _, id := range s.wildcardListing(r.Context(), c, k, model) {
+		for _, item := range s.wildcardListing(r.Context(), c, k, model) {
+			id := item.ID
 			if !listed[id] {
 				out = append(out, listedModel{id: id, model: model})
 				listed[id] = true
@@ -1586,6 +1591,7 @@ type visibleServer struct {
 	config.MCPServer
 	Kind     string
 	Snapshot int64
+	managed  bool
 }
 
 // visibleMCPServers is the listing of GET /v1/mcp/servers: enabled registry
@@ -1631,7 +1637,7 @@ func (s *Server) visibleMCPServers(r *http.Request, k *config.Key) ([]visibleSer
 					if m.ApprovedSnapshot != nil {
 						snapshot = *m.ApprovedSnapshot
 					}
-					data = append(data, visibleServer{MCPServer: config.MCPServer{ID: m.ID, Name: m.Name, Transport: "streamable_http", URL: sanitizedURL(m.EndpointURL), Scopes: []string{}, Source: "console"}, Kind: m.Kind, Snapshot: snapshot})
+					data = append(data, visibleServer{MCPServer: config.MCPServer{ID: m.ID, Name: m.Name, Transport: "streamable_http", URL: sanitizedURL(m.EndpointURL), Scopes: []string{}, Source: "console"}, Kind: m.Kind, Snapshot: snapshot, managed: true})
 					break
 				}
 			}

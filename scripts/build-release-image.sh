@@ -15,6 +15,8 @@
 # and Go cross-compiles the binary; the final stage only copies files.
 # Needs a docker-container buildx builder (BUILDX_BUILDER), because the
 # default docker driver cannot export a multi-platform OCI archive.
+# RELEASE_IMAGE_PLATFORM selects one native candidate leg. The default
+# remains the tag workflow's multi-platform build.
 # SOURCE_DATE_EPOCH (the commit time) fixes the image timestamps, so a rebuild
 # of the same commit with the same builder gives the same digests.
 set -eu
@@ -43,7 +45,9 @@ fi
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD)
 export SOURCE_DATE_EPOCH
 mkdir -p "$out"
-set -- --builder "$BUILDX_BUILDER" --platform linux/amd64,linux/arm64 \
+platform=${RELEASE_IMAGE_PLATFORM:-linux/amd64,linux/arm64}
+case "$platform" in linux/amd64 | linux/arm64 | linux/amd64,linux/arm64) ;; *) echo 'unsupported release platform' >&2; exit 2 ;; esac
+set -- --builder "$BUILDX_BUILDER" --platform "$platform" \
   --provenance=false --sbom=false \
   --build-arg "GATEWAY_VERSION=${RELEASE_VERSION:-}" \
   --build-arg "GATEWAY_REVISION=$revision" --build-arg "GATEWAY_MODIFIED=$modified" \
@@ -52,4 +56,7 @@ set -- --builder "$BUILDX_BUILDER" --platform linux/amd64,linux/arm64 \
 # first push, so the package takes the repository's access list.
 if [ -n "$source_url" ]; then set -- "$@" --label "org.opencontainers.image.source=$source_url"; fi
 docker buildx build "$@" .
-python3 scripts/release-image.py split "$out/image.oci.tar" "$out"
+case "$platform" in
+  linux/amd64,linux/arm64) python3 scripts/release-image.py split "$out/image.oci.tar" "$out" ;;
+  *) python3 scripts/release-image.py platform "$out/image.oci.tar" "$platform" "$out/linux-${platform#linux/}.oci.tar" ;;
+esac

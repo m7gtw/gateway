@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { api, number } from "./api";
@@ -78,7 +79,14 @@ export function AnalyticsOwners({
       <div className="analysis-section-head">
         <div>
           <div className="eyebrow">KEY OWNERSHIP</div>
-          <h2>Which people and workloads own this usage?</h2>
+          <h2 aria-label="Which people and workloads own this usage?">
+            Which people and workloads own this usage?
+            <Help>
+              The owner of the key at the time of each request, within your
+              authorized teams. Ownership attributes usage; it never grants
+              access. Top 50 groups by requests.
+            </Help>
+          </h2>
         </div>
         <label className="analysis-inline-label">
           Owner grouping
@@ -140,12 +148,11 @@ export function AnalyticsOwners({
           </button>
         )}
       </form>
-      <p className="analysis-table-note">
-        The owner of the key at the time of each request, within your authorized
-        teams. Ownership attributes usage; it never grants access. Top 50 groups
-        by requests.
-        {filters.tags ? " Tag filters do not apply to this breakdown." : ""}
-      </p>
+      {filters.tags && (
+        <p className="analysis-table-note">
+          Tag filters do not apply to this breakdown.
+        </p>
+      )}
       {invalid && (
         <p className="form-error" role="alert">
           {invalid}
@@ -195,7 +202,7 @@ export function AnalyticsOwners({
                   <td>{number(row.errors)}</td>
                   <td>{number(row.input_tokens)}</td>
                   <td>{number(row.output_tokens)}</td>
-                  <td>
+                  <td className="analysis-owner-actions">
                     {row.kind && (
                       <button
                         type="button"

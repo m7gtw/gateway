@@ -1,3 +1,4 @@
+import { PageTitle } from "./PageTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -202,11 +203,10 @@ export function TracesHeading() {
     <div className="page-heading compact">
       <div>
         <div className="eyebrow violet">OBSERVABILITY / EXPLORER</div>
-        <h1>Traces</h1>
-        <p>
+        <PageTitle title="Traces">
           Every request and agent step as a tree of spans, to search, chart and
           open.
-        </p>
+        </PageTitle>
       </div>
     </div>
   );
@@ -420,7 +420,7 @@ function ScopeList({
   return (
     <div className="traces-page sessions-page">
       <TracesHeading />
-      <div className="traces-head">
+      <div className="traces-head" data-records-filter>
         <ScopeTabs config={config} scope={address.scope} />
         <div className="traces-range">
           <select
@@ -459,20 +459,6 @@ function ScopeList({
             : "user.sessions>=2 cost>0.01"
         }
       />
-      {sessions && (
-        <p className="sessions-note">
-          A session is the traces that carried the same{" "}
-          <code>X-Gateway-Session-Id</code> in one team. Evaluation and
-          experiment calls never carry it, so they are not in these sessions.
-        </p>
-      )}
-      {!sessions && (
-        <p className="sessions-note">
-          End users are what the client declared in{" "}
-          <code>X-Gateway-End-User</code>; the gateway does not authenticate
-          them.
-        </p>
-      )}
       {error && (
         <p className="error-banner" role="alert">
           {error}
@@ -481,6 +467,7 @@ function ScopeList({
       <div className="traces-table-wrap">
         <div
           className="traces-table sessions-table"
+          data-records
           role="table"
           aria-label={sessions ? "Sessions" : "Users"}
         >
@@ -657,6 +644,23 @@ function ScopeList({
           </button>
         )}
       </div>
+      <details className="feature-group">
+        <summary>About these records</summary>
+        {sessions && (
+          <p className="sessions-note">
+            A session is the traces that carried the same{" "}
+            <code>X-Gateway-Session-Id</code> in one team. Evaluation and
+            experiment calls never carry it, so they are not in these sessions.
+          </p>
+        )}
+        {!sessions && (
+          <p className="sessions-note">
+            End users are what the client declared in{" "}
+            <code>X-Gateway-End-User</code>; the gateway does not authenticate
+            them.
+          </p>
+        )}
+      </details>
     </div>
   );
 }

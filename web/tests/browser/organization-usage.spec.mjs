@@ -89,6 +89,7 @@ async function mock(
     "config:read",
     "analytics:read",
     "logs:read",
+    "teams:read",
   ];
   config.models = [];
   config.providers = [];
@@ -199,8 +200,8 @@ for (const viewport of viewports)
     await expect(team).toHaveValue("");
     await expect(team.locator("option")).toHaveText([
       "All teams",
-      platform.id,
-      research.id,
+      platform.name,
+      research.name,
     ]);
     // Every read of the selection names the organization and no team.
     for (const path of ["/analytics", "/analytics/rollups"]) {
@@ -304,7 +305,10 @@ test("a team administrator of the same teams gets no all-teams view and never as
   ).toBeVisible();
   const team = page.getByLabel("Team", { exact: true });
   await expect(team).toHaveValue(platform.id);
-  await expect(team.locator("option")).toHaveText([platform.id, research.id]);
+  await expect(team.locator("option")).toHaveText([
+    platform.name,
+    research.name,
+  ]);
   await expect(
     page.getByRole("region", { name: "Organization usage by team" }),
   ).toHaveCount(0);
@@ -325,7 +329,10 @@ test("when the server refuses the whole organization the screen goes back to one
   ).toBeVisible();
   const team = page.getByLabel("Team", { exact: true });
   await expect(team).toHaveValue(platform.id);
-  await expect(team.locator("option")).toHaveText([platform.id, research.id]);
+  await expect(team.locator("option")).toHaveText([
+    platform.name,
+    research.name,
+  ]);
   await expect.poll(() => last(requests, "/analytics")?.team).toBe(platform.id);
   await expect(
     page.getByRole("region", { name: "Model comparison", exact: true }),
@@ -338,6 +345,10 @@ test("when the server refuses the whole organization the screen goes back to one
   await expect
     .poll(() => last(requests, "/analytics/rollups")?.team)
     .toBe(platform.id);
+  await page
+    .locator("summary")
+    .getByText("Analytics storage and coverage", { exact: true })
+    .click();
   await expect(
     page.getByRole("region", { name: "Daily rollups", exact: true }),
   ).toBeVisible();

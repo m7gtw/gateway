@@ -26,7 +26,7 @@ func TestAdvisoryCostExactArithmeticAndCoverage(t *testing.T) {
 		{"media", advisoryCostQuote{Status: "available", UnitPrice: "0.04"}, costEstimateRequest{Quantity: quoteString("2.500"), RequestsPerDay: quoteString("3")}, "available", "0.1", "0.1", "0.3", "9"},
 		{"partial", advisoryCostQuote{Status: "partial", InputPerMillion: "0.15"}, costEstimateRequest{InputTokens: quoteString("2"), OutputTokens: quoteString("5")}, "partial", "", "0.0000003", "", ""},
 		{"unknown", advisoryCostQuote{Status: "unknown"}, costEstimateRequest{InputTokens: quoteString("0")}, "unknown", "", "", "", ""},
-		{"conflict", advisoryCostQuote{Status: "conflict", InputPerMillion: "1", OutputPerMillion: "1"}, costEstimateRequest{InputTokens: quoteString("1")}, "conflict", "", "", "", ""},
+		{"disagreement", advisoryCostQuote{Status: "available", Confidence: "higher_of_disagreeing", InputPerMillion: "2", OutputPerMillion: "4"}, costEstimateRequest{InputTokens: quoteString("1")}, "available", "0.000002", "0.000002", "0.000002", "0.00006"},
 	}
 	text := func(p *string) string {
 		if p == nil {
@@ -112,7 +112,7 @@ func TestAdvisoryCostHTTPSourceBasisAndFailure(t *testing.T) {
 	partial := post(`{"source":"openrouter","model_id":"lab/partial","input_tokens":"2","output_tokens":"5"}`)
 	var p advisoryCostQuote
 	_ = json.Unmarshal(partial.Body.Bytes(), &p)
-	if partial.Code != 200 || p.Status != "partial" || p.TotalUSD != nil || p.KnownSubtotalUSD == nil || *p.KnownSubtotalUSD != "0.0000003" {
+	if partial.Code != 200 || p.Status != "estimated" || p.TotalUSD == nil || *p.TotalUSD != "0.00000105" || len(p.EstimateBasis) == 0 {
 		t.Fatal("unpriced output became free", partial.Code, partial.Body.String())
 	}
 	if r := post(`{"source":"openrouter","model_id":"lab/free","input_tokens":"100"}`); r.Code != 200 || !strings.Contains(r.Body.String(), `"total_usd":"0"`) {
@@ -143,6 +143,69 @@ func TestAdvisoryCostHTTPSourceBasisAndFailure(t *testing.T) {
 	before := calls
 	if r := post(`{"source":"openrouter","model_id":"lab/model","input_tokens":"1"}`); r.Code != 404 || calls != before {
 		t.Fatal("disabled quote fetched", r.Code, calls)
+	}
+}
+
+func TestAdvisoryCostLongContext(t *testing.T) {
+	s, cookie := adminFixture(t)
+	c := s.config.Load()
+	c.Features["advisory_cost_calculator"] = true
+	c.Features["external_model_catalog"] = true
+	s.catalogClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{
+			"lab/model":{"litellm_provider":"lab","mode":"chat","input_cost_per_token":1e-7,"output_cost_per_token":5e-7,
+				"input_cost_per_token_above_100k_tokens":5e-7,"output_cost_per_token_above_100k_tokens":2.5e-6,
+				"input_cost_per_token_batches":5e-8,"output_cost_per_token_batches":2.5e-7,
+				"input_cost_per_token_above_100k_tokens_batches":2.5e-7,"output_cost_per_token_above_100k_tokens_batches":1.25e-6,
+				"input_cost_per_token_flex":5e-8,"output_cost_per_token_flex":2.5e-7},
+			"lab/incomplete":{"litellm_provider":"lab","mode":"chat","input_cost_per_token":1e-7,"output_cost_per_token":5e-7,
+				"input_cost_per_token_above_100k_tokens":5e-7,
+				"input_cost_per_token_batches":5e-8,"output_cost_per_token_batches":2.5e-7,
+				"input_cost_per_token_above_100k_tokens_batches":2.5e-7}
+		}`))}, nil
+	})
+	var baseBasis string
+	for _, tc := range []struct {
+		name, model, input, tier, total, reason string
+	}{
+		{"below", "model", "99999", "default", "0.0100499", ""},
+		{"at", "model", "100000", "default", "0.01005", ""},
+		{"above", "model", "100001", "default", "0.0502505", ""},
+		{"batch", "model", "100001", "batch", "0.02512525", ""},
+		{"unpriced flex", "model", "100001", "flex", "", "service_tier_long_context_unpriced"},
+		{"incomplete", "incomplete", "100001", "default", "", "service_tier_long_context_unpriced"},
+		{"incomplete batch at threshold", "incomplete", "100000", "batch", "0.005025", ""},
+		{"incomplete batch above threshold", "incomplete", "100001", "batch", "", "service_tier_long_context_unpriced"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"source":"cost_map","model_id":"lab/` + tc.model + `","input_tokens":"` + tc.input + `","output_tokens":"100","service_tier":"` + tc.tier + `"}`
+			response := adminProviderRequest(s, "POST", "/api/v1/admin/pricing/estimate", cookie, "", body)
+			var q advisoryCostQuote
+			if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &q) != nil {
+				t.Fatal(response.Code, response.Body.String())
+			}
+			if tc.total == "" {
+				if q.Status != "estimated" || q.TotalUSD == nil || len(q.EstimateBasis) == 0 {
+					t.Fatal(response.Body.String())
+				}
+				return
+			}
+			if q.Status != "available" || q.TotalUSD == nil || *q.TotalUSD != tc.total {
+				t.Fatal(response.Body.String())
+			}
+			switch tc.name {
+			case "below":
+				baseBasis = q.BasisID
+			case "at":
+				if q.BasisID != baseBasis {
+					t.Fatal("quantity changed the base rate basis")
+				}
+			case "above":
+				if q.BasisID != baseBasis {
+					t.Fatal("crossing the threshold changed the published rate basis")
+				}
+			}
+		})
 	}
 }
 

@@ -37,6 +37,7 @@ func testBatchesPostgres(t *testing.T, streaming bool) {
 	}
 	c.Features["streaming_file_uploads"] = streaming
 	c.Models = append(c.Models, config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}}, config.Model{ID: "secret-model", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "x"}}})
+	addTestTextPrices(c, "a", "good-model", "x")
 	var team, other store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Batch"}`).Body.Bytes(), &team)
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Else"}`).Body.Bytes(), &other)
@@ -121,10 +122,11 @@ func testBatchesPostgres(t *testing.T, streaming bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	counts, _ := done["request_counts"].(map[string]any)
-	if done["status"] != "completed" || counts["completed"].(float64) != 3 || done["output_file_id"] == nil {
+	outputID, _ := done["output_file_id"].(string)
+	if done["status"] != "completed" || counts["completed"] != float64(3) || outputID == "" {
 		t.Fatalf("batch: %+v", done)
 	}
-	out := do(key, "GET", "/v1/files/"+done["output_file_id"].(string)+"/content", nil, "")
+	out := do(key, "GET", "/v1/files/"+outputID+"/content", nil, "")
 	lines := strings.Split(strings.TrimSpace(out.Body.String()), "\n")
 	if len(lines) != 3 {
 		t.Fatal("output lines", out.Body.String())

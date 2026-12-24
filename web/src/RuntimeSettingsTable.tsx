@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import {
   readRuntimeBootSettings,
   runtimePolicySettings,
@@ -29,13 +30,16 @@ export function RuntimeSettingsTable({
       aria-label="Go runtime settings"
     >
       <div className="panel-head">
-        <h3>Go runtime settings</h3>
+        <h3 aria-label="Go runtime settings">
+          Go runtime settings
+          <Help>
+            Configured policy and observed startup values are separate. Changes
+            require a rollout.
+          </Help>
+        </h3>
         <span className="badge">Startup</span>
       </div>
-      <p className="feature-help boot-settings-help">
-        Configured policy and observed startup values are separate. Changes
-        require a rollout.
-      </p>
+
       <table className="boot-settings-table">
         <caption className="boot-settings-caption">
           Configured runtime policy

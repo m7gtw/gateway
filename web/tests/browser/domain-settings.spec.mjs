@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 const specs = {
   realtime: [
@@ -136,6 +136,7 @@ async function setup(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Gateway");
   if (page.viewportSize().width < 768)
     await expect
       .poll(() =>

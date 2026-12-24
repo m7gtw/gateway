@@ -1,7 +1,9 @@
+import { useAccessColumns } from "./AccessListTools";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { useEffect, useRef, useState } from "react";
 import { Link2, Unlink } from "lucide-react";
 import { api, time, type Config } from "./api";
-import { Empty } from "./components";
 import { MCPCredentialReuse } from "./MCPCredentialReuse";
 import { MCPUserCredentials } from "./MCPUserCredentials";
 import "./mcpConnections.css";
@@ -49,6 +51,12 @@ export function MCPConnectionsPage({
   csrf: string;
   notice: MCPNotice | null;
 }) {
+  const columns = useAccessColumns(
+    config.admin_user_id || "",
+    "mcp-connections",
+    ["Token expires", "Updated"],
+  );
+  const oauth = Boolean(config.features.mcp_user_oauth);
   const [items, setItems] = useState<Connection[]>([]);
   const [message, setMessageState] = useState<{ text: string; tone: Tone }>(
     () =>
@@ -82,8 +90,8 @@ export function MCPConnectionsPage({
     }
   }
   useEffect(() => {
-    void load();
-  }, [config.version]);
+    if (oauth) void load();
+  }, [config.version, oauth]);
   async function connect(server: string) {
     setBusy(server);
     setMessage("");
@@ -134,17 +142,20 @@ export function MCPConnectionsPage({
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">DEVELOPER / MCP</div>
-          <h1>MCP connections</h1>
-          <p>
+          <PageTitle title="MCP connections">
             Connect your own account on MCP servers that act as you. Tools on
             those servers run with your token, through keys you own; nobody
             else's key uses it.
-          </p>
+          </PageTitle>
         </div>
-        <span className="count-pill">
-          {items.length} server{items.length === 1 ? "" : "s"}
-        </span>
+        {oauth && (
+          <button
+            className="identity-button primary"
+            onClick={() => void load()}
+          >
+            Refresh connections
+          </button>
+        )}
       </div>
       {message.text && (
         <div
@@ -160,71 +171,100 @@ export function MCPConnectionsPage({
           {message.text}
         </div>
       )}
-      {!items.length ? (
-        <Empty label="No MCP server requires your own account" />
-      ) : (
-        <div className="panel identity-list" aria-label="MCP connections">
-          <div className="identity-list-head">
-            <span>SERVER</span>
-            <span>STATUS</span>
-            <span>TOKEN EXPIRES</span>
-            <span>UPDATED</span>
-            <span></span>
-          </div>
-          {items.map((c) => (
-            <div className="identity-row" key={c.server_id}>
-              <div>
-                <strong>{c.server_id}</strong>
-              </div>
-              <span
-                className={c.status === "active" ? "status-on" : "status-off"}
-              >
-                {label(c)}
-              </span>
-              <span>
-                {c.expires_at ? time(c.expires_at) : "No token issued"}
-              </span>
-              <span>
-                {c.updated_at
-                  ? `Updated ${time(c.updated_at)}`
-                  : "Never connected"}
-              </span>
-              <span>
-                {c.status !== "active" && (
-                  <button
-                    className="identity-link"
-                    disabled={!!busy}
-                    aria-label={`Connect ${c.server_id}`}
-                    onClick={() => void connect(c.server_id)}
-                  >
-                    <Link2 size={14} /> Connect
-                  </button>
-                )}
-                {c.status !== "not_connected" && (
-                  <button
-                    className="identity-link danger"
-                    disabled={!!busy}
-                    aria-label={`Disconnect ${c.server_id}`}
-                    onClick={() => void disconnect(c.server_id)}
-                  >
-                    <Unlink size={14} /> Disconnect
-                  </button>
-                )}
-              </span>
-            </div>
-          ))}
-        </div>
+      {oauth && !!items.length && (
+        <div className="list-toolbar">{columns.menu}</div>
       )}
-      <MCPUserCredentials
-        enabled={Boolean(config.features.mcp_user_static_credentials)}
-        csrf={csrf}
-        version={config.version}
-      />
-      <MCPCredentialReuse
-        enabled={Boolean(config.features.mcp_credential_reuse)}
-        csrf={csrf}
-        version={config.version}
-      />
+      {oauth &&
+        (!items.length ? (
+          <p className="table-note" data-records>
+            No MCP servers require your account.
+          </p>
+        ) : (
+          <div
+            className="panel identity-list mcp-connection-list"
+            data-records
+            aria-label="MCP connections"
+          >
+            <div className="identity-list-head">
+              <span>SERVER</span>
+              <span>STATUS</span>
+              <span hidden={columns.hide(0)}>TOKEN EXPIRES</span>
+              <span hidden={columns.hide(1)}>UPDATED</span>
+              <span></span>
+            </div>
+            {items.map((c) => (
+              <div className="identity-row" key={c.server_id}>
+                <div>
+                  <strong title={c.server_id}>
+                    {config.mcp_servers?.find((s) => s.id === c.server_id)
+                      ?.name || c.server_id}
+                  </strong>
+                  <small>{c.server_id}</small>
+                </div>
+                <span
+                  className={c.status === "active" ? "status-on" : "status-off"}
+                >
+                  {label(c)}
+                </span>
+                <span hidden={columns.hide(0)}>
+                  {c.expires_at ? time(c.expires_at) : "No token issued"}
+                </span>
+                <span hidden={columns.hide(1)}>
+                  {c.updated_at
+                    ? `Updated ${time(c.updated_at)}`
+                    : "Never connected"}
+                </span>
+                <span className="mcp-connection-actions">
+                  <RowMenu label={`Manage ${c.server_id}`}>
+                    {c.status !== "active" && (
+                      <button
+                        className="identity-link"
+                        disabled={!!busy}
+                        aria-label={`Connect ${c.server_id}`}
+                        onClick={() => void connect(c.server_id)}
+                      >
+                        <Link2 size={14} /> Connect
+                      </button>
+                    )}
+                    {c.status !== "not_connected" && (
+                      <button
+                        className="identity-link danger"
+                        disabled={!!busy}
+                        aria-label={`Disconnect ${c.server_id}`}
+                        onClick={() => void disconnect(c.server_id)}
+                      >
+                        <Unlink size={14} /> Disconnect
+                      </button>
+                    )}
+                  </RowMenu>
+                </span>
+              </div>
+            ))}
+          </div>
+        ))}
+      {config.features.mcp_user_static_credentials && (
+        <details
+          className="feature-group"
+          open={!oauth || notice?.kind === "connect" || undefined}
+        >
+          <summary>Personal credentials</summary>
+          <MCPUserCredentials
+            enabled={Boolean(config.features.mcp_user_static_credentials)}
+            csrf={csrf}
+            version={config.version}
+          />
+        </details>
+      )}
+      {config.features.mcp_credential_reuse && (
+        <details className="feature-group">
+          <summary>Credential reuse</summary>
+          <MCPCredentialReuse
+            enabled={Boolean(config.features.mcp_credential_reuse)}
+            csrf={csrf}
+            version={config.version}
+          />
+        </details>
+      )}
     </>
   );
 }

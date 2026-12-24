@@ -72,11 +72,13 @@ func TestCostRoutingPrefersTheCheapestPricedTarget(t *testing.T) {
 		t.Fatal("price change ignored by the cache")
 	}
 	c = next
-	// With the flag off the declared order is back.
+	// With the flag off, use declared order among priceable targets.
+	// Make c cheapest again so a request to b proves the strategy is off.
 	c.Features["routing_strategies"] = false
-	call(s, "POST", "/v1/chat/completions", testToken, strategyChat)
-	if hitsC.Load() != 1 {
-		t.Fatal("flag off kept the strategy")
+	c.PriceBook[0].InputPerMillion, c.PriceBook[0].OutputPerMillion = "2", "8"
+	before = hitsA.Load()
+	if got := call(s, "POST", "/v1/chat/completions", testToken, strategyChat); got.Code != 200 || hitsA.Load() != before+1 || hitsC.Load() != 0 {
+		t.Fatalf("flag off: expected first priceable target, got %d %s (unpriced calls %d)", got.Code, got.Body, hitsC.Load())
 	}
 }
 

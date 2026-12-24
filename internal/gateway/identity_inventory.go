@@ -23,8 +23,9 @@ func parseInventoryQuery(rawQuery, kind string) (store.InventoryFilter, error) {
 	switch kind {
 	case "keys":
 		allowed["kind"] = true
+		allowed["organization_id"], allowed["project_id"], allowed["owner_id"], allowed["created_by"] = true, true, true, true
 	case "teams":
-		allowed["source"] = true
+		allowed["source"], allowed["organization_id"] = true, true
 	case "users":
 		allowed["role"] = true
 	default:
@@ -54,6 +55,7 @@ func parseInventoryQuery(rawQuery, kind string) (store.InventoryFilter, error) {
 	}
 	f.Search, f.TeamID, f.Status = q.Get("search"), q.Get("team_id"), q.Get("status")
 	f.Kind, f.Source, f.Role = q.Get("kind"), q.Get("source"), q.Get("role")
+	f.OrganizationID, f.ProjectID, f.OwnerID, f.CreatedBy = q.Get("organization_id"), q.Get("project_id"), q.Get("owner_id"), q.Get("created_by")
 	f.Sort, f.Order = q.Get("sort"), q.Get("order")
 	if f.TeamID != "" && !corekit.SafeIdentityID.MatchString(f.TeamID) {
 		return f, store.ErrInventoryFilter
@@ -113,7 +115,8 @@ func (s *Server) keyInventory(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.adminStoreContext(r.Context(), 3*time.Second)
 	defer cancel()
-	page, err := s.store.ListManagedKeyInventory(ctx, f, scope)
+	session, _ := s.readSession(r)
+	page, err := s.store.ListManagedKeyInventory(store.WithOrganizationScope(ctx, session.OrganizationID), f, scope)
 	s.inventoryResponse(w, r, page, err)
 }
 

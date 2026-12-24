@@ -12,7 +12,7 @@ A judge adds a model call to every request it checks, so it adds latency and cos
 | --- | --- |
 | What it does | Guardrail provider type `judge`, the guardrails backed by a judge in an alias's **Used by**, and the dataset of guardrail cases. |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A judge guardrail calls the evaluator's judge alias on every check it makes, as a helper call budgeted, rate-limited and priced like the team's other traffic; each decision is written as an evaluation result. |
 | When off | A judge guardrail cannot reach a decision: each check counts as misconfigured and `on_error` decides it. `POST /api/v1/admin/evals/datasets/from-guardrail-cases` answers `404 feature_disabled`. |
 | Requires | `guardrails` and `evaluators`. A tenant flag: with plan entitlements a team's plan must include it. |
@@ -29,7 +29,7 @@ features:
 | --- | --- |
 | What it does | A judge guardrail may run an evaluator whose judge alias is a [decision model](decisions.md), with `provider.score_threshold` as the probability from which its yes/no answer counts as yes. |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The check is one short call to the decision alias on `/v1/systemone`, as a helper call of the request's team; the answer is a probability, not text. This is an operator flag. |
 | When off | A judge guardrail whose evaluator is a decision model cannot decide: each check counts as misconfigured (`evaluator_type_unsupported`) and `on_error` decides it. A decision version cannot be published while a guardrail depends on the evaluator. |
 | Requires | `judge_guardrails` and `systemone_decisions` |

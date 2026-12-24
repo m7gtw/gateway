@@ -46,7 +46,7 @@ In the console, **Model catalog → Edit routing** edits the weight and capacity
 | --- | --- |
 | What it does | Process-local weighted routing for stateless inference aliases: `targets[].weight` picks each request's first target |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | First choices follow the weights by smooth weighted round robin, per replica; the other targets stay as fallbacks in declared order |
 | When off | The declared order applies; weights are kept and still validated |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), an alias with weights needs the team's `weighted_routing` entitlement |
@@ -63,7 +63,7 @@ features:
 | --- | --- |
 | What it does | Bounded concurrency and cancellation-aware admission per destination (`targets[].admission`) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each target admits up to `max_concurrency` requests, queues up to `queue_capacity` for up to `queue_timeout`, and refuses the rest with `503 destination_overloaded` when no fallback is left; Prometheus publishes the `gateway_destination_*` series |
 | When off | No per-target ceiling or queue; requests already waiting are removed and in-progress responses finish normally; `admission` blocks stay validated |
 | Requires | Nothing else. [Tenant fairness](#admission_fairness-flag) builds on it |
@@ -88,6 +88,8 @@ The weight decides the **first** target of each request. The others remain as fa
 ## How capacity works
 
 A **target** is the combination of provider connection, protocol, Base URL, API version and upstream model. **Every alias and route that reaches the same target shares the same slots.** The credential is not part of the identity, so rotating the key does not reset the slots in use.
+
+For a [wildcard alias](/docs/features/providers/#all-of-a-providers-models-wildcards), a declared destination for the concrete model takes precedence. Otherwise, models resolved through the same `model: "*"` destination share its `admission` limit and queue when configured.
 
 - **Combined ceiling.** If several aliases declare `admission` for the same target, the most restrictive applies: lowest concurrency, smallest queue, shortest wait. An alias without `admission` inherits the ceiling of another active alias on the same target, so there is no unlimited path.
 - **Queue.** FIFO per target, within each process, with bounded size and wait, unless the target declares [tenant fairness](#tenant-fairness-in-the-queue).
@@ -135,7 +137,7 @@ models:
 | --- | --- |
 | What it does | Shares a saturated destination queue across tenants (team or organization) by weighted round robin, instead of first in, first out |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Targets whose `admission` declares `fairness` admit waiters tenant by tenant and displace the newest waiter of the tenant furthest over its share when the queue is full; routing status adds per-tenant counters |
 | When off | Every queue is FIFO again at once, for the waiters already queued too; `fairness` stays in the configuration |
 | Requires | `destination_limits` (fairness applies inside its admission queue); `organizations` for `by: organization` |
@@ -198,7 +200,7 @@ models:
 | --- | --- |
 | What it does | Per-alias sticky routing: the requests of one session header value or one key keep the target that last answered them while it stays eligible, healthy and under capacity |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with an `affinity` policy pin sessions or keys, scoped by organization and team, in a bounded LRU per alias; process-local unless [`shared_routing_state`](#shared_routing_state-flag) is on |
 | When off | Every pin of every alias is dropped and the strategies choose each request; `affinity` stays validated |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), an alias with a policy needs the team's `routing_affinity` entitlement |
@@ -264,7 +266,7 @@ routing_state:              # every field optional; read on each cycle, no resta
 | --- | --- |
 | What it does | Shares passive latency observations, in-flight counts per destination and affinity pins across replicas through PostgreSQL |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A worker syncs every `routing_state.sync_interval`; the request path reads only its in-memory snapshot, and a slow or unreachable store falls back to local state at once |
 | When off | Each replica routes on its own latency samples, in-flight counts and pins |
 | Requires | PostgreSQL as the store; without it the flag is accepted and the replica reports `local_fallback` with `storage_unavailable` |

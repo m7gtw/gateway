@@ -404,3 +404,35 @@ func testRulesUseExportedSeries(t *testing.T, file string) {
 		}
 	}
 }
+
+func TestEventWebhookCircuitRecoveryRequiresClosedObservation(t *testing.T) {
+	monitor, events := newOperationalMonitor(), &fakeOpsStore{}
+	start := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	step := func(i int, samples ...telemetry.BreakerSample) []opsRecord {
+		t.Helper()
+		monitor.evaluateWebhookCircuits(start.Add(time.Duration(i)*time.Minute), time.Minute, samples)
+		if err := monitor.flush(context.Background(), events, (&Server{}).backgroundStoreContext, allSubscribed); err != nil {
+			t.Fatal(err)
+		}
+		return events.take()
+	}
+	sample := telemetry.BreakerSample{Provider: "provider", Model: "model", State: "open", Destinations: 1}
+	if got := step(0, sample); len(got) != 1 || got[0].event != "webhook_provider_circuit" || got[0].detail["state"] != "firing" {
+		t.Fatal("open circuit did not emit an unhealthy event", got)
+	}
+	sample.State = "half_open"
+	if got := step(1, sample); len(got) != 0 {
+		t.Fatal("a half-open circuit did not prove recovery", got)
+	}
+	if got := step(2); len(got) != 0 {
+		t.Fatal("a removed target did not prove recovery", got)
+	}
+	sample.State = "open"
+	if got := step(3, sample); len(got) != 1 || got[0].detail["state"] != "firing" {
+		t.Fatal("reintroduced target did not emit its open observation", got)
+	}
+	sample.State = "closed"
+	if got := step(4, sample); len(got) != 1 || got[0].detail["state"] != "resolved" {
+		t.Fatal("observed closed circuit did not emit recovery", got)
+	}
+}

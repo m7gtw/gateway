@@ -1,6 +1,6 @@
 import { test, expect } from "./audited.mjs";
-import { openManage } from "./row-menu.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { keySetting, openKeySettings } from "./row-menu.mjs";
+import { fixtures, revealHelp } from "./fixtures.mjs";
 import {
   keyCatalog,
   keySettings,
@@ -182,9 +182,11 @@ for (const width of [1440, 390])
     page,
   }) => {
     const state = await open(page, { width });
-    await openManage(page);
-    await page
-      .getByRole("button", { name: "Credentials", exact: true })
+    await keySetting(
+      await openKeySettings(page, state.key.alias),
+      "Credentials",
+    )
+      .getByRole("button", { name: "Edit", exact: true })
       .click();
     const manual = page.getByRole("region", {
       name: "Credential rotation",
@@ -213,7 +215,10 @@ for (const width of [1440, 390])
       .getByLabel("Scheduled credential duration", { exact: true })
       .fill("30d");
     await expect(
-      panel.getByText(/Starts at actual activation using the database clock/),
+      await revealHelp(
+        panel,
+        /Starts at actual activation using the database clock/,
+      ),
     ).toBeVisible();
     await panel
       .getByRole("button", {
@@ -267,8 +272,9 @@ test("staged processing cannot activate, but a scoped pending cancellation remai
   page,
 }) => {
   const state = await open(page, { scheduled: false, pending: true });
-  await openManage(page);
-  await page.getByRole("button", { name: "Credentials", exact: true }).click();
+  await keySetting(await openKeySettings(page, state.key.alias), "Credentials")
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   const panel = page.getByRole("region", {
     name: "Scheduled credential rotation",
     exact: true,
@@ -292,9 +298,11 @@ test("known-denied static metadata loses drafts and cannot rearm on remount", as
   page,
 }) => {
   const state = await open(page, { denyTags: true });
-  await openManage(page);
-  await page
-    .getByRole("button", { name: "Metadata tags", exact: true })
+  await keySetting(
+    await openKeySettings(page, state.key.alias),
+    "Metadata tags",
+  )
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   let panel = page.getByRole("region", {
     name: "Key metadata tags",
@@ -310,9 +318,11 @@ test("known-denied static metadata loses drafts and cannot rearm on remount", as
     panel.getByText(/reload the console to restore editing/),
   ).toBeVisible();
   await panel.getByRole("button", { name: "Close metadata tags" }).click();
-  await openManage(page);
-  await page
-    .getByRole("button", { name: "Metadata tags", exact: true })
+  await keySetting(
+    await openKeySettings(page, state.key.alias),
+    "Metadata tags",
+  )
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   panel = page.getByRole("region", { name: "Key metadata tags", exact: true });
   await expect(
@@ -327,8 +337,9 @@ test("an abandoned prepare response cannot restore its one-time handoff into a r
   page,
 }) => {
   const state = await open(page, { holdPrepare: true });
-  await openManage(page);
-  await page.getByRole("button", { name: "Credentials", exact: true }).click();
+  await keySetting(await openKeySettings(page, state.key.alias), "Credentials")
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   let panel = page.getByRole("region", {
     name: "Scheduled credential rotation",
     exact: true,
@@ -344,8 +355,9 @@ test("an abandoned prepare response cannot restore its one-time handoff into a r
     .getByRole("button", { name: "Close credentials", exact: true })
     .click();
   await state.release();
-  await openManage(page);
-  await page.getByRole("button", { name: "Credentials", exact: true }).click();
+  await keySetting(await openKeySettings(page, state.key.alias), "Credentials")
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   panel = page.getByRole("region", {
     name: "Scheduled credential rotation",
     exact: true,
@@ -364,11 +376,10 @@ test("malformed applicable policy keeps basic Never rotation and historical canc
   page,
 }) => {
   const state = await open(page, { malformedPolicy: true, pending: true });
-  await expect(
-    page.getByText(/Prospective key policy is unavailable/),
-  ).toBeVisible();
-  await openManage(page);
-  await page.getByRole("button", { name: "Credentials", exact: true }).click();
+  await expect(page.getByText(/Key policy is unavailable/)).toBeVisible();
+  await keySetting(await openKeySettings(page, state.key.alias), "Credentials")
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   const manual = page.getByRole("region", {
     name: "Credential rotation",
     exact: true,
@@ -400,9 +411,11 @@ test("malformed applicable policy keeps basic Never rotation and historical canc
   await page
     .getByRole("button", { name: "Close credentials", exact: true })
     .click();
-  await openManage(page);
-  await page
-    .getByRole("button", { name: "Metadata tags", exact: true })
+  await keySetting(
+    await openKeySettings(page, state.key.alias),
+    "Metadata tags",
+  )
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Save metadata tags", exact: true }),

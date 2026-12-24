@@ -70,12 +70,17 @@ func inventoryOrderSQL(kind string, f InventoryFilter) string {
 		column = name
 	case "id":
 		column = "id"
+	case "updated_at":
+		column = "updated_at"
 	}
 	direction := " DESC"
 	if f.Order == "asc" {
 		direction = " ASC"
 	}
 	order := " ORDER BY " + prefix + column + direction
+	if column == "updated_at" {
+		order += " NULLS LAST"
+	}
 	if column != "id" {
 		order += "," + prefix + "id" + direction
 	}
@@ -86,7 +91,7 @@ const teamInventoryWhere = ` WHERE ($1::text[] IS NULL OR t.id=ANY($1))
  AND ($2::text='' OR t.id=$2)
  AND ($3::text='%%' OR t.id ILIKE $3 ESCAPE '\' OR t.name ILIKE $3 ESCAPE '\')
  AND (CASE WHEN $4::text='deleted' THEN t.deleted_at IS NOT NULL ELSE t.deleted_at IS NULL END)
- AND ($5::text='' OR t.source=$5)`
+ AND ($5::text='' OR t.source=$5) AND ($6='' OR t.organization_id=$6)`
 
 // ListTeamInventory filters authorized memberships before count and page. nil
 // scope means a previously authorized global caller; an empty slice sees none.
@@ -95,11 +100,11 @@ func (s *Store) ListTeamInventory(ctx context.Context, f InventoryFilter, teamID
 		return InventoryPage[TeamInventoryItem]{}, err
 	}
 	return inventoryRead(ctx, s, f, func(tx pgx.Tx, p *InventoryPage[TeamInventoryItem]) error {
-		args := []any{teamIDs, f.TeamID, inventorySearch(f.Search), f.Status, f.Source}
+		args := []any{teamIDs, f.TeamID, inventorySearch(f.Search), f.Status, f.Source, f.OrganizationID}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM gateway_teams t`+teamInventoryWhere, args...).Scan(&p.Total); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT t.id,t.name,t.source,t.version,t.created_at,t.deleted_at,t.organization_id,t.require_end_user,t.required_tags FROM gateway_teams t`+teamInventoryWhere+inventoryOrderSQL("teams", f)+` LIMIT $6 OFFSET $7`, append(args, f.Limit, f.Offset)...)
+		rows, err := tx.Query(ctx, `SELECT t.id,t.name,t.source,t.version,t.created_at,t.deleted_at,t.organization_id,t.require_end_user,t.required_tags FROM gateway_teams t`+teamInventoryWhere+inventoryOrderSQL("teams", f)+` LIMIT $7 OFFSET $8`, append(args, f.Limit, f.Offset)...)
 		if err != nil {
 			return err
 		}
@@ -131,18 +136,23 @@ const keyInventoryWhere = ` WHERE ($1::text[] IS NULL OR k.team_id=ANY($1))
  WHEN 'revoked' THEN k.deleted_at IS NULL AND k.revoked_at IS NOT NULL
  WHEN 'expired' THEN k.deleted_at IS NULL AND k.revoked_at IS NULL AND k.expires_at<=now()
  ELSE k.deleted_at IS NULL END)
- AND ($5::text='' OR k.kind=$5)`
+ AND ($5::text='' OR k.kind=$5)
+ AND ($6='' OR own.organization_id=$6)
+ AND ($7='' OR own.project_ref=$7)
+ AND ($8='' OR k.owner_id=$8)
+ AND ($9='' OR k.created_by=$9)
+ AND ($10='' OR own.organization_id=$10)`
 
 func (s *Store) ListManagedKeyInventory(ctx context.Context, f InventoryFilter, teamIDs []string) (InventoryPage[KeyInventoryItem], error) {
 	if err := ValidateInventoryFilter("keys", f); err != nil {
 		return InventoryPage[KeyInventoryItem]{}, err
 	}
 	return inventoryRead(ctx, s, f, func(tx pgx.Tx, p *InventoryPage[KeyInventoryItem]) error {
-		args := []any{teamIDs, f.TeamID, inventorySearch(f.Search), f.Status, f.Kind}
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM gateway_managed_keys k`+keyInventoryWhere, args...).Scan(&p.Total); err != nil {
+		args := []any{teamIDs, f.TeamID, inventorySearch(f.Search), f.Status, f.Kind, f.OrganizationID, f.ProjectID, f.OwnerID, f.CreatedBy, organizationScope(ctx)}
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM gateway_managed_keys k JOIN gateway_key_ownership own ON own.key_id=k.id AND own.key_team_id=k.team_id`+keyInventoryWhere, args...).Scan(&p.Total); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT k.id,k.alias,k.kind,k.principal,k.team_id,k.allowed_models,k.scopes,k.created_at,k.expires_at,k.revoked_at,k.deleted_at,CASE WHEN k.deleted_at IS NOT NULL THEN 'deleted' WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.disabled_at IS NOT NULL THEN 'disabled' WHEN k.expires_at<=now() THEN 'expired' ELSE 'active' END,coalesce(k.owner_kind,''),coalesce(k.owner_id,''),k.owner_version,k.require_end_user,k.required_tags,k.require_version,k.allowed_source_cidrs,k.source_cidr_version FROM gateway_managed_keys k`+keyInventoryWhere+inventoryOrderSQL("keys", f)+` LIMIT $6 OFFSET $7`, append(args, f.Limit, f.Offset)...)
+		rows, err := tx.Query(ctx, `SELECT k.id,k.alias,k.kind,k.principal,k.team_id,k.allowed_models,k.scopes,k.created_at,k.updated_at,k.expires_at,k.revoked_at,k.deleted_at,CASE WHEN k.deleted_at IS NOT NULL THEN 'deleted' WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.disabled_at IS NOT NULL THEN 'disabled' WHEN k.expires_at<=now() THEN 'expired' ELSE 'active' END,coalesce(k.owner_kind,''),coalesce(k.owner_id,''),k.owner_version,k.require_end_user,k.required_tags,k.require_version,k.allowed_source_cidrs,k.source_cidr_version,k.created_by,k.reason,k.tags,k.tags_version,`+keyOwnershipColumns+` FROM gateway_managed_keys k JOIN gateway_key_ownership own ON own.key_id=k.id AND own.key_team_id=k.team_id`+keyInventoryWhere+inventoryOrderSQL("keys", f)+` LIMIT $11 OFFSET $12`, append(args, f.Limit, f.Offset)...)
 		if err != nil {
 			return err
 		}
@@ -152,7 +162,7 @@ func (s *Store) ListManagedKeyInventory(ctx context.Context, f InventoryFilter, 
 			var ownerKind, ownerID string
 			var requireEndUser bool
 			var requiredTags []string
-			if err := rows.Scan(&v.ID, &v.Alias, &v.Kind, &v.Principal, &v.Team, &v.AllowedModels, &v.Scopes, &v.CreatedAt, &v.ExpiresAt, &v.RevokedAt, &v.DeletedAt, &v.Status, &ownerKind, &ownerID, &v.OwnerVersion, &requireEndUser, &requiredTags, &v.RequireVersion, &v.AllowedSourceCIDRs, &v.SourceCIDRVersion); err != nil {
+			if err := rows.Scan(append([]any{&v.ID, &v.Alias, &v.Kind, &v.Principal, &v.Team, &v.AllowedModels, &v.Scopes, &v.CreatedAt, &v.UpdatedAt, &v.ExpiresAt, &v.RevokedAt, &v.DeletedAt, &v.Status, &ownerKind, &ownerID, &v.OwnerVersion, &requireEndUser, &requiredTags, &v.RequireVersion, &v.AllowedSourceCIDRs, &v.SourceCIDRVersion, &v.CreatedBy, &v.Reason, &v.Tags, &v.TagsVersion}, keyOwnershipTargets(&v.ManagedKey)...)...); err != nil {
 				return err
 			}
 			v.AllowedSourceCIDRs, err = config.NormalizeSourceCIDRs(v.AllowedSourceCIDRs)

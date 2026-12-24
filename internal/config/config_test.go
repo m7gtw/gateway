@@ -3,12 +3,80 @@ package config
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"testing"
 )
 
+// fixtureValidationDatabase supplies a URL for config loaders that never dial it.
+func fixtureValidationDatabase(t *testing.T) {
+	t.Helper()
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://example.invalid/validation")
+}
+
+// fixtureKeys declares the platform team through its bootstrap keys, the
+// same declaration used to seed the team directory at startup.
+func fixtureKeys(keys ...Key) []Key {
+	for i := range keys {
+		if keys[i].Team == "" {
+			keys[i].Team = "platform"
+		}
+	}
+	return keys
+}
+
+func TestValidateEmptyInferenceConfiguration(t *testing.T) {
+	t.Setenv("TEST_EMPTY_CONFIGURATION_DATABASE", "postgres://localhost/gateway")
+	t.Setenv("TEST_EMPTY_CONFIGURATION_ENCRYPTION", strings.Repeat("a1", 32))
+	adminHash := sha256.Sum256([]byte("empty configuration test admin"))
+	t.Setenv("TEST_EMPTY_CONFIGURATION_ADMIN", hex.EncodeToString(adminHash[:]))
+	t.Setenv("TEST_EMPTY_CONFIGURATION_SESSION", strings.Repeat("ab", 24))
+	t.Setenv("TEST_EMPTY_CONFIGURATION_PROVIDER", "synthetic")
+	for _, tc := range []struct {
+		name                        string
+		providerManagement, aliases bool
+		withProvider                bool
+		want                        string
+	}{
+		{name: "both enabled", providerManagement: true, aliases: true},
+		{name: "both disabled", want: "features.provider_management and features.admin_model_editor"},
+		{name: "only provider management", providerManagement: true, want: "features.admin_model_editor"},
+		{name: "only alias management", aliases: true, want: "features.provider_management"},
+		{name: "provider already declared", withProvider: true, aliases: true},
+		{name: "provider declared without alias management", withProvider: true, providerManagement: true, want: "models are required unless features.admin_model_editor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Config{
+				Version: 1,
+				Features: map[string]bool{
+					"ui":                  true,
+					"provider_management": tc.providerManagement,
+					"admin_model_editor":  tc.aliases,
+				},
+				Storage: Storage{
+					DatabaseURLEnv:           "TEST_EMPTY_CONFIGURATION_DATABASE",
+					ProviderEncryptionKeyEnv: "TEST_EMPTY_CONFIGURATION_ENCRYPTION",
+				},
+				Admin: Admin{
+					TokenSHA256Env: "TEST_EMPTY_CONFIGURATION_ADMIN",
+					SessionKeyEnv:  "TEST_EMPTY_CONFIGURATION_SESSION",
+				},
+			}
+			if tc.withProvider {
+				c.Providers = []Provider{{ID: "example", Protocol: "openai", BaseURL: "https://example.test/v1", APIKeyEnv: "TEST_EMPTY_CONFIGURATION_PROVIDER"}}
+			}
+			for _, validate := range []func() error{c.Validate, c.ValidateCandidate} {
+				err := validate()
+				if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+					t.Fatalf("validation error = %v, want %q", err, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestValidateRejectsUnknownModelAndMissingSecret(t *testing.T) {
 	h := sha256.Sum256([]byte("a-long-random-token"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"missing"}}}, Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_MISSING_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "model"}}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"missing"}}), Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_MISSING_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "model"}}}}}
 	if err := c.Validate(); err == nil {
 		t.Fatal("expected missing provider secret")
 	}
@@ -19,6 +87,10 @@ func TestValidateRejectsUnknownModelAndMissingSecret(t *testing.T) {
 	c.Keys[0].AllowedModels = []string{"known"}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
+	}
+	c.Keys[0].Team = ""
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "keys[0].team is required") {
+		t.Fatalf("missing bootstrap key team: %v", err)
 	}
 	c.Keys[0].Team = " platform "
 	if err := c.Validate(); err == nil {
@@ -61,7 +133,7 @@ func TestManualPriceBookValidatesExactSourceAndDecimalRates(t *testing.T) {
 	c := &Config{
 		Version:   1,
 		Features:  map[string]bool{"manual_price_catalog": true},
-		Keys:      []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"public"}}},
+		Keys:      fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"public"}}),
 		Providers: []Provider{{ID: "deepinfra", Protocol: "openai", BaseURL: "https://api.deepinfra.com/v1/openai", APIKeyEnv: "TEST_PRICE_PROVIDER_KEY"}},
 		Models:    []Model{{ID: "public", Targets: []Target{{Provider: "deepinfra", Model: "lab/open-model"}}}},
 		PriceBook: []ManualPrice{{ProviderID: "deepinfra", ModelID: "lab/open-model", InputPerMillion: "0.10", OutputPerMillion: "0.35", EffectiveFrom: "2026-10-23T00:00:00Z", SourceURL: "https://deepinfra.com/models/lab/open-model"}},
@@ -146,7 +218,7 @@ func TestTeamPolicyValidationRejectsImplicitAccess(t *testing.T) {
 func TestCapabilityRequiresExplicitSafePath(t *testing.T) {
 	t.Setenv("TEST_PROVIDER_KEY", "secret")
 	h := sha256.Sum256([]byte("a-long-random-token"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"reranker"}}}, Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, Models: []Model{{ID: "reranker", Capabilities: []string{"rerank"}, Targets: []Target{{Provider: "p", Model: "native"}}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"reranker"}}), Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, Models: []Model{{ID: "reranker", Capabilities: []string{"rerank"}, Targets: []Target{{Provider: "p", Model: "native"}}}}}
 	if err := c.Validate(); err == nil {
 		t.Fatal("expected missing custom path rejection")
 	}
@@ -163,7 +235,7 @@ func TestCapabilityRequiresExplicitSafePath(t *testing.T) {
 func TestMCPScopesRejectInvalidTeamAndDuplicates(t *testing.T) {
 	t.Setenv("TEST_PROVIDER_KEY", "secret")
 	h := sha256.Sum256([]byte("a-long-random-token"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}}, Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}}, MCP: []MCPServer{{ID: "knowledge", Name: "Knowledge base", Transport: "streamable_http", URL: "https://example.org/mcp", Scopes: []string{"team:"}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}), Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}}, MCP: []MCPServer{{ID: "knowledge", Name: "Knowledge base", Transport: "streamable_http", URL: "https://example.org/mcp", Scopes: []string{"team:"}}}}
 	if err := c.Validate(); err == nil {
 		t.Fatal("empty team scope accepted")
 	}
@@ -180,7 +252,7 @@ func TestMCPScopesRejectInvalidTeamAndDuplicates(t *testing.T) {
 func TestAnthropicProtocolAllowsLatentProviderAndChecksNativeCapability(t *testing.T) {
 	t.Setenv("TEST_ANTHROPIC_KEY", "secret")
 	h := sha256.Sum256([]byte("client-secret"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}}, Providers: []Provider{{ID: "anthropic", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKeyEnv: "TEST_ANTHROPIC_KEY", APIVersion: "2023-06-01"}}, Models: []Model{{ID: "native", Capabilities: []string{"messages"}, Targets: []Target{{Provider: "anthropic", Model: "claude-test"}}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}), Providers: []Provider{{ID: "anthropic", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKeyEnv: "TEST_ANTHROPIC_KEY", APIVersion: "2023-06-01"}}, Models: []Model{{ID: "native", Capabilities: []string{"messages"}, Targets: []Target{{Provider: "anthropic", Model: "claude-test"}}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal("configured provider should be valid while its route flag is disabled:", err)
 	}
@@ -216,7 +288,7 @@ func TestAnthropicProtocolAllowsLatentProviderAndChecksNativeCapability(t *testi
 func TestGeminiProtocolAllowsLatentProviderAndChecksSafeNativeTarget(t *testing.T) {
 	t.Setenv("TEST_GEMINI_KEY", "secret")
 	h := sha256.Sum256([]byte("client-secret"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}}, Providers: []Provider{{ID: "gemini", Protocol: "gemini", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIKeyEnv: "TEST_GEMINI_KEY"}}, Models: []Model{{ID: "native", Capabilities: []string{"generate_content"}, Targets: []Target{{Provider: "gemini", Model: "gemini-2.5-flash"}}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}), Providers: []Provider{{ID: "gemini", Protocol: "gemini", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIKeyEnv: "TEST_GEMINI_KEY"}}, Models: []Model{{ID: "native", Capabilities: []string{"generate_content"}, Targets: []Target{{Provider: "gemini", Model: "gemini-2.5-flash"}}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal("configured provider should be valid while its route flag is disabled:", err)
 	}
@@ -251,7 +323,7 @@ func TestGeminiProtocolAllowsLatentProviderAndChecksSafeNativeTarget(t *testing.
 func TestSystemOneProtocolsAllowLatentProviderAndCheckCompatibleTarget(t *testing.T) {
 	t.Setenv("TEST_SYSTEMONE_KEY", "secret")
 	h := sha256.Sum256([]byte("client-secret"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}}, Providers: []Provider{{ID: "typesafe", Protocol: "systemone", BaseURL: "https://api.typesafe.ai/v1", APIKeyEnv: "TEST_SYSTEMONE_KEY"}}, Models: []Model{{ID: "native", Capabilities: []string{"systemone"}, Targets: []Target{{Provider: "typesafe", Model: "jev"}}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}), Providers: []Provider{{ID: "typesafe", Protocol: "systemone", BaseURL: "https://api.typesafe.ai/v1", APIKeyEnv: "TEST_SYSTEMONE_KEY"}}, Models: []Model{{ID: "native", Capabilities: []string{"systemone"}, Targets: []Target{{Provider: "typesafe", Model: "jev"}}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal("configured provider should be valid while its route flag is disabled:", err)
 	}
@@ -292,7 +364,7 @@ func TestSystemOneProtocolsAllowLatentProviderAndCheckCompatibleTarget(t *testin
 func TestResponsesCapabilityAllowsLatentModelAndChecksOpenAIProtocol(t *testing.T) {
 	t.Setenv("TEST_RESPONSES_KEY", "secret")
 	h := sha256.Sum256([]byte("client-secret"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}}, Providers: []Provider{{ID: "openai", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKeyEnv: "TEST_RESPONSES_KEY"}}, Models: []Model{{ID: "native", Capabilities: []string{"chat", "responses"}, Targets: []Target{{Provider: "openai", Model: "gpt-test"}}}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"native"}}), Providers: []Provider{{ID: "openai", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKeyEnv: "TEST_RESPONSES_KEY"}}, Models: []Model{{ID: "native", Capabilities: []string{"chat", "responses"}, Targets: []Target{{Provider: "openai", Model: "gpt-test"}}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal("configured model should be valid while its route flag is disabled:", err)
 	}
@@ -310,7 +382,7 @@ func TestResponsesCapabilityAllowsLatentModelAndChecksOpenAIProtocol(t *testing.
 func TestRatePolicyValidationRejectsDuplicateAndInvalidLimits(t *testing.T) {
 	t.Setenv("TEST_RATE_PROVIDER_KEY", "secret")
 	h := sha256.Sum256([]byte("client-secret"))
-	c := &Config{Version: 1, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}}, Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_RATE_PROVIDER_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}}, RatePolicies: []RatePolicy{{ID: "team_rpm", Subject: "team", SubjectID: "platform", RPM: 100}}}
+	c := &Config{Version: 1, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}), Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_RATE_PROVIDER_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}}, RatePolicies: []RatePolicy{{ID: "team_rpm", Subject: "team", SubjectID: "platform", RPM: 100}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +434,7 @@ func TestCatalogOnboardingRequiresDiscoveryAndModelEditor(t *testing.T) {
 		Admin:     Admin{TokenSHA256Env: "TEST_CATALOG_ADMIN_HASH", SessionKeyEnv: "TEST_CATALOG_SESSION_KEY"},
 		Storage:   Storage{DatabaseURLEnv: "TEST_CATALOG_DATABASE_URL"},
 		Features:  map[string]bool{"ui": true, "catalog_onboarding": true},
-		Keys:      []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}},
+		Keys:      fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}),
 		Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_CATALOG_PROVIDER_KEY"}},
 		Models:    []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}},
 	}
@@ -401,7 +473,7 @@ func TestAdminViewerRequiresDistinctCredentialAndUI(t *testing.T) {
 		Version:   1,
 		Features:  map[string]bool{"admin_viewer": true},
 		Admin:     Admin{TokenSHA256Env: "TEST_VIEWER_ADMIN_HASH", ViewerSHA256Env: "TEST_VIEWER_TOKEN_HASH", SessionKeyEnv: "TEST_VIEWER_SESSION_KEY"},
-		Keys:      []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}},
+		Keys:      fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}),
 		Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_VIEWER_PROVIDER_KEY"}},
 		Models:    []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}},
 	}
@@ -427,7 +499,7 @@ func TestAdminViewerRequiresDistinctCredentialAndUI(t *testing.T) {
 
 func TestConsoleUsersRequiresUIAndDatabaseAtStartup(t *testing.T) {
 	h := sha256.Sum256([]byte("client-secret"))
-	c := &Config{Version: 1, Features: map[string]bool{"console_users": true}, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}}, Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_CONSOLE_PROVIDER_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}}}
+	c := &Config{Version: 1, Features: map[string]bool{"console_users": true}, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"known"}}), Providers: []Provider{{ID: "p", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_CONSOLE_PROVIDER_KEY"}}, Models: []Model{{ID: "known", Targets: []Target{{Provider: "p", Model: "upstream"}}}}}
 	t.Setenv("TEST_CONSOLE_PROVIDER_KEY", "secret")
 	if err := c.Validate(); err == nil {
 		t.Fatal("console users accepted without UI")

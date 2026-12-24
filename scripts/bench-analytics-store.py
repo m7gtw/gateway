@@ -571,7 +571,7 @@ def cmd_setup(args):
 listen: "127.0.0.1:0"
 features: {chat_completions: true, usage_analytics: true, analytics_rollups: true, end_user_tracking: true, request_timing: true, usage_tags: true, ui: false, console_users: false}
 storage: {database_url_env: BENCH_DATABASE_URL, provider_encryption_key_env: BENCH_PROVIDER_KEY}
-keys: [{id: bench, principal: bench, kind: service_account, sha256_env: BENCH_KEY_SHA256, allowed_models: [m], scopes: ["route:*"]}]
+keys: [{id: bench, team: platform, principal: bench, kind: service_account, sha256_env: BENCH_KEY_SHA256, allowed_models: [m], scopes: ["route:*"]}]
 providers: [{id: p, protocol: openai, base_url: "http://127.0.0.1:9/v1", api_key_env: BENCH_UPSTREAM}]
 models: [{id: m, targets: [{provider: p, model: m}]}]
 """)

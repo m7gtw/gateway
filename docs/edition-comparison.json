@@ -1,8 +1,8 @@
 {
  "generated_by": "scripts/render-feature-flags.py from the flag catalog, docs/edition-capabilities.json and docs/edition-plans.json; do not edit",
- "intro": "Both editions are the same binary. Of its 490 feature flags, 406 are in both and 84 are Enterprise only, turned on by a licence key. Grouped into 62 capabilities: 38 in both, 4 with Enterprise options, 20 Enterprise only.",
- "features": 490,
- "community": 406,
+ "intro": "Both editions are the same binary. Of its 493 feature flags, 409 are in both and 84 are Enterprise only, turned on by a licence key. Grouped into 63 capabilities: 39 in both, 4 with Enterprise options, 20 Enterprise only.",
+ "features": 493,
+ "community": 409,
  "enterprise_only": 84,
  "plans": {
   "community": {
@@ -185,7 +185,7 @@
    }
   ]
  },
- "capabilities": 62,
+ "capabilities": 63,
  "groups": [
   {
    "name": "Inference",
@@ -406,7 +406,7 @@
      "label": "Cost valuation and savings",
      "href": "usage-valuation.md",
      "edition": "community",
-     "flags": 9,
+     "flags": 10,
      "enterprise_flags": []
     },
     {
@@ -480,6 +480,13 @@
      "href": "alert-rules.md",
      "edition": "community",
      "flags": 7,
+     "enterprise_flags": []
+    },
+    {
+     "label": "Event webhooks",
+     "href": "alerting.md",
+     "edition": "community",
+     "flags": 1,
      "enterprise_flags": []
     },
     {
@@ -568,7 +575,7 @@
      "label": "Playground",
      "href": "playground.md",
      "edition": "community",
-     "flags": 19,
+     "flags": 20,
      "enterprise_flags": []
     },
     {

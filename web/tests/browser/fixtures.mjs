@@ -1,4 +1,245 @@
+import { expect } from "@playwright/test";
+import { openRowMenu } from "./row-menu.mjs";
+
+export async function navigateRail(page, label) {
+  const rail = page.locator(".sidebar nav");
+  const toggle = page.getByRole("button", {
+    name: "Open navigation",
+    exact: true,
+  });
+  const drawer = await toggle.isVisible();
+  if (drawer && (await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
+  await rail.getByRole("button", { name: label, exact: true }).click();
+  // The phone drawer hides its entries after navigation. Read the active
+  // page after it closes, even if the exit transition has already ended.
+  if (drawer) await expect(rail).toBeHidden();
+  await expect(
+    rail.getByRole("button", { name: label, exact: true, includeHidden: true }),
+  ).toHaveAttribute("aria-current", "page");
+}
+
+// The control's hit target stays constant as the desktop typography scales.
+export function controlHeight(page) {
+  return page.evaluate(() => (innerWidth <= 850 ? 44 : 36));
+}
+
+export function remInPixels(page, units) {
+  return page.evaluate(
+    (amount) =>
+      Math.floor(
+        64 *
+          amount *
+          parseFloat(getComputedStyle(document.documentElement).fontSize),
+      ) / 64,
+    units,
+  );
+}
+
 // Synthetic metadata only. Browser tests never use operator credentials or public provider APIs.
+export async function openFold(scope, name) {
+  const title = JSON.stringify(name);
+  // A summary title can span several text nodes, or carry a separate hint.
+  const fullTitle = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const summary = scope
+    .locator("summary")
+    .filter({ hasText: new RegExp(`^\\s*${fullTitle}\\s*$`) })
+    .or(
+      scope.locator(
+        `summary:text-is(${title}), summary:has(:text-is(${title}))`,
+      ),
+    );
+  await expect(summary).toHaveCount(1);
+  await revealFolds(summary);
+  return summary.locator("xpath=..");
+}
+
+export async function openFilterPanel(page, label) {
+  const form = page.getByRole("form", { name: label, exact: true });
+  const toggle = form.getByRole("button", { name: /^(Show|Hide) filters$/ });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return form;
+}
+
+async function revealFolds(target) {
+  const ancestors = target.locator("xpath=ancestor::details");
+  // Playwright returns matches in document order. Open from the outside in.
+  for (const fold of await ancestors.all()) {
+    if ((await fold.getAttribute("open")) !== null) continue;
+    await fold.locator("xpath=./summary[1]").click();
+    await expect(fold).toHaveJSProperty("open", true);
+  }
+}
+
+export async function revealHelp(scope, copy) {
+  const tip = scope
+    .getByRole("tooltip", { includeHidden: true })
+    .filter({ hasText: copy });
+  const trigger = tip.locator("xpath=..").getByRole("button");
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+  return tip;
+}
+
+export async function expectSystemTypography(page) {
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const root = getComputedStyle(document.documentElement);
+    return {
+      embedded: document.fonts.size,
+      body: getComputedStyle(document.body).fontFamily,
+      display: getComputedStyle(document.querySelector(".content h1"))
+        .fontFamily,
+      mono: root.getPropertyValue("--font-mono"),
+    };
+  });
+  expect(fonts.embedded).toBe(0);
+  expect(fonts.body).toMatch(/^system-ui\b/);
+  expect(fonts.display).toMatch(/^system-ui\b/);
+  expect(fonts.mono.trim()).toMatch(/^ui-monospace\b/);
+}
+
+export async function selectStripTab(tablist, id) {
+  const selector = `[data-tab="${id}"]`;
+  const tab = tablist.locator(selector);
+  const clipped = await tab.evaluate((node) => {
+    const bounds = node.parentElement.getBoundingClientRect();
+    const item = node.getBoundingClientRect();
+    return item.left < bounds.left - 1 || item.right > bounds.right + 1;
+  });
+  if (clipped) {
+    const strip = tablist.locator("xpath=..");
+    const more = strip.getByRole("button", { name: "More", exact: true });
+    if ((await more.getAttribute("aria-expanded")) !== "true")
+      await more.click();
+    await strip.getByRole("menu").locator(selector).click();
+  } else {
+    await tab.click();
+  }
+  return tab;
+}
+
+export function openSettingsGroup(page, name) {
+  return openFold(page.locator("details.settings-group"), name);
+}
+
+export function openFlagGroup(page, name) {
+  return openFold(page.locator(".settings-panel .feature-group"), name);
+}
+
+// Reveal a specific flag in its journey group before invoking its action.
+export async function featureRow(page, label) {
+  const row = page.locator(".settings-panel .setting-row").filter({
+    has: page.getByText(label, { exact: true }),
+  });
+  await expect(row).toHaveCount(1);
+  await revealFolds(row);
+  return row;
+}
+
+// Help buttons explain captured values and have no write action.
+export function editableControls(scope) {
+  return scope.locator(
+    "button:not(.help-tip-button):visible, input, select, textarea",
+  );
+}
+
+export function openModelFold(page, name) {
+  return openFold(
+    page.getByRole("dialog").filter({ has: page.locator(".model-editor") }),
+    name,
+  );
+}
+
+export async function chooseRowAction(page, row, action) {
+  const menu = await openRowMenu(
+    page,
+    row.getByRole("button", { name: /^Manage\b/ }),
+  );
+  await menu.getByRole("button", { name: action, exact: true }).click();
+}
+
+export async function openRequestLogFilters(page) {
+  const form = await openFilterPanel(page, "Request log filters");
+  const toggle = form.getByRole("button", {
+    name: /^(More filters(?: · \d+ active)?|Fewer filters)$/,
+  });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return form;
+}
+
+// Inject a config response already observed by another synthetic console
+// session. This keeps the original mounted long enough to test draft and
+// in-flight response handling after its configuration changes.
+export function publishConsoleConfig(page, next) {
+  return page.evaluate((next) => {
+    const content = document.querySelector(".content");
+    const key = Object.keys(content).find((name) =>
+      name.startsWith("__reactFiber$"),
+    );
+    for (let fiber = content[key]; fiber; fiber = fiber.return) {
+      for (
+        let hook = fiber.memoizedState;
+        hook && typeof hook === "object";
+        hook = hook.next
+      ) {
+        const current = hook.memoizedState;
+        if (current?.features && current?.permissions && hook.queue?.dispatch) {
+          hook.queue.dispatch(next);
+          return;
+        }
+      }
+    }
+    throw new Error("Could not find the mounted console configuration");
+  }, next);
+}
+
+export async function removeProviderInOtherTab(page, id) {
+  const other = await page.context().newPage();
+  try {
+    await other.goto("/ui/#/providers");
+    other.once("dialog", (confirmation) => confirmation.accept());
+    const deleted = other.waitForResponse(
+      (response) =>
+        response.request().method() === "DELETE" &&
+        new URL(response.url()).pathname.endsWith(
+          "/providers/" + encodeURIComponent(id),
+        ),
+    );
+    await chooseRowAction(other, providerRow(other, id), "Remove");
+    await deleted;
+  } finally {
+    await other.close();
+  }
+  await page
+    .getByRole("dialog", { name: /^Edit .+$/ })
+    .getByRole("button", {
+      name: "Refresh provider configuration",
+      exact: true,
+    })
+    .click();
+}
+
+export function providerRow(page, id) {
+  return page.locator(".provider-item").filter({
+    has: page.locator(".provider-item-title").getByText(id, { exact: true }),
+  });
+}
+
+export function modelRow(page, alias) {
+  return page.locator(".model-row").filter({
+    has: page.locator(".model-row-name").getByText(alias, { exact: true }),
+  });
+}
+
+export function editModel(page, alias = "chat-default") {
+  return chooseRowAction(page, modelRow(page, alias), "Edit routing");
+}
 const now = "2026-10-23T15:00:00Z";
 const flags =
   `identity_ownership skill_registry skill_management identity_details request_log_columns playground analytics_export key_rotation stream_usage weighted_routing destination_limits price_book_management automatic_price_catalog circuit_breaker chat_completions embeddings image_generation audio_speech audio_transcriptions video_generation rerank openai_decisions moderations feature_management admin_viewer console_users team_scoped_console team_admin_console team_policy_enforcement team_policy_management rate_limits rate_policy_management mcp_registry mcp_management otlp_logs otlp_traces ui usage_analytics analytics_comparison analytics_status_breakdown request_logs request_log_status_code request_log_export audit_explorer audit_export admin_model_editor anthropic_messages gemini_generate_content openai_responses systemone_decisions provider_management provider_catalog external_model_catalog manual_price_catalog authenticated_provider_catalog provider_model_discovery auto_routing routing_strategies a2a_agents tag_routing semantic_fallbacks semantic_cache responses_lifecycle conversations realtime_client_secrets catalog_onboarding api_access_catalog identity_management key_deletion team_management team_deletion endpoint_catalog metrics_endpoint fine_tuning containers evals_public_api`.split(
@@ -403,6 +644,24 @@ const cacheBackend = {
   },
   note: "Connection checks run on the replica that receives the change.",
 };
+const realtimePolicy = {
+  version: config.version,
+  override: null,
+  effective: {
+    max_session: "30m0s",
+    max_sessions_per_key: 100,
+    key_session_limits: {},
+    default_max_output_tokens: 4096,
+  },
+  sources: {
+    max_session: "yaml",
+    max_sessions_per_key: "default",
+    key_session_limits: "default",
+    default_max_output_tokens: "default",
+  },
+  restart_required: false,
+  applies_to: "new_sessions",
+};
 // The mcp_execution block of GET /config as the gateway serves it:
 // effective defaults, no trust. A spec overrides the blocks it exercises.
 const mcpExecution = {
@@ -452,6 +711,7 @@ const mcpExecution = {
 export const fixtures = {
   mcpExecution,
   cacheBackend,
+  realtimePolicy,
   workloads,
   config,
   keys,

@@ -40,7 +40,7 @@ func TestModelHubPublicationValidationAndOwnership(t *testing.T) {
 	if strings.Contains(string(raw), `"hub"`) {
 		t.Fatal("absent metadata changed legacy JSON")
 	}
-	if (&Config{}).FeatureOn("public_model_hub") || !KnownFeature("public_model_hub") || !RuntimeMutableFeature("public_model_hub") {
+	if !(&Config{}).FeatureOn("public_model_hub") || !KnownFeature("public_model_hub") || !RuntimeMutableFeature("public_model_hub") {
 		t.Fatal("public hub default/flag")
 	}
 	if ValidateFeaturePlanCatalog() != nil || TenantPlanFeature("public_model_hub") {

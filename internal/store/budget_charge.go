@@ -32,6 +32,8 @@ const budgetChargeUnits = `(CASE WHEN bq.id IS NULL OR bq.rate IS NULL THEN NULL
 const budgetHeldUnits = `(CASE WHEN bq.rate IS NOT NULL AND bcr.amount_units IS NULL AND bq.state IN ('reserved','unknown') THEN bq.reserved_units END)`
 
 // budgetChargeState names the budget side of one event.
+const estimatedBudgetCharge = `(bq.state='settled' AND bcr.amount_units IS NULL AND bq.rate IS NOT NULL AND (coalesce(bq.rate->>'estimated','false')='true' OR (bq.input_tokens IS NULL AND bq.output_tokens IS NULL)))`
+
 const budgetChargeState = `(CASE WHEN e.quota_reservation_id IS NULL THEN 'unlinked' WHEN bq.id IS NULL THEN 'archived' WHEN bq.rate IS NULL THEN 'tokens_only' WHEN bcr.amount_units IS NOT NULL THEN 'reconciled' WHEN bq.state IN ('reserved','unknown') THEN 'held' ELSE bq.state END)`
 
 // BudgetCharge is the budget side of one usage event.
@@ -48,6 +50,7 @@ type BudgetCharge struct {
 	// HeldUSD is what a held reservation keeps charged.
 	AmountUSD *string `json:"amount_usd"`
 	HeldUSD   *string `json:"held_usd,omitempty"`
+	Estimated bool    `json:"estimated,omitempty"`
 }
 
 func budgetChargeOf(state string, known, held *int64) *BudgetCharge {
@@ -88,8 +91,10 @@ type ChargeConsistencyWindow struct {
 	Archived   int64 `json:"archived"`
 	TokensOnly int64 `json:"tokens_only"`
 	// Sums over the events where both sides are known.
-	EstimatedUSD     string `json:"estimated_usd"`
-	BudgetChargedUSD string `json:"budget_charged_usd"`
+	EstimatedUSD         string  `json:"estimated_usd"`
+	BudgetChargedUSD     string  `json:"budget_charged_usd"`
+	EstimatedShare       *string `json:"estimated_share"`
+	BudgetEstimatedShare *string `json:"budget_estimated_share"`
 }
 
 // ChargeConsistencyReason counts a valuation reason of the events whose
@@ -113,7 +118,7 @@ type ChargeConsistencyReport struct {
 }
 
 // chargeConsistencyEvents classifies every authorized event once.
-var chargeConsistencyEvents = `WITH c AS (SELECT e.occurred_at AS at,e.quota_reservation_id IS NULL AS unlinked,(e.quota_reservation_id IS NOT NULL AND bq.id IS NULL) AS archived,(bq.id IS NOT NULL AND bq.rate IS NULL) AS tokens_only,(bq.id IS NOT NULL AND bq.rate IS NOT NULL) AS linked,` + budgetChargeUnits + ` AS bu,` + budgetHeldUnits + ` IS NOT NULL AS held,bcr.amount_units IS NOT NULL AS reconciled,CASE WHEN v.state='known' THEN v.amount_usd END AS est,coalesce(v.amount_usd<>coalesce(v.input_amount_usd,0)+coalesce(v.output_amount_usd,0),false) AS adjusted,coalesce(v.reason,'valuation_not_recorded') AS vreason FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id` + budgetChargeJoin + `WHERE ` + whereValuation + `) `
+var chargeConsistencyEvents = `WITH c AS (SELECT e.occurred_at AS at,e.quota_reservation_id IS NULL AS unlinked,(e.quota_reservation_id IS NOT NULL AND bq.id IS NULL) AS archived,(bq.id IS NOT NULL AND bq.rate IS NULL) AS tokens_only,(bq.id IS NOT NULL AND bq.rate IS NOT NULL) AS linked,` + budgetChargeUnits + ` AS bu,` + budgetHeldUnits + ` IS NOT NULL AS held,bcr.amount_units IS NOT NULL AS reconciled,coalesce(v.state='estimated',false) AS estimated, ` + estimatedBudgetCharge + ` AS budget_estimated,CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd END AS est,coalesce(v.amount_usd<>coalesce(v.input_amount_usd,0)+coalesce(v.output_amount_usd,0),false) AS adjusted,coalesce(v.reason,'valuation_not_recorded') AS vreason FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id` + budgetChargeJoin + `WHERE ` + whereValuation + `) `
 
 const chargeConsistencyAggregate = `count(*),count(*) FILTER (WHERE linked),
 count(*) FILTER (WHERE bu IS NOT NULL AND est IS NOT NULL AND abs(est*1000000000000-bu)<=$11),
@@ -125,10 +130,12 @@ count(*) FILTER (WHERE held AND est IS NOT NULL),
 count(*) FILTER (WHERE held AND est IS NULL),
 count(*) FILTER (WHERE unlinked),count(*) FILTER (WHERE archived),count(*) FILTER (WHERE tokens_only),
 coalesce(sum(est) FILTER (WHERE bu IS NOT NULL AND est IS NOT NULL),0)::text,
-coalesce(sum(bu) FILTER (WHERE bu IS NOT NULL AND est IS NOT NULL),0)::text FROM c`
+coalesce(sum(bu) FILTER (WHERE bu IS NOT NULL AND est IS NOT NULL),0)::text,
+(coalesce(sum(est) FILTER (WHERE estimated),0)/nullif(sum(est),0))::text,
+(coalesce(sum(bu) FILTER (WHERE budget_estimated),0)/nullif(sum(bu),0))::text FROM c`
 
 func scanConsistency(row pgx.Row, w *ChargeConsistencyWindow, start bool) error {
-	dest := []any{&w.Events, &w.Linked, &w.Consistent, &w.Reconciliation, &w.Margin, &w.Rate, &w.OnlyBudgetKnown, &w.OnlyEstimateKnown, &w.NeitherKnown, &w.Unlinked, &w.Archived, &w.TokensOnly, &w.EstimatedUSD, &w.BudgetChargedUSD}
+	dest := []any{&w.Events, &w.Linked, &w.Consistent, &w.Reconciliation, &w.Margin, &w.Rate, &w.OnlyBudgetKnown, &w.OnlyEstimateKnown, &w.NeitherKnown, &w.Unlinked, &w.Archived, &w.TokensOnly, &w.EstimatedUSD, &w.BudgetChargedUSD, &w.EstimatedShare, &w.BudgetEstimatedShare}
 	if start {
 		dest = append([]any{&w.Start}, dest...)
 	}
@@ -205,9 +212,10 @@ type BudgetChargeSummary struct {
 	// ChargedUSD sums the known budget charges (settled, reconciled,
 	// released); Charged counts them and Held counts the reservations
 	// still held (their reserved amount stays charged, not summed here).
-	ChargedUSD string `json:"charged_usd"`
-	Charged    int64  `json:"charged"`
-	Held       int64  `json:"held"`
+	ChargedUSD     string  `json:"charged_usd"`
+	Charged        int64   `json:"charged"`
+	Held           int64   `json:"held"`
+	EstimatedShare *string `json:"estimated_share,omitempty"`
 }
 
 func (b *BudgetChargeSummary) finish() { b.ChargedUSD = financeDecimal(b.ChargedUSD) }
@@ -216,7 +224,7 @@ func (b *BudgetChargeSummary) finish() { b.ChargedUSD = financeDecimal(b.Charged
 // summary over the same authorized selection, and each page item's charge.
 func valuationBudgetCharges(ctx context.Context, tx pgx.Tx, f Filter, r *ValuationReport) error {
 	r.BudgetCharge = &BudgetChargeSummary{}
-	if err := tx.QueryRow(ctx, `SELECT `+budgetChargeColumns+` FROM gateway_usage_events e`+budgetChargeJoin+`WHERE `+whereValuationOf(f), usageArgs(f)...).Scan(&r.BudgetCharge.ChargedUSD, &r.BudgetCharge.Held, &r.BudgetCharge.Charged); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT `+budgetChargeColumns+`,(coalesce(sum(`+budgetChargeUnits+`) FILTER (WHERE `+estimatedBudgetCharge+`),0)/nullif(sum(`+budgetChargeUnits+`),0))::text FROM gateway_usage_events e`+budgetChargeJoin+`WHERE `+whereValuationOf(f), usageArgs(f)...).Scan(&r.BudgetCharge.ChargedUSD, &r.BudgetCharge.Held, &r.BudgetCharge.Charged, &r.BudgetCharge.EstimatedShare); err != nil {
 		return err
 	}
 	r.BudgetCharge.finish()
@@ -231,7 +239,7 @@ func valuationBudgetCharges(ctx context.Context, tx pgx.Tx, f Filter, r *Valuati
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT e.internal_event_id,`+budgetChargeState+`,`+budgetChargeUnits+`,`+budgetHeldUnits+` FROM gateway_usage_events e`+budgetChargeJoin+`WHERE e.internal_event_id=ANY($1)`, ids)
+	rows, err := tx.Query(ctx, `SELECT e.internal_event_id,`+budgetChargeState+`,`+budgetChargeUnits+`,`+budgetHeldUnits+`,coalesce(`+estimatedBudgetCharge+`,false) FROM gateway_usage_events e`+budgetChargeJoin+`WHERE e.internal_event_id=ANY($1)`, ids)
 	if err != nil {
 		return err
 	}
@@ -239,10 +247,12 @@ func valuationBudgetCharges(ctx context.Context, tx pgx.Tx, f Filter, r *Valuati
 	for rows.Next() {
 		var id, state string
 		var known, held *int64
-		if err = rows.Scan(&id, &state, &known, &held); err != nil {
+		var estimated bool
+		if err = rows.Scan(&id, &state, &known, &held, &estimated); err != nil {
 			return err
 		}
 		r.Items[at[id]].BudgetCharge = budgetChargeOf(state, known, held)
+		r.Items[at[id]].BudgetCharge.Estimated = estimated
 	}
 	return rows.Err()
 }
@@ -263,7 +273,7 @@ func (c chargeSink) Insert(ctx context.Context, rows []AnalyticsRow) error {
 	for i, r := range rows {
 		ids[i], at[r.ID] = r.ID, i
 	}
-	q, err := c.tx.Query(ctx, `SELECT e.id,coalesce(e.quota_reservation_id,''),coalesce(v.state,'unvalued'),CASE WHEN v.state='known' THEN v.amount_usd::text END,`+budgetChargeState+`,`+budgetChargeUnits+` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id`+budgetChargeJoin+`WHERE e.id=ANY($1::bigint[])`, ids)
+	q, err := c.tx.Query(ctx, `SELECT e.id,coalesce(e.quota_reservation_id,''),coalesce(v.state,'unvalued'),CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd::text END,`+budgetChargeState+`,`+budgetChargeUnits+` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id`+budgetChargeJoin+`WHERE e.id=ANY($1::bigint[])`, ids)
 	if err != nil {
 		return err
 	}

@@ -14,7 +14,8 @@ import {
   registryPythonExample,
   registryYAMLExample,
 } from "../src/publicRegistry.ts";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 import {
   familyID,
   source,

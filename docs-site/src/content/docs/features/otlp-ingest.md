@@ -13,7 +13,7 @@ Related: [Observability](/docs/features/observability/) · [Traces and the span 
 
 ## Turn it on
 
-1. Turn on the span store and the ingest (operator controls, off by default):
+1. Turn on OTLP ingest. It requires the span store, which is already on in the shipped profile:
 
    ```yaml
    features:
@@ -46,7 +46,7 @@ No other header is needed. The endpoint is the standard OTLP path, so `OTEL_EXPO
 | --- | --- |
 | What it does | `POST /v1/traces` accepts an application's OpenTelemetry spans (OTLP/HTTP protobuf or JSON, gzip) from a key of a team that holds `traces:write`, and stores them as spans of kind `app` in the gateway's trace |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Uploads are bounded by the [`otlp_ingest` settings](#settings) (4 MiB, 1,000 spans and 64 traces per upload, 8 concurrent uploads per replica by default) and, with `rate_limits`, count as requests. Message content is kept only under the team's `app_spans` [capture purpose](#content) |
 | When off | `POST /v1/traces` takes only [agent transcripts](/docs/features/agent-recognition/#transcript-ingest), and answers `404 feature_disabled` when those are off too; spans already stored stay |
 | Requires | `span_store`; without it an upload answers `404 feature_disabled` (`OTLP ingest needs span_store`). An operator control |

@@ -252,23 +252,15 @@ Regression tests generate synthetic credentials only inside disposable repositor
 
 ## Release publishing controls
 
-A release is published only by the release workflow, from a `v*` tag of the public repository, and the repository is set so that a stolen token with write access cannot publish or rewrite one on its own:
+Starting with v0.1.10, `deliver.yml` publishes from `main` after a merge. It selects artifacts from a successful pipeline run for the same source tree and version and checks their digests before publishing.
 
-- **Approval before publishing.** The only job that can write packages (push the image and the chart, sign and attest them) runs in the protected `release` environment. It waits for a maintainer to approve it, and the environment accepts only `v*` tags, so a workflow run from a branch cannot use it.
-- **Tags cannot move or disappear.** A ruleset refuses updating or deleting any `v*` tag, with no bypass; creating one is limited to repository administrators.
-- **Immutable releases.** A published release's tag and assets cannot be changed.
-- **Pinned actions, enforced.** Besides every action being pinned by commit SHA in the workflow files, the repository refuses to run an action that is not.
-- **No long-lived publishing secret.** The workflow uses only `GITHUB_TOKEN`, with permissions per job; signing is keyless.
-- **Binaries built, scanned and signed like the image.** The same run cross-compiles the gateway for Linux, macOS and Windows on amd64 and arm64 with the image's build settings, and packs one archive per target with the OpenAPI document and `SHA256SUMS` ([install from a release binary](/docs/start/install-binary/)):
-  - Each scan job reads the three executables of its architecture out of those archives and scans them offline with the image's advisory data (Trivy, HIGH and CRITICAL; a Go inventory by Syft).
-  - A finding, an executable a scanner could not read, or one built for another target or by another Go toolchain than the one the source declares stops the release.
-  - The publish job adds the source SBOM the scan judged, signs each archive and `SHA256SUMS` keyless, and attests the build provenance of every file. It checks the files against the final digest again before it signs, so nothing else enters the transparency log.
-  - Every job checks what it downloads against a digest the job that made it stated as a job output, never against the copy it downloaded: the archives against the build job's `SHA256SUMS` digest, the source SBOM and each image SBOM against the scan job's, and, in the release-page job, the final `SHA256SUMS` and the record that lists every attached file, signatures included, against the publish job's.
-- **The release page is written by the workflow, never by a person's token.** After the publish job, a last job (the only one with `contents: write`) creates the GitHub release from the notes `release/notes/<tag>.md` when that file exists, else the change log's `## [<version>]` section, else its `[Unreleased]` section. Its author is the Actions bot. No notes file is required before a tag.
-- **The page carries the digests and the files.** The job appends the published digests of the image index, each platform and the Helm chart, lists each attached file with its SHA-256 and the verification commands, and attaches the files in the same call, each checked against the record: a release is published with all of its files or not at all.
-- **Re-creating a release page** uses the manual `github-release.yml` workflow, in the same `release` environment and with the same approval: it takes an existing `vX.Y.Z` tag and writes its notes (same sources as above) byte for byte, refusing when a release already exists.
+- **Approval for sensitive changes.** The promotion job is the only job that can publish packages. Sensitive changes use the protected `release` environment. Other product changes use `release-automatic`.
+- **Scoped credentials.** The workflow uses `GITHUB_TOKEN` with permissions per job. It signs the image and chart by digest and signs the release files with short-lived GitHub OIDC credentials. The signer is `deliver.yml@refs/heads/main`.
+- **Verified artifacts.** The pipeline builds and scans each platform image and builds the executables. Delivery verifies the candidate digests, assembles the image index and archives, and checks the source SBOM before signing. It attaches GitHub build provenance to the image and files.
+- **Release record.** The release-page job checks the recorded digests before publishing the tag, notes, and downloads. The page includes checksums and verification commands. See [install from a release binary](/docs/start/install-binary/).
+- **Pinned actions.** Workflow files pin external actions by commit SHA.
 
-To publish: push the tag, then approve the `release` deployment in the workflow run (Actions → the run → Review deployments). The image's digest, signature and provenance can be checked by anyone without credentials ([operations](/docs/operate/operations/#verifying-a-release-image)).
+See the verification commands and the signer for older releases in [Operations](/docs/operate/operations/#verifying-a-release-image).
 
 ## Repository security controls
 

@@ -26,6 +26,10 @@ func speechAdapterFixture(t *testing.T, upstream, protocol, model, flag string) 
 	p.Protocol = protocol
 	c.Models[0].Targets[0].Model = model
 	c.PriceBook[0].ModelID = model
+	if tokenPricedSpeech(*p, "audio_speech") {
+		c.PriceBook = nil
+		addTestTextPrices(c, p.ID, model)
+	}
 	c.Features[flag] = true
 	switch protocol {
 	case config.ProtocolPolly:
@@ -232,12 +236,12 @@ func TestSpeechGemini(t *testing.T) {
 		t.Fatalf("a refused request reached the provider: %d sends", sends.Load())
 	}
 	// A stream that stops before its finish reason: a cut clip, with no
-	// usage and so no known cost.
+	// reported output usage. The gateway estimates its cost from available evidence.
 	cut.Store(true)
 	drain = attachEvents(t, s)
 	got = jsonCallAs(s, "/v1/audio/speech", testToken, `{"model":"public","input":"Diga olá","voice":"Kore","response_format":"pcm"}`)
 	e = oneEvent(t, drain())
-	if got.Code != 200 || e["error_code"] != "stream_interrupted" || e["truncated"] != true || e["tokens"].(map[string]any)["output"] != nil || e["cost"].(map[string]any)["state"] != "unknown" {
+	if got.Code != 200 || e["error_code"] != "stream_interrupted" || e["truncated"] != true || e["tokens"].(map[string]any)["output"] != nil || e["cost"].(map[string]any)["state"] != "estimated" || e["cost"].(map[string]any)["amount"] == nil {
 		t.Fatalf("cut gemini clip: %d %v", got.Code, e)
 	}
 	c.Features["speech_gemini"] = false

@@ -1,4 +1,5 @@
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 // models[].codex of the YAML (flag codex_model_catalog): the base
 // prompt the Codex CLI sends with this alias. The server counts bytes, not
@@ -37,7 +38,13 @@ export function ModelCodexFields({
   return (
     <>
       <label className="editor-label" htmlFor="model-codex-base-instructions">
-        Codex base instructions
+        <span className="model-label-text">
+          Codex base instructions
+          <Help>
+            Replaces the base prompt the Codex CLI sends with this alias in its
+            model catalog (models[].codex.base_instructions).
+          </Help>
+        </span>
       </label>
       <textarea
         id="model-codex-base-instructions"
@@ -53,11 +60,9 @@ export function ModelCodexFields({
           )
         }
       />
-      <p className="feature-help">
-        Replaces the base prompt the Codex CLI sends with this alias in its
-        model catalog (models[].codex.base_instructions). {bytes} of{" "}
-        {maxCodexBaseInstructionsBytes} bytes.
-      </p>
+      <small>
+        {bytes} of {maxCodexBaseInstructionsBytes} bytes.
+      </small>
     </>
   );
 }

@@ -207,7 +207,7 @@ func TestEnterpriseFenceCatchesPlantedImports(t *testing.T) {
 // 2026-12-13, 258 to 260: artifacts has one gate in the core, where its
 // tools join the gateway's own MCP server (artifactToolsOn), and the store
 // names its runtime policy row once.
-const enterpriseFlagLiterals = 260
+const enterpriseFlagLiterals = 259
 
 func TestEnterpriseLogicStaysInEE(t *testing.T) {
 	editions, err := os.ReadFile(filepath.Join("..", "internal", "config", "feature_editions.go"))

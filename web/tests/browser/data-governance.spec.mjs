@@ -1,3 +1,5 @@
+import { openFold } from "./fixtures.mjs";
+import { formDialog, openFormDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -300,10 +302,20 @@ for (const width of [1440, 390])
       page.getByRole("heading", { name: "Data governance", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("No hold is in force.")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Place legal hold", exact: true })
+      .click();
     await page.getByLabel("Hold reason").fill("Litigation 42");
     await page.getByLabel("Hold reference").fill("CASE-42");
-    await page.getByRole("button", { name: "Place legal hold" }).click();
+    await page
+      .getByRole("button", { name: "Save legal hold", exact: true })
+      .click();
     await expect(page.getByText(/1 active hold:/)).toBeVisible();
+    await expect(formDialog(page, "Place legal hold")).toHaveCount(0);
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Audit retention$/ })
+      .click();
     await expect(
       page.getByText(/the audit purge is\s+suspended/),
     ).toBeVisible();
@@ -348,6 +360,7 @@ for (const width of [1440, 390])
     expect(put.body.confirm_delete_expired_audit).toBe(true);
     expect(put.body.base_fingerprint).toBe(fingerprint);
 
+    await page.getByRole("button", { name: "Manage hold CASE-42" }).click();
     await page.getByRole("button", { name: "Release", exact: true }).click();
     await page.getByLabel("Release reason").fill("Case closed");
     await page.getByRole("button", { name: "Confirm release" }).click();
@@ -367,16 +380,26 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1000 });
     const { requests, menu } = await setup(page);
     await menu.click();
+    await openFold(page, "End-user deletion");
     await expect(
       page.getByRole("heading", { name: "End-user deletion", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("No end-user deletions yet")).toBeVisible();
-    const dryRun = page.getByRole("button", { name: "Dry run", exact: true });
+    const newRequest = page.getByRole("button", {
+      name: "New deletion request",
+      exact: true,
+    });
+    const editor = await openFormDialog(
+      page,
+      newRequest,
+      "New deletion request",
+    );
+    const dryRun = editor.getByRole("button", { name: "Dry run", exact: true });
+    const team = editor.getByLabel("Team ID", { exact: true });
+    const endUser = editor.getByLabel("End user", { exact: true });
     await expect(dryRun).toBeDisabled();
-    await page.getByLabel("Team ID").fill("platform");
-    await page
-      .getByLabel("End user", { exact: true })
-      .fill("alice@example.test");
+    await team.fill("platform");
+    await endUser.fill("alice@example.test");
     await dryRun.click();
     await expect(
       page.getByText("3 request-log rows match in team platform."),
@@ -387,21 +410,20 @@ for (const width of [1440, 390])
     await expect(
       page.getByText("Budget alerts (kept, financial)"),
     ).toBeVisible();
-    const del = page.getByRole("button", { name: "Delete end-user data" });
+    const del = editor.getByRole("button", { name: "Delete end-user data" });
     await expect(del).toBeDisabled();
     // Editing the subject discards the reviewed counts.
-    await page
-      .getByLabel("End user", { exact: true })
-      .fill("alice@example.tes");
+    await endUser.fill("alice@example.tes");
     await expect(del).toHaveCount(0);
-    await page
-      .getByLabel("End user", { exact: true })
-      .fill("alice@example.test");
+    await endUser.fill("alice@example.test");
     await dryRun.click();
-    await page
-      .getByText("I authorize irreversible erasure of this end user")
-      .click();
+    await editor
+      .getByRole("checkbox", {
+        name: /^I authorize irreversible erasure of this end user/,
+      })
+      .check();
     await del.click();
+    await expect(editor).toHaveCount(0);
     await expect(page.getByText(/Deletion eud_0+1: Completed/)).toBeVisible();
     await expect(page.getByRole("cell", { name: "Completed" })).toBeVisible();
     const posts = requests.filter(
@@ -418,12 +440,22 @@ for (const width of [1440, 390])
       page.locator(".governance-table").getByText("alice@example.test"),
     ).toHaveCount(0);
     // A legal hold blocks the next request.
-    await page.getByLabel("Hold reason").fill("Preserve");
-    await page.getByRole("button", { name: "Place legal hold" }).click();
-    await page.getByLabel("End user", { exact: true }).fill("bob");
+    const hold = await openFormDialog(
+      page,
+      page.getByRole("button", { name: "Place legal hold", exact: true }),
+      "Place legal hold",
+    );
+    await hold.getByLabel("Hold reason").fill("Preserve");
+    await hold
+      .getByRole("button", { name: "Save legal hold", exact: true })
+      .click();
+    await expect(hold).toHaveCount(0);
+    await openFormDialog(page, newRequest, "New deletion request");
+    await team.fill("platform");
+    await endUser.fill("bob");
     await dryRun.click();
     await expect(
-      page
+      editor
         .getByRole("alert")
         .getByText("An active legal hold blocks deletion."),
     ).toBeVisible();
@@ -442,6 +474,10 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1000 });
     const { requests, menu, tamper } = await setup(page);
     await menu.click();
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Audit tamper evidence$/ })
+      .click();
     const section = page.getByRole("region", { name: "Audit tamper evidence" });
     await expect(section.getByLabel("Audit chain state")).toHaveText(
       "Not verified yet",
@@ -475,12 +511,23 @@ test("a broken audit chain explains the stopped purge", async ({ page }) => {
     retention: { last_skip: "chain_broken" },
   });
   await menu.click();
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Audit retention$/ })
+    .click();
   await expect(
     page.getByText("Skipped: audit chain does not verify"),
   ).toBeVisible();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "keeps them as evidence" }),
-  ).toBeVisible();
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Run a verification" });
+  await expect(alert).toBeVisible();
+  await alert
+    .getByRole("button", { name: "Why audit retention stopped" })
+    .click();
+  await expect(alert.getByRole("tooltip")).toContainText(
+    "keeps them as evidence",
+  );
 });
 
 test("client address retention and readers show as read-only settings", async ({
@@ -490,6 +537,10 @@ test("client address retention and readers show as read-only settings", async ({
     features: { client_source_metadata: true },
   });
   await menu.click();
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Client addresses$/ })
+    .click();
   const section = page.getByRole("region", {
     name: "Client address retention",
   });
@@ -515,6 +566,10 @@ for (const width of [1440, 390])
       },
     });
     await menu.click();
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Provider error redaction$/ })
+      .click();
     const section = page.getByRole("region", {
       name: "Provider error redaction",
     });
@@ -532,6 +587,10 @@ test("an empty name list reads as off", async ({ page }) => {
     providerErrors: { credential_field_names: [], source: "yaml" },
   });
   await menu.click();
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Provider error redaction$/ })
+    .click();
   const section = page.getByRole("region", {
     name: "Provider error redaction",
   });
@@ -575,6 +634,10 @@ for (const chainState of ["ok", "tampered"])
   }) => {
     const { menu } = await setup(page, { mcpChain: chainState });
     await menu.click();
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Audit tamper evidence$/ })
+      .click();
     const section = page.getByRole("region", { name: "Audit tamper evidence" });
     await section.getByRole("button", { name: "Verify now" }).click();
     await expect(section.getByRole("status").first()).toContainText(

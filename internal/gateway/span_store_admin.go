@@ -63,8 +63,9 @@ func (s *Server) spanReadReady(w http.ResponseWriter, r *http.Request) (adminSes
 
 // traceView is a trace as the console reads it.
 type traceView struct {
-	TraceID string              `json:"trace_id"`
-	Summary *store.TraceSummary `json:"summary,omitempty"`
+	TraceID      string                 `json:"trace_id"`
+	Summary      *store.TraceSummary    `json:"summary,omitempty"`
+	RootIdentity *store.RequestIdentity `json:"root_identity,omitempty"`
 	// Experiment names the run item the trace is.
 	Experiment     *store.ExperimentOfTrace `json:"experiment,omitempty"`
 	Spans          []store.SpanRow          `json:"spans"`
@@ -290,6 +291,29 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if root := traceIdentitySpan(trace); root != nil {
+		var attrs struct {
+			Identity store.RequestIdentity `json:"request_identity"`
+		}
+		if root.Kind == store.SpanKindRequest {
+			_ = json.Unmarshal(root.Attributes, &attrs)
+		}
+		var usageID int64
+		if root.UsageID != nil {
+			usageID = *root.UsageID
+		}
+		identity := attrs.Identity
+		identity.Organization, identity.Team = root.OrganizationID, root.TeamID
+		identity.KeyID, identity.Principal = root.KeyID, root.Principal
+		ref := store.RequestLogReference{RequestIdentity: identity, UsageID: usageID, RequestID: root.RequestID, TraceID: root.TraceID}
+		if usageID == 0 && root.Kind == store.SpanKindRequest && root.RequestID != "" {
+			ref.StartedAt = &root.StartedAt
+		}
+		identity = s.requestIdentity(ctx, r, ref)
+		if identity != (store.RequestIdentity{}) {
+			view.RootIdentity = &identity
+		}
+	}
 	view.Queues = s.traceQueues(r, session, teams, trace.Spans)
 	view.Replays = s.traceReplays(r, trace.Spans)
 	results, err := s.resultsFor(r, session, teams, store.EvaluationFilter{TraceID: id})
@@ -314,6 +338,28 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 		view.Evaluations = append(view.Evaluations, produced...)
 	}
 	corekit.WriteJSON(w, 200, view)
+}
+
+// Use the visible summary's root where possible. In a partial or multi-team
+// trace, use the first visible request and label its identity as the root's.
+func traceIdentitySpan(trace store.TraceRead) *store.SpanRow {
+	var request *store.SpanRow
+	for i := range trace.Spans {
+		span := &trace.Spans[i]
+		if trace.Summary != nil && span.SpanID == trace.Summary.RootSpanID {
+			return span
+		}
+		if request == nil && span.Kind == store.SpanKindRequest {
+			request = span
+		}
+	}
+	if request != nil {
+		return request
+	}
+	if len(trace.Spans) > 0 {
+		return &trace.Spans[0]
+	}
+	return nil
 }
 
 // traceLinks fills the operator's link templates with the trace's ids,

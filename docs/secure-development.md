@@ -2,7 +2,7 @@
 
 [Security and trust](trust.md) · [OWASP Top 10 for LLM applications](owasp-llm-top-10.md)
 
-This is m7gtw's secure development policy. It describes what happens on every change, and each step is verifiable: the release gate fails if any of them does not pass.
+The pull request pipeline checks dependencies, source and release candidates before a product change merges. Deliver publishes the verified candidate after the merge. [Continuous integration](ci.md)
 
 ## The cycle of each change
 
@@ -11,12 +11,14 @@ This is m7gtw's secure development policy. It describes what happens on every ch
 3. **Adversarial counter-test:** invalid input, missing permission, a service down, replay and reactivation.
 4. **Mutation testing** on security and billing changes. A surviving mutant becomes a test case.
 5. **Real validation:** the feature runs in the gateway with the real external piece (IdP, vault, bucket, provider), on ephemeral infrastructure destroyed afterwards.
-6. **Release gate** (`scripts/quality-gate.sh release`): all tests, plus the race detector and `go vet`, OpenAPI validation, compatibility with the official SDKs, the documentation site and the security scan below.
+6. **Pull request CI.** The supply-chain gate runs before the test and build jobs. The pipeline runs the static checks, the affected tests and scans, and builds the product candidate. The `required` job checks the results.
 7. **Documentation and CHANGELOG** in the same commit.
 
 ## Security scanning
 
-`scripts/security-scan.sh` runs in the release gate. Any finding fails the gate. The two dead code checks also run in every gate mode, through `scripts/dead-code.sh`, so unused code fails the change that leaves it instead of waiting for a release.
+CI runs OSV, Govulncheck, Gitleaks, zizmor and Semgrep. Trivy checks the platform images in product candidates. The static checks also run the dead code checks through `scripts/dead-code.sh`.
+
+The table includes tools used by the separate `scripts/security-scan.sh` capture and replay harness. Use the [CI job list](ci.md#what-runs-when) for the checks that block a merge.
 
 | Tool | What it looks for |
 |---|---|
@@ -41,9 +43,9 @@ Four more checks answer what a vulnerability scan cannot, each described in its 
 | `osv-scanner` over the malicious-packages records | A dependency that is itself malware: a typosquat, a hijacked release, a package turned hostile, none of which has a CVE ([malicious packages](#malicious-packages)) | Every gate mode |
 | `check-dependency-health.py` | A direct dependency whose source repository is archived, unknown, weakly scored or runs a dangerous workflow ([dependency health](#dependency-health)) | Every gate mode |
 | `capslock` | A Go dependency whose own code gained a capability (network, files, running programs, system calls, unsafe pointers) in an upgrade ([dependency capabilities](#dependency-capabilities)) | Every gate mode, analysing only when `go.mod` or `go.sum` changed |
-| OWASP ZAP API scan | Injection, traversal and leakage in the running gateway, attacked through its own contract ([dynamic scan](#dynamic-scan)) | Full and release gates |
+| OWASP ZAP API scan | Injection, traversal and leakage in the running gateway, attacked through its own contract ([dynamic scan](#dynamic-scan)) | Extended validation |
 
-Tool versions are pinned in `scripts/security-inputs.lock.json` and installed by `scripts/install-security-tools.sh`, outside the repository; see [pinned gate inputs](#pinned-gate-inputs). The accepted publication policy requires refreshing advisory inputs before **every new publication**, then pinning an immutable snapshot for an offline verdict; see [offline verdict from the captured bundle](#offline-verdict-from-the-captured-bundle). Historical replay does not authorize a new publication.
+Tool versions for the capture and replay harness are pinned in `scripts/security-inputs.lock.json` and installed by `scripts/install-security-tools.sh`. See [pinned gate inputs](#pinned-gate-inputs) and [offline verdicts](#offline-verdict-from-the-captured-bundle).
 
 **False positives** are not ignored wholesale:
 - in `gosec`, each one gets a `#nosec` annotation in the code itself, with the rule and the verified reason;
@@ -55,7 +57,7 @@ Tool versions are pinned in `scripts/security-inputs.lock.json` and installed by
   - The second is the two read-only host paths of the external profile, the operator's reviewed gateway YAML and certificate directory, which the check cannot see;
 - in `npm audit` (`scripts/npm_audit.py`), each accepted advisory goes into `.npm-audit-exceptions.yaml` by its GitHub advisory ID, in the Semgrep format below: the exact npm trees, the number of packages of each tree's report that carry it, and a statement of why it is accepted and what ends the acceptance. A package passes only when every advisory behind it, through its dependencies, is accepted in its tree; any other advisory, the same one in another tree, another count or an entry nothing reports any more fails;
 - in `zizmor`, each accepted finding's rule and exact workflow file go into `.zizmor-exceptions.yaml`, in the Semgrep format below, with the number of findings and a statement of why it is a false positive; inline `zizmor: ignore` comments and configuration files are not honoured;
-- in Semgrep CE (the pull request's run, and the gate's security step over this tree and the exported public one: [continuous integration](ci.md#reading-the-results)), each accepted finding's rule and exact file go into `.semgrep-exceptions.yaml` with a statement of why; a stale entry fails too.
+- In Semgrep CE, each accepted finding needs its rule, exact file, count and reason in `.semgrep-exceptions.yaml`. A stale entry fails too. [CI results](ci.md#reading-the-results)
 
 **Counter-test:** the scan was exercised with a planted secret, a command built from request input and a dependency downgraded to a vulnerable version. It failed in all three cases, each in the right scanner.
 
@@ -73,7 +75,7 @@ The verdict of the security scan depends on the scanners, their rule sets and po
 | Advisory sources | The Go vulnerability database, Trivy database and checks, and the npm registry, each with `pin: publication_manifest` | A source differs from the one `scripts/security_capture.py` fetches |
 | Malicious-packages snapshot | The source repository's commit, its date, the SHA-256 of the npm, Go and PyPI databases built from it, their record counts and one canary record of each (`snapshots.malicious_packages`) | A field is missing or malformed, or another snapshot is declared. The installed databases are compared with the digests every time the check runs |
 
-Advisory **data** is never stored in the lock. It is refreshed before every new publication and pinned by the SHA-256 of that publication's capture manifest (below); the lock pins where it comes from, and the capture binds the lock and the checker among its inputs. The malicious-packages records are the one exception in kind: about 70 MB that every gate mode reads, pinned in the lock by commit and digest and built next to the tools by the installer.
+For offline replay, the lock identifies advisory sources. The capture manifest pins the data, binds the lock and checker schemas, and records the SHA-256 of each input.
 
 ### How the installer verifies the tools
 
@@ -86,15 +88,15 @@ The installer reads the lock. Before building a Go scanner it asks `go mod downl
 
 A release archive is installed only when its SHA-256 equals the lock's digest for the platform. A mismatch exits non-zero before the tool is placed. After installing, it writes `security-inputs.stamp.json` next to the tools with the tool pins and the SHA-256 of each binary it verified.
 
-### How the release scan checks the installed tools
+### How the offline scan checks the installed tools
 
-The release scan starts with `python3 scripts/check-security-inputs.py --tools <dir>`, which proves the installed scanners are the ones the installer verified for the current pins:
+The offline scan starts with `python3 scripts/check-security-inputs.py --tools <dir>`, which proves the installed scanners are the ones the installer verified for the current pins:
 
 - each binary's SHA-256 must equal the stamp, and a stamp written for other pins is refused;
 - each Go binary must embed the pinned module path, version and checksum without replaced modules or link-time flags (`go version -m`);
 - `trivy` and `syft` must report the pinned version.
 
-A stale, replaced or missing binary stops the scan before any verdict; tools installed before this check have no stamp, so run the installer again. The scan then clears `TRIVY_*` and `npm_config_*` variables and `GOFLAGS`, and sets `GOENV=off`, so ambient settings cannot change the verdict. Full and release gates require the installed tools and `go` for the identity counterexamples; fast reports an explicit skip without them.
+A stale, replaced or missing binary stops the scan before any verdict; tools installed before this check have no stamp, so run the installer again. The scan then clears `TRIVY_*` and `npm_config_*` variables and `GOFLAGS`, and sets `GOENV=off`, so ambient settings cannot change the verdict. The scanner identity counterexamples require the pinned tools and `go` in extended validation.
 
 The stamp lives next to the tools: anyone who can replace a binary there can rewrite it too. It detects stale and accidentally replaced tools, not a local attacker with write access to the tools directory.
 
@@ -107,7 +109,7 @@ The host Go toolchain, Node and npm versions also influence results; the capture
 
 ## Capture current security intelligence
 
-Every new publication requires a new explicit refresh. Install the pinned tools with `scripts/install-security-tools.sh`, then run from the project directory:
+For a fresh advisory snapshot, install the pinned tools with `scripts/install-security-tools.sh` and run this command in the isolated environment.
 
 ```sh
 python3 scripts/refresh-security-inputs.py \
@@ -140,7 +142,7 @@ This command is **capture only**; the verdict is the offline replay below.
 
 ## Offline verdict from the captured bundle
 
-A ship verdict comes only from replaying one captured bundle offline. A new publication does both in one step, and the release gate runs it:
+The capture and replay harness can fetch a new snapshot and run its scanners against that exact snapshot. Use it for focused security validation in the isolated environment.
 
 ```sh
 scripts/security-scan.sh --publication release-candidate-001
@@ -150,7 +152,7 @@ scripts/security-scan.sh --publication release-candidate-001 \
   --image-archive gateway.tar --image-sha256 "$(shasum -a 256 gateway.tar | cut -c1-64)"
 ```
 
-This captures the bundle into `test-results/security-inputs/<publication>` (network), then runs `scripts/replay-security-inputs.py` against exactly that bundle. Commit first: both steps require a clean tree. `scripts/security-scan.sh --replay <bundle dir>` replays an existing bundle on the commit it was captured from: it reproduces that bundle's verdict and never authorizes a new publication. Only `--image-archive` and `--image-sha256` may follow either form. The release gate names the publication from `SECURITY_PUBLICATION`, or `release-<revision>-<UTC time>`. Without arguments, `security-scan.sh` keeps the live scan as a developer intelligence check, never a ship verdict.
+The command captures a bundle in `test-results/security-inputs/<publication>` and replays it against a clean tree. To reproduce a verdict on the same commit, use `scripts/security-scan.sh --replay BUNDLE_DIR`. Use the workflow results in [CI](ci.md#what-runs-when) for merge and delivery decisions.
 
 Before any scanner runs, the replay refuses to give a verdict unless:
 
@@ -158,7 +160,7 @@ Before any scanner runs, the replay refuses to give a verdict unless:
 - the bundle's manifest verifies every byte below `data/`;
 - the project source is the one the capture recorded: the same commit, the same SHA-256 of the project's index entries, and a clean tree both at capture and now. A clean tree has no modified tracked file, no untracked file, no skip-worktree or assume-unchanged entry and no ignored Go, YAML, Terraform, Dockerfile or lock file (all hidden from `git status` but read by the scanners).
   - Two kinds of ignored output do not count, because they cannot change a verdict. The first is the non-Go files under the directories every replayed Trivy and Syft run skips (`docs-site/dist/`, `test-results/`, where the bundles themselves live); a Go file there still counts, since the Go analyses walk `./...`.
-  - The second is the site build's copy `docs-site/public/openapi.yaml` while it is byte-identical to the tracked `api/openapi.yaml`. Without this exception the site build of the release gate would make every release capture "unclean";
+  - The second is the site build's copy `docs-site/public/openapi.yaml`, while it is byte-identical to `api/openapi.yaml`.
 - every source input the capture recorded (Go and npm manifests and locks, rule sets, policies, the scan, capture and replay scripts, the lock) has the same SHA-256 now; the error names what changed;
 - every scanner executable has the SHA-256 the capture recorded, and `go version`, `node --version`, `npm --version` and `helm version --short` print what the capture recorded (govulncheck reports standard-library findings for the `go` it runs with; helm renders the chart's opt-in profiles, and CI installs the pinned one from `scripts/ci-tools.lock.json`);
 - the bundle's advisory sources equal the lock's;
@@ -215,11 +217,11 @@ An unknown exit status, malformed scanner output or a changed bundle after the s
 
 Each publication keeps a bundle of about 2 GB under `test-results/security-inputs`; remove old ones you no longer need to replay.
 
-Full/release gates run deterministic capture regressions, including actual npm/Arborist against a disposable loopback registry, a HIGH advisory fixture, neutral configuration/auth isolation, an endpoint failure, the real Trivy corrupt-database rejection, source/archive integrity, cancellation, native atomic commit and cleanup. These tests fetch no public advisory data. Fast reports an explicit skip when a real tool is absent; full/release require it. Actual public refresh validation runs separately from that hermetic gate.
+Extended validation runs deterministic capture regressions, including actual npm/Arborist against a disposable loopback registry, a HIGH advisory fixture, neutral configuration/auth isolation, an endpoint failure, the real Trivy corrupt-database rejection, source/archive integrity, cancellation, native atomic commit and cleanup. These tests fetch no public advisory data. Fast reports an explicit skip when a real tool is absent; full/release require it. Actual public refresh validation runs separately from that hermetic gate.
 
 ## Secret scanner inputs
 
-The release scan delegates to `python3 scripts/security_secrets.py`, using Gitleaks 8.28.0 from `scripts/install-security-tools.sh`. Full/release gates require that pinned scanner for real regression counterexamples; fast runs them when installed and otherwise reports an explicit skip. Install the tools before full validation. These checks are contributor tooling and add no provider connection, runtime flag or user-facing configuration.
+The standalone scan uses `scripts/security_secrets.py` and the pinned Gitleaks from `scripts/install-security-tools.sh`. The pull request Scan job runs Gitleaks over `origin/main..HEAD` with redacted output. The checks below describe the standalone scanner.
 
 The helper covers three distinct inputs:
 
@@ -252,27 +254,19 @@ Regression tests generate synthetic credentials only inside disposable repositor
 
 ## Release publishing controls
 
-A release is published only by the release workflow, from a `v*` tag of the public repository, and the repository is set so that a stolen token with write access cannot publish or rewrite one on its own:
+Starting with v0.1.10, `deliver.yml` publishes from `main` after a merge. It selects artifacts from a successful pipeline run for the same source tree and version and checks their digests before publishing.
 
-- **Approval before publishing.** The only job that can write packages (push the image and the chart, sign and attest them) runs in the protected `release` environment. It waits for a maintainer to approve it, and the environment accepts only `v*` tags, so a workflow run from a branch cannot use it.
-- **Tags cannot move or disappear.** A ruleset refuses updating or deleting any `v*` tag, with no bypass; creating one is limited to repository administrators.
-- **Immutable releases.** A published release's tag and assets cannot be changed.
-- **Pinned actions, enforced.** Besides every action being pinned by commit SHA in the workflow files, the repository refuses to run an action that is not.
-- **No long-lived publishing secret.** The workflow uses only `GITHUB_TOKEN`, with permissions per job; signing is keyless.
-- **Binaries built, scanned and signed like the image.** The same run cross-compiles the gateway for Linux, macOS and Windows on amd64 and arm64 with the image's build settings, and packs one archive per target with the OpenAPI document and `SHA256SUMS` ([install from a release binary](install-binary.md)):
-  - Each scan job reads the three executables of its architecture out of those archives and scans them offline with the image's advisory data (Trivy, HIGH and CRITICAL; a Go inventory by Syft).
-  - A finding, an executable a scanner could not read, or one built for another target or by another Go toolchain than the one the source declares stops the release.
-  - The publish job adds the source SBOM the scan judged, signs each archive and `SHA256SUMS` keyless, and attests the build provenance of every file. It checks the files against the final digest again before it signs, so nothing else enters the transparency log.
-  - Every job checks what it downloads against a digest the job that made it stated as a job output, never against the copy it downloaded: the archives against the build job's `SHA256SUMS` digest, the source SBOM and each image SBOM against the scan job's, and, in the release-page job, the final `SHA256SUMS` and the record that lists every attached file, signatures included, against the publish job's.
-- **The release page is written by the workflow, never by a person's token.** After the publish job, a last job (the only one with `contents: write`) creates the GitHub release from the notes `release/notes/<tag>.md` when that file exists, else the change log's `## [<version>]` section, else its `[Unreleased]` section. Its author is the Actions bot. No notes file is required before a tag.
-- **The page carries the digests and the files.** The job appends the published digests of the image index, each platform and the Helm chart, lists each attached file with its SHA-256 and the verification commands, and attaches the files in the same call, each checked against the record: a release is published with all of its files or not at all.
-- **Re-creating a release page** uses the manual `github-release.yml` workflow, in the same `release` environment and with the same approval: it takes an existing `vX.Y.Z` tag and writes its notes (same sources as above) byte for byte, refusing when a release already exists.
+- **Approval for sensitive changes.** The promotion job is the only job that can publish packages. Sensitive changes use the protected `release` environment. Other product changes use `release-automatic`.
+- **Scoped credentials.** The workflow uses `GITHUB_TOKEN` with permissions per job. It signs the image and chart by digest and signs the release files with short-lived GitHub OIDC credentials. The signer is `deliver.yml@refs/heads/main`.
+- **Verified artifacts.** The pipeline builds and scans each platform image and builds the executables. Delivery verifies the candidate digests, assembles the image index and archives, and checks the source SBOM before signing. It attaches GitHub build provenance to the image and files.
+- **Release record.** The release-page job checks the recorded digests before publishing the tag, notes, and downloads. The page includes checksums and verification commands. See [install from a release binary](install-binary.md).
+- **Pinned actions.** Workflow files pin external actions by commit SHA.
 
-To publish: push the tag, then approve the `release` deployment in the workflow run (Actions → the run → Review deployments). The image's digest, signature and provenance can be checked by anyone without credentials ([operations](operations.md#verifying-a-release-image)).
+See the verification commands and the signer for older releases in [Operations](operations.md#verifying-a-release-image).
 
 ## Repository security controls
 
-Besides the gate, the public repository runs these controls on GitHub. Each workflow pins its actions by commit SHA and starts from no permission.
+The repository runs these controls on GitHub. Each workflow pins its actions by commit SHA and starts from no permission.
 
 ### Security policy
 
@@ -280,12 +274,12 @@ Besides the gate, the public repository runs these controls on GitHub. Each work
 
 ### Workflow security lint
 
-`zizmor` reads every workflow as an attacker would, in every gate mode and in the release scan (`scripts/check-workflows.py`, about 0.15 seconds). It runs pinned and offline, with the pedantic persona, and fails on any finding that `.zizmor-exceptions.yaml` does not accept. Its first run found two issues, both fixed:
+`zizmor` reads every workflow as an attacker would, in the static gate and in the Scan job (`scripts/check-workflows.py`, about 0.15 seconds). It runs pinned and offline, with the pedantic persona, and fails on any finding that `.zizmor-exceptions.yaml` does not accept. Its first run found two issues, both fixed:
 
-- **Cache poisoning.** A tag publishes what a pull request's run built, so that build reads no cache an earlier run could have poisoned: the release build and its scan jobs read nothing but the pinned security tools, restored by the exact key of their lock. A push to `main` only seeds caches.
+- **Cache poisoning.** Candidate builds start without a restored build cache. Pull request checks restore only the CI caches that passing jobs on pushes to `main` save. Deliver uses the matching CI artifacts for promotion.
 - **Undocumented permissions.** Every write permission of the release workflow now says why it is there.
 
-The one accepted entry is the pull-request-only caches: the tool cannot evaluate an event condition.
+Reviewed false positives are recorded in `.zizmor-exceptions.yaml`.
 
 ### Code scanning (CodeQL)
 
@@ -297,7 +291,7 @@ The one accepted entry is the pull-request-only caches: the tool cannot evaluate
 
 ### Dependency review
 
-`dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of any severity, in any scope, or a license outside the policy of `scripts/check-licenses.py`. Its allowed licenses mirror that policy, and a gate test fails when the two drift apart. The repository holds no lock file of a build-only tool (the documentation site is built, and its dependencies audited, in the maintainers' development repository), so the workflow allows no package by name; the test fails if such a lock file is ever added without its packages listed.
+The pipeline calls `dependency-review.yml` on pull requests. The action blocks vulnerable dependency changes from low severity in runtime, development and unknown scopes. It applies the workflow's license allowlist, with package-specific allowances for the platform packages of Sharp's libvips dependency.
 
 The action reads the dependency graph's comparison of the two commits, so it needs the repository's dependency graph switched on (**Settings**, **Advanced Security**, **Dependency graph**). With the graph off, GitHub answers `403 Forbidden` to every pull request, Dependabot's and a maintainer's alike, whatever the workflow's permissions: `contents: read` is all the action needs, and Dependabot's runs get exactly that.
 
@@ -313,11 +307,11 @@ Dependabot proposes updates on the public repository every Monday (`.github/depe
 - **Majors apart.** Minor and patch updates arrive as one pull request per ecosystem; every major update has its own, because it is a migration that can break the build and must not hold back the routine updates beside it.
 - **Pins kept.** The updates keep every pin's shape: exact npm versions, Actions by full commit SHA with the tag in a comment, images by tag and digest.
 
-The public repository is generated from the maintainers' development repository, so a Dependabot pull request is never merged on GitHub. Each update enters the development repository, passes the same checks as any change there, and reaches the public repository in the next export, which closes the pull request. On the way in, every update must pass:
+Dependabot pull requests go through CI. They run with a read-only token and do not get the private-list secrets.
 
 | Check | What it decides |
 |---|---|
-| [Malicious packages](#malicious-packages) | No new version is a known malicious package, against a snapshot refreshed for the update |
+| [Malicious packages](#malicious-packages) | No new version is a known malicious package, against the pinned advisory snapshot |
 | [Dependency capabilities](#dependency-capabilities) | A Go module that gains a capability (network, files, exec, unsafe pointers) is accepted with a written reason, or the update is dropped |
 | [Dependency health](#dependency-health) | Every direct dependency still has an acceptable OpenSSF Scorecard result |
 | Licences (`scripts/check-licenses.py`) | Every new package and action carries an allowed licence; an action's licence is read at the pinned SHA |
@@ -500,7 +494,7 @@ The first version of this scan had no floor and passed with every inference requ
 - **Informational alerts** and the scan script's two status-code alerts (a 4xx or 5xx was returned, an answer was not JSON).
 - **The boolean heuristic of the SQL injection rule.** It reports an operation whose answer differs between a "true" and a "false" condition, with no evidence from the database. Here answers differ for other reasons: a compare-and-swap write answers 409 the second time, an audit list grows during the scan, an inference route shapes its answer by the request. Which operation trips it changed from run to run.
 - **What is still judged for SQL injection:** the same rule's error-based findings and the time-based rules. The self-test plants one, and `TestPriceBookStoresSQLTextAsDataPostgres` proves on PostgreSQL that SQL text in the flagged write is stored as data.
-- **What replaces the heuristic** is deterministic and runs in every gate mode: [SQL text is built from constants](#sql-text-is-built-from-constants). The release scan's `gosec` rules for SQL string building (G201, G202) do not recognise this code's driver calls: a planted concatenation into a query gave no finding, so they are not relied on here.
+- **What replaces the heuristic** is deterministic and runs in every gate mode: [SQL text is built from constants](#sql-text-is-built-from-constants). The offline scan's `gosec` rules for SQL string building (G201, G202) do not recognise this code's driver calls: a planted concatenation into a query gave no finding, so they are not relied on here.
 
 **Counter-test on every run:** `scripts/dast-scan.py --self-test` points the same pinned image at a deliberately vulnerable local endpoint. ZAP must report its planted SQL injection (by the database's error message) and its missing header, and the verdict must fail on them.
 
@@ -508,7 +502,7 @@ The first version of this scan had no floor and passed with every inference requ
 |---|---|
 | Trigger | A change to the gateway's code, the API contract, the shipped configuration, the exceptions or the scan |
 | Cost per run | About 11 minutes on the measuring machine (12 cores) for both profiles: 219 s and 448 s, plus the 16 s self-test |
-| Gate mode | Full and release gates; needs Docker and the gate's owned PostgreSQL, and is never skipped there |
+| Gate mode | Extended validation with Docker and owned PostgreSQL |
 | Fails closed on | Missing Docker or database, a credential that does not answer 200 before or after a pass, a coverage floor, too few operations imported, no request in the gateway's log, any scanner exit without a report |
 
 **Accepted alerts on 2026-12-07,** each read and found a false positive (`scripts/dast-exceptions.yaml` holds the reasons): a private address that is a form placeholder in the console and a test case of the guardrail data sets, catalog dates and a script constant read as timestamps, the public Visa test number in the guardrail data sets, a server-side-include match on a licence comment in the console's script, and an error phrase inside the published contract.

@@ -144,6 +144,20 @@ func (s *Server) targetConditionFailure(w http.ResponseWriter, r *http.Request, 
 }
 func (s *Server) tagTargets(w http.ResponseWriter, r *http.Request, m *config.Model, request *config.RequestAttributes) (*config.Model, bool) {
 	c := s.current(r)
+	if probe := modelTestTargetFor(r); probe != nil {
+		if c != probe.snapshot || m.ID != probe.model.ID || probe.index >= len(m.Targets) {
+			problem(w, 409, "model_test_target_changed", "The tested route changed. Refresh the catalog and try again.")
+			return nil, false
+		}
+		// Keep this target's admission and wire policy. A retry, alternate
+		// alias or shadow must never turn its failure into a passing test.
+		pinned := *m
+		pinned.Targets = m.Targets[probe.index : probe.index+1 : probe.index+1]
+		pinned.Retry, pinned.Affinity, pinned.Canary = nil, nil, nil
+		pinned.LatencyRouting, pinned.AdaptiveRouting, pinned.ContextOverflow = nil, nil, nil
+		pinned.ContextWindowFallback, pinned.ContentPolicyFallback = "", ""
+		m = &pinned
+	}
 	conditioned := config.ModelHasTargetWhen(m)
 	if conditioned && !c.Features["conditional_routing"] {
 		s.targetConditionFailure(w, r, "conditional_routing_disabled")

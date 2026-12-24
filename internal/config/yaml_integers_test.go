@@ -9,12 +9,14 @@ import (
 
 func TestYAMLIntegerEffectiveMergeAndSanitizedErrors(t *testing.T) {
 	t.Setenv("INTEGER_TEST_PROVIDER", "synthetic")
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
 	t.Setenv("INTEGER_TEST_HASH", strings.Repeat("ab", 32))
 	base := `version: 1
 keys:
  - id: local
    kind: virtual
    principal: application
+   team: platform
    sha256_env: INTEGER_TEST_HASH
    allowed_models: [model]
 providers:

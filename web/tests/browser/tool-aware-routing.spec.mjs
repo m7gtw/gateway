@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 const surfaces = ["chat", "messages", "responses"];
 
@@ -174,10 +175,11 @@ for (const width of [1440, 390])
     await fits(page, "html");
 
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page, "agent");
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Auto routing",
+    );
     const auto = page.getByRole("group", { name: "Auto routing", exact: true });
     await auto.getByLabel("Strategy").selectOption("trajectory");
     const group = auto.getByRole("group", { name: "Trajectory settings" });
@@ -208,7 +210,7 @@ for (const width of [1440, 390])
       .getByLabel("Judge for undecided turns")
       .selectOption("ambiguous");
     await auto.getByLabel("Judge alias").selectOption("judge");
-    await fits(page, ".editor");
+    await fits(page, "dialog[open]");
     await page.getByRole("button", { name: "Save model", exact: true }).click();
     await expect(page.locator(".form-error")).toContainText(
       "Synthetic conflict",
@@ -259,10 +261,8 @@ test("trajectory is not offered with the flag off", async ({ page }) => {
     },
   });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page, "agent");
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Auto routing");
   const auto = page.getByRole("group", { name: "Auto routing", exact: true });
   await expect(
     auto.getByLabel("Strategy").locator("option[value=trajectory]"),
@@ -294,10 +294,11 @@ for (const width of [1440, 390])
       },
     });
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page, "agent");
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Auto routing",
+    );
     const auto = page.getByRole("group", { name: "Auto routing", exact: true });
     const messages = [
       { role: "user", content: "make the tests pass" },
@@ -316,5 +317,5 @@ for (const width of [1440, 390])
       model: "agent",
       messages,
     });
-    await fits(page, ".editor");
+    await fits(page, "dialog[open]");
   });

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -121,11 +122,15 @@ func TestAnalyticsDetailedFiltersAndCoveragePostgres(t *testing.T) {
 	}
 	value := adminGet(s, "/api/v1/admin/valuation?"+q.Encode(), cookie)
 	var v store.ValuationReport
-	if err := json.Unmarshal(value.Body.Bytes(), &v); value.Code != 200 || err != nil || v.Coverage.Events != 3 || v.Coverage.Known != 1 || v.Coverage.Unknown != 2 || len(v.Items) != 3 || len(v.Timeline) != 1 || v.KnownAmountUSD == nil {
+	if err := json.Unmarshal(value.Body.Bytes(), &v); value.Code != 200 || err != nil || v.Coverage.Events != 3 || v.Coverage.Known != 1 || v.Coverage.Estimated != 1 || v.Coverage.Unknown != 1 || len(v.Items) != 3 || len(v.Timeline) != 1 || v.KnownAmountUSD == nil {
 		t.Fatalf("valuation=%d %+v %v", value.Code, v, err)
 	}
+	if *v.KnownAmountUSD != "0.000137500000000000000000" || v.Coverage.EstimatedAmountUSD == nil ||
+		*v.Coverage.EstimatedAmountUSD != "0.000075000000000000000000" {
+		t.Fatalf("valuation amounts: total=%s coverage=%+v", *v.KnownAmountUSD, v.Coverage)
+	}
 	for _, group := range [][]store.ValuationBreakdown{v.ByModel, v.ByTeam, v.ByProvider} {
-		if len(group) != 1 || group[0].Coverage != v.Coverage || group[0].KnownAmountUSD == nil || *group[0].KnownAmountUSD != *v.KnownAmountUSD {
+		if len(group) != 1 || !reflect.DeepEqual(group[0].Coverage, v.Coverage) || group[0].KnownAmountUSD == nil || *group[0].KnownAmountUSD != *v.KnownAmountUSD {
 			t.Fatalf("valuation group=%+v", group)
 		}
 	}
@@ -222,17 +227,20 @@ func TestAnalyticsValuationAggregatesBeyondPageAndDimensionLimitsPostgres(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Coverage.Events != 64 || v.Coverage.Known != 63 || v.Coverage.Partial != 1 || len(v.Items) != 10 || !v.HasMore || v.NextOffset != 60 || len(v.ByModel) != 20 || len(v.TruncatedDimensions) != 1 || v.TruncatedDimensions[0] != "by_model" || len(v.Timeline) != 1 || v.Timeline[0].Coverage.Events != 64 {
+	if v.Coverage.Events != 64 || v.Coverage.Known != 63 || v.Coverage.Estimated != 1 || v.Coverage.Partial != 0 || len(v.Items) != 10 || !v.HasMore || v.NextOffset != 60 || len(v.ByModel) != 20 || len(v.TruncatedDimensions) != 1 || v.TruncatedDimensions[0] != "by_model" || len(v.Timeline) != 1 || v.Timeline[0].Coverage.Events != 64 {
 		t.Fatalf("valuation limits=%+v", v)
 	}
-	// 63 fully reported events at 0.000175 USD each. The partial input component
-	// is visible on its row, but must not enter a known total or chart.
-	if v.KnownAmountUSD == nil || *v.KnownAmountUSD != "0.011025000000000000000000" || v.Timeline[0].KnownAmountUSD == nil || *v.Timeline[0].KnownAmountUSD != *v.KnownAmountUSD {
+	// 63 fully reported events at 0.000175 USD plus one estimated event
+	// with 100 input tokens at 1.25 USD per million and zero output tokens.
+	if v.Coverage.EstimatedAmountUSD == nil || *v.Coverage.EstimatedAmountUSD != "0.000125000000000000000000" {
+		t.Fatalf("estimated total=%v", v.Coverage.EstimatedAmountUSD)
+	}
+	if v.KnownAmountUSD == nil || *v.KnownAmountUSD != "0.011150000000000000000000" || v.Timeline[0].KnownAmountUSD == nil || *v.Timeline[0].KnownAmountUSD != *v.KnownAmountUSD {
 		t.Fatalf("numeric total=%v", v.KnownAmountUSD)
 	}
 	f.Model = "no-match"
 	empty, err := db.UsageValuations(ctx, f, 0, 50)
-	if err != nil || empty.Coverage.Events != 0 || empty.KnownAmountUSD != nil || len(empty.Timeline) != 0 || len(empty.ByModel) != 0 {
+	if err != nil || empty.Coverage.Events != 0 || empty.KnownAmountUSD == nil || *empty.KnownAmountUSD != "0" || len(empty.Timeline) != 0 || len(empty.ByModel) != 0 {
 		t.Fatalf("empty valuation=%+v %v", empty, err)
 	}
 	if _, err := db.UsageValuations(ctx, f, 100001, 50); err == nil {

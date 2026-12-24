@@ -59,20 +59,17 @@ func releasedImage(t *testing.T) string {
 	return "ghcr.io/m7gtw/gateway:" + pkg.Version
 }
 
-// requiredEnv is what the shipped configuration reads from the environment
-// and refuses to start without. A new required secret fails every template
-// until it is added to them.
+// requiredEnv lists the environment inputs provisioned by the deployment
+// templates. Optional viewer credentials are configured after deployment.
 func requiredEnv(t *testing.T) []string {
 	t.Helper()
 	var c struct {
-		Features map[string]bool `yaml:"features"`
-		Storage  struct {
+		Storage struct {
 			DatabaseURLEnv   string `yaml:"database_url_env"`
 			EncryptionKeyEnv string `yaml:"provider_encryption_key_env"`
 		} `yaml:"storage"`
 		Admin struct {
 			Token   string `yaml:"token_sha256_env"`
-			Viewer  string `yaml:"viewer_token_sha256_env"`
 			Session string `yaml:"session_key_env"`
 		} `yaml:"admin"`
 		Keys []struct {
@@ -84,9 +81,6 @@ func requiredEnv(t *testing.T) []string {
 	}
 	parseYAML(t, "config/gateway.yaml", &c)
 	names := []string{c.Storage.DatabaseURLEnv, c.Storage.EncryptionKeyEnv, c.Admin.Token, c.Admin.Session}
-	if c.Features["admin_viewer"] {
-		names = append(names, c.Admin.Viewer)
-	}
 	for _, k := range c.Keys {
 		names = append(names, k.Env)
 	}
@@ -481,7 +475,7 @@ func shipped(t *testing.T) *config.Config {
 func TestTemplateVariablesStartTheShippedConfiguration(t *testing.T) {
 	_, platform := generateSecrets(t, filepath.Join(t.TempDir(), "secrets"))
 	base := func(t *testing.T) {
-		for _, name := range requiredEnv(t) {
+		for _, name := range append(requiredEnv(t), "GATEWAY_UI_VIEWER_SHA256", "GATEWAY_SETUP_TOKEN") {
 			t.Setenv(name, "")
 		}
 		for name, value := range platform {
@@ -494,6 +488,13 @@ func TestTemplateVariablesStartTheShippedConfiguration(t *testing.T) {
 		base(t)
 		if err := loadShipped(); err != nil {
 			t.Fatal(err)
+		}
+	})
+	t.Run("viewer credential omitted", func(t *testing.T) {
+		base(t)
+		c := shipped(t)
+		if c.FeatureOn("admin_viewer") || c.FeatureRequirements()["admin_viewer"].Detail == "" {
+			t.Fatal("viewer enabled without a digest")
 		}
 	})
 	t.Run("Render generates the session key in base64", func(t *testing.T) {
@@ -572,9 +573,8 @@ func TestTemplateVariablesStartTheShippedConfiguration(t *testing.T) {
 			t.Fatal("the declared key without a digest is not reported")
 		}
 	})
-	// A placeholder or an empty form field never starts a gateway. The
-	// provider key is the exception: without it the gateway starts and lists
-	// the provider as missing its credential.
+	// Missing feature credentials leave the affected feature unavailable.
+	// Configured placeholders still fail startup.
 	for _, name := range without(without(requiredEnv(t), "GATEWAY_DATABASE_URL"), "OPENAI_API_KEY") {
 		for _, bad := range []string{"", "PASTE_FROM_platform.env"} {
 			t.Run(name+" left as "+bad, func(t *testing.T) {
@@ -588,6 +588,16 @@ func TestTemplateVariablesStartTheShippedConfiguration(t *testing.T) {
 					// boot's database check, not by the configuration.
 					if c := shipped(t); c.SetupTokenConfigured() || c.SharedAdminTokenConfigured() {
 						t.Fatal("an empty admin token hash counted as a credential")
+					}
+					return
+				}
+				inactive := map[string]string{
+					"GATEWAY_UI_SESSION_KEY":          "ui",
+					"GATEWAY_PROVIDER_ENCRYPTION_KEY": "provider_management",
+				}[name]
+				if bad == "" && inactive != "" {
+					if c := shipped(t); c.FeatureOn(inactive) || c.FeatureRequirements()[inactive].Detail == "" {
+						t.Fatalf("%s was active without %s", inactive, name)
 					}
 					return
 				}

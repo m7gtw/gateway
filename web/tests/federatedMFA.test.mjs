@@ -129,11 +129,8 @@ test("catalog rejects impossible authority/source/defaults/refs and clone/draft 
   c.permissions = [];
   assert.notEqual(mfaAuthority(c, "csrf"), before);
 });
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 test("four MFA API examples preserve current CAS and management staging without fake provider identifiers", () => {
   const routes = endpoints.filter((e) =>
     e.path.startsWith("/api/v1/admin/security/federated-mfa"),

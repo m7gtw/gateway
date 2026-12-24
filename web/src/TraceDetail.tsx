@@ -1,3 +1,4 @@
+import { RequestIdentityFields } from "./RequestLogDetails";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -31,6 +32,7 @@ import {
   structureRows,
   traceType,
   type TraceSpan,
+  TraceSummaryCost,
   type TraceView,
 } from "./TraceDrawer";
 import { SpanContent } from "./SpanContent";
@@ -351,7 +353,12 @@ function metricText(s: TraceSpan, metric: Metric, valuation: boolean): string {
     if (!valuation || !s.cost_state || s.cost_state === "none") return "";
     if (s.cost_usd === undefined) return "cost unknown";
     return (
-      formatUSD(s.cost_usd) + (s.cost_state === "partial" ? " (partial)" : "")
+      formatUSD(s.cost_usd) +
+      (s.cost_state === "estimated"
+        ? " (estimated)"
+        : s.cost_state === "partial"
+          ? " (partial)"
+          : "")
     );
   }
   if (metric === "tokens") {
@@ -1099,35 +1106,20 @@ export function TraceDetail({
               <dt>Duration</dt>
               <dd>{formatMicros(tree.total)}</dd>
             </div>
-            {trace.valuation_shown && sum?.cost_state && (
-              <div className="trace-counter-cost">
-                <dt>Cost</dt>
-                <dd>
-                  {sum.cost_usd !== undefined
-                    ? formatUSD(sum.cost_usd)
-                    : "Unknown"}
-                  {(sum.cost_state === "partial" ||
-                    sum.cost_state === "unknown") && (
-                    <span
-                      className="trace-partial"
-                      title={
-                        unpriced.length
-                          ? `No known price for: ${unpriced
-                              .map(
-                                (s) =>
-                                  `attempt ${s.attempt ?? "?"} (${s.provider ?? "?"} ${s.provider_model ?? s.model ?? ""}${valuationReason(s)})`,
-                              )
-                              .join(", ")}`
-                          : "Some provider attempts have no known price"
-                      }
-                    >
-                      {sum.cost_state === "partial"
-                        ? "partial cost"
-                        : "unpriced"}
-                    </span>
-                  )}
-                </dd>
-              </div>
+            {trace.valuation_shown && (
+              <TraceSummaryCost
+                trace={trace}
+                unavailableTitle={
+                  unpriced.length
+                    ? `No known price for: ${unpriced
+                        .map(
+                          (s) =>
+                            `attempt ${s.attempt ?? "?"} (${s.provider ?? "?"} ${s.provider_model ?? s.model ?? ""}${valuationReason(s)})`,
+                        )
+                        .join(", ")}`
+                    : undefined
+                }
+              />
             )}
             {(sum?.input_tokens !== undefined ||
               sum?.output_tokens !== undefined) && (
@@ -1156,6 +1148,12 @@ export function TraceDetail({
               </>
             )}
           </dl>
+          {trace.root_identity && (
+            <RequestIdentityFields
+              identity={trace.root_identity}
+              label="Trace root identity"
+            />
+          )}
           {trace.experiment && (
             <section className="trace-judge-of" aria-label="Experiment item">
               <p>
@@ -2382,7 +2380,7 @@ function SpanPanel({
           span.cost_state !== "none" && (
             <span>
               {span.cost_usd !== undefined
-                ? `${formatUSD(span.cost_usd)}${span.cost_state === "partial" ? " (partial)" : ""}`
+                ? `${formatUSD(span.cost_usd)}${span.cost_state === "estimated" ? " (estimated)" : span.cost_state === "partial" ? " (partial)" : ""}`
                 : "cost unknown"}
             </span>
           )}

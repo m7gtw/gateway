@@ -123,25 +123,26 @@ func TestResponseHeadersRelayAllowlistAttemptsTargetAndCost(t *testing.T) {
 	}
 	fail.Store(true)
 	resp, _ = post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
-	// Valuation does not price an answer that took several sends
-	// (multiple_upstream_attempts): the trailer is declared and stays empty.
-	check("after a fallback", resp, "2", "")
+	// The first provider refused before work. Its charge is zero even
+	// when detailed attempt charge lines are off.
+	check("after a fallback", resp, "2", "0.000017")
 	resp, body = post(`{"model":"public","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"hi"}]}`)
 	check("stream", resp, "1", "0.000017")
 	if body != openAIChatStream(true, "\n") {
 		t.Fatalf("stream changed: %q", body)
 	}
-	// Unknown cost is never sent: no price for the answering model.
+	// An unpriced model is refused before dispatch.
 	c.PriceBook = nil
-	resp, _ = post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
-	if resp.Trailer.Get(costHeader) != "" || resp.Header.Get(costHeader) != "" {
-		t.Fatal("unknown cost sent", resp.Trailer.Get(costHeader))
+	resp, body = post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
+	if resp.StatusCode != 422 || !strings.Contains(body, "model_price_required") || resp.Trailer.Get(costHeader) != "" || resp.Header.Get(costHeader) != "" {
+		t.Fatalf("unpriced model: %d %s %v", resp.StatusCode, body, resp.Trailer)
 	}
 	// A path or an ARN is not a model name a client may see.
 	c.Models[0].Targets[0].Model = "arn:aws:bedrock:us-east-1:123456789012:inference-profile/x"
 	c.Models[0].Targets = c.Models[0].Targets[:1]
+	addTestTextPrices(c, "a", c.Models[0].Targets[0].Model)
 	resp, _ = post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
-	if resp.Header.Get(servedModelHeader) != "" {
+	if resp.StatusCode != 200 || resp.Header.Get(servedModelHeader) != "" {
 		t.Fatal("unsafe target model sent", resp.Header.Get(servedModelHeader))
 	}
 	// Each part on its own.

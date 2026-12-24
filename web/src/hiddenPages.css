@@ -1,0 +1,44 @@
+.hidden-pages-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  height: auto;
+  max-height: min(36rem, calc(100dvh - 2rem));
+  padding: 1rem;
+  border-radius: var(--radius-item);
+}
+
+.hidden-page-row {
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--color-line-strong);
+  font-size: var(--density-text);
+}
+
+.hidden-page-row small {
+  display: block;
+  font-size: var(--density-small);
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.hidden-page-option + .hidden-page-option {
+  margin-top: 0.25rem;
+}
+
+.hidden-page-chip {
+  display: inline-block;
+  padding: 0 0.25rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-item);
+  font-size: var(--density-caption);
+}
+
+.hidden-page-row strong + .hidden-page-chip {
+  margin-inline-start: 0.375rem;
+}
+
+.hidden-page-row a {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+.hidden-pages-dialog .nav-section {
+  color: var(--color-text-soft);
+}

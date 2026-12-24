@@ -1,3 +1,4 @@
+import { fillKeyPrincipal, newKeyDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -60,12 +61,16 @@ async function createKey(page, { width, scopes, models }) {
   await page.goto("/ui/#/keys");
   await page.locator(".app-shell").waitFor();
   await page.getByRole("button", { name: "Create key", exact: true }).click();
-  await page.getByLabel("Alias").fill("first-app");
-  await page.getByLabel("Principal").fill("app");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("first-app");
+  await fillKeyPrincipal(newKeyDialog(page), "app");
   await page
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(team.id);
-  await page.getByRole("button", { name: "Generate key" }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   const panel = page.locator(".secret-once");
   await expect(panel).toContainText("Copy your new key now");
   return { panel, errors };

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import { useEffect, useRef, useState } from "react";
 import { Boxes, ArrowUpRight, RefreshCw } from "lucide-react";
@@ -88,11 +89,19 @@ function RunTable({ data }: { data: BenchmarkSnapshot }) {
     <section className="benchmark-results" aria-label="Original benchmark runs">
       <div className="benchmark-summary">
         <div>
-          <h2>
-            {data.profile === "coding"
-              ? "Coding success, per source configuration"
-              : "Source-reported same-run value"}
-          </h2>
+          <div className="heading-with-help">
+            <h2>
+              {data.profile === "coding"
+                ? "Coding success, per source configuration"
+                : "Source-reported same-run value"}
+            </h2>
+            <Help>
+              Coding percentages and source-reported value are distinct metrics.
+              General ECI keeps its original point scale in the selected-model
+              comparison; no ECI score is converted here. Selection/publication
+              bias, task reuse and incomplete coverage apply.
+            </Help>
+          </div>
           <p>
             {data.total} original configurations ·{" "}
             {data.profile === "coding"
@@ -255,12 +264,6 @@ function RunTable({ data }: { data: BenchmarkSnapshot }) {
           alternate dataset was substituted.
         </p>
       )}
-      <p className="benchmark-caption">
-        Coding percentages and source-reported value are distinct metrics.
-        General ECI keeps its original point scale in the selected-model
-        comparison; no ECI score is converted here. Selection/publication bias,
-        task reuse and incomplete coverage apply.
-      </p>
     </section>
   );
 }
@@ -489,12 +492,14 @@ export function RegistryBenchmarksPage() {
         <div className="registry-kicker">
           PUBLIC SOURCE / ORIGINAL CONFIGURATIONS
         </div>
-        <h1>Coding success. Reported value.</h1>
-        <p>
-          Explore original model-and-agent runs within an explicit dataset
-          cohort. Success counts and source-reported costs stay attached to the
-          same run, with their coverage and settings visible.
-        </p>
+        <div className="heading-with-help">
+          <h1>Coding success. Reported value.</h1>
+          <Help>
+            Explore original model-and-agent runs within an explicit dataset
+            cohort. Success counts and source-reported costs stay attached to
+            the same run, with their coverage and settings visible.
+          </Help>
+        </div>
       </section>
       {!route.valid ? (
         <section className="registry-empty" role="alert">

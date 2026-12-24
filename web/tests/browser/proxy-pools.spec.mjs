@@ -1,5 +1,11 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  openFold,
+  chooseRowAction,
+  providerRow,
+  fixtures,
+} from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 
 const refs = {
@@ -124,6 +130,7 @@ async function open(page, { width = 1440, poolsFlag = true } = {}) {
 for (const width of [1440, 390])
   test(`proxy pool selection and status at ${width}px`, async ({ page }) => {
     const state = await open(page, { width });
+    await openFold(page, "Proxy pools");
     const panel = page.getByRole("region", { name: "Proxy pools" });
     await expect(panel).toContainText("egress-eu");
     await expect(panel).toContainText("Ejected until 2026-11-14T12:00:30Z");
@@ -133,11 +140,9 @@ for (const width of [1440, 390])
     );
     // No proxy URL or host reaches the console.
     await expect(panel).not.toContainText("example");
-    const card = page.locator(".catalog-card").filter({
-      has: page.getByRole("heading", { name: "network", exact: true }),
-    });
-    await card.getByRole("button", { name: "Edit", exact: true }).click();
-    const form = page.locator("form.identity-form");
+    const card = providerRow(page, "network");
+    await chooseRowAction(page, card, "Edit");
+    const form = formDialog(page, /^(Add provider|Edit .+)$/);
     const group = form.getByRole("group", {
       name: "Provider network",
       exact: true,
@@ -169,7 +174,7 @@ for (const width of [1440, 390])
       proxy_pool: "egress-us",
     });
     // Clearing the pool brings back the single-proxy choice.
-    await card.getByRole("button", { name: "Edit", exact: true }).click();
+    await chooseRowAction(page, card, "Edit");
     await pool.selectOption("");
     await expect(
       group.getByRole("combobox", {
@@ -188,11 +193,9 @@ test("pool-required profile warns while proxy_pools is off and hides status", as
     0,
   );
   expect(state.reads).not.toContain("/proxy-pools");
-  const card = page.locator(".catalog-card").filter({
-    has: page.getByRole("heading", { name: "network", exact: true }),
-  });
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(page.locator("form.identity-form")).toContainText(
+  const card = providerRow(page, "network");
+  await chooseRowAction(page, card, "Edit");
+  await expect(formDialog(page, /^(Add provider|Edit .+)$/)).toContainText(
     "The proxy_pools flag is disabled",
   );
 });

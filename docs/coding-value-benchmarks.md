@@ -16,7 +16,7 @@ The public research registry distinguishes general capability, task resolution a
 | --- | --- |
 | What it does | Publishes attributed coding benchmark runs (the `coding` profile of `/registry/benchmarks`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/benchmarks` for the coding profile, fetched within the `model_registry` fetch timeout and cached for its `cache_ttl`; an unavailable source answers `503 benchmarks_unavailable` |
 | When off | A coding query answers `404 feature_disabled` (`Benchmark profile is disabled`); the value profile follows its own flag |
 | Requires | `model_registry` and `ui`, checked on each request: with `model_registry` off the route answers `404 feature_disabled` (`Public model registry is disabled`) |
@@ -28,7 +28,7 @@ The public research registry distinguishes general capability, task resolution a
 | --- | --- |
 | What it does | Publishes source-reported same-run benchmark value (the `value` profile of `/registry/benchmarks`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/benchmarks` for the value profile, under the same fetch and cache policy as the coding profile |
 | When off | A value query answers `404 feature_disabled` (`Benchmark profile is disabled`); the coding profile follows its own flag |
 | Requires | `model_registry` and `ui`, checked on each request as above |

@@ -61,6 +61,7 @@ func TestMigrateArgumentsAccepted(t *testing.T) {
 
 // Without a database URL the command fails before connecting, naming the variable.
 func TestMigrateRequiresTheDatabaseURL(t *testing.T) {
+	t.Setenv("MIGRATE_ABSENT_DATABASE", "")
 	path := lifecycleBootFixture(t, "storage: {database_url_env: MIGRATE_ABSENT_DATABASE}")
 	for _, args := range [][]string{{"migrate"}, {"migrate", "--check"}} {
 		var stdout, stderr bytes.Buffer
@@ -323,7 +324,8 @@ func TestMigrateCommandAndManualBoot(t *testing.T) {
 
 	code, events := command("migrate", "--check")
 	status := events["schema_status"]
-	if code != migrateExitPending || len(status) != 1 || *status[0].SchemaCurrent != 0 || *status[0].Pending == 0 || *status[0].UpToDate {
+	if code != migrateExitPending || len(status) != 1 || status[0].SchemaCurrent == nil || status[0].Pending == nil || status[0].SchemaRequired == nil || status[0].UpToDate == nil ||
+		*status[0].SchemaCurrent != 0 || *status[0].Pending == 0 || *status[0].UpToDate {
 		t.Fatalf("check before migrating: exit %d %+v", code, status)
 	}
 	pending, required := *status[0].Pending, *status[0].SchemaRequired
@@ -333,13 +335,13 @@ func TestMigrateCommandAndManualBoot(t *testing.T) {
 	if code != 0 || len(ready) != 1 || len(events["migration_applied"]) != pending || len(events["gateway starting"]) != 0 {
 		t.Fatalf("migrate: exit %d, %d steps logged", code, len(events["migration_applied"]))
 	}
-	if r := ready[0]; *r.SchemaFrom != 0 || *r.SchemaTo != required || *r.Applied != pending || r.Mode != "apply" || r.LockWaitMS == nil || r.MigrationsMS == nil {
+	if r := ready[0]; r.SchemaFrom == nil || r.SchemaTo == nil || r.Applied == nil || *r.SchemaFrom != 0 || *r.SchemaTo != required || *r.Applied != pending || r.Mode != "apply" || r.LockWaitMS == nil || r.MigrationsMS == nil {
 		t.Fatalf("migrate database_ready %+v", r)
 	}
-	if code, events = command("migrate", "--check"); code != 0 || !*events["schema_status"][0].UpToDate {
+	if code, events = command("migrate", "--check"); code != 0 || len(events["schema_status"]) != 1 || events["schema_status"][0].UpToDate == nil || !*events["schema_status"][0].UpToDate {
 		t.Fatalf("check after migrating: exit %d", code)
 	}
-	if code, events = command("migrate"); code != 0 || *events["database_ready"][0].Applied != 0 {
+	if code, events = command("migrate"); code != 0 || len(events["database_ready"]) != 1 || events["database_ready"][0].Applied == nil || *events["database_ready"][0].Applied != 0 {
 		t.Fatalf("second migrate: exit %d", code)
 	}
 
@@ -349,7 +351,8 @@ func TestMigrateCommandAndManualBoot(t *testing.T) {
 	} {
 		events := run()
 		ready := events["database_ready"]
-		if len(ready) != 1 || ready[0].Mode != "verify" || *ready[0].Applied != 0 || *ready[0].SchemaFrom != required || *ready[0].SchemaTo != required || len(events["gateway starting"]) != 1 {
+		if len(ready) != 1 || ready[0].Mode != "verify" || ready[0].Applied == nil || ready[0].SchemaFrom == nil || ready[0].SchemaTo == nil ||
+			*ready[0].Applied != 0 || *ready[0].SchemaFrom != required || *ready[0].SchemaTo != required || len(events["gateway starting"]) != 1 {
 			t.Fatalf("%s: manual boot did not start on the current schema", name)
 		}
 		applied := events["config_applied"]
@@ -363,7 +366,7 @@ func TestMigrateCommandAndManualBoot(t *testing.T) {
 	}
 	// The default still migrates at boot: nothing is pending, so it applies none.
 	events = serve(automatic)
-	if ready := events["database_ready"]; len(ready) != 1 || ready[0].Mode != "apply" || *ready[0].Applied != 0 {
+	if ready := events["database_ready"]; len(ready) != 1 || ready[0].Mode != "apply" || ready[0].Applied == nil || *ready[0].Applied != 0 {
 		t.Fatal("default boot changed")
 	}
 }

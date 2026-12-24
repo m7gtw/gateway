@@ -32,6 +32,7 @@ func TestReplicateImages(t *testing.T) {
 	c.Providers[0].Protocol, c.Providers[0].APIKeyEnv, c.Providers[0].Auth = "replicate", "TEST_REPLICATE_TOKEN", nil
 	c.Models[0].Capabilities = []string{"images"}
 	c.Models[0].Targets[0].Model = "black-forest-labs/flux-schnell"
+	addTestMediaPrices(c, "a", "per_image", "black-forest-labs/flux-schnell", "flux-schnell")
 	draw := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+testToken)

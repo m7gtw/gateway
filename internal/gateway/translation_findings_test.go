@@ -14,6 +14,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cloudauth"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/testwait"
 )
 
@@ -319,7 +320,7 @@ func TestProviderRefusalNamesTheClientField(t *testing.T) {
 // F-013: a custom endpoint is never a link-local or cloud metadata address.
 func TestBedrockCustomEndpointRefusesMetadataHosts(t *testing.T) {
 	for _, base := range []string{"https://169.254.169.254", "https://169.254.170.2:443", "https://[fe80::1]", "https://[fd00:ec2::254]", "https://metadata.google.internal", "https://metadata"} {
-		c := &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
+		c := &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
 			Providers: []config.Provider{{ID: "b", Protocol: "bedrock", BaseURL: base, CustomEndpoint: true, Auth: &config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1"}}},
 			Models:    []config.Model{{ID: "m", Targets: []config.Target{{Provider: "b", Model: "x"}}}}}
 		if err := c.Validate(); err == nil {

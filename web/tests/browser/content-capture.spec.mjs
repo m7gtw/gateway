@@ -1,4 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
+import { openFold } from "./fixtures.mjs";
 import { fixtures } from "./fixtures.mjs";
 
 // The audited reveal in the request details and the global
@@ -185,11 +187,11 @@ async function setup(
           levels: { [record.id]: level },
         },
       });
-    if (path === "/teams" && evals)
+    if (path === "/teams")
       return route.fulfill({
         json: {
           data: [
-            { id: fixtures.event.team, name: "Platform" },
+            ...fixtures.teams,
             { id: "team_uncaptured", name: "Uncaptured" },
           ],
         },
@@ -418,11 +420,24 @@ test("the capture page saves a policy and grants a reader", async ({
   await expect(
     page.getByRole("heading", { name: "Content capture", exact: true }),
   ).toBeVisible();
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Content encryption and rotation$/ })
+    .click();
   await expect(page.getByText(/configured \(reference/)).toBeVisible();
-  const policies = page.getByLabel("Capture policies");
-  await expect(policies.getByText(fixtures.event.team)).toBeVisible();
-  await policies.getByRole("button", { name: "Edit" }).click();
-  const form = page.getByLabel("Capture policy form");
+  const policies = page.locator(
+    '.identity-list[aria-label="Capture policies"]',
+  );
+  const team = fixtures.teams.find(({ id }) => id === fixtures.event.team);
+  const teamLabel = policies.getByText(team.name, { exact: true });
+  await expect(teamLabel).toBeVisible();
+  await expect(teamLabel).toHaveAttribute("title", team.id);
+  await page
+    .locator('.identity-list[aria-label="Capture policies"]')
+    .getByRole("button", { name: /^Manage / })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = formDialog(page, "Capture policy");
   await form.getByLabel("Retention (days, 1-3650)").fill("7");
   // The first select is Capture; the form has others (request view with
   // the views on, identifiers).
@@ -438,7 +453,12 @@ test("the capture page saves a policy and grants a reader", async ({
     retention_days: 7,
     sample_rate: 1,
   });
-  const grant = page.getByLabel("Reader grant form");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Reader grants/ })
+    .click();
+  await page.getByRole("button", { name: "New reader grant" }).click();
+  const grant = formDialog(page, "New reader grant");
   await grant
     .getByLabel("Console user ID")
     .fill("usr_fedcba9876543210fedcba9876543210");
@@ -468,6 +488,10 @@ for (const width of [1440, 390])
       },
     });
     await select(page, "Content capture");
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Content encryption and rotation$/ })
+      .click();
     const region = page.getByRole("region", { name: "Content key rotation" });
     await expect(region).toContainText(
       "3 records on the current key, 2 on the previous key.",
@@ -487,6 +511,10 @@ test("without rotation status the capture page shows no rotation panel", async (
 }) => {
   await setup(page, { reader: false });
   await select(page, "Content capture");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Content encryption and rotation$/ })
+    .click();
   await expect(page.getByText(/configured \(reference/)).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Content key rotation" }),
@@ -511,15 +539,21 @@ for (const width of [1440, 390])
     await expect(
       page.getByRole("heading", { name: "Content capture", exact: true }),
     ).toBeVisible();
-    const policies = page.getByLabel("Capture policies");
+    const policies = page.locator(
+      '.identity-list[aria-label="Capture policies"]',
+    );
     await expect(policies).toContainText("audit + evaluation");
     await expect(policies).toContainText("both view");
     await expect(policies).toContainText("Chat Completions, Responses");
     await expect(policies).toContainText(
       "evaluation limited to 25.0% of captured requests · Chat Completions · 14 days",
     );
-    await policies.getByRole("button", { name: "Edit" }).click();
-    const form = page.getByLabel("Capture policy form");
+    await page
+      .locator('.identity-list[aria-label="Capture policies"]')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = formDialog(page, "Capture policy");
     const save = form.getByRole("button", { name: "Save policy" });
     await expect(form.getByLabel("Evaluation (judges")).toBeChecked();
     await expect(form.getByLabel("Responses")).toBeChecked();
@@ -541,6 +575,17 @@ for (const width of [1440, 390])
     await expect(form).toContainText(
       "rules judge these records once live evaluation (eval_capture) is on",
     );
+    // Every control of the form stays inside it.
+    const spill = await form.evaluate((el) => {
+      const outer = el.getBoundingClientRect();
+      return [...el.querySelectorAll("label, fieldset, select, input")].filter(
+        (c) => {
+          const r = c.getBoundingClientRect();
+          return r.right > outer.right + 1 || r.left < outer.left - 1;
+        },
+      ).length;
+    });
+    expect(spill).toBe(0);
     // Adding an operation widens the capture: saving asks first, and
     // cancelling sends nothing.
     await save.click();
@@ -578,6 +623,10 @@ for (const width of [1440, 390])
       purposes: ["audit", "evaluation"],
       operations: ["chat", "messages", "responses"],
     });
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Moved from evaluation capture/ })
+      .click();
     const moved = page.getByLabel("Moved from evaluation capture");
     await expect(moved).toContainText("Audit policy kept, evaluation added");
     await expect(moved).toContainText(
@@ -585,22 +634,11 @@ for (const width of [1440, 390])
     );
     await expect(moved).toContainText("the fold never widens a policy");
     expect(await noOverflow(page)).toBe(true);
-    for (const box of [form, policies, moved]) {
+    for (const box of [policies, moved]) {
       const rect = await box.boundingBox();
       expect(rect.x).toBeGreaterThanOrEqual(0);
       expect(rect.x + rect.width).toBeLessThanOrEqual(width);
     }
-    // Every control of the form stays inside it.
-    const spill = await form.evaluate((el) => {
-      const outer = el.getBoundingClientRect();
-      return [...el.querySelectorAll("label, fieldset, select, input")].filter(
-        (c) => {
-          const r = c.getBoundingClientRect();
-          return r.right > outer.right + 1 || r.left < outer.left - 1;
-        },
-      ).length;
-    });
-    expect(spill).toBe(0);
   });
 
 test("with the views off the capture page shows no purposes and keeps stored ones", async ({
@@ -608,14 +646,15 @@ test("with the views off the capture page shows no purposes and keeps stored one
 }) => {
   const calls = await setup(page, { reader: false });
   await select(page, "Content capture");
-  const form = page.getByLabel("Capture policy form");
-  await expect(form.getByLabel("Request view")).toHaveCount(0);
-  await expect(form.getByText("Purposes")).toHaveCount(0);
+  const form = formDialog(page, "Capture policy");
   await expect(page.getByLabel("Moved from evaluation capture")).toHaveCount(0);
   await page
-    .getByLabel("Capture policies")
-    .getByRole("button", { name: "Edit" })
+    .locator('.identity-list[aria-label="Capture policies"]')
+    .getByRole("button", { name: /^Manage / })
     .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(form.getByLabel("Request view")).toHaveCount(0);
+  await expect(form.getByText("Purposes")).toHaveCount(0);
   await form.getByRole("button", { name: "Save policy" }).click();
   await expect(page.getByText("Capture policy saved")).toBeVisible();
   const put = calls.find(
@@ -629,12 +668,17 @@ test("with the views off the capture page shows no purposes and keeps stored one
 for (const width of [1440, 390])
   test(`a reader sees the request as received and as sent at ${width}px`, async ({
     page,
+    context,
   }) => {
-    await setup(page, { reader: true, width, views: true });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const calls = await setup(page, { reader: true, width, views: true });
     await select(page, "Logs");
     await page.getByRole("row").filter({ hasText: "checkout-service" }).click();
     const captured = page.getByLabel("Captured content");
     await expect(captured).toContainText("used for evaluation");
+    await expect(
+      captured.getByRole("button", { name: "Copy Response" }),
+    ).toHaveCount(0);
     await captured
       .getByRole("button", { name: "Show captured content" })
       .click();
@@ -651,6 +695,20 @@ for (const width of [1440, 390])
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
     expect(await noOverflow(page)).toBe(true);
+    for (const label of ["Request as received", "Response"]) {
+      const payload = captured.getByRole("region", {
+        name: label,
+        exact: true,
+      });
+      await payload.getByRole("button", { name: `Copy ${label}` }).click();
+      await expect(payload.getByRole("status")).toHaveText("Copied");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        await payload.locator("pre").textContent(),
+      );
+    }
+    expect(calls.filter(({ path }) => path.endsWith("/reveal"))).toHaveLength(
+      1,
+    );
   });
 
 test("a sent view no guardrail changed is named, not repeated", async ({
@@ -682,13 +740,18 @@ for (const width of [1440, 390])
     });
     await select(page, "Evals");
     await page.getByRole("tab", { name: "Captures", exact: true }).click();
-    const note = page.getByRole("note", { name: "Capture policy" });
+    await page.getByText("Capture policies", { exact: true }).click();
+    const help = page.getByRole("button", { name: "About capture policy" });
+    await help.click();
+    const note = page
+      .getByRole("tooltip")
+      .filter({ hasText: "Governance → Content capture" });
     await expect(note).toContainText("Governance → Content capture");
     await expect(note).toContainText("after input guardrail masking");
-    await expect(page.getByLabel("Capture policy form")).toHaveCount(0);
-    await expect(page.getByLabel("Capture policies")).toContainText(
-      "Captured for evaluation",
-    );
+    await expect(formDialog(page, "Capture policy")).toHaveCount(0);
+    await expect(
+      page.locator('.identity-list[aria-label="Capture policies"]'),
+    ).toContainText("Captured for evaluation");
     expect(
       calls.some(
         (c) =>
@@ -705,7 +768,9 @@ test("a new policy and a new purpose are confirmed before they are saved", async
 }) => {
   const calls = await setup(page, { reader: false, views: true });
   await select(page, "Content capture");
-  const form = page.getByLabel("Capture policy form");
+  const form = formDialog(page, "Capture policy");
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Add policy", exact: true }).click();
   await form.getByLabel("Team ID").fill("team_new");
   await form.getByRole("button", { name: "Save policy" }).click();
   const confirm = page.getByRole("alert", { name: "Confirm wider capture" });
@@ -717,6 +782,7 @@ test("a new policy and a new purpose are confirmed before they are saved", async
   await form.getByRole("button", { name: "Save policy" }).click();
   await confirm.getByRole("button", { name: "Confirm and save" }).click();
   await expect(page.getByText("Capture policy saved")).toBeVisible();
+  await expect(form).toHaveCount(0);
   expect(JSON.parse(calls.find((c) => c.method === "PUT").body)).toMatchObject({
     retention_days: 5,
     purposes: ["audit"],
@@ -729,10 +795,12 @@ test("without the views the Captures tab keeps its capture policy form", async (
   await setup(page, { reader: false, evals: true });
   await select(page, "Evals");
   await page.getByRole("tab", { name: "Captures", exact: true }).click();
-  await expect(page.getByLabel("Capture policy form")).toBeVisible();
-  await expect(page.getByRole("note", { name: "Capture policy" })).toHaveCount(
-    0,
-  );
+  await openFold(page, "Capture policies");
+  await expect(formDialog(page, "Capture policy")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Edit capture policy", exact: true })
+    .click();
+  await expect(formDialog(page, "Capture policy")).toBeVisible();
 });
 
 test("raising an evaluation limit is confirmed as a wider capture", async ({
@@ -741,10 +809,15 @@ test("raising an evaluation limit is confirmed as a wider capture", async ({
   const calls = await setup(page, { reader: false, views: true });
   await select(page, "Content capture");
   await page
-    .getByLabel("Capture policies", { exact: true })
-    .getByRole("button", { name: "Edit" })
+    .locator('.identity-list[aria-label="Capture policies"]')
+    .getByRole("button", { name: /^Manage / })
     .click();
-  const form = page.getByLabel("Capture policy form");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = formDialog(page, "Capture policy");
+  await form
+    .locator("summary")
+    .filter({ hasText: "Scope, redaction and optional limits" })
+    .click();
   const limits = form.getByRole("group", { name: "Evaluation limits" });
   await expect(
     limits.getByLabel("Share of captured requests (0-1]"),
@@ -782,6 +855,10 @@ for (const width of [1440, 390])
       media: true,
     });
     await select(page, "Content capture");
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Who reads what/ })
+      .click();
     const rungs = page.getByLabel("Content ladder");
     await expect(rungs.locator(".identity-row")).toHaveCount(7);
     await expect(rungs.locator(".identity-row").first()).toContainText(
@@ -802,31 +879,30 @@ for (const width of [1440, 390])
     await expect(rungs.locator(".identity-row").last()).not.toContainText(
       "Sent view",
     );
+    await page
+      .getByRole("button", { name: "About capture permissions" })
+      .click();
     await expect(page.getByText(/Media store: on/)).toBeVisible();
-    const policies = page.getByLabel("Capture policies");
+    const policies = page.locator(
+      '.identity-list[aria-label="Capture policies"]',
+    );
     await expect(policies).toContainText(
       "media default bounds (3 stored, 4096 bytes)",
     );
-    await policies.getByRole("button", { name: "Edit" }).click();
-    const form = page.getByLabel("Capture policy form");
+    await page
+      .locator('.identity-list[aria-label="Capture policies"]')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = formDialog(page, "Capture policy");
+    await form
+      .locator("summary")
+      .filter({ hasText: "Scope, redaction and optional limits" })
+      .click();
     const bounds = form.getByLabel("Media bounds");
     await bounds.getByLabel("Attachments per record").fill("2");
     await bounds.getByLabel("Bytes per attachment").fill("524288");
     await bounds.getByLabel("Bytes for the whole team").fill("10485760");
-    await form.getByRole("button", { name: "Save policy" }).click();
-    await expect
-      .poll(() =>
-        calls.some((c) => c.method === "PUT" && c.path.includes("/policies/")),
-      )
-      .toBe(true);
-    const put = calls.find(
-      (c) => c.method === "PUT" && c.path.includes("/policies/"),
-    );
-    expect(JSON.parse(put.body).media).toEqual({
-      max_items: 2,
-      max_item_bytes: 524288,
-      max_team_bytes: 10485760,
-    });
     // Nothing spills at either width: the ladder rows, the bounds and
     // their inputs stay inside the page.
     for (const box of [
@@ -841,6 +917,20 @@ for (const width of [1440, 390])
     const check = await bounds.locator('input[type="checkbox"]').boundingBox();
     expect(check.width).toBeLessThan(40);
     expect(await noOverflow(page)).toBe(true);
+    await form.getByRole("button", { name: "Save policy" }).click();
+    await expect
+      .poll(() =>
+        calls.some((c) => c.method === "PUT" && c.path.includes("/policies/")),
+      )
+      .toBe(true);
+    const put = calls.find(
+      (c) => c.method === "PUT" && c.path.includes("/policies/"),
+    );
+    expect(JSON.parse(put.body).media).toEqual({
+      max_items: 2,
+      max_item_bytes: 524288,
+      max_team_bytes: 10485760,
+    });
   });
 
 test("without the media flag the capture page offers no media bounds and keeps stored ones", async ({
@@ -849,6 +939,11 @@ test("without the media flag the capture page offers no media bounds and keeps s
   await setup(page, { reader: false, views: true });
   await select(page, "Content capture");
   await expect(page.getByLabel("Media bounds")).toHaveCount(0);
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Who reads what/ })
+    .click();
+  await page.getByRole("button", { name: "About capture permissions" }).click();
   await expect(page.getByText(/Media store: off/)).toBeVisible();
   await expect(page.getByLabel("Content ladder")).toBeVisible();
 });
@@ -1005,6 +1100,7 @@ test("a reader of structure sees the record's metadata and no reveal", async ({
   await expect(
     captured.getByRole("button", { name: "Show captured content" }),
   ).toHaveCount(0);
+  await expect(captured.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
   expect(calls.some((c) => c.path.endsWith("/reveal"))).toBe(false);
 });
 
@@ -1014,13 +1110,33 @@ for (const width of [1440, 390])
   }) => {
     const calls = await setup(page, { reader: false, width, redaction: true });
     await select(page, "Content capture");
-    const policies = page.getByLabel("Capture policies");
+    const policies = page.locator(
+      '.identity-list[aria-label="Capture policies"]',
+    );
     await expect(policies).toContainText("redaction essential");
-    await policies.getByRole("button", { name: "Edit" }).click();
-    const form = page.getByLabel("Capture policy form");
+    await page
+      .locator('.identity-list[aria-label="Capture policies"]')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = formDialog(page, "Capture policy");
+    await form
+      .locator("summary")
+      .filter({ hasText: "Scope, redaction and optional limits" })
+      .click();
     await form.getByLabel("Redaction of stored content").selectOption("strict");
     await form.getByLabel("Redacted entity types").fill("PERSON, BR_CPF");
     await form.getByLabel("Redaction exceptions").fill("ORD-\\d+\nTCK-\\d{6}");
+    for (const label of [
+      "Redaction of stored content",
+      "Redacted entity types",
+      "Redaction exceptions",
+    ]) {
+      const b = await form.getByLabel(label).boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(width + 1);
+    }
+    expect(await noOverflow(page)).toBe(true);
     await form.getByRole("button", { name: "Save policy" }).click();
     await expect
       .poll(() =>
@@ -1035,16 +1151,6 @@ for (const width of [1440, 390])
       entities: ["PERSON", "BR_CPF"],
       allow: ["ORD-\\d+", "TCK-\\d{6}"],
     });
-    for (const label of [
-      "Redaction of stored content",
-      "Redacted entity types",
-      "Redaction exceptions",
-    ]) {
-      const b = await form.getByLabel(label).boundingBox();
-      expect(b.x).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.width).toBeLessThanOrEqual(width + 1);
-    }
-    expect(await noOverflow(page)).toBe(true);
   });
 
 test("without the redaction flag the capture form offers no redaction and sends none", async ({
@@ -1053,11 +1159,16 @@ test("without the redaction flag the capture form offers no redaction and sends 
   const calls = await setup(page, { reader: false });
   await select(page, "Content capture");
   await expect(page.getByLabel("Redaction of stored content")).toHaveCount(0);
-  const policies = page.getByLabel("Capture policies");
+  const policies = page.locator(
+    '.identity-list[aria-label="Capture policies"]',
+  );
   await expect(policies).not.toContainText("redaction");
-  await policies.getByRole("button", { name: "Edit" }).click();
   await page
-    .getByLabel("Capture policy form")
+    .locator('.identity-list[aria-label="Capture policies"]')
+    .getByRole("button", { name: /^Manage / })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await formDialog(page, "Capture policy")
     .getByRole("button", { name: "Save policy" })
     .click();
   await expect

@@ -66,6 +66,7 @@ func TestSemanticFallbackRefusedForAKeyWithoutTheDestination(t *testing.T) {
 	c := s.config.Load()
 	c.Features["semantic_fallbacks"] = true
 	c.Models = fallbackAccessModels("a")
+	addTestTextPrices(c, "a", "small", "big")
 	c.Keys[0].AllowedModels = []string{"public"}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
@@ -94,6 +95,7 @@ func TestSemanticFallbackRefusedForAKeyWithoutTheDestination(t *testing.T) {
 	dead.Close()
 	c.Providers = append(c.Providers, config.Provider{ID: "dead", Protocol: "openai", BaseURL: deadURL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[1].Targets = []config.Target{{Provider: "dead", Model: "big"}}
+	addTestTextPrices(c, "dead", "big")
 	assertFallbackRefused(t, "unreachable destination", call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"long"}]}`), "upstream_error", big, big.Load())
 }
 
@@ -112,6 +114,7 @@ func TestSemanticFallbackEnforcesDestinationAdmissionPostgres(t *testing.T) {
 	// Quota rates need a provider ID of at least two characters.
 	c.Providers[0].ID = "up"
 	c.Models = fallbackAccessModels("up")
+	addTestTextPrices(c, "up", "small", "big")
 	c.Keys[0].Team = "platform"
 	c.Keys[0].AllowedModels = []string{"public", "big"}
 	c.Keys[0].Scopes = []string{"route:chat"}

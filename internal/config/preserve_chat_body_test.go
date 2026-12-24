@@ -8,6 +8,7 @@ import (
 )
 
 func TestPreserveChatBodyYAMLFlagDefaultAndDependency(t *testing.T) {
+	fixtureValidationDatabase(t)
 	t.Setenv("PRESERVE_CHAT_TEST_PROVIDER", "synthetic")
 	t.Setenv("PRESERVE_CHAT_TEST_HASH", strings.Repeat("ab", 32))
 	if !KnownFeature("preserve_chat_body") || !RuntimeMutableFeature("preserve_chat_body") {
@@ -18,6 +19,7 @@ keys:
   - id: local
     kind: virtual
     principal: application
+    team: platform
     sha256_env: PRESERVE_CHAT_TEST_HASH
     allowed_models: [model]
 providers:
@@ -35,7 +37,7 @@ models:
 		name, features   string
 		enabled, invalid bool
 	}{
-		{"omitted", "features: {chat_completions: true}\n", false, false},
+		{"omitted", "features: {chat_completions: true}\n", true, false},
 		{"disabled", "features: {chat_completions: true, preserve_chat_body: false}\n", false, false},
 		{"enabled", "features: {chat_completions: true, preserve_chat_body: true}\n", true, false},
 		{"chat disabled", "features: {chat_completions: false, preserve_chat_body: true}\n", false, true},

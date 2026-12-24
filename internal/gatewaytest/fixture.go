@@ -32,6 +32,59 @@ const TestToken = "gw_test_token_with_enough_entropy_for_auth"
 // get the same value for the same reason.
 const AdmissionTimeout = "30s"
 
+// BootstrapKeys supplies the platform team for fixtures without an explicit
+// team. Each bootstrap key declares its team for the startup directory.
+func BootstrapKeys(keys ...config.Key) []config.Key {
+	for i := range keys {
+		if keys[i].Team == "" {
+			keys[i].Team = "platform"
+		}
+	}
+	return keys
+}
+
+// ManualTextPrice gives a synthetic upstream an explicit test rate.
+func ManualTextPrice(provider, model string) config.ManualPrice {
+	return config.ManualPrice{ProviderID: provider, ModelID: model,
+		InputPerMillion: "1", OutputPerMillion: "2", EffectiveFrom: "2000-01-01T00:00:00Z",
+		SourceURL: "https://example.test/pricing"}
+}
+
+// PriceModels fills the price book for synthetic text targets after a fixture
+// defines or replaces its aliases. Existing explicit prices take precedence.
+func PriceModels(c *config.Config) {
+	for _, model := range c.Models {
+		for _, target := range model.Targets {
+			AddTextPrices(c, target.Provider, target.Model)
+		}
+	}
+}
+
+// AddTextPrices supplies missing fixture prices for exact provider/model pairs.
+func AddTextPrices(c *config.Config, provider string, models ...string) {
+	if len(models) == 0 {
+		return
+	}
+	if c.Features == nil {
+		c.Features = make(map[string]bool)
+	}
+	c.Features["manual_price_catalog"] = true
+	for _, model := range models {
+		if !hasPrice(c, provider, model) {
+			c.PriceBook = append(c.PriceBook, ManualTextPrice(provider, model))
+		}
+	}
+}
+
+func hasPrice(c *config.Config, provider, model string) bool {
+	for _, price := range c.PriceBook {
+		if price.ProviderID == provider && price.ModelID == model {
+			return true
+		}
+	}
+	return false
+}
+
 // Fixture is a gateway with one key, one public model and an OpenAI
 // provider per upstream URL.
 func Fixture[S Server](t *testing.T, build func(*config.Config, *slog.Logger) S, urls ...string) S {
@@ -47,12 +100,13 @@ func fixture[S Server](t *testing.T, build func(*config.Config, *slog.Logger) S,
 	t.Helper()
 	t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 	hash := sha256.Sum256([]byte(TestToken))
-	c := &config.Config{Version: 1, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: AdmissionTimeout, AdminTimeout: AdmissionTimeout, BackgroundTimeout: AdmissionTimeout}}, Features: map[string]bool{"mcp_registry": true, "metrics_endpoint": true}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"mcp:read", "route:*"}}}, Models: []config.Model{{ID: "public"}}, MCP: []config.MCPServer{{ID: "open", Name: "Open", Transport: "streamable_http", URL: "https://example.org/mcp"}, {ID: "private", Name: "Private", Transport: "streamable_http", URL: "https://private.example.org/mcp", Scopes: []string{"team:private"}}}}
+	c := &config.Config{Version: 1, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: AdmissionTimeout, AdminTimeout: AdmissionTimeout, BackgroundTimeout: AdmissionTimeout}}, Features: map[string]bool{"mcp_registry": true, "metrics_endpoint": true}, Keys: BootstrapKeys(config.Key{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"mcp:read", "route:*"}}), Models: []config.Model{{ID: "public"}}, MCP: []config.MCPServer{{ID: "open", Name: "Open", Transport: "streamable_http", URL: "https://example.org/mcp"}, {ID: "private", Name: "Private", Transport: "streamable_http", URL: "https://private.example.org/mcp", Scopes: []string{"team:private"}}}}
 	for i, u := range urls {
 		id := string(rune('a' + i))
 		c.Providers = append(c.Providers, config.Provider{ID: id, Protocol: "openai", BaseURL: u, APIKeyEnv: "TEST_PROVIDER_KEY"})
 		c.Models[0].Targets = append(c.Models[0].Targets, config.Target{Provider: id, Model: "upstream-model"})
 	}
+	PriceModels(c)
 	for _, flag := range []string{"chat_completions", "embeddings", "image_generation", "audio_speech", "audio_transcriptions", "video_generation", "rerank", "openai_decisions", "moderations"} {
 		c.Features[flag] = true
 	}
@@ -72,14 +126,13 @@ func AdminFixture[S Server](t *testing.T, build func(*config.Config, *slog.Logge
 	for _, flag := range []string{"ui", "usage_analytics", "request_logs", "api_access_catalog"} {
 		cfg.Features[flag] = true
 	}
-	cfg.Keys[0].Team = "platform"
 	r := httptest.NewRequest("POST", "/api/admin/login", strings.NewReader(`{"token":"`+token+`"}`))
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(LoginBodyRecorder{ResponseRecorder: w}, r)
 	if w.Code != 200 {
 		t.Fatalf("login: %d %s", w.Code, w.Body.String())
 	}
-	return s, w.Result().Cookies()[0].String()
+	return s, loginCookie(t, w)
 }
 
 // OwnershipFixture is Fixture on a PostgreSQL database of the test's own,
@@ -105,7 +158,7 @@ func OwnershipFixture[S Server](t *testing.T, build func(*config.Config, *slog.L
 	if login.Code != 200 {
 		t.Fatal(login.Code, login.Body.String())
 	}
-	return s, db, login.Result().Cookies()[0].String()
+	return s, db, loginCookie(t, login)
 }
 
 // NamedConsoleUser creates a console user with a role and signs it in; it
@@ -129,7 +182,16 @@ func NamedConsoleUser(t *testing.T, s Server, admin, csrf, role string, teams ..
 	if login.Code != 200 {
 		t.Fatal(login.Code, login.Body.String())
 	}
-	return user.User.ID, login.Result().Cookies()[0].String()
+	return user.User.ID, loginCookie(t, login)
+}
+
+func loginCookie(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	cookies := response.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatalf("login returned status %d without a session cookie", response.Code)
+	}
+	return cookies[0].String()
 }
 
 // AdminRequest sends one console request with a session cookie and its

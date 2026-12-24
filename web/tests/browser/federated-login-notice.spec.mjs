@@ -68,13 +68,18 @@ for (const width of [1440, 390])
     await page.goto("/ui/#login=failed");
     const alert = page.getByRole("alert").filter({ hasText: message });
     await expect(alert).toBeVisible();
-    await expect(page).toHaveURL(/#\/analytics$/);
+    await expect(page).toHaveURL(/#\/home$/);
     await expect(
-      page.getByText(
-        "Read-only viewer · changes require an administrator session",
-        { exact: true },
-      ),
+      page.getByTitle("Global viewer", { exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
+    const access = page.getByRole("note", { name: "Session access" });
+    await expect(access).toBeVisible();
+    await expect(access).toHaveText(
+      "Read-only viewer · changes require an administrator session",
+    );
     await page.evaluate(() => (location.hash = "#/access"));
     await expect(
       page.getByRole("heading", { name: "API reference", exact: true }),

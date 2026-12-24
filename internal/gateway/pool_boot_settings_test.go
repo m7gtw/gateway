@@ -47,11 +47,12 @@ func TestPoolSettingsUncapturedFactory(t *testing.T) {
 func poolLoadedFixture(t *testing.T, ceiling int) *config.Config {
 	t.Helper()
 	t.Setenv("POOL_FIXTURE_PROVIDER", "synthetic")
+	t.Setenv(config.DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
 	raw := fmt.Sprintf(`version: 1
 features: {chat_completions: true}
 network: {max_connections_per_host: %d}
 storage: {database: {max_connections: 10, min_connections: 1}}
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+keys: [{id: test, team: platform, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: POOL_FIXTURE_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
 `, ceiling, strings.Repeat("c", 64))

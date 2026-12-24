@@ -19,6 +19,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cloudauth"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 // Chat to OCI Generative AI, signed with the OCI config identity
@@ -74,6 +75,7 @@ func TestOCIChatEndToEndSigned(t *testing.T) {
 	p.Protocol, p.APIKeyEnv = "oci", ""
 	p.Auth = &config.ProviderAuth{Type: "oci_api_key"}
 	c.Models[0].Targets[0].Model = "meta.llama-3.3-70b-instruct"
+	addTestTextPrices(c, c.Providers[0].ID, "meta.llama-3.3-70b-instruct", "cohere.command-a-03-2025")
 	s.cloudAuth.env = cloudauth.Env{
 		Getenv: func(k string) string { return map[string]string{"HOME": "/home/gw"}[k] },
 		ReadFile: func(path string) ([]byte, error) {
@@ -87,6 +89,9 @@ func TestOCIChatEndToEndSigned(t *testing.T) {
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"content":"Lima."`) || !strings.Contains(got.Body.String(), `"model":"public"`) || !strings.Contains(got.Body.String(), `"prompt_tokens":44`) || !strings.Contains(got.Body.String(), `"finish_reason":"stop"`) {
 		t.Fatal(got.Code, got.Body.String())
 	}
+	if len(bodies) != 1 {
+		t.Fatalf("recorded %d OCI requests, want one", len(bodies))
+	}
 	b, _ := json.Marshal(bodies[0])
 	for _, want := range []string{`"compartmentId":"ocid1.tenancy.oc1..root"`, `"servingMode":{"modelId":"meta.llama-3.3-70b-instruct","servingType":"ON_DEMAND"}`, `"apiFormat":"GENERIC"`, `"role":"SYSTEM"`, `"maxTokens":12`, `"temperature":0.2`, `"stop":["END"]`, `{"imageUrl":{"url":"https://x.example/a.png"},"type":"IMAGE"}`} {
 		if !strings.Contains(string(b), want) {
@@ -98,13 +103,19 @@ func TestOCIChatEndToEndSigned(t *testing.T) {
 	if got.Code != 200 || got.Header().Get("Content-Type") != "text/event-stream" || !strings.Contains(body, `"content":"Li"`) || !strings.Contains(body, `"content":"ma"`) || !strings.Contains(body, `"finish_reason":"stop"`) || !strings.Contains(body, `"prompt_tokens":40`) || strings.Count(body, "[DONE]") != 1 || !strings.Contains(body, `"model":"public"`) {
 		t.Fatal("stream", got.Code, body)
 	}
+	if len(bodies) != 2 {
+		t.Fatalf("recorded %d OCI requests, want two", len(bodies))
+	}
 	b, _ = json.Marshal(bodies[1])
 	if !strings.Contains(string(b), `"isStream":true`) || !strings.Contains(string(b), `"streamOptions":{"isIncludeUsage":true}`) {
 		t.Fatal("stream request", string(b))
 	}
 	// Usage chunks only when asked.
-	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","stream":true,"messages":[{"role":"user","content":"x"}]}`); strings.Contains(got.Body.String(), "prompt_tokens") {
+	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","stream":true,"messages":[{"role":"user","content":"x"}]}`); got.Code != 200 || strings.Contains(got.Body.String(), "prompt_tokens") {
 		t.Fatal("usage without include_usage", got.Body.String())
+	}
+	if len(bodies) != 3 {
+		t.Fatalf("recorded %d OCI requests, want three", len(bodies))
 	}
 	if b, _ := json.Marshal(bodies[2]); strings.Contains(string(b), "streamOptions") {
 		t.Fatal("stream options without include_usage", string(b))
@@ -125,6 +136,7 @@ func TestOCIChatEndToEndSigned(t *testing.T) {
 		}
 	}
 	c.Models[0].Targets[0].Model = "cohere.command-a-03-2025"
+	addTestTextPrices(c, c.Providers[0].ID, c.Models[0].Targets[0].Model)
 	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"x"}]}`); got.Code != 422 || !strings.Contains(got.Body.String(), "COHERE") {
 		t.Fatal("cohere", got.Code, got.Body.String())
 	}
@@ -139,7 +151,7 @@ func TestOCIChatEndToEndSigned(t *testing.T) {
 
 func TestOCIProviderValidation(t *testing.T) {
 	base := func(url string, auth *config.ProviderAuth) *config.Config {
-		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "p", Protocol: "oci", BaseURL: url, Auth: auth}}, Models: []config.Model{{ID: "m", Targets: []config.Target{{Provider: "p", Model: "meta.llama-3.3-70b-instruct"}}}}}
+		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}), Providers: []config.Provider{{ID: "p", Protocol: "oci", BaseURL: url, Auth: auth}}, Models: []config.Model{{ID: "m", Targets: []config.Target{{Provider: "p", Model: "meta.llama-3.3-70b-instruct"}}}}}
 	}
 	host := "https://inference.generativeai.sa-saopaulo-1.oci.oraclecloud.com"
 	if err := base(host, &config.ProviderAuth{Type: "oci_api_key", Profile: "DEFAULT", Region: "sa-saopaulo-1", Compartment: "ocid1.compartment.oc1..aaaaaaaaaaaaaaaaaaaaaaaaaa"}).Validate(); err != nil {

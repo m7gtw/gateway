@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -11,7 +12,7 @@ BASE_URL=${quote(origin)}
 COOKIE_FILE=$(mktemp)
 DETAIL_FILE=$(mktemp)
 trap 'rm -f "$COOKIE_FILE" "$DETAIL_FILE"' EXIT
-CSRF_TOKEN=$(printf '%s' "$${token}" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)`;
+${consoleLogin(token)}`;
   if (endpoint.path === "/api/v1/admin/skills")
     return `${setup}\ncurl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL/api/v1/admin/skills?limit=25&offset=0"`;
   const identify = `
@@ -61,5 +62,5 @@ jq -n ${guard} --argjson revision "$SKILL_REVISION" '{version:$version,base_fing
 : "\${SKILL_REMOVE_MODE:?Set disable or revert after reviewing its effect}"
 case "$SKILL_REMOVE_MODE" in disable|revert) ;; *) echo 'Invalid mode' >&2; exit 1;; esac
 jq -n ${guard} --arg mode "$SKILL_REMOVE_MODE" '{version:$version,base_fingerprint:$base,mode:$mode}'`;
-  return `${setup}${identify}${current}${payload} | curl --fail-with-body -sS -X ${endpoint.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL${path}"`;
+  return `${setup}${identify}${current}${payload} | curl --fail-with-body -sS -X ${endpoint.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${path}"`;
 }

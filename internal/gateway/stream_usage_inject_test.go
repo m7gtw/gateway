@@ -325,7 +325,7 @@ func TestStreamUsageInjectMetersWhatTheClientDoesNotSee(t *testing.T) {
 		if measured && (tokens["input"] != float64(9) || tokens["output"] != float64(4) || cost["state"] != "known" || e["result"] != "success" || e["truncated"] != false) {
 			t.Fatalf("event %d: tokens %v cost %v", i, tokens, cost)
 		}
-		if !measured && (tokens["input"] != nil || tokens["output"] != nil || cost["state"] != "unknown") {
+		if !measured && (tokens["input"] != nil || tokens["output"] != nil || cost["state"] != "estimated" || cost["amount"] == nil) {
 			t.Fatalf("unmeasured event %d: tokens %v cost %v", i, tokens, cost)
 		}
 	}

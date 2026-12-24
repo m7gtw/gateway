@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 // The Settings panel lists names and state, never values; the
 // fetch-now action needs providers:manage.
@@ -79,6 +79,7 @@ async function open(page, { manage = true, flag = true } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Access control");
   return posts;
 }
 
@@ -154,7 +155,9 @@ test("read-only role sees the panel without the fetch action", async ({
 
 test("no panel without the flag", async ({ page }) => {
   await open(page, { flag: false });
-  await expect(page.locator(".content h1")).toHaveText("Settings & sources");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Settings & sources",
+  );
   await expect(
     page.getByRole("region", { name: "Secret manager" }),
   ).toHaveCount(0);

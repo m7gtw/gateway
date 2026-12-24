@@ -87,16 +87,17 @@ func migrateAuditChain(ctx context.Context, tx pgx.Tx) error {
 
 // auditChainRow is one audit row in its canonical form.
 type auditChainRow struct {
-	Source     string
-	ID         int64
-	OccurredAt time.Time
-	Action     string
-	TargetID   string
-	Actor      string
-	RequestID  string
-	Version    *int64
-	Seq        *int64
-	ChainHash  []byte
+	KeyOwnership []byte
+	Source       string
+	ID           int64
+	OccurredAt   time.Time
+	Action       string
+	TargetID     string
+	Actor        string
+	RequestID    string
+	Version      *int64
+	Seq          *int64
+	ChainHash    []byte
 }
 
 func chainField(h interface{ Write([]byte) (int, error) }, b []byte) {
@@ -130,6 +131,9 @@ func auditRowHash(r auditChainRow, domain string) []byte {
 	} else {
 		chainField(h, append([]byte{1}, chainInt(*r.Version)...))
 	}
+	if r.KeyOwnership != nil {
+		chainField(h, r.KeyOwnership)
+	}
 	return h.Sum(nil)
 }
 
@@ -144,10 +148,10 @@ func auditChainLink(prev []byte, seq int64, rowHash []byte, domain string) []byt
 
 var auditChainGenesis = make([]byte, 32)
 
-const auditChainColumns = `source,id,occurred_at,action,target_id,actor,request_id,version,chain_seq,chain_hash`
+const auditChainColumns = `source,id,occurred_at,action,target_id,actor,request_id,version,chain_seq,chain_hash,key_ownership`
 
-const auditChainUnion = `(SELECT 'identity'::text AS source,id,occurred_at,action,target_id,actor,request_id,NULL::bigint AS version,chain_seq,chain_hash FROM gateway_identity_audit WHERE %w)
-	UNION ALL (SELECT 'control'::text,id,occurred_at,action,target_id,actor,request_id,version,chain_seq,chain_hash FROM gateway_control_audit WHERE %w)`
+const auditChainUnion = `(SELECT 'identity'::text AS source,id,occurred_at,action,target_id,actor,request_id,NULL::bigint AS version,chain_seq,chain_hash,key_ownership::text AS key_ownership FROM gateway_identity_audit WHERE %w)
+	UNION ALL (SELECT 'control'::text,id,occurred_at,action,target_id,actor,request_id,version,chain_seq,chain_hash,NULL::text FROM gateway_control_audit WHERE %w)`
 
 // auditChainQuery applies where and branch (an ORDER BY ... LIMIT over the
 // columns both tables share) inside each table, so each scan uses its own
@@ -160,7 +164,7 @@ func auditChainQuery(where, branch, tail string) string {
 
 func scanAuditChainRow(rows pgx.Rows) (auditChainRow, error) {
 	var r auditChainRow
-	err := rows.Scan(&r.Source, &r.ID, &r.OccurredAt, &r.Action, &r.TargetID, &r.Actor, &r.RequestID, &r.Version, &r.Seq, &r.ChainHash)
+	err := rows.Scan(&r.Source, &r.ID, &r.OccurredAt, &r.Action, &r.TargetID, &r.Actor, &r.RequestID, &r.Version, &r.Seq, &r.ChainHash, &r.KeyOwnership)
 	return r, err
 }
 

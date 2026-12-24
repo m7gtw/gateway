@@ -1,3 +1,8 @@
+import { useRecordColumns } from "./DataResourceList";
+import type { ReactNode } from "react";
+import { ListToolbar } from "./ListToolbar";
+import { RowMenu } from "./RowMenu";
+import { Help } from "./Help";
 import { moneyScope } from "./QuotaScopes";
 import {
   budgetPeriodLabel,
@@ -26,12 +31,14 @@ export function QuotaStatusTable({ status }: { status: QuotaStatus | null }) {
     <section className="panel quota-section" aria-label="Current quota usage">
       <div className="quota-section-head">
         <div>
-          <h2>Current quota usage</h2>
-          <p>
-            Reserved and settled consumption in current UTC windows or a
-            nonresetting lifetime balance. Unknown outcomes keep their
-            reservation. This is not provider spend or an invoice.
-          </p>
+          <h2 aria-label="Current quota usage">
+            Current quota usage
+            <Help>
+              Reserved and settled consumption in current UTC windows or a
+              nonresetting lifetime balance. Unknown outcomes keep their
+              reservation. This is not provider spend or an invoice.
+            </Help>
+          </h2>
         </div>
         <span className="quota-timestamp">
           Observed {quotaTime(status?.observed_at)}
@@ -215,6 +222,10 @@ export function QuotaPoliciesTable({
   canManage,
   busy,
   query,
+  onQuery,
+  tools,
+  keyNames,
+  viewer,
   onEdit,
   onRemove,
   writable,
@@ -224,39 +235,63 @@ export function QuotaPoliciesTable({
   writable?: (policy: QuotaPolicy) => boolean;
   busy: boolean;
   query: string;
+  onQuery: (value: string) => void;
+  tools?: ReactNode;
+  keyNames: Record<string, string>;
+  viewer: string;
   onEdit: (policy: QuotaPolicy) => void;
   onRemove: (policy: QuotaPolicy) => void;
 }) {
+  const labels = ["Subject", "TPM", "Budget", "Status"];
+  const { visible, menu } = useRecordColumns(viewer, "quota-policies", labels);
+  const subjectName = (policy: QuotaPolicy) =>
+    policy.subject === "key" ? keyNames[policy.subject_id] : undefined;
   const policies = catalog.policies.filter((p) =>
-    [p.id, p.subject, quotaSubjectText(p), ...(p.clients || [])]
+    [p.id, p.subject, quotaSubjectText(p), subjectName(p), ...(p.clients || [])]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
   return (
-    <section className="panel quota-section" aria-label="Quota policies">
+    <section
+      className="panel quota-section"
+      aria-label="Quota policies"
+      data-records
+    >
       <div className="quota-section-head">
-        <div>
+        <div className="heading-with-help">
           <h2>Policies</h2>
-          <p>
-            {policies.length} of {catalog.policies.length} policies. Every
-            applicable hard ceiling must admit the request. Soft USD budgets
-            report thresholds without denying admission.
-          </p>
+          <Help>
+            Every applicable hard ceiling must admit the request. Soft USD
+            budgets report thresholds without denying admission.
+          </Help>
         </div>
       </div>
+      <ListToolbar
+        label="Policies"
+        query={query}
+        onQuery={onQuery}
+        count={policies.length}
+        total={catalog.policies.length}
+        onReset={() => onQuery("")}
+        active={!!query}
+      >
+        {menu}
+        {tools}
+      </ListToolbar>
       {!policies.length ? (
-        <p>No matching quota policies.</p>
+        <div className="list-empty">
+          {query ? "No matching quota policies." : "No quota policies yet."}
+        </div>
       ) : (
         <div className="table-scroll">
           <table className="data-table quota-table">
             <thead>
               <tr>
                 <th>Policy</th>
-                <th>Subject</th>
-                <th>TPM</th>
-                <th>Budget</th>
-                <th>Source / state</th>
+                {labels.filter(visible).map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
                 {canManage && <th>Actions</th>}
               </tr>
             </thead>
@@ -265,66 +300,80 @@ export function QuotaPoliciesTable({
                 <tr key={policy.id}>
                   <td>
                     <strong>{policy.id}</strong>
+                    <small>{policy.source || "yaml"}</small>
                   </td>
-                  <td>
-                    {policy.subject}
-                    <code>{quotaSubjectText(policy)}</code>
-                    {!!policy.clients?.length && (
-                      <small>Clients: {policy.clients.join(", ")}</small>
-                    )}
-                    {policy.child && (
-                      <small>
-                        Each {policy.child.selector}:{" "}
-                        {[
-                          policy.child.tpm !== undefined &&
-                            `${quotaCount(policy.child.tpm)} TPM`,
-                          policy.child.tpd !== undefined &&
-                            `${quotaCount(policy.child.tpd)} / UTC day`,
-                          policy.child.budget_usd !== undefined &&
-                            `${quotaAmount(policy.child.budget_usd)} / ${budgetPeriodLabel(policy.child.budget_period || policy.budget_period)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
-                    )}
-                  </td>
-                  <td>
-                    {policy.tpm === undefined
-                      ? "Not configured"
-                      : quotaCount(policy.tpm)}
-                    {policy.tpd !== undefined && (
-                      <small>{quotaCount(policy.tpd)} / UTC day</small>
-                    )}
-                  </td>
-                  <td>
-                    {policy.budget_usd === undefined
-                      ? "Not configured"
-                      : `${quotaAmount(policy.budget_usd)} / ${budgetPeriodLabel(policy.budget_period)}`}
-                    {policy.temporary_budget_increase && (
-                      <small>
-                        Configured +
-                        {quotaAmount(
-                          policy.temporary_budget_increase.amount_usd,
-                        )}{" "}
-                        until {policy.temporary_budget_increase.expires_at}
-                      </small>
-                    )}
-                    {!!policy.budget_fallbacks?.length && (
-                      <small>
-                        Budget fallbacks ·{" "}
-                        {policy.budget_fallbacks
-                          .map((t) => `${t.at_percent}% → ${t.model}`)
-                          .join(", ")}
-                      </small>
-                    )}
-                  </td>
-                  <td>
-                    {policy.source || "yaml"} ·{" "}
-                    {policy.disabled ? "Disabled" : "Active"}
-                  </td>
+                  {visible("Subject") && (
+                    <td>
+                      {policy.subject}
+                      <code title={policy.subject_id}>
+                        {subjectName(policy) || quotaSubjectText(policy)}
+                      </code>
+                      {!!policy.clients?.length && (
+                        <small>Clients: {policy.clients.join(", ")}</small>
+                      )}
+                      {policy.child && (
+                        <small>
+                          Each {policy.child.selector}:{" "}
+                          {[
+                            policy.child.tpm !== undefined &&
+                              `${quotaCount(policy.child.tpm)} TPM`,
+                            policy.child.tpd !== undefined &&
+                              `${quotaCount(policy.child.tpd)} / UTC day`,
+                            policy.child.budget_usd !== undefined &&
+                              `${quotaAmount(policy.child.budget_usd)} / ${budgetPeriodLabel(policy.child.budget_period || policy.budget_period)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      )}
+                    </td>
+                  )}
+                  {visible("TPM") && (
+                    <td>
+                      {policy.tpm === undefined
+                        ? "Not configured"
+                        : quotaCount(policy.tpm)}
+                      {policy.tpd !== undefined && (
+                        <small>{quotaCount(policy.tpd)} / UTC day</small>
+                      )}
+                    </td>
+                  )}
+                  {visible("Budget") && (
+                    <td>
+                      {policy.budget_usd === undefined
+                        ? "Not configured"
+                        : `${quotaAmount(policy.budget_usd)} / ${budgetPeriodLabel(policy.budget_period)}`}
+                      {policy.temporary_budget_increase && (
+                        <small>
+                          Configured +
+                          {quotaAmount(
+                            policy.temporary_budget_increase.amount_usd,
+                          )}{" "}
+                          until {policy.temporary_budget_increase.expires_at}
+                        </small>
+                      )}
+                      {!!policy.budget_fallbacks?.length && (
+                        <small>
+                          Budget fallbacks ·{" "}
+                          {policy.budget_fallbacks
+                            .map((t) => `${t.at_percent}% → ${t.model}`)
+                            .join(", ")}
+                        </small>
+                      )}
+                    </td>
+                  )}
+                  {visible("Status") && (
+                    <td>
+                      <span
+                        className={policy.disabled ? "status-off" : "status-on"}
+                      >
+                        {policy.disabled ? "Disabled" : "Active"}
+                      </span>
+                    </td>
+                  )}
                   {canManage && (
                     <td>
-                      <div className="quota-actions">
+                      <RowMenu label={`Manage ${policy.id}`}>
                         <button
                           className="identity-button"
                           disabled={busy}
@@ -343,7 +392,7 @@ export function QuotaPoliciesTable({
                             Revert / delete
                           </button>
                         )}
-                      </div>
+                      </RowMenu>
                     </td>
                   )}
                 </tr>
@@ -360,15 +409,17 @@ export function QuotaRatesTable({ catalog }: { catalog: QuotaCatalog }) {
     <section className="panel quota-section" aria-label="Approved quota rates">
       <div className="quota-section-head">
         <div>
-          <h2>Approved rates</h2>
-          <p>
-            Declared billing units, pinned to the exact provider connection and
-            upstream model. Advisory automatic prices do not grant budget
-            coverage. Source:{" "}
-            <strong>
-              {catalog.rates_source === "console" ? "console" : "YAML"}
-            </strong>
-          </p>
+          <h2 aria-label="Approved rates">
+            Approved rates
+            <Help>
+              Declared billing units, pinned to the exact provider connection
+              and upstream model. Advisory automatic prices do not grant budget
+              coverage. Source:{" "}
+              <strong>
+                {catalog.rates_source === "console" ? "console" : "YAML"}
+              </strong>
+            </Help>
+          </h2>
         </div>
       </div>
       {!catalog.rates.length ? (
@@ -599,12 +650,14 @@ export function QuotaLedgerTable({
     >
       <div className="quota-section-head">
         <div>
-          <h2>Reservations ledger</h2>
-          <p>
-            Internal reservation IDs are independent of client request IDs.
-            Unknown reservations remain held; this bounded view does not
-            establish complete invoice reconciliation.
-          </p>
+          <h2 aria-label="Reservations ledger">
+            Reservations ledger
+            <Help>
+              Internal reservation IDs are independent of client request IDs.
+              Unknown reservations remain held; this bounded view does not
+              establish complete invoice reconciliation.
+            </Help>
+          </h2>
         </div>
       </div>
       {!ledger ? (

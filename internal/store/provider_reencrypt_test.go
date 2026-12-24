@@ -42,6 +42,8 @@ func reencryptFixture(t *testing.T) (*Store, context.Context, *secretcrypto.Ring
 	}
 	exec(`INSERT INTO gateway_provider_overrides(id,body,secret)VALUES('p','{}',$1)`, seal("p"))
 	exec(`INSERT INTO gateway_alert_channel_overrides(id,body,url_ciphertext,secret_ciphertext)VALUES('a','{}',$1,$2)`, seal("alert-channel:a:url"), seal("alert-channel:a:secret"))
+	exec(`INSERT INTO gateway_event_webhook_endpoints(id,events,enabled,source,url_origin,url_ciphertext,secret_ciphertext)
+VALUES('hook',ARRAY['key.created'],true,'console','https://receiver.example',$1,$2)`, seal("event-webhook:hook:url"), seal("event-webhook:hook:secret"))
 	exec(`INSERT INTO gateway_cache_backend_override(id,body,url_ciphertext,key_ciphertext)VALUES(1,'{}',$1,$2)`, seal("cache-backend:url"), seal("cache-backend:key"))
 	exec(`INSERT INTO gateway_license_override(id,ciphertext)VALUES(1,$1)`, seal("enterprise-license:v1"))
 	exec(`INSERT INTO gateway_eval_team_captures(request_id,team_id,model,content,expires_at,content_context)VALUES('req',$1,'m',$2,'2000-01-01','request')`, team.ID, seal("eval_capture:req"))
@@ -86,14 +88,14 @@ func TestProviderReencryptAllColumnsAtomicAndIdempotentPostgres(t *testing.T) {
 		t.Fatal(e)
 	}
 	checked, e := s.ReencryptProviderSecrets(ctx, reencryptOpt(false), ring.Reencrypt)
-	if e != nil || checked.Scanned != 13 || checked.NeedsReencryption != 13 || checked.Rewritten != 0 || checked.Applied {
+	if e != nil || checked.Scanned != 15 || checked.NeedsReencryption != 15 || checked.Rewritten != 0 || checked.Applied {
 		t.Fatal("check", checked, e)
 	}
 	if fmt.Sprint(before) != fmt.Sprint(reencryptSnapshot(t, s, ctx, false)) {
 		t.Fatal("check wrote database")
 	}
 	applied, e := s.ReencryptProviderSecrets(ctx, reencryptOpt(true), ring.Reencrypt)
-	if e != nil || !applied.Applied || applied.Rewritten != 13 {
+	if e != nil || !applied.Applied || applied.Rewritten != 15 {
 		t.Fatal("apply", applied, e)
 	}
 	if fmt.Sprint(meta) != fmt.Sprint(reencryptSnapshot(t, s, ctx, true)) {
@@ -105,7 +107,7 @@ func TestProviderReencryptAllColumnsAtomicAndIdempotentPostgres(t *testing.T) {
 	}
 	currentOnly, _ := secretcrypto.New(bytes.Repeat([]byte{2}, 32), nil, true)
 	checked, e = s.ReencryptProviderSecrets(ctx, reencryptOpt(false), currentOnly.Reencrypt)
-	if e != nil || checked.AlreadyCurrent != 13 || checked.NeedsReencryption != 0 {
+	if e != nil || checked.AlreadyCurrent != 15 || checked.NeedsReencryption != 0 {
 		t.Fatal("previous removal", checked, e)
 	}
 	settled := reencryptSnapshot(t, s, ctx, false)

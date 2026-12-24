@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -56,10 +57,10 @@ func (f retentionFixture) event(t *testing.T, id string, age time.Duration, dura
 	rate := &store.RateSnapshot{ProviderID: "a", ModelID: "model", Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "1", Source: "manual"}
 	v := store.EvaluateUsage(e, rate, "")
 	if uncertain {
-		v = store.EvaluateUsage(e, rate, "execution_or_delivery_uncertain")
+		v = usagerepo.EvaluateUsageWithEvidence(e, rate, usagerepo.DurableOutcomeIndeterminate, usagerepo.EstimateEvidence{})
 	}
 	if durable {
-		if err := f.db.BeginDurableUsage(context.Background(), id, e); err != nil {
+		if err := f.db.BeginDurableUsage(context.Background(), id, e, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.db.FinalizeDurableUsage(context.Background(), id, e, &v, uncertain); err != nil {
@@ -96,7 +97,12 @@ func TestMetadataRetentionBundlesBoundedCadenceAndPreservesRatesProofWithPostgre
 	// indefinitely, and so is the request row recovery records for it.
 	pendingID := fmt.Sprintf("%032x", 6)
 	e := store.UsageEvent{At: time.Now().Add(-30 * 24 * time.Hour), RequestID: "same-client-id", Principal: "synthetic", KeyID: "synthetic-key", Team: "platform", Operation: "embeddings", Model: "public"}
-	if err := f.db.BeginDurableUsage(ctx, pendingID, e); err != nil {
+	attempt := valuationAttempt{rate: valuationRate(), model: "upstream", inputPayload: []byte(`{"input":"hello"}`)}
+	estimate := attempt.recoveryEstimate()
+	if estimate == nil {
+		t.Fatal("priced receipt fixture has no recovery estimate")
+	}
+	if err := f.db.BeginDurableUsage(ctx, pendingID, e, estimate); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.conn.Exec(ctx, `UPDATE gateway_durable_usage SET accepted_at=$2,lease_until=$2 WHERE internal_event_id=$1`, pendingID, e.At); err != nil {
@@ -140,6 +146,14 @@ func TestMetadataRetentionBundlesBoundedCadenceAndPreservesRatesProofWithPostgre
 	}
 	if f.count(t, "gateway_durable_usage") != 2 || f.count(t, "gateway_usage_rate_snapshots") != rates {
 		t.Fatal("unfinished proof or rate snapshot removed")
+	}
+	var state, amount string
+	var basis []string
+	if err := f.conn.QueryRow(ctx, `SELECT v.state, v.amount_usd::text, v.basis
+FROM gateway_usage_events u JOIN gateway_usage_valuations v ON v.usage_id=u.id
+WHERE u.internal_event_id=$1`, pendingID).Scan(&state, &amount, &basis); err != nil ||
+		state != "estimated" || strings.TrimRight(amount, "0") != "0.00000125" || len(basis) == 0 {
+		t.Fatalf("unfinished valuation lost its estimate: %q %q %v, error=%v", state, amount, basis, err)
 	}
 }
 func TestMetadataRetentionEpochFenceOptInAndSharedDisableWithPostgres(t *testing.T) {
@@ -241,7 +255,7 @@ func TestMetadataRetentionConcurrentWorkersRollbackAndLateFinalizeWithPostgres(t
 	// A late final observation starts its own retention age, independent of request ID.
 	id := fmt.Sprintf("%032x", 22)
 	event := store.UsageEvent{At: time.Now().Add(-30 * 24 * time.Hour), RequestID: "same-client-id", Principal: "synthetic", KeyID: "synthetic-key", Team: "platform", Operation: "embeddings", Model: "public", Status: 200, DurationMS: 10}
-	if err := f.db.BeginDurableUsage(ctx, id, event); err != nil {
+	if err := f.db.BeginDurableUsage(ctx, id, event, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.db.FinalizeDurableUsage(ctx, id, event, nil, false); err != nil {

@@ -185,7 +185,7 @@ func TestImageUsageScanner(t *testing.T) {
 func TestImageTokenValuation(t *testing.T) {
 	rate := &store.RateSnapshot{Currency: "USD", Unit: store.ImageTokenUnit, InputPerMillion: "5", ImageInputPerMillion: "10", ImageOutputPerMillion: "40", Source: "cost_map"}
 	value := func(rate *store.RateSnapshot, tokens *store.ImageTokens) store.UsageValuation {
-		return store.EvaluateUsage(store.UsageEvent{Status: 200, ImageTokens: tokens}, rate, "")
+		return store.EvaluateUsage(store.UsageEvent{Status: 200, ImageTokens: tokens, EstimatedInput: 1}, rate, "")
 	}
 	// 50 text input tokens at 5 USD and 4160 image output tokens at 40 USD
 	// per million: 0.00025 + 0.1664.
@@ -197,21 +197,29 @@ func TestImageTokenValuation(t *testing.T) {
 	if v := value(rate, &store.ImageTokens{TextInput: 20, ImageInput: 100, ImageOutput: 272}); *v.AmountUSD != "0.011980000000000000000000" {
 		t.Fatalf("image input: %s", *v.AmountUSD)
 	}
-	// Text output with no text output price, unknown counters, no usage.
-	for reason, tokens := range map[string]*store.ImageTokens{
-		"text_output_unpriced": {TextInput: 1, TextOutput: 1, ImageOutput: 1, OutputSplit: true},
-		"usage_unreported":     nil,
-		"invalid_counters":     {TextInput: -1},
+	// Missing image categories use the closest published token field, and
+	// unreported counters use the tokenizer evidence.
+	for name, tc := range map[string]struct {
+		tokens *store.ImageTokens
+		amount string
+	}{
+		"text_output_unpriced": {&store.ImageTokens{TextInput: 1, TextOutput: 1, ImageOutput: 1, OutputSplit: true}, "0.000085"},
+		"usage_unreported":     {nil, "0.000005"},
+		"invalid_counters":     {&store.ImageTokens{TextInput: -1}, "0.000005"},
 	} {
-		if v := value(rate, tokens); v.State != "unknown" || v.Reason != reason || v.AmountUSD != nil {
-			t.Errorf("%s: %+v", reason, v)
+		if v := value(rate, tc.tokens); v.State != "estimated" || len(v.Basis) == 0 {
+			t.Errorf("%s: %+v", name, v)
+		} else {
+			exactAmount(t, v.AmountUSD, tc.amount)
 		}
 	}
-	// A model with a text output price needs the answer's output split.
+	// Unsplit output uses the higher of the two output rates as an estimate.
 	priced := *rate
 	priced.OutputPerMillion, priced.ImageOutputPerMillion = "10", "32"
-	if v := value(&priced, &store.ImageTokens{TextInput: 50, ImageOutput: 4160}); v.State != "unknown" || v.Reason != "image_output_split_unreported" {
+	if v := value(&priced, &store.ImageTokens{TextInput: 50, ImageOutput: 4160}); v.State != "estimated" || v.Reason != "media_token_estimate" {
 		t.Fatalf("unsplit output: %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.13337")
 	}
 	if v := value(&priced, &store.ImageTokens{TextInput: 50, TextOutput: 10, ImageOutput: 4150, OutputSplit: true}); v.State != "known" || *v.AmountUSD != "0.133150000000000000000000" {
 		t.Fatalf("split output: %+v", v)
@@ -222,11 +230,13 @@ func TestImageTokenValuation(t *testing.T) {
 	if v := value(&adjusted, &store.ImageTokens{TextInput: 50, ImageOutput: 4160}); *v.AmountUSD != "0.149985000000000000000000" || v.BaseAmountUSD == nil {
 		t.Fatalf("adjusted: %+v", v)
 	}
-	// A broken rate snapshot is refused.
+	// A missing image output price uses the nearest available token rate.
 	broken := *rate
 	broken.ImageOutputPerMillion = ""
-	if v := value(&broken, &store.ImageTokens{TextInput: 1}); v.Reason != "unsupported_rate" {
-		t.Fatalf("broken rate: %+v", v)
+	if v := value(&broken, &store.ImageTokens{TextInput: 1, ImageOutput: 1}); v.State != "estimated" || len(v.Basis) == 0 {
+		t.Fatalf("missing rate: %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.00001")
 	}
 	// The snapshot keeps the hash of a text rate unchanged.
 	raw, _ := json.Marshal(store.RateSnapshot{Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"})
@@ -272,7 +282,7 @@ func imageTokenGateway(t *testing.T, s *Server, upstream *httptest.Server) {
 	s.catalogMu.Unlock()
 }
 
-func drawImage(t *testing.T, gateway *httptest.Server, body string) (int, string, int) {
+func drawImage(t *testing.T, gateway *httptest.Server, body string) (int, string, int, string) {
 	t.Helper()
 	req, _ := http.NewRequest("POST", gateway.URL+"/v1/images/generations", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+testToken)
@@ -287,12 +297,16 @@ func drawImage(t *testing.T, gateway *httptest.Server, body string) (int, string
 	if cost == "" {
 		cost = resp.Trailer.Get(costHeader)
 	}
-	return resp.StatusCode, cost, len(raw)
+	state := resp.Header.Get(costStateHeader)
+	if state == "" {
+		state = resp.Trailer.Get(costStateHeader)
+	}
+	return resp.StatusCode, cost, len(raw), state
 }
 
 // Through the gateway: the answer reaches the client byte for byte and its
-// cost comes from the usage after the image; anything this profile does
-// not prove sends no cost.
+// cost comes from the usage after the image or from available text evidence
+// when the usage proof is incomplete.
 func TestImageTokenCostThroughTheGateway(t *testing.T) {
 	usage, requests := imageUsage, 0
 	upstream := imageServer(t, &usage, &requests)
@@ -301,7 +315,7 @@ func TestImageTokenCostThroughTheGateway(t *testing.T) {
 	gateway := httptest.NewServer(s.Handler())
 	defer gateway.Close()
 	body := `{"model":"public","prompt":"a lighthouse","size":"1024x1024","quality":"high"}`
-	status, cost, size := drawImage(t, gateway, body)
+	status, cost, size, _ := drawImage(t, gateway, body)
 	if status != 200 || cost != "0.16665" || size < 400000 {
 		t.Fatalf("status %d cost %q size %d", status, cost, size)
 	}
@@ -312,14 +326,19 @@ func TestImageTokenCostThroughTheGateway(t *testing.T) {
 		"no usage":          {body, `null`},
 	} {
 		usage = tc.usage
-		if status, cost, _ := drawImage(t, gateway, tc.body); cost != "" {
-			t.Errorf("%s: status %d cost %q", name, status, cost)
+		if status, cost, _, state := drawImage(t, gateway, tc.body); status != 200 || cost == "" || cost == "0" || state != "estimated" {
+			t.Errorf("%s: status %d cost %q state %q", name, status, cost, state)
 		}
 	}
 	usage = imageUsage
 	editLiveConfig(s, func(c *config.Config) { c.Features["image_token_pricing"] = false })
-	if _, cost, _ := drawImage(t, gateway, body); cost != "" {
-		t.Fatalf("valued with the flag off: %q", cost)
+	s.catalogMu.Lock()
+	catalog := imageTokenCatalog()
+	catalog.Models = catalog.Models[:1] // The target has no same-unit substitute.
+	s.catalogCache["cost_map"] = catalog
+	s.catalogMu.Unlock()
+	if status, cost, _, _ := drawImage(t, gateway, body); status != 422 || cost != "" {
+		t.Fatalf("without the only applicable price: status %d, cost %q", status, cost)
 	}
 }
 
@@ -334,7 +353,7 @@ func TestImageTokenValuationPostgres(t *testing.T) {
 	imageTokenGateway(t, s, upstream)
 	gateway := httptest.NewServer(s.Handler())
 	defer gateway.Close()
-	if status, cost, _ := drawImage(t, gateway, `{"model":"public","prompt":"a lighthouse","size":"1024x1024","quality":"high"}`); status != 200 || cost != "0.16665" {
+	if status, cost, _, _ := drawImage(t, gateway, `{"model":"public","prompt":"a lighthouse","size":"1024x1024","quality":"high"}`); status != 200 || cost != "0.16665" {
 		t.Fatalf("status %d cost %q", status, cost)
 	}
 	var rows []store.ValuationRow

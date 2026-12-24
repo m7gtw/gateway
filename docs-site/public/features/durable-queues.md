@@ -15,7 +15,7 @@ A job is a PostgreSQL row. The gateway:
 | --- | --- |
 | What it does | Generic durable PostgreSQL queues with bounded admission, leased delivery, bounded retry and dead letters |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The queue workers, the `log_delivery`, `alert_delivery` and `fx_refresh` workloads, the admin API under `/api/v1/admin/queues` and the console page **Settings → Durable queues** |
 | When off | The workers and the log-delivery hand-off stop, the admin API answers `404 feature_disabled`; jobs are kept and resume when it is turned on again; log destinations drop exhausted batches, alert deliveries end `failed` and every replica fetches the reference rates itself |
 | Requires | PostgreSQL; operator control under plan entitlements. Each workload also needs its own flag: `log_destinations`, `alert_channels`, `fx_display` |

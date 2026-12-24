@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -217,16 +218,19 @@ export function RealtimePolicyControl({
                 </dd>
               </div>
               <div>
-                <dt>Configuration version</dt>
+                <dt>
+                  Configuration version
+                  <Help>
+                    YAML is the baseline. A saved override replaces all four
+                    fields; replicas converge asynchronously. The Infrastructure
+                    inspector remains the immutable startup view. Existing
+                    sessions are not restarted.
+                  </Help>
+                </dt>
                 <dd>{data.version}</dd>
               </div>
             </dl>
-            <p className="feature-help">
-              YAML is the baseline. A saved override replaces all four fields;
-              replicas converge asynchronously. The Infrastructure inspector
-              remains the immutable startup view. Existing sessions are not
-              restarted.
-            </p>
+
             <details>
               <summary>
                 Effective per-key limits (
@@ -256,43 +260,51 @@ export function RealtimePolicyControl({
                 }}
               >
                 <div className="realtime-policy-control__fields">
-                  <label>
-                    Maximum session duration
-                    <input
-                      aria-label="Maximum session duration"
-                      value={form.max_session}
-                      disabled={busy}
-                      placeholder="Empty uses 30m"
-                      onChange={(e) => update({ max_session: e.target.value })}
-                    />
-                    <small>Go duration, 1m–24h; empty uses the default.</small>
-                  </label>
-                  <label>
-                    Sessions per key
-                    <input
-                      aria-label="Sessions per key"
-                      value={form.max_sessions_per_key}
-                      disabled={busy}
-                      inputMode="numeric"
-                      onChange={(e) =>
-                        update({ max_sessions_per_key: e.target.value })
-                      }
-                    />
-                    <small>1–100000; 0 uses the default 100.</small>
-                  </label>
-                  <label>
-                    Output reservation tokens
-                    <input
-                      aria-label="Output reservation tokens"
-                      value={form.default_max_output_tokens}
-                      disabled={busy}
-                      inputMode="numeric"
-                      onChange={(e) =>
-                        update({ default_max_output_tokens: e.target.value })
-                      }
-                    />
-                    <small>1–100000; 0 uses the default 4096.</small>
-                  </label>
+                  <div className="field-with-help">
+                    <label>
+                      Maximum session duration
+                      <input
+                        aria-label="Maximum session duration"
+                        value={form.max_session}
+                        disabled={busy}
+                        placeholder="Empty uses 30m"
+                        onChange={(e) =>
+                          update({ max_session: e.target.value })
+                        }
+                      />
+                    </label>
+                    <Help>Go duration, 1m–24h; empty uses the default.</Help>
+                  </div>
+                  <div className="field-with-help">
+                    <label>
+                      Sessions per key
+                      <input
+                        aria-label="Sessions per key"
+                        value={form.max_sessions_per_key}
+                        disabled={busy}
+                        inputMode="numeric"
+                        onChange={(e) =>
+                          update({ max_sessions_per_key: e.target.value })
+                        }
+                      />
+                    </label>
+                    <Help>1–100000; 0 uses the default 100.</Help>
+                  </div>
+                  <div className="field-with-help">
+                    <label>
+                      Output reservation tokens
+                      <input
+                        aria-label="Output reservation tokens"
+                        value={form.default_max_output_tokens}
+                        disabled={busy}
+                        inputMode="numeric"
+                        onChange={(e) =>
+                          update({ default_max_output_tokens: e.target.value })
+                        }
+                      />
+                    </label>
+                    <Help>1–100000; 0 uses the default 4096.</Help>
+                  </div>
                 </div>
                 <fieldset disabled={busy}>
                   <legend>Per-key session overrides</legend>

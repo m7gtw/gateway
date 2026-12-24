@@ -101,3 +101,21 @@ func TestSystemPromptMetadataAppendOnly(t *testing.T) {
 		t.Fatal("finite descriptor changed")
 	}
 }
+
+func TestPlaygroundSystemPromptMCPPreferences(t *testing.T) {
+	const prefix = `{"prompt_id":"policy","owner_team":"platform","revision":1,"playground_mcp_servers":`
+	var policy SystemPromptPolicy
+	if err := json.Unmarshal([]byte(prefix+`["reference","notes"]}`), &policy); err != nil {
+		t.Fatal(err)
+	}
+	copied := CloneSystemPromptPolicy(&policy)
+	copied.PlaygroundMCPServers[0] = "other"
+	if policy.PlaygroundMCPServers[0] != "reference" || EqualSystemPromptPolicy(&policy, copied) {
+		t.Fatal("copy or comparison lost the MCP selection")
+	}
+	for _, value := range []string{`null`, `"notes"`, `["../notes"]`, `["notes","notes"]`, `[null]`} {
+		if err := json.Unmarshal([]byte(prefix+value+"}"), new(SystemPromptPolicy)); err == nil {
+			t.Errorf("accepted invalid Playground MCP preferences %s", value)
+		}
+	}
+}

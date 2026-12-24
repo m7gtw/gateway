@@ -18,6 +18,7 @@ type ChargeLine struct {
 	Final        bool          `json:"final"`
 	State        string        `json:"state"`
 	Reason       string        `json:"reason"`
+	Basis        []string      `json:"basis,omitempty"`
 	AmountUSD    *string       `json:"amount_usd"`
 	InputTokens  *int64        `json:"input_tokens,omitempty"`
 	OutputTokens *int64        `json:"output_tokens,omitempty"`
@@ -62,6 +63,16 @@ func RefusedBeforeWork(status int) bool {
 	return status >= 400 && status < 500 && status != 408 || status == 503 || status == 529
 }
 
+// EstimateEarlierLine values an attempt that may have done work.
+func EstimateEarlierLine(provider, model, outcome string, status *int, rate *RateSnapshot, event UsageEvent, evidence EstimateEvidence) ChargeLine {
+	line := EarlierLine(provider, model, outcome, status, rate)
+	if line.AmountUSD == nil {
+		estimated := EvaluateUsageWithEvidence(event, rate, line.Reason, evidence)
+		line.State, line.Reason, line.AmountUSD, line.Rate, line.Basis = estimated.State, estimated.Reason, estimated.AmountUSD, estimated.Rate, estimated.Basis
+	}
+	return line
+}
+
 // ComposeAttempts is the request valuation over its sends: the final send
 // valued as before, and every earlier send as its own line. The request is
 // known, at the sum of its lines, when every line is known; partial when
@@ -71,13 +82,13 @@ func ComposeAttempts(final UsageValuation, earlier []ChargeLine, last ChargeLine
 	if len(earlier) == 0 {
 		return final
 	}
-	last.Final, last.State, last.Reason, last.AmountUSD = true, final.State, final.Reason, final.AmountUSD
-	if last.State != "known" || last.AmountUSD == nil {
+	last.Final, last.State, last.Reason, last.AmountUSD, last.Basis = true, final.State, final.Reason, final.AmountUSD, final.Basis
+	if last.AmountUSD == nil {
 		// A line is known with its amount or unknown: a partial answer
 		// (some counters missing) has no amount to add.
 		last.State, last.AmountUSD = "unknown", nil
 	}
-	if last.Rate == nil {
+	if last.Rate == nil || last.State == ValuationEstimated {
 		last.Rate = final.Rate
 	}
 	v := final
@@ -87,7 +98,7 @@ func ComposeAttempts(final UsageValuation, earlier []ChargeLine, last ChargeLine
 	for i := range v.Lines {
 		v.Lines[i].Attempt = i + 1
 	}
-	if final.State != "known" || final.AmountUSD == nil {
+	if final.AmountUSD == nil {
 		return v
 	}
 	total, ok := new(big.Rat).SetString(*final.AmountUSD)
@@ -96,7 +107,7 @@ func ComposeAttempts(final UsageValuation, earlier []ChargeLine, last ChargeLine
 		return v
 	}
 	for _, l := range earlier {
-		if l.State != "known" || l.AmountUSD == nil {
+		if l.AmountUSD == nil {
 			v.State, v.Reason, v.AmountUSD, v.InputAmountUSD, v.OutputAmountUSD, v.BaseAmountUSD = "partial", "attempt_unknown", nil, nil, nil, nil
 			return v
 		}
@@ -106,6 +117,12 @@ func ComposeAttempts(final UsageValuation, earlier []ChargeLine, last ChargeLine
 			return v
 		}
 		total.Add(total, amount)
+		if l.State == ValuationEstimated {
+			if v.State != ValuationEstimated {
+				v.State, v.Reason = ValuationEstimated, "attempt_cost_estimate"
+			}
+			v.Basis = append(append([]string(nil), v.Basis...), l.Basis...)
+		}
 	}
 	sum := total.FloatString(24)
 	v.AmountUSD = &sum

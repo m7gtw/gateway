@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { expectSystemTypography, fixtures } from "./fixtures.mjs";
 import { routeFixtures } from "./layout-probe.mjs";
 
 // The console has a dark and a light theme and a switch with three
@@ -28,7 +28,7 @@ async function open(page, { stored } = {}) {
   await seed(page, stored);
   await routeFixtures(page, fixtures);
   await page.goto("/ui/");
-  await expect(page.locator(".content h1")).toHaveText("Usage");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Home");
 }
 
 for (const width of [1440, 390]) {
@@ -75,7 +75,7 @@ for (const width of [1440, 390]) {
     expect(await background(page)).toBe(dark);
     expect(await stored(page)).toBe("dark");
     await page.reload();
-    await expect(page.locator(".content h1")).toHaveText("Usage");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Home");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     // System follows the system, live, and survives a reload too.
     await choose("Dark", "System");
@@ -90,7 +90,7 @@ for (const width of [1440, 390]) {
     expect(await background(page)).toBe(light);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.reload();
-    await expect(page.locator(".content h1")).toHaveText("Usage");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Home");
     await expect(
       page.getByRole("button", { name: "Theme: System" }),
     ).toBeVisible();
@@ -110,7 +110,7 @@ test("a stored choice wins over the default; the site's old empty value is not a
   await page.emulateMedia({ colorScheme: "dark" });
   await page.evaluate(() => window.localStorage.setItem("starlight-theme", ""));
   await page.reload();
-  await expect(page.locator(".content h1")).toHaveText("Usage");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Home");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(
     page.getByRole("button", { name: "Theme: Light" }),
@@ -154,7 +154,7 @@ test("the switch offers three choices, stores the one taken and keeps it across 
   expect(await stored(page)).toBe("light");
   // A stored choice wins over the system, and survives a reload.
   await page.reload();
-  await expect(page.locator(".content h1")).toHaveText("Usage");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Home");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Theme: Light" }).click();
   await page.getByRole("menuitemradio", { name: "Dark" }).click();
@@ -214,7 +214,7 @@ test("the login offers the same switch before any session", async ({
   expect(await background(page)).toBe(light);
 });
 
-test("the rail stays dark glass in the light theme and the three families are embedded", async ({
+test("the rail stays dark glass and typography uses system fonts in the light theme", async ({
   page,
 }) => {
   await open(page, { stored: "light" });
@@ -225,6 +225,7 @@ test("the rail stays dark glass in the light theme and the three families are em
   });
   expect(rail.bg).toBe("rgba(5, 13, 20, 0.88)");
   expect(rail.item).toBe("rgb(167, 182, 193)");
+  await page.goto("/ui/#/analytics");
   // A field in the light theme: the opaque surface under the 3:1 border.
   const show = page.getByRole("button", { name: "Show filters", exact: true });
   if (await show.count()) await show.click();
@@ -239,21 +240,7 @@ test("the rail stays dark glass in the light theme and the three families are em
     border: "rgb(108, 131, 141)",
     text: "rgb(8, 23, 30)",
   });
-  const fonts = await page.evaluate(async () => {
-    await document.fonts.load('12px "JetBrains Mono Variable"');
-    await document.fonts.ready;
-    return [...document.fonts]
-      .filter((face) => face.status === "loaded")
-      .map((face) => face.family.replaceAll('"', ""));
-  });
-  expect(fonts).toEqual(
-    expect.arrayContaining([
-      "Manrope Variable",
-      "Space Grotesk Variable",
-      "JetBrains Mono Variable",
-    ]),
-  );
-  // Nothing external: every face is a data URI inside the bundle.
+  await expectSystemTypography(page);
   const external = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")

@@ -88,14 +88,14 @@ func TestGuardrailsOnChatAndManagementPostgres(t *testing.T) {
 		c.Guardrails = []config.Guardrail{mask, block}
 	}
 	// Flag off: forwarded untouched.
-	if got := chat(`"mail ana@example.com"`); got.Code != 200 || !strings.Contains(bodies[0], "ana@example.com") {
+	if got := chat(`"mail ana@example.com"`); got.Code != 200 || len(bodies) != 1 || !strings.Contains(bodies[0], "ana@example.com") {
 		t.Fatal("flag off", got.Code, bodies)
 	}
 	for _, c := range []*config.Config{s.base, s.config.Load()} {
 		c.Features["guardrails"], c.Features["guardrail_management"] = true, true
 	}
 	got := chat(`[{"type":"text","text":"mail ana@example.com cpf 529.982.247-25"},{"type":"image_url","image_url":{"url":"https://x.example/a.png"}}]`)
-	if got.Code != 200 || got.Header().Get("X-Gateway-Guardrails") != "pii=2" {
+	if got.Code != 200 || len(bodies) != 2 || got.Header().Get("X-Gateway-Guardrails") != "pii=2" {
 		t.Fatal(got.Code, got.Header(), got.Body.String())
 	}
 	last := bodies[len(bodies)-1]
@@ -691,12 +691,31 @@ func newTextRoutes(t *testing.T) *textRoutes {
 			config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-test"}}},
 			config.Model{ID: "gemini-native", Capabilities: []string{"generate_content"}, Targets: []config.Target{{Provider: "gem", Model: "gemini-test"}}})
 		c.Keys[0].AllowedModels = []string{"public", "claude", "gemini-native"}
+		addTestTextPrices(c, "claude", "claude-test")
+		addTestTextPrices(c, "gem", "gemini-test")
 		c.Guardrails = []config.Guardrail{{ID: "pii", Name: "PII", Mode: "mask", Detectors: []string{"email"}}}
 	})
 	return lab
 }
 
 func (lab *textRoutes) send(path, contentType string, body []byte) *httptest.ResponseRecorder {
+	unit := map[string]string{
+		"/v1/images/generations":   "per_image",
+		"/v1/images/edits":         "per_image",
+		"/v1/audio/speech":         "per_character",
+		"/v1/audio/transcriptions": "per_audio_second",
+		"/v1/videos/generations":   "per_video_second",
+	}[path]
+	editLiveConfig(lab.s, func(c *config.Config) {
+		if unit == "" {
+			c.PriceBook = slices.DeleteFunc(c.PriceBook, func(p config.ManualPrice) bool {
+				return p.ProviderID == "a" && p.ModelID == "upstream-model" && p.Unit != ""
+			})
+			addTestTextPrices(c, "a", "upstream-model")
+		} else {
+			addTestMediaPrices(c, "a", unit, "upstream-model")
+		}
+	})
 	r := httptest.NewRequest("POST", path, bytes.NewReader(body))
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	r.Header.Set("Content-Type", contentType)

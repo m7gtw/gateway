@@ -38,9 +38,10 @@ func followFixture(t *testing.T, upstream string) (*Server, *bytes.Buffer) {
 		config.Model{ID: "fam-2-0", Targets: []config.Target{{Provider: "a", Model: "fam-2-0"}}, Disabled: true},
 		config.Model{ID: "fam-latest", Follows: &config.ModelFollows{Family: "fam", Provider: "a"}},
 	)
+	addTestTextPrices(c, "a", "fam-1-0-20250101", "fam-2-0")
 	c.Keys[0].AllowedModels = []string{"public", "fam-1-0"}
 	hash := sha256.Sum256([]byte(followOnlyToken))
-	c.Keys = append(c.Keys, config.Key{ID: "follow-only", Principal: "moving-app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"fam-latest"}, Scopes: []string{"route:*"}})
+	c.Keys = append(c.Keys, config.Key{ID: "follow-only", Team: "platform", Principal: "moving-app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"fam-latest"}, Scopes: []string{"route:*"}})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

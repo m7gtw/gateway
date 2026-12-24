@@ -14,7 +14,8 @@ test("six quota identities and explicit soft thresholds preserve decimal text", 
       quotaPolicyError({
         id: "quota_one",
         subject,
-        subject_id: "exact_identity",
+        subject_id:
+          subject === "project" ? "team_one/exact_identity" : "exact_identity",
         budget_usd: "0.000001",
         budget_period: "month",
         soft_budget: true,
@@ -70,6 +71,42 @@ test("public model identity is literal while financial identity remains canonica
       subject: "model",
       subject_id: " x ",
       tpm: 10,
+    }),
+    "",
+  );
+});
+
+test("project budgets require a team-qualified project ID", () => {
+  const policy = {
+    id: "research",
+    subject: "project",
+    subject_id: "team_a/research",
+    tpm: 10,
+  };
+  assert.equal(quotaPolicyError(policy), "");
+  assert.match(
+    quotaPolicyError({ ...policy, subject_id: "research" }),
+    /team ID/,
+  );
+  assert.match(
+    quotaPolicyError({ ...policy, subject_id: "org_a/team_a/research" }),
+    /team ID/,
+  );
+  const list = { ...policy, subject: "subjects", subject_id: "" };
+  assert.equal(
+    quotaPolicyError({
+      ...list,
+      subjects: [
+        { subject: "project", id: "team_a/research" },
+        { subject: "project", id: "team_b/research" },
+      ],
+    }),
+    "",
+  );
+  assert.notEqual(
+    quotaPolicyError({
+      ...list,
+      subjects: [{ subject: "project", id: "research" }],
     }),
     "",
   );

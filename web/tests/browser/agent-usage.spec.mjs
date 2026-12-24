@@ -178,6 +178,7 @@ for (const width of [1440, 390]) {
     await expect(table.getByText("≥ US$0.000052")).toBeVisible();
     await expect(table.getByText("Unknown")).toBeVisible();
     await expect(table.getByText("33.3% errors")).toBeVisible();
+    await page.getByText("Usage trend and rankings", { exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Most expensive agents" }),
     ).toBeVisible();
@@ -199,7 +200,7 @@ for (const width of [1440, 390]) {
       ]),
     ))
       expect(value, `overflow of ${name}`).toBeLessThanOrEqual(1);
-    await table.locator(".traces-tr:not(.traces-th)").first().click();
+    await table.getByRole("button", { name: "planner", exact: true }).click();
     const panel = page.getByRole("complementary", { name: "Agent planner" });
     await expect(
       panel

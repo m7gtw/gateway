@@ -18,10 +18,10 @@ Both flags are operator controls under plan entitlements.
 | --- | --- |
 | What it does | Lets team administrators propose remote MCP servers for a team they administer; only a global reviewer tests and approves them |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | the [team submission](#team-submissions) routes and the **Team MCP** proposal form are served; approvals of a submission can grant only the submitting team |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Team administrators can use **Team MCP** and the [submission routes](#team-submissions) to propose a server for their team. Only a global reviewer can test and approve it, and grants from that approval are limited to the submitting team. |
 | When off | the submission routes answer `404 feature_disabled` |
-| Requires | `mcp_connect` |
+| Requires | `mcp_connect` and PostgreSQL |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/mcp_submissions` when `feature_management` is on |
 
 ```yaml
@@ -35,7 +35,7 @@ features:
 | --- | --- |
 | What it does | With `mcp_session_management` on, the gateway lists MCP ingress sessions and terminates them, with an audit row per termination |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the [session](#sessions) routes are served: global roles for every team, team roles for their own teams; a termination takes effect on the next message on every replica |
 | When off | the session routes answer `404 feature_disabled` |
 | Requires | `mcp_ingress` and PostgreSQL |

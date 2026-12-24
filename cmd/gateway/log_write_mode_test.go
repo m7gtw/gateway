@@ -35,10 +35,10 @@ func TestLogWriteModesWriteTheSameRecords(t *testing.T) {
 		raw := fmt.Sprintf(`version: 1
 listen: %q
 features: {chat_completions: true}
-%skeys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+%s%s
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: LOG_WRITE_MODE_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
-`, occupied.Addr().String(), logging, strings.Repeat("c", 64))
+`, occupied.Addr().String(), logging, bootTestKeyYAML())
 		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}

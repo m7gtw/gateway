@@ -80,12 +80,14 @@ func TestValuationOfImageInput(t *testing.T) {
 	if state.valuation.reason != "" || state.valuation.tokens == nil || state.valuation.tokens.Input != 1096 {
 		t.Fatalf("Gemini image answer: %q %+v", state.valuation.reason, state.valuation.tokens)
 	}
-	// Without images in the request, an IMAGE modality is not text: it is
-	// a media category, unknown without an image input price.
+	// An IMAGE modality remains a media category. Missing its input price
+	// requires an explicit estimate.
 	state = &usageState{valuation: &valuationAttempt{rate: valuationRate(), profile: "generate_content"}}
 	markValuationResponse(state, []byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"Grey"}]},"finishReason":"STOP","index":0}],"modelVersion":"upstream","usageMetadata":{"promptTokenCount":1096,"candidatesTokenCount":1,"totalTokenCount":1097,"promptTokensDetails":[{"modality":"IMAGE","tokenCount":1089},{"modality":"TEXT","tokenCount":7}]}}`))
 	rate, reason, tokens := state.valuationInputs()
-	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: tokens}, rate, reason); v.State != "unknown" || v.Reason != "media_token_unpriced" {
-		t.Fatalf("an unrequested IMAGE modality was valued as text: %+v", v)
+	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: tokens}, rate, reason); v.State != "estimated" || v.Reason != "nearest_field_estimate" {
+		t.Fatalf("unrequested IMAGE modality lacks estimate provenance: %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.0013725")
 	}
 }

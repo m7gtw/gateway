@@ -121,7 +121,10 @@ func MatchingSubject(p config.QuotaPolicy, a QuotaAdmission, attribution QuotaAt
 		// without a declared end user are not charged to this subject.
 		return !p.Disabled && p.SubjectID != "" && a.EndUser != "" && a.TeamID == p.SubjectID
 	}
-	subjects := map[string]string{"key": a.KeyID, "team": a.TeamID, "model": a.Model, "user": attribution.UserID, "project": attribution.ProjectID, "organization": attribution.OrganizationID, config.QuotaGroupSubject: a.AttributionGroup, config.TenantSubject: a.Tenant, config.MembershipSubject: config.MembershipCounterID(attribution.UserID, a.TeamID)}
+	if p.Subject == "organization" && a.Tenant != "" && p.SubjectID == a.Tenant {
+		return true
+	}
+	subjects := map[string]string{"key": a.KeyID, "team": a.TeamID, "model": a.Model, "user": attribution.UserID, "project": config.ProjectSubjectID(a.TeamID, attribution.ProjectID), "organization": a.Tenant, config.QuotaGroupSubject: a.AttributionGroup, config.TenantSubject: a.Tenant, config.MembershipSubject: config.MembershipCounterID(attribution.UserID, a.TeamID)}
 	if config.CustomerQuotaSubject(p.Subject) {
 		return !p.Disabled && p.SubjectID != "" && CustomerCounterID(p.Subject, a) == p.SubjectID
 	}

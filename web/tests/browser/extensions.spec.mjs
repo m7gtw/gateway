@@ -1,3 +1,5 @@
+import { openManage } from "./row-menu.mjs";
+import { openFold } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -264,6 +266,7 @@ for (const width of [1440, 390])
     page.on("pageerror", (e) => errors.push(e.message));
     const { calls, nav } = await open(page, { width });
     await nav.click();
+    await openFold(page, "Runtime and limits");
     await expect(page.getByLabel("Runtime")).toContainText(
       "release (0123456789abcdef)",
     );
@@ -276,6 +279,7 @@ for (const width of [1440, 390])
     await expect(page.getByLabel("Outcome counters")).toContainText(
       "refused_team_concurrency 2",
     );
+    await showPlugin(page, "ticket-guard");
     const versions = page.getByRole("table", {
       name: "Versions of ticket-guard",
     });
@@ -284,21 +288,29 @@ for (const width of [1440, 390])
     await expect(
       page.getByRole("list", { name: "Bindings of ticket-guard" }),
     ).toContainText("secrets API_TOKEN");
+    await page
+      .getByRole("button", { name: "Manage ticket-guard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Roll back to 1.0.0" }).click();
     await expect(page.getByRole("status")).toContainText(
       "rolled back to 1.0.0",
     );
     // Approval needs the reviewer's trusted signature.
+    await showPlugin(page, "blue-guard");
     const approve = page.getByRole("button", {
       name: "Approve blue-guard 1.0.0",
     });
+    await openManage(page, "blue-guard 1.0.0");
     await expect(approve).toBeDisabled();
+    await page.keyboard.press("Escape");
     await page
-      .getByLabel("Signature", { exact: true })
+      .getByLabel("Approval signature", { exact: true })
       .fill('{"key_id":"release","value":"c2ln"}');
+    await openManage(page, "blue-guard 1.0.0");
     await approve.click();
     await expect(page.getByRole("status")).toContainText("approved");
     // A secret is write-only: the field clears after saving.
+    await showPlugin(page, "ticket-guard");
     const secret = page.getByLabel("Secret API_TOKEN for ticket-guard");
     await secret.fill("team-secret-value");
     await page.getByRole("button", { name: "Save secret" }).first().click();
@@ -306,6 +318,7 @@ for (const width of [1440, 390])
       "Secret API_TOKEN stored",
     );
     await expect(secret).toHaveValue("");
+    await openFold(page, "Recent executions");
     await expect(
       page.getByRole("table", { name: "Execution audit" }),
     ).toContainText("redact");
@@ -325,11 +338,21 @@ for (const width of [1440, 390])
     expect(errors).toEqual([]);
   });
 
+async function showPlugin(page, id) {
+  const menu = await openManage(page, id);
+  await menu
+    .getByRole("button", { name: "View versions and bindings", exact: true })
+    .click();
+}
+
 test("extensions: team administrator submits but cannot review; viewer sees no actions; flag off hides the page", async ({
   page,
 }) => {
   const team = await open(page, { role: "team_admin" });
   await team.nav.click();
+  await page
+    .getByRole("button", { name: "Submit a version", exact: true })
+    .click();
   await expect(page.getByRole("button", { name: /^Approve / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Roll back/ })).toHaveCount(0);
   await expect(
@@ -338,6 +361,7 @@ test("extensions: team administrator submits but cannot review; viewer sees no a
   await expect(page.getByLabel("Submission team")).toHaveValue("blue");
   const viewer = await open(page, { role: "viewer" });
   await viewer.nav.click();
+  await showPlugin(page, "ticket-guard");
   await expect(
     page.getByRole("table", { name: "Versions of ticket-guard" }),
   ).toBeVisible();
@@ -357,12 +381,18 @@ test("extensions: JavaScript plugins show their runtime and upload their source 
   page.on("pageerror", (e) => errors.push(e.message));
   const { calls, nav } = await open(page);
   await nav.click();
+  await showPlugin(page, "js-guard");
   await expect(
     page.getByRole("table", { name: "Versions of js-guard" }),
   ).toContainText("JavaScript");
+  await showPlugin(page, "ticket-guard");
   await expect(
     page.getByRole("table", { name: "Versions of ticket-guard" }),
   ).toContainText("WebAssembly");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Recent executions$/ })
+    .click();
   await expect(
     page.getByRole("table", { name: "Execution audit" }),
   ).toContainText("program_error");
@@ -376,6 +406,7 @@ test("extensions: JavaScript plugins show their runtime and upload their source 
     egress: [],
     secrets: [],
   });
+  await page.getByRole("button", { name: "Add version", exact: true }).click();
   await page.getByLabel("Manifest").fill(JSON.stringify(jsManifest));
   await page.getByLabel("Module file").setInputFiles({
     name: "plugin.js",

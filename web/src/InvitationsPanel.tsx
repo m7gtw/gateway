@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Copy, MailPlus, Upload, X } from "lucide-react";
 import { api, type Config, type Team } from "./api";
@@ -40,6 +42,7 @@ export function InvitationsPanel({
   // The link can go straight to the invitee over SMTP.
   const emailEnabled = enabled && !!config.features.invitation_email;
   const [email, setEmail] = useState("");
+  const [creating, setCreating] = useState(false);
   const [sent, setSent] = useState("");
   const [items, setItems] = useState<Invitation[]>([]);
   const [name, setName] = useState("");
@@ -108,6 +111,7 @@ export function InvitationsPanel({
       } else if (result.accept_path) setIssued(link(result.accept_path));
       setName("");
       setEmail("");
+      setCreating(false);
       await load();
     } catch (e) {
       setMessage((e as Error).message);
@@ -170,13 +174,19 @@ export function InvitationsPanel({
   return (
     <section className="panel identity-form" aria-label="Invitations">
       <div className="panel-head">
-        <h3>Invitations</h3>
+        <h3 aria-label="Invitations">
+          Invitations
+          <Help>
+            The invitee opens a single-use link and receives their own token;
+            you never see it. Links expire and can be revoked.
+          </Help>
+        </h3>
         <span>{items.length} pending</span>
+        <button className="identity-button" onClick={() => setCreating(true)}>
+          New invitation
+        </button>
       </div>
-      <p>
-        The invitee opens a single-use link and receives their own token; you
-        never see it. Links expire and can be revoked.
-      </p>
+
       {message && <div className="identity-message">{message}</div>}
       {sent && (
         <div className="identity-message" role="status">
@@ -204,79 +214,90 @@ export function InvitationsPanel({
           </button>
         </div>
       )}
-      <div className="identity-grid">
-        <label>
-          Name
-          <input
-            value={name}
-            maxLength={128}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Alice Example"
-          />
-        </label>
-        <label>
-          Role
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="viewer">Viewer</option>
-            <option value="admin">Admin</option>
-            {config.features.team_scoped_console && (
-              <option value="team_viewer">Team viewer</option>
-            )}
-            {config.features.team_admin_console && (
-              <option value="team_admin">Team administrator</option>
-            )}
-          </select>
-        </label>
-        {scoped && (
-          <label>
-            Team
-            <select value={team} onChange={(e) => setTeam(e.target.value)}>
-              <option value="">Select a team</option>
-              {teamOptions.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.id})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {emailEnabled && (
-          <label>
-            E-mail (optional)
-            <input
-              type="email"
-              value={email}
-              maxLength={320}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="alice@example.com"
-            />
-          </label>
-        )}
-        <label>
-          Link valid for
-          <select
-            value={hours}
-            onChange={(e) => setHours(Number(e.target.value))}
-          >
-            <option value={24}>24 hours</option>
-            <option value={72}>3 days</option>
-            <option value={168}>7 days</option>
-          </select>
-        </label>
-      </div>
-      <div className="identity-form-foot">
-        <span>Scoped roles start with one team; edit after acceptance.</span>
-        <button
-          className="identity-button primary"
-          disabled={busy || name.trim().length < 2 || (scoped && !team)}
-          onClick={() => void invite()}
+      {creating && (
+        <Modal
+          title="New invitation"
+          onClose={() => setCreating(false)}
+          busy={busy}
         >
-          <MailPlus size={15} />{" "}
-          {emailEnabled && email.trim()
-            ? "Send invitation"
-            : "Create invitation"}
-        </button>
-      </div>
+          {message && <p role="alert">{message}</p>}
+          <div className="identity-grid">
+            <label>
+              Name
+              <input
+                value={name}
+                maxLength={128}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Alice Example"
+              />
+            </label>
+            <label>
+              Role
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="viewer">Viewer</option>
+                <option value="admin">Admin</option>
+                {config.features.team_scoped_console && (
+                  <option value="team_viewer">Team viewer</option>
+                )}
+                {config.features.team_admin_console && (
+                  <option value="team_admin">Team administrator</option>
+                )}
+              </select>
+            </label>
+            {scoped && (
+              <label>
+                Team
+                <select value={team} onChange={(e) => setTeam(e.target.value)}>
+                  <option value="">Select a team</option>
+                  {teamOptions.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {emailEnabled && (
+              <label>
+                E-mail (optional)
+                <input
+                  type="email"
+                  value={email}
+                  maxLength={320}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="alice@example.com"
+                />
+              </label>
+            )}
+            <label>
+              Link valid for
+              <select
+                value={hours}
+                onChange={(e) => setHours(Number(e.target.value))}
+              >
+                <option value={24}>24 hours</option>
+                <option value={72}>3 days</option>
+                <option value={168}>7 days</option>
+              </select>
+            </label>
+          </div>
+          <div className="identity-form-foot">
+            <span>
+              Scoped roles start with one team; edit after acceptance.
+            </span>
+            <button
+              className="identity-button primary"
+              disabled={busy || name.trim().length < 2 || (scoped && !team)}
+              onClick={() => void invite()}
+            >
+              <MailPlus size={15} />{" "}
+              {emailEnabled && email.trim()
+                ? "Send invitation"
+                : "Create invitation"}
+            </button>
+          </div>
+        </Modal>
+      )}
       {items.length > 0 && (
         <div className="identity-list" aria-label="Pending invitations">
           {items.map((inv) => (
@@ -312,12 +333,16 @@ export function InvitationsPanel({
       )}
       {bulkEnabled && (
         <div className="bulk-import" aria-label="Bulk import">
-          <h4>Bulk import</h4>
-          <p>
-            One person per line: <code>name,role,team_a;team_b</code>. Rows
-            become invitations, never accounts with credentials. Preview first;
-            apply runs only when every row is valid and is safe to retry.
-          </p>
+          <h4 aria-label="Bulk import">
+            Bulk import
+            <Help>
+              One person per line: <code>name,role,team_a;team_b</code>. Rows
+              become invitations, never accounts with credentials. Preview
+              first; apply runs only when every row is valid and is safe to
+              retry.
+            </Help>
+          </h4>
+
           <textarea
             aria-label="Bulk import rows"
             rows={4}

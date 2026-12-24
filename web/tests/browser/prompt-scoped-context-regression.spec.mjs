@@ -139,9 +139,9 @@ for (const failure of [false, true])
     });
     try {
       await open(page);
-      await page.getByRole("button", { name: /first · first/ }).click();
+      await page.getByRole("button", { name: "first", exact: true }).click();
       await started;
-      await page.getByRole("button", { name: /second · second/ }).click();
+      await page.getByRole("button", { name: "second", exact: true }).click();
       await expect(
         page.getByRole("region", { name: "Read-only prompt" }),
       ).toContainText("CURRENT_SCOPED_CONTENT");
@@ -207,7 +207,7 @@ for (const malformed of [
     await open(page);
     if (malformed !== "inventory-owner")
       await page
-        .getByRole("button", { name: /own-template · own-template/ })
+        .getByRole("button", { name: "own-template", exact: true })
         .click();
     if (malformed === "revision-owner") {
       await expect(
@@ -301,7 +301,7 @@ test("prompt login context change cannot resurrect late global content", async (
       .locator(".sidebar nav")
       .getByRole("button", { name: "Prompt registry", exact: true })
       .click();
-    await page.locator(".prompt-select").click();
+    await page.locator(".prompt-rows .identity-row > div > button").click();
     await started;
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await page
@@ -318,7 +318,7 @@ test("prompt login context change cannot resurrect late global content", async (
       page.getByRole("heading", { name: "Team templates", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: /scoped-current · scoped-current/ })
+      .getByRole("button", { name: "scoped-current", exact: true })
       .click();
     await expect(
       page.getByRole("region", { name: "Read-only prompt" }),
@@ -338,7 +338,9 @@ test("prompt login context change cannot resurrect late global content", async (
       page.getByText("global-previous", { exact: false }),
     ).toHaveCount(0);
     await expect(
-      page.locator(".scoped-prompts input,.scoped-prompts textarea"),
+      page.locator(
+        ".scoped-prompts .prompt-editor :is(input, textarea, select)",
+      ),
     ).toHaveCount(0);
     expect(state.writes).toEqual([]);
     expect(state.errors).toEqual([]);
@@ -415,7 +417,7 @@ for (const flag of [
       try {
         await open(page);
         await page
-          .getByRole("button", { name: /ceiling-scoped · ceiling-scoped/ })
+          .getByRole("button", { name: "ceiling-scoped", exact: true })
           .click();
         await started;
         changed = true;

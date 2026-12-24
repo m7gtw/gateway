@@ -13,7 +13,7 @@ Use `/registry/providers` to browse original public providers, published model e
 | --- | --- |
 | What it does | Publishes source-attributed provider research and comparable offer statistics at `/registry/providers` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/providers` and `GET /v1/registry/providers/{id}`, built from the captured public sources; no provider is called |
 | When off | Provider pages and APIs answer `404 feature_disabled` (`Public provider research disabled`); model research and the private provider editor keep their own flags |
 | Requires | `model_registry` (otherwise the configuration is refused with `model_registry_providers requires model_registry`) |

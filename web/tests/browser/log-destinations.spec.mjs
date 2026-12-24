@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 // Settings shows each destination's delivery and sends a test
 // record; read-only roles see status without the action.
@@ -103,6 +103,7 @@ async function open(page, { manage = true } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Observability");
   return posts;
 }
 

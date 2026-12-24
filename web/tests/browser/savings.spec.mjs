@@ -9,6 +9,20 @@ const bucket = (requests, tokens, saved, unpriced = 0) => ({
   unpriced_rows: unpriced,
 });
 
+async function selectSavingsTeam(page) {
+  const form = page.getByRole("form", {
+    name: "Analytics filters",
+    exact: true,
+  });
+  const toggle = form.getByRole("button", { name: /^(Show|Hide) filters$/ });
+  if ((await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
+  await form.getByLabel("Team", { exact: true }).fill(fixtures.teams[0].id);
+  await form
+    .getByRole("button", { name: "Apply analytics filters", exact: true })
+    .click();
+}
+
 async function openSavings(page, { truncated } = {}) {
   const config = structuredClone(fixtures.config);
   config.features.usage_analytics = true;
@@ -50,9 +64,10 @@ async function openSavings(page, { truncated } = {}) {
               : { items: [], data: [] };
     return route.fulfill({ json: data });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   await page.locator(".app-shell").waitFor();
   await page.getByRole("tab", { name: "Savings" }).click();
+  await selectSavingsTeam(page);
   const panel = page.getByRole("region", { name: "Cost optimization" });
   await expect(
     panel.getByLabel("Keys that saved most").locator("tbody tr"),
@@ -130,9 +145,10 @@ test("savings tab shows the drivers and the keys that saved most", async ({
             : { items: [], data: [] };
     return route.fulfill({ json: data });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   await page.locator(".app-shell").waitFor();
   await page.getByRole("tab", { name: "Savings" }).click();
+  await selectSavingsTeam(page);
   const panel = page.getByRole("region", { name: "Cost optimization" });
   await expect(panel.getByLabel("Total saved")).toHaveText("$1.50 saved");
   const drivers = panel.getByLabel("Savings by driver");
@@ -163,7 +179,7 @@ test("no savings tab without the flag", async ({ page }) => {
             : { items: [], data: [] };
     return route.fulfill({ json: data });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   await page.locator(".app-shell").waitFor();
   await expect(page.getByRole("tab", { name: "Usage" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Savings" })).toHaveCount(0);

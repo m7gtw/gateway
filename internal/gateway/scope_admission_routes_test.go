@@ -744,6 +744,7 @@ func TestVectorStoreRequestCountsOncePostgres(t *testing.T) {
 	c := s.config.Load()
 	c.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL"
 	c.Models = append(c.Models, config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "bow-64"}}})
+	addTestTextPrices(c, "a", "bow-64")
 	var team struct{ ID string }
 	_ = json.Unmarshal(adminProviderRequest(s, "POST", "/api/admin/teams", admin, csrf, `{"name":"Docs"}`).Body.Bytes(), &team)
 	var key struct{ Secret string }

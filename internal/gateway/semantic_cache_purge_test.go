@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -29,19 +30,29 @@ func semanticAdmin(t *testing.T, s *Server) (string, string) {
 	if login.Code != 200 {
 		t.Fatalf("login: %d %s", login.Code, login.Body)
 	}
-	cookie := login.Result().Cookies()[0].String()
-	return cookie, strings.Split(cookie, ".")[1]
+	cookies := login.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("login returned no session cookie")
+	}
+	cookie := cookies[0].String()
+	parts := strings.Split(cookie, ".")
+	if len(parts) < 2 {
+		t.Fatal("session cookie has no CSRF token")
+	}
+	return cookie, parts[1]
 }
 
 // withWildcard adds a cached "openai/*" wildcard alias the keys may use.
 func withWildcard(s *Server) {
-	c := s.config.Load()
-	c.Features["wildcard_aliases"] = true
-	p := semanticPolicy()
-	c.Models = append(c.Models, config.Model{ID: "openai/*", Targets: []config.Target{{Provider: "a", Model: "*"}}, SemanticCache: &p})
-	for i := range c.Keys {
-		c.Keys[i].AllowedModels = append(c.Keys[i].AllowedModels, "openai/*")
-	}
+	editLiveConfig(s, func(c *config.Config) {
+		c.Features["wildcard_aliases"] = true
+		addTestTextPrices(c, "a", "gpt-4o", "4", "exact", "mini", "foo")
+		p := semanticPolicy()
+		c.Models = append(c.Models, config.Model{ID: "openai/*", Targets: []config.Target{{Provider: "a", Model: "*"}}, SemanticCache: &p})
+		for i := range c.Keys {
+			c.Keys[i].AllowedModels = append(c.Keys[i].AllowedModels, "openai/*")
+		}
+	})
 }
 
 func askModel(t *testing.T, s *Server, model, question string, noStore bool) *httptest.ResponseRecorder {
@@ -54,6 +65,9 @@ func askModel(t *testing.T, s *Server, model, question string, noStore bool) *ht
 	}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ask %s: %d %s", model, w.Code, w.Body)
+	}
 	if err := s.WaitSemanticCacheWrites(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +84,7 @@ func TestSharedSemanticCachePurgeOfAWildcardAlias(t *testing.T) {
 	withWildcard(b)
 	admin, csrf := semanticAdmin(t, f.s)
 	for _, purged := range []string{"openai/gpt-4o", "openai/*"} {
-		if w := askModel(t, f.s, "openai/gpt-4o", "write a python function", false); w.Code != 200 {
-			t.Fatalf("ask: %d %s", w.Code, w.Body)
-		}
+		askModel(t, f.s, "openai/gpt-4o", "write a python function", false)
 		if w := askModel(t, b, "openai/gpt-4o", "write a python function", true); w.Header().Get("X-Gateway-Cache") != "hit" {
 			t.Fatalf("not shared before purging %s: %v", purged, w.Header())
 		}
@@ -182,7 +194,11 @@ func TestSemanticCachePurgeOfAWildcardAliasPostgres(t *testing.T) {
 	f := &semanticFixture{}
 	url := f.semanticUpstream(t) + "/v1"
 	s, _, admin := ownershipFixture(t, url)
-	csrf := strings.Split(admin, ".")[1]
+	parts := strings.Split(admin, ".")
+	if len(parts) < 2 {
+		t.Fatal("session cookie has no CSRF token")
+	}
+	csrf := parts[1]
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL" })
 	enableSemanticCache(t, s, semanticPolicy())
 	withWildcard(s)

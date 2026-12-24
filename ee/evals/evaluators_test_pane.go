@@ -226,7 +226,7 @@ func (s *module) estimateCost(ctx context.Context, c *config.Config, def store.E
 		out = int64(*def.MaxTokens)
 	}
 	est := costEstimate{Basis: "unknown", InputTokensPerRun: in, OutputTokensPerRun: out}
-	rateInput, rateOutput, known := s.AliasTokenRate(ctx, c, def.JudgeModel)
+	rateInput, rateOutput, known := s.AliasTokenRate(ctx, c, def.JudgeModel, in)
 	if !known {
 		return est
 	}

@@ -46,10 +46,7 @@ func OIDCURL(raw string, loopback bool) (*url.URL, error) {
 }
 
 func (c *Config) validateOIDC() error {
-	if !c.Features["oidc_login"] {
-		return nil
-	}
-	if !c.Features["ui"] || !c.Features["console_users"] || c.Admin.OIDC == nil && len(c.Admin.OIDCProviders) == 0 {
+	if c.Features["oidc_login"] && (!c.Features["ui"] || !c.Features["console_users"] || c.Admin.OIDC == nil && len(c.Admin.OIDCProviders) == 0) {
 		return errors.New("oidc_login requires ui, console_users and admin.oidc")
 	}
 	o := c.Admin.OIDC
@@ -59,8 +56,11 @@ func (c *Config) validateOIDC() error {
 	if o.SessionEpoch != "" && !regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`).MatchString(o.SessionEpoch) {
 		return errors.New("OIDC session_epoch must be 1–64 ASCII identifier characters")
 	}
-	if strings.TrimSpace(o.Label) == "" || len(o.Label) > 80 || strings.TrimSpace(o.ClientID) == "" || len(o.ClientID) > 512 || o.ClientSecretEnv == "" || len(Secret(o.ClientSecretEnv)) < 8 {
+	if strings.TrimSpace(o.Label) == "" || len(o.Label) > 80 || strings.TrimSpace(o.ClientID) == "" || len(o.ClientID) > 512 || !envName.MatchString(o.ClientSecretEnv) {
 		return errors.New("OIDC requires label, client ID and client secret environment variable")
+	}
+	if secret := Secret(o.ClientSecretEnv); secret != "" && len(secret) < 8 {
+		return errors.New("OIDC client secret is too short")
 	}
 	// The issuer is compared byte for byte with the token's iss, so a trailing
 	// slash is kept as the provider publishes it (authentik, Auth0 use one).
@@ -104,7 +104,7 @@ func (c *Config) validateOIDC() error {
 	// With SCIM the identity provider links subjects through externalId, and
 	// with JIT a first login creates the link, so the explicit map
 	// may be empty; without either nobody could ever sign in.
-	if (len(o.SubjectUsers) == 0 && !c.Features["scim"] && !c.Features["federated_jit"]) || len(o.SubjectUsers) > 1000 {
+	if (c.Features["oidc_login"] && len(o.SubjectUsers) == 0 && !c.Features["scim"] && !c.Features["federated_jit"]) || len(o.SubjectUsers) > 1000 {
 		return errors.New("OIDC requires 1–1000 explicit subject mappings (or scim, or federated_jit)")
 	}
 	for subject, id := range o.SubjectUsers {

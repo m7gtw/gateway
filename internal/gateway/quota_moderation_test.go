@@ -12,7 +12,6 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 
-	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -112,66 +111,26 @@ func TestModerationGuardrailUnderACoveringQuotaPolicyPassesWithoutReservingWithP
 		"policy for another key":               {[]string{"tpm_limits"}, config.QuotaPolicy{ID: "guard_other", Subject: "key", SubjectID: "someone_else", TPM: 100000}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// A store of its own: the quota base is fingerprinted per database.
-			db, url := isolatedPostgresStore(t)
-			conn, err := pgx.Connect(ctx, url)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer conn.Close(ctx)
-			var calls, moderations atomic.Int32
-			s := fixture(t, "https://provider.example/v1")
-			// An approved rate needs a canonical provider ID.
-			s.base.Providers[0].ID = "upstream"
-			s.base.Models[0].Targets[0].Provider = "upstream"
-			s.base.Keys[0].Team = "platform"
-			for _, flag := range append([]string{"guardrails", "durable_usage", "usage_analytics"}, tc.flags...) {
-				s.base.Features[flag] = true
-			}
-			s.base.Models = append(s.base.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "upstream", Model: "omni-moderation-latest"}}})
-			s.base.Guardrails = []config.Guardrail{{ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 			checks := []string{".guardrail"}
 			if tc.output {
-				s.base.Guardrails[0].Stages = []string{"input", "output"}
-				s.base.Guardrails[0].Refusal = "Withheld."
 				checks = append(checks, ".guardrail-output")
 			}
-			s.base.Storage.DatabaseURLEnv = "TEST_QUOTA_MODERATION_GUARD_DB"
-			t.Setenv("TEST_QUOTA_MODERATION_GUARD_DB", url)
-			s.base.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{tc.policy}}
-			if tc.policy.BudgetUSD != "" {
-				// The guarded chat needs an approved rate; the moderation
-				// alias has none, which is what used to refuse its check.
-				s.base.Quotas.Rates = []config.QuotaRate{{ProviderID: "upstream", Model: "upstream-model", Connection: config.QuotaConnection(s.base.Providers[0]), InputUSDPerMillion: "1", OutputUSDPerMillion: "1", Revision: "guard-v1"}}
-			}
-			if err := config.ValidateQuotaConfig(s.base.Quotas); err != nil {
-				t.Fatal(err)
-			}
-			s.SetStore(db, 0)
-			if err := db.EnsureDeclaredTeams(ctx, s.base.Keys); err != nil {
-				t.Fatal(err)
-			}
-			if err := s.RefreshControl(ctx); err != nil {
-				t.Fatal(err)
-			}
-			s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				calls.Add(1)
-				body := `{"id":"chatcmpl-synthetic","model":"upstream-model","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`
-				if strings.HasSuffix(r.URL.Path, "/moderations") {
-					moderations.Add(1)
-					body = `{"id":"modr-synthetic","model":"omni-moderation-latest","results":[{"flagged":false,"categories":{"violence":false},"category_scores":{"violence":0.01}}]}`
+			g := newModerationGuard(t, tc.flags, func(c *config.Config) {
+				if tc.output {
+					c.Guardrails[0].Stages = []string{"input", "output"}
+					c.Guardrails[0].Refusal = "Withheld."
 				}
-				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body)), Request: r}, nil
+				c.Quotas = config.QuotaConfig{Policies: []config.QuotaPolicy{tc.policy}}
+				if tc.policy.BudgetUSD != "" {
+					// Only the main chat has an approved quota rate.
+					c.Quotas.Rates = []config.QuotaRate{{ProviderID: "upstream", Model: "upstream-model", Connection: config.QuotaConnection(c.Providers[0]), InputUSDPerMillion: "1", OutputUSDPerMillion: "1", Revision: "guard-v1"}}
+				}
 			})
+			conn := g.conn
 			requestID := "guard-" + tc.policy.ID
-			r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"public","max_tokens":8,"messages":[{"role":"user","content":"plan a picnic"}]}`))
-			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Authorization", "Bearer "+testToken)
-			r.Header.Set("X-Request-Id", requestID)
-			got := httptest.NewRecorder()
-			s.Handler().ServeHTTP(got, r)
-			if got.Code != 200 || calls.Load() != int32(1+len(checks)) || moderations.Load() != int32(len(checks)) || got.Body.String() == "" || strings.Contains(got.Body.String(), "Withheld.") {
-				t.Fatalf("guarded chat: %d calls=%d moderations=%d %s", got.Code, calls.Load(), moderations.Load(), got.Body.String())
+			got := g.chat(requestID)
+			if got.Code != 200 || g.chats.Load() != 1 || g.moderations.Load() != int32(len(checks)) || got.Body.String() == "" || strings.Contains(got.Body.String(), "Withheld.") {
+				t.Fatalf("guarded chat: %d chats=%d moderations=%d %s", got.Code, g.chats.Load(), g.moderations.Load(), got.Body.String())
 			}
 			if reserved := got.Header().Get("X-Gateway-Quota-Reservation") != ""; reserved != tc.chatCovered {
 				t.Fatalf("guarded chat reservation header present=%v, want %v", reserved, tc.chatCovered)

@@ -14,7 +14,7 @@ Asset discovery tells an agent or developer what a gateway key can use, in one p
 | --- | --- |
 | What it does | Serves `GET /v1/assets`, a private, key-authenticated listing of the aliases, MCP servers, OpenAPI sources, tools and product skills the key may use |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | each registry's own rules filter the results before search, counts and pagination; under plan entitlements it is a public resource right |
 | When off | `GET /v1/assets` answers `404 feature_disabled` |
 | Requires | nothing else; each kind is listed only when its own flags are on (see below) |

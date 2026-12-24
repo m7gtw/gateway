@@ -2196,7 +2196,7 @@ func (s *Store) TopicLedgerSpend(ctx context.Context, teams []string, mapID stri
  SELECT e.id,e.occurred_at,`+topicStageExpr+` AS stage FROM gateway_usage_events e
  WHERE e.occurred_at>=$1 AND starts_with(e.principal,$2) AND ($3='' OR e.principal=$2||$3) AND ($4::text[] IS NULL OR e.team=ANY($4::text[])) AND e.status BETWEEN 200 AND 399
 ), val AS (
- SELECT ev.stage,ev.occurred_at,v.state,CASE WHEN v.state='known' THEN v.amount_usd ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state='known') END AS known
+ SELECT ev.stage,ev.occurred_at,v.state,CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state IN ('known','estimated')) END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.id
 )
 SELECT COALESCE(stage,''),GROUPING(stage)=1,count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),count(*) FILTER (WHERE state IS DISTINCT FROM 'known' AND known IS NULL AND occurred_at<clock_timestamp()-interval '2 minutes') FROM val GROUP BY GROUPING SETS ((stage),())`, since, principal, mapID, teams)

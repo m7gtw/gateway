@@ -107,7 +107,7 @@ func (s *Store) EnsureSchema(ctx context.Context) error {
 	// of migration 214 copies it again, and reads wait for that. The
 	// prompt revision is empty (0) on a row copied before, and so
 	// is the prompt label.
-	return s.conn.Exec(ctx, `ALTER TABLE `+s.qualified()+` ADD COLUMN IF NOT EXISTS origin LowCardinality(String), ADD COLUMN IF NOT EXISTS stream_settle LowCardinality(String), ADD COLUMN IF NOT EXISTS helper_kind LowCardinality(String), ADD COLUMN IF NOT EXISTS parent_request_id String, ADD COLUMN IF NOT EXISTS batch_id String, ADD COLUMN IF NOT EXISTS organization_id LowCardinality(String), ADD COLUMN IF NOT EXISTS prompt_id LowCardinality(String), ADD COLUMN IF NOT EXISTS prompt_revision Int32, ADD COLUMN IF NOT EXISTS prompt_source LowCardinality(String), ADD COLUMN IF NOT EXISTS prompt_label LowCardinality(String)`)
+	return s.conn.Exec(ctx, `ALTER TABLE `+s.qualified()+` ADD COLUMN IF NOT EXISTS project_id LowCardinality(String), ADD COLUMN IF NOT EXISTS key_created_by LowCardinality(String), ADD COLUMN IF NOT EXISTS origin LowCardinality(String), ADD COLUMN IF NOT EXISTS stream_settle LowCardinality(String), ADD COLUMN IF NOT EXISTS helper_kind LowCardinality(String), ADD COLUMN IF NOT EXISTS parent_request_id String, ADD COLUMN IF NOT EXISTS batch_id String, ADD COLUMN IF NOT EXISTS organization_id LowCardinality(String), ADD COLUMN IF NOT EXISTS prompt_id LowCardinality(String), ADD COLUMN IF NOT EXISTS prompt_revision Int32, ADD COLUMN IF NOT EXISTS prompt_source LowCardinality(String), ADD COLUMN IF NOT EXISTS prompt_label LowCardinality(String)`)
 }
 
 // EnsureChargeColumns adds the money columns of each event
@@ -119,7 +119,7 @@ func (s *Store) EnsureChargeColumns(ctx context.Context) error {
 
 // copyColumns are the columns the copy writes, in its append order;
 // chargeColumns follow them when the rows carry their money.
-const copyColumns = `id,occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,owner_kind,owner_id,end_user,ttfb_ms,session_id,attempts,timeout_kind,requested_model,service_tier,error_code,guardrail_blocked,origin,helper_kind,parent_request_id,batch_id,organization_id,prompt_id,prompt_revision,prompt_source,prompt_label,stream_settle`
+const copyColumns = `id,occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,owner_kind,owner_id,project_id,key_created_by,end_user,ttfb_ms,session_id,attempts,timeout_kind,requested_model,service_tier,error_code,guardrail_blocked,origin,helper_kind,parent_request_id,batch_id,organization_id,prompt_id,prompt_revision,prompt_source,prompt_label,stream_settle`
 const chargeColumns = `,quota_reservation_id,valuation_state,estimated_usd,budget_charge_state,budget_charge_units`
 
 func (s *Store) createTable(ctx context.Context) error {
@@ -141,6 +141,8 @@ func (s *Store) createTable(ctx context.Context) error {
  tags Map(LowCardinality(String), String),
  owner_kind LowCardinality(String),
  owner_id String,
+ project_id LowCardinality(String),
+ key_created_by LowCardinality(String),
  end_user String,
  ttfb_ms Nullable(Int64),
  session_id String,
@@ -240,7 +242,7 @@ func (s *Store) Insert(ctx context.Context, rows []store.AnalyticsRow) error {
 		if tags == nil {
 			tags = map[string]string{}
 		}
-		values := []any{r.ID, e.At.UTC(), e.RequestID, e.TraceID, e.Principal, e.KeyID, e.Team, e.Operation, e.Model, e.Provider, int32(e.Status) /* #nosec G115 -- HTTP status code */, e.DurationMS, e.InputTokens, e.OutputTokens, tags, e.OwnerKind, e.OwnerID, e.EndUser, e.TTFBMS, e.SessionID, attempts, e.TimeoutKind, e.RequestedModel, e.ServiceTier, e.ErrorCode, e.GuardrailBlocked, e.Origin, e.HelperKind, e.ParentRequestID, e.BatchID, e.Organization, e.PromptID, int32(e.PromptRevision) /* #nosec G115 -- revision 1-100 */, e.PromptSource, e.PromptLabel, e.StreamSettle}
+		values := []any{r.ID, e.At.UTC(), e.RequestID, e.TraceID, e.Principal, e.KeyID, e.Team, e.Operation, e.Model, e.Provider, int32(e.Status) /* #nosec G115 -- HTTP status code */, e.DurationMS, e.InputTokens, e.OutputTokens, tags, e.OwnerKind, e.OwnerID, e.ProjectID, e.KeyCreatedBy, e.EndUser, e.TTFBMS, e.SessionID, attempts, e.TimeoutKind, e.RequestedModel, e.ServiceTier, e.ErrorCode, e.GuardrailBlocked, e.Origin, e.HelperKind, e.ParentRequestID, e.BatchID, e.Organization, e.PromptID, int32(e.PromptRevision) /* #nosec G115 -- revision 1-100 */, e.PromptSource, e.PromptLabel, e.StreamSettle}
 		if charged {
 			// Without budget_charge_reports the money columns are not
 			// written: they keep their defaults, or do not exist.

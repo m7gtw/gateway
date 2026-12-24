@@ -4,13 +4,12 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { endpoints, endpointState } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState } from "../src/endpointReference.ts";
 import { quotaControlExampleFor } from "../src/quotaControlExamples.ts";
 import { quotaVideoExampleFor } from "../src/quotaVideoExamples.ts";
 const controls = endpoints.filter((e) =>
-  /^\/api\/v1\/admin\/quota-(accounts|attributions|alerts|finance)(\/|$)/.test(
-    e.path,
-  ),
+  /^\/api\/v1\/admin\/quota-(alerts|finance)(\/|$)/.test(e.path),
 );
 const videos = endpoints.filter(
   (e) =>
@@ -23,7 +22,7 @@ function harness(run) {
   writeFileSync(file, '{"id":"synthetic","amount_usd":"0.000000000001"}');
   writeFileSync(
     join(dir, "curl"),
-    `#!/usr/bin/env python3\nimport os,sys,json\na=sys.argv[1:];u=a[-1];b=sys.stdin.read() if '@-' in a else ''\nwith open(os.environ['REVIEW_CALLS'],'a') as f:f.write(json.dumps({'url':u,'args':a,'body':json.loads(b) if b else None})+'\\n')\nif u.endswith('/login'): print('{"csrf_token":"review-csrf"}')\nelif 'retention' in u:print(json.dumps({'version':17,'fingerprint':'${"f".repeat(64)}','retain_days':90,'limit':500}))\nelif u.endswith('/quota-accounts'):print(json.dumps({'items':[{'id':'account review','version':8}]}))\nelif u.endswith('/quota-attributions'):print(json.dumps({'items': [{'key_id':'key review','version':9}]*int(os.environ.get('REVIEW_DUPLICATE','1'))}))\nelif '/video-jobs/' in u:print('{"version":13}')\nelse:print('{"version":17}')\n`,
+    `#!/usr/bin/env python3\nimport os,sys,json\na=sys.argv[1:];u=a[-1];b=sys.stdin.read() if '@-' in a else ''\nwith open(os.environ['REVIEW_CALLS'],'a') as f:f.write(json.dumps({'url':u,'args':a,'body':json.loads(b) if b else None})+'\\n')\nif u.endswith('/login'): print('{"csrf_token":"review-csrf"}')\nelif 'retention' in u:print(json.dumps({'version':17,'fingerprint':'${"f".repeat(64)}','retain_days':90,'limit':500}))\nelif '/video-jobs/' in u:print('{"version":13}')\nelse:print('{"version":17}')\n`,
     { mode: 0o700 },
   );
   const env = {
@@ -33,8 +32,7 @@ function harness(run) {
     GATEWAY_ADMIN_TOKEN: "synthetic-token",
     GATEWAY_API_KEY: "synthetic-inference",
     QUOTA_MUTATION_FILE: file,
-    QUOTA_RESOURCE_ID: "account review",
-    GATEWAY_KEY_ID: "key review",
+    QUOTA_RESOURCE_ID: "alert review",
     QUOTA_RESERVATION_ID: "a".repeat(32),
     QUOTA_RETAIN_DAYS: "90",
     CONFIRM_LEDGER_FINGERPRINT: "f".repeat(64),
@@ -97,20 +95,11 @@ test("control curl executes real jq versions, native envelopes, evidence and exa
       if (e.path.includes("{key_id}")) assert.match(last.url, /key%20review$/);
     }
   }));
-test("curl rejects extra JSON documents and ambiguous attribution snapshots before mutation", () =>
+test("curl rejects extra JSON documents before mutation", () =>
   harness(({ execute, file }) => {
     const e = controls.find((e) => e.path.endsWith("/import-native"));
     writeFileSync(file, '{"id":"first"}\n{"id":"silently discarded"}');
-    let r = execute(quotaControlExampleFor(e, "https://gateway.example"));
-    assert.notEqual(r.result.status, 0);
-    assert.equal(r.calls.filter((c) => c.args.includes("-X")).length, 0);
-    writeFileSync(file, '{"id":"one"}');
-    const a = controls.find(
-      (e) => e.method === "PUT" && e.path.includes("attributions"),
-    );
-    r = execute(quotaControlExampleFor(a, "https://gateway.example"), {
-      REVIEW_DUPLICATE: "2",
-    });
+    const r = execute(quotaControlExampleFor(e, "https://gateway.example"));
     assert.notEqual(r.result.status, 0);
     assert.equal(r.calls.filter((c) => c.args.includes("-X")).length, 0);
   }));

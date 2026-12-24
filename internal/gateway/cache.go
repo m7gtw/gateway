@@ -339,20 +339,10 @@ func (s *Server) lookupExactCache(r *http.Request, model *config.Model, capabili
 	if reason := cacheBypassReason(r, model, capability, payload); reason != "" {
 		return nil, false, reason
 	}
-	u := usageFor(r)
 	target := model.Targets[0]
 	var encoded [8]byte
 	binary.BigEndian.PutUint64(encoded[:], m.epoch)
-	parts := [][]byte{identity[:], encoded[:], []byte(u.keyID), []byte(u.team), []byte(r.Header.Get("Authorization")), []byte(model.ID), []byte(capability), []byte(r.URL.RawQuery), payload}
-	if eligible := eligibleTargetCacheIdentity(c, model); eligible != nil {
-		parts = append(parts, eligible)
-	}
-	// A forwarded client header can change the answer; requests
-	// without one keep their keys.
-	if forwarded := forwardedCacheKey(r); forwarded != nil {
-		parts = append(parts, forwarded)
-	}
-	key := m.digest(parts...)
+	key := m.requestDigest(r, c, model, capability, payload, identity[:], encoded[:])
 	session := &exactCacheSession{server: s, manager: m, request: r, snapshot: c.Snapshot(), identity: identity, key: key, epoch: m.epoch, ttl: model.Cache.Duration(), provider: target.Provider, capability: capability}
 	if element := m.entries[key]; element != nil {
 		m.lru.MoveToFront(element)
@@ -366,6 +356,21 @@ func (s *Server) lookupExactCache(r *http.Request, model *config.Model, capabili
 	}
 	m.counters.Misses++
 	return session, false, ""
+}
+
+func (m *exactResponseCache) requestDigest(r *http.Request, c *config.Config, model *config.Model, capability string, payload []byte, prefix ...[]byte) [32]byte {
+	u := usageFor(r)
+	var keyParts [14][]byte
+	parts := append(keyParts[:0], prefix...)
+	parts = append(parts, []byte(u.organization), []byte(u.team), []byte(u.projectID), []byte(u.keyID),
+		[]byte(r.Header.Get("Authorization")), []byte(model.ID), []byte(capability), []byte(r.URL.RawQuery), payload)
+	if eligible := eligibleTargetCacheIdentity(c, model); eligible != nil {
+		parts = append(parts, eligible)
+	}
+	if forwarded := forwardedCacheKey(r); forwarded != nil {
+		parts = append(parts, forwarded)
+	}
+	return m.digest(parts...)
 }
 
 func (session *exactCacheSession) responseHeaders(w http.ResponseWriter) {
@@ -388,10 +393,10 @@ func (s *Server) serveExactCacheHit(w http.ResponseWriter, r *http.Request, sess
 	w.Header().Set("X-Gateway-Provider", session.hit.provider)
 	if u := usageFor(r); u != nil {
 		u.provider = session.hit.provider
-		u.inputTokens, u.outputTokens = nil, nil
+		u.inputTokens, u.outputTokens, u.cachedInput = nil, nil, nil
 		u.cacheKind = "exact"
 		u.avoidedInput, u.avoidedOutput = usageTokens(session.hit.body)
-		u.valuation = &valuationAttempt{reason: "cache_hit"}
+		u.valuation = &valuationAttempt{reason: cacheHitZeroCost}
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(session.hit.body)

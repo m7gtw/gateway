@@ -8,11 +8,8 @@ import {
 } from "../src/customRoles.ts";
 import { roleCatalog, customUser } from "./customRolesFixtures.mjs";
 import { fixtures } from "./browser/fixtures.mjs";
-import {
-  endpoints,
-  exampleFor,
-  endpointState,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 const change = (fn) => {
   const c = roleCatalog();
   fn(c);

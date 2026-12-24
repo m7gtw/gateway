@@ -6,6 +6,7 @@ import {
   type HubPublication,
 } from "./publicModelHub";
 import "./publicModelHub.css";
+import { Help } from "./Help";
 
 export function ModelHubFields({
   model,
@@ -48,23 +49,26 @@ export function ModelHubFields({
       className="target-routing publication-fields"
       aria-label="Public model hub publication"
     >
-      <legend>Public model hub</legend>
-      <p className="publication-warning">
-        Publishing intentionally makes this alias ID and the metadata below
-        visible without login at <code>/hub</code>. Provider connections,
-        upstream model IDs and credentials stay private. Publication grants no
-        inference permission.
-      </p>
+      <legend>
+        Public model hub
+        <Help>
+          Publishing intentionally makes this alias ID and the metadata below
+          visible without login at <code>/hub</code>. Provider connections,
+          upstream model IDs and credentials stay private. Publication grants no
+          inference permission. Title: up to 128 characters; description: up to
+          1,024; at most 16 distinct tags of 64 characters each. Renaming a
+          title never renames an alias. Reverting a console override can restore
+          a YAML publication.
+        </Help>
+      </legend>
       {discarded && (
         <p className="publication-warning" role="status">
-          Unsaved publication changes were cleared when the public hub was
-          disabled. Other model changes are retained.
+          Unsaved publication changes were cleared; the public hub is disabled.
         </p>
       )}
       {!enabled && (
         <p className="publication-warning" role="status">
-          Public model hub is disabled. Saved publication metadata is retained
-          and read-only.
+          Public model hub is disabled; saved metadata is read-only.
         </p>
       )}
       <label>
@@ -113,11 +117,6 @@ export function ModelHubFields({
           }}
         />
       </label>
-      <p className="publication-warning">
-        Title: up to 128 characters; description: up to 1,024; at most 16
-        distinct tags of 64 characters each. Renaming a title never renames an
-        alias. Reverting a console override can restore a YAML publication.
-      </p>
     </fieldset>
   );
 }

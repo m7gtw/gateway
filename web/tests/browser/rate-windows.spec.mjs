@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
@@ -149,7 +150,8 @@ async function open(
       };
     return route.fulfill({ json }).catch(() => {});
   });
-  await page.goto("/ui/#/rate_policies");
+  if (new URL(page.url()).hash === "#/rate_policies") await page.reload();
+  else await page.goto("/ui/#/rate_policies");
   await page
     .locator(".content h1")
     .filter({ hasText: "Rate policies" })
@@ -181,8 +183,9 @@ for (const width of [1440, 390])
     await expect(daily).toContainText("requests / day");
     await expect(daily).toContainText("Nov 13, 2026");
     await expect(hourly).not.toContainText("requests / minute");
-    await daily.getByRole("button", { name: "Edit", exact: true }).click();
-    const editor = page.locator(".rate-policy-editor");
+    await daily.getByRole("button", { name: /^Manage / }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = formDialog(page, /^(New|Edit) rate policy$/);
     await expect(editor.getByLabel("Subject", { exact: true })).toHaveValue(
       "key_model",
     );
@@ -252,13 +255,16 @@ test("scoped capabilities, staged flags and malformed counters preserve truthful
   await expect(
     page.locator(".rate-policy-card", { hasText: "key-day" }),
   ).not.toContainText("48 remaining");
-  await hourly.getByRole("button", { name: "Edit", exact: true }).click();
+  await hourly.getByRole("button", { name: /^Manage / }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(
-    page
-      .locator(".rate-policy-editor")
-      .getByRole("button", { name: "Save policy" }),
+    formDialog(page, /^(New|Edit) rate policy$/).getByRole("button", {
+      name: "Save policy",
+    }),
   ).toBeDisabled();
-  await expect(page.locator(".rate-policy-editor")).toContainText("read only");
+  await expect(formDialog(page, /^(New|Edit) rate policy$/)).toContainText(
+    "read only",
+  );
   expect(state.writes).toEqual([]);
 });
 test("viewer sees windows without fetching mutation identities", async ({
@@ -280,11 +286,9 @@ test("conflict retains reviewed CAS and permission denial discards drafts", asyn
   page,
 }) => {
   const state = await open(page, { statusCode: 409 });
-  await page
-    .locator(".rate-policy-card", { hasText: "model-hour" })
-    .getByRole("button", { name: "Edit", exact: true })
-    .click();
-  const editor = page.locator(".rate-policy-editor");
+  await page.getByRole("button", { name: "Manage model-hour" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = formDialog(page, /^(New|Edit) rate policy$/);
   await editor.getByLabel("Requests per window").fill("61");
   await editor.getByRole("button", { name: "Save policy" }).click();
   await expect(editor).toContainText(
@@ -317,15 +321,12 @@ test("conflict retains reviewed CAS and permission denial discards drafts", asyn
   // A second fresh console response restores authority; a denied write itself cannot.
   await page.unrouteAll({ behavior: "wait" });
   const denied = await open(page, { statusCode: 403 });
-  await page
-    .locator(".rate-policy-card", { hasText: "model-hour" })
-    .getByRole("button", { name: "Edit", exact: true })
-    .click();
-  await page
-    .locator(".rate-policy-editor")
+  await page.getByRole("button", { name: "Manage model-hour" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await formDialog(page, /^(New|Edit) rate policy$/)
     .getByRole("button", { name: "Save policy" })
     .click();
-  await expect(page.locator(".rate-policy-editor")).toHaveCount(0);
+  await expect(formDialog(page, /^(New|Edit) rate policy$/)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add policy", exact: true }),
   ).toBeDisabled();
@@ -337,11 +338,9 @@ test("closing a pending version review cannot stamp a new draft", async ({
   page,
 }) => {
   const state = await open(page, { statusCode: 409 });
-  await page
-    .locator(".rate-policy-card", { hasText: "model-hour" })
-    .getByRole("button", { name: "Edit", exact: true })
-    .click();
-  const editor = page.locator(".rate-policy-editor");
+  await page.getByRole("button", { name: "Manage model-hour" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = formDialog(page, /^(New|Edit) rate policy$/);
   await editor.getByRole("button", { name: "Save policy" }).click();
   await expect(
     editor.getByRole("button", { name: "Reload policy snapshot for review" }),
@@ -351,9 +350,7 @@ test("closing a pending version review cannot stamp a new draft", async ({
     .getByRole("button", { name: "Reload policy snapshot for review" })
     .click();
   await expect.poll(() => state.hasHeldConfig()).toBe(true);
-  await editor
-    .getByRole("button", { name: "Close rate policy editor" })
-    .click();
+  await editor.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Add policy", exact: true }).click();
   await expect(editor).toContainText("New rate policy");
   state.config.version++;

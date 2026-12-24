@@ -1,9 +1,13 @@
+import { readBounded } from "./playgroundBearer.ts";
+import { testCallMarker } from "./testCallHint.ts";
 import { inferenceTarget } from "./playgroundAuth.ts";
 import { validInferenceCredential } from "./inferenceCredential.ts";
 import {
   PlaygroundError,
   playgroundLimits,
   reportedCount,
+  playgroundFailures,
+  unsupportedPlaygroundResponse,
 } from "./playgroundProtocol.ts";
 import { costFromHeader } from "./playgroundCost.ts";
 
@@ -356,6 +360,7 @@ export type DecisionResult = {
   inputTokens?: number;
   outputTokens?: number;
   costHeader?: string;
+  costState?: string;
   answers: DecisionAnswer[];
 };
 
@@ -491,45 +496,12 @@ export function parseDecisionAnswers(
 }
 
 const failures: Record<number, string> = {
+  ...playgroundFailures,
   400: "The gateway or provider rejected the decision request. Review the questions and their options.",
-  401: "The gateway key is invalid, expired or revoked.",
   403: "This key or its team policy does not allow the selected alias and decision route.",
   404: "The model alias or decision route is unavailable.",
-  413: "The request exceeds the gateway input limit.",
   422: "The gateway refused the request before any call (an option, media or translation this alias does not support).",
-  429: "A request limit was reached. Wait before trying again.",
-  503: "The gateway or configured provider is temporarily unavailable.",
 };
-
-async function readBounded(response: Response): Promise<Uint8Array> {
-  if (!response.body) return new Uint8Array();
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > playgroundLimits.responseBytes) {
-        await reader.cancel();
-        throw new PlaygroundError(
-          "The response exceeded the playground display limit.",
-        );
-      }
-      chunks.push(part.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const out = new Uint8Array(size);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
-}
 
 export async function sendPlaygroundDecision(
   input: {
@@ -566,6 +538,8 @@ export async function sendPlaygroundDecision(
   if (invalid) throw new PlaygroundError(invalid);
   input.signal.throwIfAborted();
   const target = inferenceTarget(spec.path, input.key);
+  const mark = testCallMarker();
+  mark(input.requestID);
   const response = await fetcher(target.url, {
     method: "POST",
     credentials: target.credentials,
@@ -589,6 +563,8 @@ export async function sendPlaygroundDecision(
       ),
     ),
   });
+  const returnedID = response.headers.get("X-Request-Id") ?? "";
+  if (!input.signal.aborted && returnedID) mark(returnedID, input.requestID);
   if (!response.ok) {
     // Provider error bodies may contain sensitive diagnostics.
     await response.body?.cancel();
@@ -604,15 +580,13 @@ export async function sendPlaygroundDecision(
       .includes("application/json")
   ) {
     await response.body?.cancel();
-    throw new PlaygroundError(
-      "The provider returned an unsupported response format.",
-    );
+    throw new PlaygroundError(unsupportedPlaygroundResponse);
   }
   let value: Record<string, any>;
   try {
     value = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(
-        await readBounded(response),
+        await readBounded(response, playgroundLimits.responseBytes),
       ),
     );
   } catch (e) {
@@ -624,7 +598,6 @@ export async function sendPlaygroundDecision(
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new PlaygroundError("The provider returned an unreadable answer.");
   const traceparent = response.headers.get("traceparent") ?? "";
-  const returnedID = response.headers.get("X-Request-Id") ?? "";
   const usage = value.usage ?? {};
   return {
     requestID: /^[A-Za-z0-9._:-]{1,128}$/.test(returnedID)
@@ -640,6 +613,7 @@ export async function sendPlaygroundDecision(
       usage.output_tokens ?? usage.total_output_tokens,
     ),
     costHeader: costFromHeader(response.headers.get("X-Gateway-Cost-USD")),
+    costState: response.headers.get("X-Gateway-Cost-State") ?? undefined,
     answers: parseDecisionAnswers(input.format, input.questions, value),
   };
 }

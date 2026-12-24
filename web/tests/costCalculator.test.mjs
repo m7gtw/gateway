@@ -9,7 +9,8 @@ import {
   mediaQuantity,
   quoteSourceLink,
 } from "../src/costCalculator.ts";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 const selection = { source: "openrouter", model_id: "lab/exact" };
 const request = () =>
   calculatorRequest(
@@ -122,7 +123,7 @@ test("quote decoder preserves exact decimals and fixed projections, not extra pr
   parsed.warnings.push("mutated");
   assert.deepEqual(raw.warnings, ["excludes_cache_tiers"]);
 });
-test("partial, unknown and conflict never present a fabricated complete total", () => {
+test("partial and unknown never present a fabricated complete total", () => {
   const partial = response({ status: "partial" });
   for (const key of ["total_usd", "daily_usd", "thirty_day_usd"])
     delete partial[key];
@@ -130,16 +131,25 @@ test("partial, unknown and conflict never present a fabricated complete total", 
     readCalculatorQuote(partial, request()).known_subtotal_usd,
     "0.00045",
   );
-  for (const status of ["unknown", "conflict"]) {
-    const unknown = { ...partial, status };
-    delete unknown.known_subtotal_usd;
-    delete unknown.known_daily_subtotal_usd;
-    delete unknown.known_thirty_day_subtotal_usd;
-    assert.equal(readCalculatorQuote(unknown, request()).total_usd, undefined);
-    assert.throws(() =>
-      readCalculatorQuote({ ...unknown, total_usd: "0" }, request()),
-    );
-  }
+  const unknown = { ...partial, status: "unknown" };
+  delete unknown.known_subtotal_usd;
+  delete unknown.known_daily_subtotal_usd;
+  delete unknown.known_thirty_day_subtotal_usd;
+  assert.equal(readCalculatorQuote(unknown, request()).total_usd, undefined);
+  assert.throws(() =>
+    readCalculatorQuote({ ...unknown, total_usd: "0" }, request()),
+  );
+  const disagreement = response({
+    confidence: "higher_of_disagreeing",
+    warnings: ["sources_disagree"],
+  });
+  assert.equal(
+    readCalculatorQuote(disagreement, request()).total_usd,
+    "0.00045",
+  );
+  assert.deepEqual(readCalculatorQuote(disagreement, request()).warnings, [
+    "sources_disagree",
+  ]);
   assert.throws(() =>
     readCalculatorQuote({ ...partial, known_subtotal_usd: null }, request()),
   );

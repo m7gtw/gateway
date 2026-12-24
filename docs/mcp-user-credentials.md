@@ -10,7 +10,7 @@ It complements [per-user OAuth](mcp-execution.md#per-user-oauth) and the [team c
 | --- | --- |
 | What it does | With `mcp_user_static_credentials` on, the gateway lets console users store their own static MCP credential, sent as a Bearer token, for servers that opt in; an operator control |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the three self-service routes, the **My MCP credentials** panel and the use of stored credentials; credentials are encrypted at rest, never shown after save, and every change is audited |
 | When off | the self-service routes answer `404 feature_disabled` |
 | Requires | `mcp_user_oauth` (and so `mcp_execution`, `console_users` and the control-plane encryption key) |

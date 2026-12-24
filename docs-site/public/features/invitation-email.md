@@ -10,7 +10,7 @@ When console single sign-on is configured, an invitation only **pre-provisions**
 | --- | --- |
 | What it does | Send console invitations by e-mail over SMTP (STARTTLS or implicit TLS) with settings in YAML or the console; with SSO configured an invitation only pre-provisions the user, who signs in through SSO |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | an invitation with `email` is sent over SMTP and its answer carries no token or link; with console OIDC or SAML configured every new invitation is SSO-only; **Console users → Invitation e-mail** and `/api/v1/admin/invitation-email` manage the settings |
 | When off | the settings routes answer `404 feature_disabled` ("Invitation e-mail is disabled"); an invitation with `email` answers `400 invalid_invitation` ("E-mail delivery requires invitation_email"); sign-ins through links that invitations created stop, and resume when the flag is back on |
 | Requires | [`user_invitations`](/docs/features/access-control/#user_invitations-flag) (startup error `invitation_email requires user_invitations`) and PostgreSQL; `storage.provider_encryption_key_env` to store a password from the console |

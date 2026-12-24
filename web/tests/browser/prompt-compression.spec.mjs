@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 async function open(page, { enabled = true } = {}) {
   const config = structuredClone(fixtures.config);
@@ -58,10 +59,11 @@ async function editRouting(page) {
         ),
     )
     .toBe(true);
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Context and inputs",
+  );
 }
 
 for (const width of [1440, 390])
@@ -79,9 +81,9 @@ for (const width of [1440, 390])
     await group.getByLabel("Minimum messages size (bytes)").fill("4000");
     await expect
       .poll(() =>
-        page
-          .locator(".editor")
-          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+          (e) => e.scrollWidth <= e.clientWidth + 1,
+        ),
       )
       .toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();

@@ -21,7 +21,7 @@ import {
   ledgerCostTitle,
   type LedgerCost,
 } from "./format";
-import { EvalsEmpty } from "./EvalsEmpty";
+import { EvalsAction, EvalsEmpty } from "./EvalsEmpty";
 import { Identifier } from "./Identifier";
 import { ScrollTable } from "./ScrollTable";
 import { TimeSeriesChart } from "./TimeSeriesChart";
@@ -187,6 +187,10 @@ export function RunComparison({
   const [data, setData] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
   const request = useRef(0);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: "start" });
+  }, []);
   const viewKey = compareQuery(view, PAGE, 0);
   async function load(offset: number) {
     const id = ++request.current;
@@ -218,7 +222,11 @@ export function RunComparison({
   const baseline = data?.baseline || view.baseline;
   const anyCost = costVisible;
   return (
-    <div className="panel identity-form" aria-label="Run comparison">
+    <div
+      ref={panel}
+      className="panel identity-form"
+      aria-label="Run comparison"
+    >
       <div className="panel-head">
         <h3>Compare {view.runs.length} runs</h3>
         <button
@@ -925,7 +933,7 @@ export function ScoreAnalytics({
   return (
     <section aria-label="Score analytics">
       <h3 className="evals-subhead">Score analytics</h3>
-      <div className="identity-grid">
+      <div className="list-toolbar evals-analytics-filters">
         <label>
           Team
           <select
@@ -1008,13 +1016,15 @@ export function ScoreAnalytics({
             <option value="text">Text</option>
           </select>
         </label>
-        <button
-          className="identity-button primary evals-grid-button"
-          disabled={!f.team || !f.name}
-          onClick={() => void analyze()}
-        >
-          Analyze
-        </button>
+        <EvalsAction>
+          <button
+            className="identity-button primary evals-grid-button"
+            disabled={!f.team || !f.name}
+            onClick={() => void analyze()}
+          >
+            Analyze
+          </button>
+        </EvalsAction>
       </div>
       {error && (
         <div className="identity-message" role="status">

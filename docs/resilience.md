@@ -24,7 +24,7 @@ A flag whose dependency is off makes the configuration invalid: the gateway refu
 | --- | --- |
 | What it does | Turns on the process-local passive circuit breaker per upstream destination |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Chat, operations, native Gemini, passthrough and video attempts pass through the circuit: `failure_threshold` consecutive transport/429/5xx failures open it for `open_duration`, and an open destination is excluded |
 | When off | Every attempt is sent with no circuit admission; `shared_circuit_breaker` and `resilience_management` cannot be on |
 | Requires | Nothing else |
@@ -41,7 +41,7 @@ features:
 | --- | --- |
 | What it does | Moves passive circuit admission and completion from process memory to PostgreSQL, shared by every replica |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Failures, cut streams and half-open claims seen by different replicas add up in the shared row; each admission is one database action bounded by `resiliency.state_timeout`, and an admission database error fails closed with `503` before provider dispatch |
 | When off | Circuits stay process-local and reset on a replica restart or configuration replacement |
 | Requires | `circuit_breaker` and the PostgreSQL database; without storage the attempt fails before dispatch |
@@ -59,7 +59,7 @@ features:
 | --- | --- |
 | What it does | Runs read-only background checks for targets that declare a `health_check`, and stores the observations in PostgreSQL |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each eligible target is probed every `interval` with the provider's primary credential; no client payload is forwarded, no inference is run or billed, and the response body is not retained |
 | When off | No probe runs; **Providers → Resilience** and `GET /api/v1/admin/resilience?version=2` report health as disabled; `health_based_routing` cannot be on |
 | Requires | A `health_check` on each target to monitor, and the PostgreSQL database (without storage no check runs) |
@@ -76,7 +76,7 @@ features:
 | --- | --- |
 | What it does | Restricts new alias work to targets whose fresh health observation allows them |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Unhealthy destinations are excluded; unknown or stale results follow `unknown_policy`; if every candidate is excluded, the request fails before dispatch |
 | When off | Observations do not change routing: every target stays eligible whatever its observed health |
 | Requires | `active_health_checks` |

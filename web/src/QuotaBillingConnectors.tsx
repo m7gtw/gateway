@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { formatUSD } from "./format";
 import { api, can, type Config } from "./api";
@@ -157,141 +158,150 @@ export function QuotaBillingConnectors({
     }
   }
   return (
-    <section className="panel" aria-label="Provider cost connectors">
-      <h2>Provider cost connectors</h2>
-      <p>
-        Reads the provider's organization cost report with an administrative
-        credential from the environment. A repeated sync imports only what
-        changed; revisions become adjustments. Provider charges and gateway
-        estimates stay separate.
-      </p>
-      <div className="finance-connector-period">
-        <label>
-          From (UTC)
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </label>
-        <label>
-          To (UTC, exclusive)
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </label>
-      </div>
-      {items.length === 0 && <p>No connector is configured in YAML.</p>}
-      {items.map((c) => (
-        <div key={c.id} className="finance-connector">
-          <h3>
-            {c.id} · {c.source} · provider {c.provider_id} · account{" "}
-            {c.account_id}
-          </h3>
-          <p>
-            Credential {c.admin_key_env}:{" "}
-            {c.credential_configured ? "set" : "not set"} · final after{" "}
-            {c.finalization_hours} h · up to {c.max_days} days per sync
-          </p>
-          {manage && (
-            <button
-              className="identity-button"
-              disabled={busy || !c.credential_configured}
-              onClick={() => void sync(c.id)}
+    <details className="feature-group">
+      <summary>Provider cost connectors</summary>
+      <section className="panel" aria-label="Provider cost connectors">
+        <h2 aria-label="Provider cost connectors">
+          Provider cost connectors
+          <Help>
+            Reads the provider's organization cost report with an administrative
+            credential from the environment. A repeated sync imports only what
+            changed; revisions become adjustments. Provider charges and gateway
+            estimates stay separate.
+          </Help>
+        </h2>
+
+        <div className="finance-connector-period">
+          <label>
+            From (UTC)
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+          <label>
+            To (UTC, exclusive)
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </label>
+        </div>
+        {items.length === 0 && <p>No connector is configured in YAML.</p>}
+        {items.map((c) => (
+          <div key={c.id} className="finance-connector">
+            <h3>
+              {c.id} · {c.source} · provider {c.provider_id} · account{" "}
+              {c.account_id}
+            </h3>
+            <p>
+              Credential {c.admin_key_env}:{" "}
+              {c.credential_configured ? "set" : "not set"} · final after{" "}
+              {c.finalization_hours} h · up to {c.max_days} days per sync
+            </p>
+            {manage && (
+              <button
+                className="identity-button"
+                disabled={busy || !c.credential_configured}
+                onClick={() => void sync(c.id)}
+              >
+                Sync {c.id}
+              </button>
+            )}
+            {c.runs.length > 0 && (
+              // A table is as wide as a desk screen at least (style.css): it
+              // scrolls inside this box, never the page.
+              <div className="table-scroll">
+                <table aria-label={`Runs of ${c.id}`}>
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Period</th>
+                      <th>Result</th>
+                      <th>New / corrected / withdrawn</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {c.runs.map((r) => (
+                      <tr key={r.id}>
+                        <td>{new Date(r.created_at).toLocaleString()}</td>
+                        <td>
+                          {r.period_start.slice(0, 10)} –{" "}
+                          {r.period_end.slice(0, 10)}
+                        </td>
+                        <td>
+                          {r.state === "imported" ? "Imported" : "No change"}
+                        </td>
+                        <td>
+                          {r.new_lines} / {r.corrected_lines} /{" "}
+                          {r.withdrawn_lines}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ))}
+        {recon && (
+          <>
+            <h3>Daily reconciliation · {recon.provider_id}</h3>
+            <div
+              className="usage-tag-facts"
+              aria-label="Reconciliation coverage"
             >
-              Sync {c.id}
-            </button>
-          )}
-          {c.runs.length > 0 && (
-            // A table is as wide as a desk screen at least (style.css): it
-            // scrolls inside this box, never the page.
+              {Object.entries(recon.coverage).map(([k, n]) => (
+                <span key={k}>
+                  {reconciliationStateLabel[k] ?? k}: {n}
+                </span>
+              ))}
+            </div>
+            <p>
+              Provider: {recon.provider_basis}. Gateway: {recon.estimate_basis}.
+              A difference is shown only on comparable days.
+            </p>
             <div className="table-scroll">
-              <table aria-label={`Runs of ${c.id}`}>
+              <table aria-label="Daily reconciliation">
                 <thead>
                   <tr>
-                    <th>When</th>
-                    <th>Period</th>
-                    <th>Result</th>
-                    <th>New / corrected / withdrawn</th>
+                    <th>Day</th>
+                    <th>State</th>
+                    <th>Provider charged</th>
+                    <th>Gateway estimate</th>
+                    <th>Requests</th>
+                    <th>Difference</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {c.runs.map((r) => (
-                    <tr key={r.id}>
-                      <td>{new Date(r.created_at).toLocaleString()}</td>
+                  {recon.days.map((d) => (
+                    <tr key={d.day}>
+                      <td>{d.day.slice(0, 10)}</td>
+                      <td>{reconciliationStateLabel[d.state] ?? d.state}</td>
                       <td>
-                        {r.period_start.slice(0, 10)} –{" "}
-                        {r.period_end.slice(0, 10)}
+                        {d.provider_charged_usd === undefined ||
+                        d.provider_charged_usd === null
+                          ? "—"
+                          : formatUSD(d.provider_charged_usd)}
                       </td>
-                      <td>
-                        {r.state === "imported" ? "Imported" : "No change"}
-                      </td>
-                      <td>
-                        {r.new_lines} / {r.corrected_lines} /{" "}
-                        {r.withdrawn_lines}
-                      </td>
+                      <td>{formatUSD(d.gateway_estimated_usd)}</td>
+                      <td>{d.gateway_requests}</td>
+                      <td>{d.difference_usd ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
-      ))}
-      {recon && (
-        <>
-          <h3>Daily reconciliation · {recon.provider_id}</h3>
-          <div className="usage-tag-facts" aria-label="Reconciliation coverage">
-            {Object.entries(recon.coverage).map(([k, n]) => (
-              <span key={k}>
-                {reconciliationStateLabel[k] ?? k}: {n}
-              </span>
-            ))}
-          </div>
-          <p>
-            Provider: {recon.provider_basis}. Gateway: {recon.estimate_basis}. A
-            difference is shown only on comparable days.
+          </>
+        )}
+        {error && (
+          <p role="alert" className="insight-error">
+            Connector unavailable: {error}
           </p>
-          <div className="table-scroll">
-            <table aria-label="Daily reconciliation">
-              <thead>
-                <tr>
-                  <th>Day</th>
-                  <th>State</th>
-                  <th>Provider charged</th>
-                  <th>Gateway estimate</th>
-                  <th>Requests</th>
-                  <th>Difference</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recon.days.map((d) => (
-                  <tr key={d.day}>
-                    <td>{d.day.slice(0, 10)}</td>
-                    <td>{reconciliationStateLabel[d.state] ?? d.state}</td>
-                    <td>
-                      {d.provider_charged_usd === undefined ||
-                      d.provider_charged_usd === null
-                        ? "—"
-                        : formatUSD(d.provider_charged_usd)}
-                    </td>
-                    <td>{formatUSD(d.gateway_estimated_usd)}</td>
-                    <td>{d.gateway_requests}</td>
-                    <td>{d.difference_usd ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-      {error && (
-        <p role="alert" className="insight-error">
-          Connector unavailable: {error}
-        </p>
-      )}
-    </section>
+        )}
+      </section>
+    </details>
   );
 }

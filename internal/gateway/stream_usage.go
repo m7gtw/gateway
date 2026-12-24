@@ -306,7 +306,8 @@ type streamUsageObserver struct {
 	media *geminiSSEReducer
 	// skeleton cuts the long texts and number lists of every event as it
 	// is observed, so an event is measured whatever its length.
-	skeleton answerSSESkeleton
+	skeleton         answerSSESkeleton
+	rawValuationLine []byte
 }
 
 // noteGeminiTier records the tier a Gemini usage names, when it names one:
@@ -365,7 +366,7 @@ func (o *streamUsageObserver) valueDecodedEvent(data []byte) {
 		response, _ = object["interaction"].(map[string]any)
 	}
 	for _, body := range []map[string]any{object, inner, response} {
-		if v.rate == nil || body == nil {
+		if body == nil || v.rate == nil && !v.revalueEnabled {
 			continue
 		}
 		for _, field := range []string{"model", "modelVersion"} {
@@ -374,8 +375,11 @@ func (o *streamUsageObserver) valueDecodedEvent(data []byte) {
 				return
 			}
 		}
-		read, write := valuationCacheCounters(body)
-		o.cacheRead, o.cacheWrite = o.cacheRead || read, o.cacheWrite || write
+		if v.rate != nil || v.revalueEnabled {
+			read, write := valuationCacheCounters(body)
+			o.cacheRead, o.cacheWrite = o.cacheRead || read, o.cacheWrite || write
+			v.cacheReadReported, v.cacheWriteReported = o.cacheRead, o.cacheWrite
+		}
 	}
 	nodes := 0
 	answer := v.takeGeminiOutputMedia(o.profile, valuationAnswer(o.valuedEvent(object, event)))
@@ -546,6 +550,9 @@ func (o *streamUsageObserver) invalidate(status string) {
 	o.output = nil
 }
 func (o *streamUsageObserver) write(p []byte) {
+	if o.valuation != nil {
+		o.valuation.outputBound = max(o.valuation.outputBound, int64(o.observed)+int64(len(p)))
+	}
 	if o.status != "" {
 		return
 	}
@@ -583,12 +590,24 @@ func (o *streamUsageObserver) write(p []byte) {
 			o.invalidate("limit_exceeded")
 			return
 		}
+		if o.valuation != nil && len(o.rawValuationLine) < streamUsageMaxEventBytes && len(o.valuation.outputText) < valuationTextLimit {
+			o.rawValuationLine = append(o.rawValuationLine, b)
+		}
 		o.line = o.skeleton.reduce(o.line, b)
 	}
 }
 func (o *streamUsageObserver) consumeLine() {
 	line := o.line
 	o.line = nil
+	if o.valuation != nil {
+		if raw, ok := bytes.CutPrefix(o.rawValuationLine, []byte("data:")); ok && !bytes.Contains(raw, []byte(`"response.completed"`)) {
+			if o.envelope {
+				raw = codeAssistInner(raw)
+			}
+			o.valuation.outputText = valuationText(o.valuation.outputText, raw)
+		}
+		o.rawValuationLine = o.rawValuationLine[:0]
+	}
 	if o.media != nil {
 		o.media.endLine(len(line) == 0)
 	}

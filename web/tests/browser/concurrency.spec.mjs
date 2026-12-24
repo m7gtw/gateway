@@ -69,7 +69,9 @@ async function openRates(page) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Rate policies", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Rate policies");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Rate policies",
+  );
 }
 
 test("a concurrency cap shows what this replica holds and saves with the policy", async ({
@@ -87,7 +89,8 @@ test("a concurrency cap shows what this replica holds and saves with the policy"
     page.locator(".rate-policy-card", { hasText: "platform-rpm" }),
   ).toContainText("30 admitted");
 
-  await card.getByRole("button", { name: "Edit" }).click();
+  await card.getByRole("button", { name: "Manage platform-cap" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   const form = page.locator(".identity-form");
   const cap = form.getByLabel("Concurrent requests per replica (0 for none)");
   const rpm = form.getByLabel("Requests per minute (0 for none)");

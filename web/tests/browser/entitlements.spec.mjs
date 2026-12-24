@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { controlHeight, fixtures } from "./fixtures.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
 
 const fingerprint = "a".repeat(64);
@@ -148,7 +149,7 @@ async function controlTheme(control) {
     };
   });
 }
-function isThemed(style) {
+function isThemed(style, minimumHeight) {
   const rgb = (value) => (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
   const luminance = (values) =>
     values
@@ -167,7 +168,7 @@ function isThemed(style) {
     color.every((v) => v > 180) &&
     contrast >= 7 &&
     style.radius >= 8 &&
-    style.height >= 40
+    style.height >= minimumHeight
   );
 }
 
@@ -177,20 +178,28 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { requests } = await setup(page);
+    const minimumHeight = await controlHeight(page);
     await expect(
-      page.getByRole("heading", { name: "Plan entitlements", exact: true }),
+      page.getByRole("heading", { name: "Plans & entitlements", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Plan catalog" }),
     ).toContainText("mcp_execution");
     await page
+      .locator('tr:has(strong[title="starter"])')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page
       .getByRole("button", { name: "Edit plan starter", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Plan editor", exact: true });
+    const editor = formDialog(page, /^(New|Edit) plan$/);
     await expect(editor.getByLabel("Plan ID", { exact: true })).toBeDisabled();
     for (const label of ["Plan ID", "Plan name"])
       expect(
-        isThemed(await controlTheme(editor.getByLabel(label, { exact: true }))),
+        isThemed(
+          await controlTheme(editor.getByLabel(label, { exact: true })),
+          minimumHeight,
+        ),
       ).toBe(true);
 
     await editor
@@ -218,15 +227,22 @@ for (const width of [1440, 390])
       },
     });
     await page
+      .locator("summary")
+      .filter({ hasText: "Team assignments" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: `Manage ${fixtures.teams[0].name}`,
+        exact: true,
+      })
+      .click();
+    await page
       .getByRole("button", {
         name: "Edit team plan " + fixtures.teams[0].id,
         exact: true,
       })
       .click();
-    const assignment = page.getByRole("form", {
-      name: "Team plan editor",
-      exact: true,
-    });
+    const assignment = formDialog(page, "Assign team plan");
     await expect(assignment.getByLabel("Team ID", { exact: true })).toHaveValue(
       fixtures.teams[0].id,
     );
@@ -237,8 +253,13 @@ for (const width of [1440, 390])
       expect(
         isThemed(
           await controlTheme(assignment.getByLabel(label, { exact: true })),
+          minimumHeight,
         ),
       ).toBe(true);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Assignment status" })
+      .click();
     await assignment
       .getByLabel("Disable team assignment", { exact: true })
       .check();
@@ -262,9 +283,9 @@ for (const width of [1440, 390])
       .getByRole("button", { name: "Create plan", exact: true })
       .click();
     await expect(
-      page
-        .getByRole("form", { name: "Plan editor" })
-        .getByRole("checkbox", { checked: true }),
+      formDialog(page, /^(New|Edit) plan$/).getByRole("checkbox", {
+        checked: true,
+      }),
     ).toHaveCount(0);
 
     if (width === 390) {
@@ -278,15 +299,16 @@ for (const width of [1440, 390])
         );
         return index;
       });
-      const input = page
-        .getByRole("form", { name: "Plan editor" })
-        .getByLabel("Plan name", { exact: true });
-      expect(isThemed(await controlTheme(input))).toBe(false);
+      const input = formDialog(page, /^(New|Edit) plan$/).getByLabel(
+        "Plan name",
+        { exact: true },
+      );
+      expect(isThemed(await controlTheme(input), minimumHeight)).toBe(false);
       await page.evaluate(
         (index) => document.styleSheets[0].deleteRule(index),
         rule,
       );
-      expect(isThemed(await controlTheme(input))).toBe(true);
+      expect(isThemed(await controlTheme(input), minimumHeight)).toBe(true);
     }
     const metrics = await page.evaluate(() => ({
       width: innerWidth,
@@ -308,10 +330,14 @@ test("open entitlement draft never silently adopts refreshed entity or YAML vers
 }) => {
   const { requests, advance } = await setup(page, { conflict: true });
   await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
+  await page
     .getByRole("button", { name: "Edit plan starter", exact: true })
     .click();
   advance();
-  await page
+  await formDialog(page, "Edit plan")
     .getByRole("button", { name: "Refresh entitlements", exact: true })
     .click();
   await expect(
@@ -321,7 +347,7 @@ test("open entitlement draft never silently adopts refreshed entity or YAML vers
   await expect(page.getByRole("alert")).toHaveText(
     "Reviewed entitlement version changed",
   );
-  await expect(page.getByRole("form", { name: "Plan editor" })).toBeVisible();
+  await expect(formDialog(page, /^(New|Edit) plan$/)).toBeVisible();
   expect(requests.findLast((x) => x.method === "PUT").body).toMatchObject({
     version: 0,
     base_fingerprint: fingerprint,
@@ -333,9 +359,17 @@ test("reverting a plan requires confirmation and its current reviewed version", 
 }) => {
   const { requests } = await setup(page);
   await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
+  await page
     .getByRole("button", { name: "Edit plan starter", exact: true })
     .click();
   await page.getByRole("button", { name: "Save plan", exact: true }).click();
+  await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
   await expect(
     page.getByRole("button", { name: "Revert plan starter", exact: true }),
   ).toBeVisible();
@@ -346,7 +380,18 @@ test("reverting a plan requires confirmation and its current reviewed version", 
   expect(requests.filter((x) => x.method === "DELETE")).toHaveLength(0);
   page.once("dialog", (dialog) => dialog.accept());
   await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
+  await page
     .getByRole("button", { name: "Revert plan starter", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Plan catalog" }),
+  ).toContainText("yaml · v0");
+  await page
+    .locator('tr:has(strong[title="starter"])')
+    .getByRole("button", { name: /^Manage / })
     .click();
   await expect(
     page.getByRole("button", { name: "Revert plan starter", exact: true }),

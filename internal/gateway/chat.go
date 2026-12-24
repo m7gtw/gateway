@@ -22,7 +22,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	if !s.inferenceEnabled(w, r, "chat") {
 		return
 	}
-	k := s.callerFor(w, r, "route:chat")
+	k := s.callerForInference(w, r, "route:chat")
 	if k == nil {
 		return
 	}
@@ -96,7 +96,10 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		modelForbidden(w, r, k, alias)
 		return
 	}
-	model, _ := s.current(r).ResolveModel(alias)
+	model, resolved := s.resolveProbeModel(w, r, alias)
+	if !resolved {
+		return
+	}
 	if model == nil || model.Disabled {
 		problem(w, 404, "model_not_found", "Unknown model")
 		return
@@ -347,7 +350,7 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 			return
 		}
 	}
-	if !s.beginDurableUsage(w, r) {
+	if !s.beginDurableUsage(w, r, model, "chat", quotaPayload) {
 		return
 	}
 	// Validate the optional control header before any cache lookup/embedding,
@@ -670,6 +673,14 @@ func (s *Server) serveChat(w http.ResponseWriter, r *http.Request, k *config.Key
 		parent := telemetry.FromContext(ctx)
 		attempt := parent.Child()
 		attemptStart := time.Now()
+		if !s.admitTargetPrice(r, alias, t, "chat") {
+			if nextTarget {
+				skipped = i
+				continue
+			}
+			modelPriceRequired(w, alias)
+			return
+		}
 		releaseDestination, admissionErr := s.acquireDestination(ctx, s.current(r), t, provider)
 		if admissionErr != nil {
 			if nextTarget && ctx.Err() == nil {

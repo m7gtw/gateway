@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // Prompt cache points of a Claude target: shown for anthropic and
 // bedrock targets only, saved through the model API as prompt_cache.
@@ -66,10 +67,11 @@ async function openEditor(
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Request and streaming",
+  );
   return writes;
 }
 
@@ -150,8 +152,7 @@ test("auto is offered only for a Claude model on Bedrock", async ({ page }) => {
 test("a provider change leaves a removable prompt cache", async ({ page }) => {
   const writes = await openEditor(page, { existing: { mode: "auto" } });
   await page
-    .locator(".target-editor")
-    .first()
+    .locator(".model-essentials")
     .locator("select")
     .first()
     .selectOption("openai");

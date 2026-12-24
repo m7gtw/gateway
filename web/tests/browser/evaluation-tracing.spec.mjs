@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openRequestLogFilters } from "./fixtures.mjs";
 
 // A result links to its judge trace and
 // the judge trace back to what it judged; the judged span shows its
@@ -564,8 +564,11 @@ for (const width of [1440, 390]) {
       ),
     ).toBe(true);
     await expectFits(page, ".log-judge-of", "the Judge of line");
-    await page.getByLabel("Origin", { exact: true }).selectOption("evaluation");
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    const form = await openRequestLogFilters(page);
+    const origin = form.getByLabel("Origin", { exact: true });
+    const apply = form.getByRole("button", { name: "Apply filters" });
+    await origin.selectOption("evaluation");
+    await apply.click();
     await expect
       .poll(() =>
         asked.some(
@@ -583,11 +586,9 @@ for (const width of [1440, 390]) {
     const g = await overflow(page, ".log-origin-tag");
     expect(g.page, "page scrolls sideways").toBeLessThanOrEqual(0);
     // A helper sub-kind is sent as origin=helper and helper_kind.
-    await openFilters(page);
-    await page
-      .getByLabel("Origin", { exact: true })
-      .selectOption("helper:guardrail");
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    await openRequestLogFilters(page);
+    await origin.selectOption("helper:guardrail");
+    await apply.click();
     await expect
       .poll(() =>
         asked.some(
@@ -601,9 +602,9 @@ for (const width of [1440, 390]) {
     await expect(page.locator(".log-origin-tag")).toHaveText([
       "helper · guardrail",
     ]);
-    await openFilters(page);
-    await page.getByLabel("Origin", { exact: true }).selectOption("evaluation");
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    await openRequestLogFilters(page);
+    await origin.selectOption("evaluation");
+    await apply.click();
     await expect(page.locator(".log-origin-tag")).toHaveText(["evaluation"]);
     // Its journey says the same, with the way back to the judged request.
     await page.getByRole("row").filter({ hasText: "evaluation" }).click();

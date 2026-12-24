@@ -30,7 +30,7 @@ func TestInferenceFlagRegistryCoversCapabilitiesAndDefaultsClosed(t *testing.T) 
 func TestDisabledInferencePreservesLatentConfiguration(t *testing.T) {
 	h := sha256.Sum256([]byte("test-client-secret"))
 	t.Setenv("TEST_LATENT_PROVIDER_SECRET", "secret")
-	c := &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "test", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"latent"}, Scopes: []string{"route:embeddings"}}}, Providers: []Provider{{ID: "example", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_LATENT_PROVIDER_SECRET"}}, Models: []Model{{ID: "latent", Capabilities: []string{"embeddings"}, Targets: []Target{{Provider: "example", Model: "upstream-embedding"}}}}}
+	c := &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "test", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"latent"}, Scopes: []string{"route:embeddings"}}), Providers: []Provider{{ID: "example", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_LATENT_PROVIDER_SECRET"}}, Models: []Model{{ID: "latent", Capabilities: []string{"embeddings"}, Targets: []Target{{Provider: "example", Model: "upstream-embedding"}}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("disabled capability must remain valid configuration: %v", err)
 	}

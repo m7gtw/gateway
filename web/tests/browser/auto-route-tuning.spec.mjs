@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // One unbreakable token, as a logged prompt or a source model ID can be.
 const longWord = "zorblat" + "x".repeat(140);
@@ -217,10 +218,8 @@ async function open(page, { width, semantic = false, tuning = true } = {}) {
   });
   await page.goto("/ui/#/models");
   await page.locator(".app-shell").waitFor();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page, "smart");
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Auto routing");
   return { calls, errors, config };
 }
 
@@ -263,7 +262,7 @@ for (const width of [1440, 390])
     );
     await expect(suggestions).toContainText("Keyword for the complex tier");
     await expect(suggestions).toContainText("100% of the sample");
-    await fits(page, ".editor");
+    await fits(page, "dialog[open]");
     await fits(page, "html");
     await suggestions.getByRole("button", { name: "Add to draft" }).click();
     await expect(
@@ -285,7 +284,7 @@ for (const width of [1440, 390])
     await expect(replay).toContainText(
       "2 requests would go to the classifier under the draft",
     );
-    await fits(page, ".editor");
+    await fits(page, "dialog[open]");
     await fits(page, "html");
     const suggest = calls.find((c) => c.path === "/auto-routes/tuning/suggest"),
       replayed = calls.find((c) => c.path === "/auto-routes/tuning/replay");
@@ -412,7 +411,7 @@ for (const width of [1440, 390])
       "simple: small (100) · medium: big (130) · complex: judge (131)",
     );
     await expect(helper).toContainText("Epoch AI");
-    await fits(page, ".editor");
+    await fits(page, "dialog[open]");
     await fits(page, "html");
     await helper.getByRole("button", { name: "Fill the tiers" }).click();
     const model = await save(page, calls);

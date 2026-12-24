@@ -92,7 +92,7 @@ func (s *Store) SetManagedKeyRequire(ctx context.Context, keyID string, require 
 	if current != version {
 		return k, ErrConflict
 	}
-	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET require_end_user=$2,required_tags=$3,require_version=require_version+1 WHERE id=$1 RETURNING `+managedKeyColumns, keyID, require.EndUser, requiredTagsColumn(require)))
+	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET require_end_user=$2,required_tags=$3,require_version=require_version+1,updated_at=CASE WHEN (require_end_user,required_tags) IS DISTINCT FROM ($2,$3) THEN clock_timestamp() ELSE updated_at END WHERE id=$1 RETURNING `+managedKeyColumns, keyID, require.EndUser, requiredTagsColumn(require)), false)
 	if err != nil {
 		return k, err
 	}

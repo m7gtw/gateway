@@ -254,6 +254,7 @@ func TestModerationGuardrailRunsUnderTheCallersSlot(t *testing.T) {
 	c := s.config.Load()
 	c.Features["guardrails"] = true
 	c.Models = append(c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
+	addTestTextPrices(c, "a", "omni-moderation-latest")
 	c.Guardrails = []config.Guardrail{{ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	s.inference = newInferenceGate(1, 64<<20, 100*time.Millisecond)
 	got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"plan a picnic"}]}`)

@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openModelFold, fixtures, editModel, openFold } from "./fixtures.mjs";
 
 async function openEditor(
   page,
@@ -58,10 +59,11 @@ async function openEditor(
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Request and streaming",
+  );
   return writes;
 }
 
@@ -75,7 +77,7 @@ for (const width of [1440, 390])
       .getByRole("group", { name: "Target request parameter policy" })
       .first();
     await expect(
-      policy.getByText("Request parameter policy enabled"),
+      policy.getByRole("button", { name: "+ Add default", exact: true }),
     ).toBeVisible();
     const defaults = policy.getByRole("group", { name: "Defaults" });
     await defaults.getByRole("button", { name: "+ Add default" }).click();
@@ -122,6 +124,7 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const writes = await openEditor(page, { claude: true });
+    await openModelFold(page, "Timeouts and retries");
     const attempt = page.getByLabel("Attempt timeout", { exact: true });
     await expect(attempt).toBeVisible();
     await attempt.fill("20s");
@@ -167,6 +170,7 @@ test("an attempt timeout outside its range is refused before saving", async ({
   page,
 }) => {
   const writes = await openEditor(page, { claude: true });
+  await openModelFold(page, "Timeouts and retries");
   await page.getByLabel("Attempt timeout", { exact: true }).fill("50ms");
   await page.getByRole("button", { name: /Save/ }).last().click();
   expect(writes).toHaveLength(0);

@@ -223,8 +223,8 @@ func TestAutoWireAPIPicksTheEndpointPerRequest(t *testing.T) {
 		t.Fatal(got.Code, got.Body.String())
 	}
 	paths, bodies := up.calls()
-	if strings.Join(paths, " ") != "/chat/completions /responses /responses" {
-		t.Fatal(paths)
+	if len(bodies) != 3 || strings.Join(paths, " ") != "/chat/completions /responses /responses" {
+		t.Fatal(paths, bodies)
 	}
 	expectField(t, bodies[1], "reasoning", `{"effort":"max"}`)
 	expectField(t, bodies[1], "store", "false")
@@ -333,7 +333,7 @@ func TestAutoWireAPIKeepsNativeResponses(t *testing.T) {
 		t.Fatal(got.Code, got.Header(), got.Body.String())
 	}
 	paths, bodies := up.calls()
-	if strings.Join(paths, " ") != "/responses" || string(bodies[0]["input"]) != `"hi"` {
+	if len(bodies) != 1 || strings.Join(paths, " ") != "/responses" || string(bodies[0]["input"]) != `"hi"` {
 		t.Fatal(paths, bodies)
 	}
 	if attempts := upstreamAttempts(t, logs); len(attempts) != 1 || attempts[0]["wire_api"] != nil || attempts[0]["wire_api_reason"] != nil {
@@ -493,8 +493,8 @@ func TestAutoWireAPIFromMessagesAndStreamUsage(t *testing.T) {
 		t.Fatal(got.Code, got.Body.String())
 	}
 	paths, bodies := up.calls()
-	if strings.Join(paths, " ") != "/responses /responses" {
-		t.Fatal(paths)
+	if len(bodies) != 2 || strings.Join(paths, " ") != "/responses /responses" {
+		t.Fatal(paths, bodies)
 	}
 	expectField(t, bodies[0], "reasoning", `{"effort":"medium"}`)
 	attempts := upstreamAttempts(t, logs)

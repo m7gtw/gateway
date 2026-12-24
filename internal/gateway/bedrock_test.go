@@ -142,6 +142,7 @@ func TestBedrockEndToEndSigned(t *testing.T) {
 	p.Protocol, p.APIKeyEnv = "bedrock", ""
 	p.Auth = &config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1", Credential: "container"}
 	c.Models[0].Targets[0].Model = "anthropic.claude-haiku-4-5:0"
+	addTestTextPrices(c, c.Providers[0].ID, c.Models[0].Targets[0].Model)
 	env := map[string]string{"AWS_CONTAINER_CREDENTIALS_FULL_URI": agent.URL}
 	s.cloudAuth.env = cloudauth.Env{Getenv: func(k string) string { return env[k] }}
 	got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"Capital of France?"}]}`)

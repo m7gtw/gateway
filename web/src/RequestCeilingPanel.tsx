@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import {
@@ -48,9 +49,9 @@ export function RequestCeilingPanel({
       live = false;
     };
   }, [path]);
-  const payload = ceilingPayload(maxOutput, effort, model);
+  const request_ceilings = ceilingPayload(maxOutput, effort, model);
   async function save() {
-    if (!view || !payload) return;
+    if (!view || !request_ceilings) return;
     setBusy(true);
     setMessage("");
     try {
@@ -59,7 +60,10 @@ export function RequestCeilingPanel({
           path,
           {
             method: "PUT",
-            body: JSON.stringify({ version: view.version, ...payload }),
+            body: JSON.stringify({
+              version: view.version,
+              ...request_ceilings,
+            }),
           },
           csrf,
         ),
@@ -92,18 +96,26 @@ export function RequestCeilingPanel({
   }
   return (
     <section
-      className="panel request-ceiling-panel"
+      className="panel identity-form request-ceiling-panel"
       aria-label={`Request ceilings of ${title}`}
     >
-      <header className="panel-title">
-        <h3>Request ceilings · {title}</h3>
+      <header className="panel-head">
+        <h3 aria-label={`Request ceilings · ${title}`}>
+          Request ceilings · {title}
+          <Help>
+            A larger output limit is lowered and a request without one gets this
+            one; a higher effort or thinking budget is lowered, never added; the
+            default model fills requests that name none. A level above still
+            wins when it is tighter.
+          </Help>
+        </h3>
         <button className="identity-link" onClick={onClose}>
           Close
         </button>
       </header>
       {view && (
         <>
-          <p role="status">
+          <p className="muted" role="status">
             {view.source === "stored"
               ? "Set in the console."
               : view.source === "yaml"
@@ -112,10 +124,11 @@ export function RequestCeilingPanel({
             Effective for {ceilingSubject(view)}:{" "}
             {ceilingSummary(view.effective)}
           </p>
-          <div className="identity-form">
+          <div className="identity-grid">
             <label>
               Max output tokens
               <input
+                name="max_output_tokens"
                 inputMode="numeric"
                 value={maxOutput}
                 disabled={!canEdit || busy}
@@ -126,6 +139,7 @@ export function RequestCeilingPanel({
             <label>
               Reasoning effort ceiling
               <select
+                name="reasoning_effort"
                 value={effort}
                 disabled={!canEdit || busy}
                 onChange={(e) => setEffort(e.target.value)}
@@ -141,6 +155,7 @@ export function RequestCeilingPanel({
             <label>
               Default model
               <select
+                name="default_model"
                 value={model}
                 disabled={!canEdit || busy}
                 onChange={(e) => setModel(e.target.value)}
@@ -153,17 +168,12 @@ export function RequestCeilingPanel({
                 ))}
               </select>
             </label>
-            <small>
-              A larger output limit is lowered and a request without one gets
-              this one; a higher effort or thinking budget is lowered, never
-              added; the default model fills requests that name none. A level
-              above still wins when it is tighter.
-            </small>
+
             {canEdit && (
               <div className="identity-form-foot">
                 <button
                   className="identity-button primary"
-                  disabled={busy || !payload}
+                  disabled={busy || !request_ceilings}
                   onClick={() => void save()}
                 >
                   Save ceilings

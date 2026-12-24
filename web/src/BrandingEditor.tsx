@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Palette, RotateCcw, Save } from "lucide-react";
 import { BotMark } from "./BotMark";
@@ -135,7 +136,14 @@ export function BrandingEditor({
           <span className="panel-icon">
             <Palette size={18} />
           </span>
-          <h3>Console branding</h3>
+          <h3 aria-label="Console branding">
+            Console branding
+            <Help>
+              Presentation only: name, accent, logo and support link shown in
+              the console and login screen. It never changes access or routing.
+              Logos are PNG only (no SVG), up to 48 KiB and 256×256.
+            </Help>
+          </h3>
         </div>
         <span className="badge">
           {state?.source === "console"
@@ -145,11 +153,7 @@ export function BrandingEditor({
               : "Default"}
         </span>
       </div>
-      <p className="feature-help">
-        Presentation only: name, accent, logo and support link shown in the
-        console and login screen. It never changes access or routing. Logos are
-        PNG only (no SVG), up to 48 KiB and 256×256.
-      </p>
+
       {message && <div className="identity-message">{message}</div>}
       {state && (
         <>

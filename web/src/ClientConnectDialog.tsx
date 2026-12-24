@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Check, Copy, X } from "lucide-react";
+import { Help } from "./Help";
+import { useEffect, useRef, useState, useId } from "react";
+import { Check, Copy } from "lucide-react";
 import { api, can, type Config, type ManagedKey, type Page } from "./api";
 import { TeamInventoryPicker, inventoryAccessKey } from "./identityInventory";
 import {
@@ -13,7 +14,7 @@ import {
   type ClientSystem,
   type CodingClient,
 } from "./clientConnect";
-import "./ClientConnectDialog.css";
+import { Modal } from "./Modal";
 
 // What GET /client-connect answers (api/openapi.yaml, clientConnect).
 type LastRequest = { at: string; model: string; status: number };
@@ -78,8 +79,6 @@ export function ClientConnectDialog({
   onNavigate: (page: Page) => void;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
   const [client, setClient] = useState<CodingClient>("claude_code");
   const [system, setSystem] = useState<ClientSystem>(() =>
     typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
@@ -107,10 +106,6 @@ export function ClientConnectDialog({
   const commandRef = useRef<HTMLPreElement>(null);
   const info = codingClients.find((c) => c.id === client)!;
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
   useEffect(() => {
     let live = true;
     api<ConnectView>("/client-connect")
@@ -183,7 +178,7 @@ export function ClientConnectDialog({
     teams: can(config, "teams:manage"),
   };
   const go = (page: Page) => {
-    dialog.current?.close();
+    onClose();
     onNavigate(page);
   };
   const missing: { text: string; fix?: { label: string; page: Page }[] }[] = [];
@@ -296,50 +291,17 @@ export function ClientConnectDialog({
 
   const status = keyView ? statusOf(keyView, client, info.signIn) : null;
   return (
-    <dialog
-      ref={dialog}
-      className="client-connect-dialog"
-      aria-labelledby={id + "-title"}
-      aria-describedby={id + "-intro"}
+    <Modal
+      title="Connect a coding client"
       onClose={onClose}
-      onKeyDown={(event) => {
-        if (event.key !== "Tab" || !dialog.current) return;
-        const controls = [
-          ...dialog.current.querySelectorAll<HTMLElement>(
-            "button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])",
-          ),
-        ];
-        if (!controls.length) return;
-        const first = controls[0],
-          final = controls[controls.length - 1];
-        if (
-          event.shiftKey
-            ? document.activeElement === first
-            : document.activeElement === final
-        ) {
-          event.preventDefault();
-          (event.shiftKey ? final : first).focus();
-        }
-      }}
+      help={
+        <Help>
+          Use your own Claude, ChatGPT or Google Antigravity plan through this
+          gateway. You sign in to the plan in the official client, and the
+          gateway never keeps that sign-in.
+        </Help>
+      }
     >
-      <div className="client-connect-head">
-        <div>
-          <h2 id={id + "-title"}>Connect a coding client</h2>
-          <p id={id + "-intro"}>
-            Use your own Claude, ChatGPT or Google Antigravity plan through this
-            gateway. You sign in to the plan in the official client; the gateway
-            never keeps that sign-in.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="client-connect-close"
-          aria-label="Close"
-          onClick={() => dialog.current?.close()}
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
       <div className="client-connect-choices">
         <div
           role="group"
@@ -582,15 +544,18 @@ export function ClientConnectDialog({
         </ol>
       )}
       {ready && client === "antigravity" && (
-        <p className="client-connect-note">
-          agy calls more than one model: the one that answers and, in an
-          interactive session, a smaller one for background calls. Each needs an
-          alias with the <code>code_assist</code> capability; a call to a model
-          without one is refused with <code>403 model_forbidden</code> naming
-          the model, in agy and in the request log. An administrator adds that
-          alias; a key may call only the aliases that existed when it was
-          created, so then create a new key here.
-        </p>
+        <div className="client-connect-note">
+          agy calls more than one model
+          <Help>
+            the one that answers and, in an interactive session, a smaller one
+            for background calls. Each needs an alias with the{" "}
+            <code>code_assist</code> capability; a call to a model without one
+            is refused with <code>403 model_forbidden</code> naming the model,
+            in agy and in the request log. An administrator adds that alias; a
+            key may call only the aliases that existed when it was created, so
+            then create a new key here.
+          </Help>
+        </div>
       )}
       {ready && command && status && (
         <p
@@ -609,15 +574,17 @@ export function ClientConnectDialog({
         </p>
       )}
       {ready && (
-        <p className="client-connect-note">
-          Using Orca? Run the same command on the machine where Orca's agents
-          run; for Codex add <code>--profile m7gtw</code> in Orca's agent
-          arguments. An Orca Codex chat is a Codex server that does not get
-          those arguments: select the gateway's provider in{" "}
-          <code>config.toml</code> for chats.
-        </p>
+        <div className="client-connect-note">
+          Using Orca?
+          <Help>
+            Run the same command on the machine where Orca's agents run; for
+            Codex add <code>--profile m7gtw</code> in Orca's agent arguments. An
+            Orca Codex chat is a Codex server that does not get those arguments:
+            select the gateway's provider in <code>config.toml</code> for chats.
+          </Help>
+        </div>
       )}
-    </dialog>
+    </Modal>
   );
 }
 

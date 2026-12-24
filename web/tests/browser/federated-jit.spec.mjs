@@ -1,5 +1,6 @@
+import { openManage } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { chooseRowAction, fixtures } from "./fixtures.mjs";
 
 // A user a first federated login created waits for an
 // administrator, who approves or rejects it from Console users.
@@ -79,21 +80,27 @@ test("console users approves and rejects pending JIT users", async ({
   await expect(
     page.locator(".identity-row", { hasText: "Local operator" }),
   ).not.toContainText("Pending");
-  await ana.getByRole("button", { name: "Approve", exact: true }).click();
+  await chooseRowAction(page, ana, "Approve");
   await expect(
     page.getByText("Add a team to give them console access."),
   ).toBeVisible();
   await expect(ana).toContainText("Active");
-  await expect(ana.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  const anaMenu = await openManage(page, "ana@example.com");
+  await expect(
+    anaMenu.getByRole("button", { name: "Approve", exact: true }),
+  ).toHaveCount(0);
 
+  // Bob's action opens even when Ana's menu was the last one used.
   const bob = page.locator(".identity-row", { hasText: "bob@example.com" });
   page.once("dialog", (dialog) => dialog.dismiss());
-  await bob.getByRole("button", { name: "Reject", exact: true }).click();
+  await chooseRowAction(page, bob, "Reject");
   await expect(bob).toContainText("Pending approval");
   page.once("dialog", (dialog) => dialog.accept());
-  await bob.getByRole("button", { name: "Reject", exact: true }).click();
+  await chooseRowAction(page, bob, "Reject");
   await expect(bob).toContainText("Rejected");
-  await expect(bob.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(
+    bob.getByRole("button", { name: "Manage bob@example.com", exact: true }),
+  ).toHaveCount(0);
   expect(decisions).toEqual([
     ["usr_" + "a".repeat(32), "approve", "synthetic-csrf"],
     ["usr_" + "b".repeat(32), "reject", "synthetic-csrf"],
@@ -111,7 +118,9 @@ test("console users approves and rejects pending JIT users", async ({
     .click();
   const dee = page.locator(".identity-row", { hasText: "dee@example.com" });
   await expect(dee).toContainText("Pending approval");
-  await expect(dee.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(
+    dee.getByRole("button", { name: "Manage dee@example.com", exact: true }),
+  ).toHaveCount(0);
 });
 
 // The gateway sends a pending first login back to the console with a fixed

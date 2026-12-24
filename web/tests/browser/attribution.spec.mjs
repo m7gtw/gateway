@@ -1,7 +1,8 @@
+import { fillKeyPrincipal, newKeyDialog } from "./form-dialog.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
-import { openManage, openManageIfAny } from "./row-menu.mjs";
+import { keySetting, openKeySettings, openManageIfAny } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // Attribution requirements: keys and teams carry a require block,
 // edited from the key list and the team cards, sent as {require, version}.
@@ -83,7 +84,7 @@ async function open(page, label, heading = label) {
     .locator(".sidebar nav")
     .getByRole("button", { name: label, exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText(heading);
+  await expect(page.locator(".content h1")).toHaveAccessibleName(heading);
   if (await toggle.isVisible())
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 }
@@ -93,21 +94,30 @@ test("key creation sends require only when set, and the key editor sends its ver
 }) => {
   const { writes } = await mockAttribution(page);
   await open(page, "Virtual keys");
-  await expect(
-    page.locator(".owner-chip", { hasText: "Requires" }).first(),
-  ).toHaveText("Requires end user · tags project");
+  const detail = await openKeySettings(page, key.alias);
+  await expect(keySetting(detail, "Attribution")).toContainText(
+    "end user · tags project",
+  );
+  await detail
+    .getByRole("button", { name: "Virtual keys", exact: true })
+    .click();
   await page.getByRole("button", { name: "Create key" }).click();
-  await page.getByLabel("Alias").fill("attributed-key");
-  await page.getByLabel("Principal").fill("support-bot");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("attributed-key");
+  await fillKeyPrincipal(newKeyDialog(page), "support-bot");
   await page
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(consoleTeam.id);
+  await openFold(page, "Restrictions");
   const fields = page.getByRole("group", {
     name: "Attribution every request must declare",
   });
   await fields.getByLabel("Require X-Gateway-End-User").check();
   await fields.getByLabel("Required usage tags").fill("project, cost_center");
-  await page.getByRole("button", { name: "Generate key" }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.require).toEqual({
     end_user: true,
@@ -117,19 +127,22 @@ test("key creation sends require only when set, and the key editor sends its ver
 
   // A second key without a requirement sends no require field.
   await page.getByRole("button", { name: "Create key" }).click();
-  await page.getByLabel("Alias").fill("plain-key");
-  await page.getByLabel("Principal").fill("support-bot");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("plain-key");
+  await fillKeyPrincipal(newKeyDialog(page), "support-bot");
   await page
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(consoleTeam.id);
-  await page.getByRole("button", { name: "Generate key" }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1].body).not.toHaveProperty("require");
   await page.getByRole("button", { name: "Dismiss key" }).click();
 
-  await openManage(page, key.alias);
-  await page
-    .getByRole("button", { name: `Attribution of ${key.alias}` })
+  await keySetting(await openKeySettings(page, key.alias), "Attribution")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const editor = page.getByLabel("Key attribution editor");
   await expect(editor).toContainText("never relax it");
@@ -146,25 +159,29 @@ test("key creation sends require only when set, and the key editor sends its ver
   });
 });
 
-test("team cards show both sources and only console teams are editable", async ({
+test("team rows show both sources and only console teams are editable", async ({
   page,
 }) => {
   const { writes } = await mockAttribution(page);
   await open(page, "Teams");
-  const consoleCard = page.locator(".catalog-card", {
+  const consoleRow = page.locator('[aria-label="Team results"] .identity-row', {
     hasText: consoleTeam.name,
   });
-  const yamlCard = page.locator(".catalog-card", { hasText: yamlTeam.name });
-  await expect(consoleCard).toContainText(
-    "Requires end user (console) on every key",
-  );
-  await expect(yamlCard).toContainText(
-    "Requires tags cost_center (YAML) on every key",
-  );
+  const yamlRow = page.locator('[aria-label="Team results"] .identity-row', {
+    hasText: yamlTeam.name,
+  });
+  await expect(consoleRow).toContainText("end user (console)");
+  await expect(yamlRow).toContainText("tags cost_center (YAML)");
+  await yamlRow
+    .getByRole("button", { name: `Manage ${yamlTeam.name}` })
+    .click();
   await expect(
-    yamlCard.getByRole("button", { name: `Attribution of ${yamlTeam.name}` }),
+    page.getByRole("button", { name: `Attribution of ${yamlTeam.name}` }),
   ).toHaveCount(0);
-  await consoleCard
+  await page
+    .getByRole("button", { name: `Manage ${consoleTeam.name}`, exact: true })
+    .click();
+  await page
     .getByRole("button", { name: `Attribution of ${consoleTeam.name}` })
     .click();
   const form = page.getByLabel(`Attribution form ${consoleTeam.name}`);
@@ -204,9 +221,8 @@ test("the key attribution editor fits a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockAttribution(page);
   await open(page, "Virtual keys");
-  await openManage(page, key.alias);
-  await page
-    .getByRole("button", { name: `Attribution of ${key.alias}` })
+  await keySetting(await openKeySettings(page, key.alias), "Attribution")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const editor = page.getByLabel("Key attribution editor");
   await expect(editor.getByLabel("Required usage tags")).toBeVisible();

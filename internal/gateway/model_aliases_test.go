@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,7 +36,7 @@ func aliasFixture(t *testing.T, upstream string) (*Server, *bytes.Buffer) {
 	c.Features["model_aliases"] = true
 	c.Models = append(c.Models, config.Model{ID: "public-legacy", AliasOf: "public"})
 	hash := sha256.Sum256([]byte(aliasOnlyToken))
-	c.Keys = append(c.Keys, config.Key{ID: "alias-only", Principal: "legacy-app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public-legacy"}, Scopes: []string{"route:*"}})
+	c.Keys = append(c.Keys, config.Key{ID: "alias-only", Team: "platform", Principal: "legacy-app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public-legacy"}, Scopes: []string{"route:*"}})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -325,9 +327,20 @@ func TestModelAliasScopesAndUsagePostgres(t *testing.T) {
 		t.Fatal("request log", logs.Code, logs.Body.String())
 	}
 	set(func(c *config.Config) { c.Features["request_log_export"] = true })
-	csv := adminGet(s, "/api/admin/logs/export?from="+time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), admin)
-	if header, _, _ := strings.Cut(csv.Body.String(), "\n"); csv.Code != 200 || !strings.HasSuffix(strings.TrimSpace(header), ",requested_model") || !strings.Contains(csv.Body.String(), ",public-legacy") {
-		t.Fatal("export", csv.Code, csv.Body.String())
+	export := adminGet(s, "/api/admin/logs/export?from="+time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), admin)
+	records, err := csv.NewReader(export.Body).ReadAll()
+	if export.Code != 200 || err != nil || len(records) < 2 {
+		t.Fatalf("export status %d, records %v, error %v", export.Code, records, err)
+	}
+	canonicalColumn := slices.Index(records[0], "model")
+	requestedColumn := slices.Index(records[0], "requested_model")
+	if canonicalColumn < 0 || requestedColumn < 0 {
+		t.Fatalf("export missing model columns: %v", records[0])
+	}
+	if !slices.ContainsFunc(records[1:], func(row []string) bool {
+		return row[canonicalColumn] == "public" && row[requestedColumn] == "public-legacy"
+	}) {
+		t.Fatalf("export missing canonical and requested model pair: %v", records[1:])
 	}
 	// The console reads the alias as declared, so its editor can show it.
 	view := adminGet(s, "/api/admin/config", admin)

@@ -109,3 +109,29 @@ func (s *Store) PlaygroundTeam(ctx context.Context, team string) (organization s
 	}
 	return organization, err == nil, err
 }
+
+// PlaygroundTeams lists active teams in the session's scope as of one query.
+func (s *Store) PlaygroundTeams(ctx context.Context, all bool, organization string, members []string) ([]PlaygroundTeamOption, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id,name FROM gateway_teams
+ WHERE deleted_at IS NULL AND disabled_at IS NULL
+ AND ($1::boolean OR ($2<>'' AND organization_id=$2) OR ($2='' AND id=ANY($3::text[])))
+ ORDER BY name,id LIMIT 500`, all, organization, members)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	teams := []PlaygroundTeamOption{}
+	for rows.Next() {
+		var team PlaygroundTeamOption
+		if err := rows.Scan(&team.ID, &team.Name); err != nil {
+			return nil, err
+		}
+		teams = append(teams, team)
+	}
+	return teams, rows.Err()
+}
+
+type PlaygroundTeamOption struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}

@@ -1,18 +1,11 @@
 import { test, expect } from "./audited.mjs";
 import { pageScrollWidth, scrollPageTop } from "./page-scroll.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 function quote(body, mode = "available") {
   const media = body.quantity !== undefined;
   const out = {
-    status:
-      mode === "partial"
-        ? "partial"
-        : mode === "unknown"
-          ? "unknown"
-          : mode === "conflict"
-            ? "conflict"
-            : "available",
+    status: mode === "partial" || mode === "unknown" ? mode : "available",
     currency: "USD",
     basis_id: "a".repeat(64),
     source: body.source,
@@ -29,7 +22,8 @@ function quote(body, mode = "available") {
     source_url: "https://example.com/pricing",
     fetched_at: "2026-11-06T09:00:00Z",
     stale: true,
-    confidence: "single_source",
+    confidence:
+      mode === "disagreement" ? "higher_of_disagreeing" : "single_source",
     unit: media ? body.unit : "per_million_text_tokens",
     ...(media
       ? {
@@ -54,10 +48,11 @@ function quote(body, mode = "available") {
     coverage: [media ? "published_media_unit" : "base_text_tokens"],
     warnings: ["excludes_cache_context_tiers", "not_an_invoice"],
   };
-  if (mode !== "available" && mode !== "malformed")
+  if (mode === "disagreement") out.warnings.push("sources_disagree");
+  if (out.status !== "available")
     for (const key of ["total_usd", "daily_usd", "thirty_day_usd"])
       delete out[key];
-  if (["unknown", "conflict"].includes(mode))
+  if (mode === "unknown")
     for (const key of [
       "known_subtotal_usd",
       "known_daily_subtotal_usd",
@@ -192,6 +187,7 @@ async function setup(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
+  await openFold(page, "Discover available models");
   if (await nav.isVisible())
     await expect
       .poll(() =>
@@ -200,6 +196,8 @@ async function setup(
           .evaluate((el) => el.getBoundingClientRect().right),
       )
       .toBeLessThanOrEqual(0);
+  if (automatic) await openFold(page, "Automatic model pricing");
+  await openFold(page, "Cost calculator");
   const panel = page.getByRole("region", {
     name: "Advisory cost calculator",
     exact: true,
@@ -241,6 +239,7 @@ for (const width of [1440, 390])
     });
     const layout = await panel.evaluate((el) => ({
       padding: parseFloat(getComputedStyle(el).paddingLeft),
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
       columns: getComputedStyle(
         el.querySelector(".cost-calculator-fields"),
       ).gridTemplateColumns.split(" ").length,
@@ -250,7 +249,7 @@ for (const width of [1440, 390])
     }));
     expect(layout.width).toBeLessThanOrEqual(layout.viewport);
     expect(layout.columns).toBe(width === 390 ? 1 : 3);
-    expect(layout.padding).toBeGreaterThanOrEqual(20);
+    expect(layout.padding).toBeGreaterThanOrEqual(layout.rem - 1 / 64);
     expect(layout.background).not.toBe("rgb(255, 255, 255)");
     await scrollPageTop(page);
     await page.screenshot({
@@ -264,7 +263,7 @@ for (const width of [1440, 390])
     await panel.evaluate((el) => el.style.removeProperty("min-width"));
     expect(await pageScrollWidth(page)).toBeLessThanOrEqual(width);
   });
-test("partial subtotal is visibly incomplete and malformed/unknown/conflict never become free", async ({
+test("calculator distinguishes complete, partial and unknown quotes", async ({
   page,
 }) => {
   const { panel, state } = await setup(page);
@@ -279,16 +278,24 @@ test("partial subtotal is visibly incomplete and malformed/unknown/conflict neve
   await expect(panel.getByLabel("Advisory quote")).toContainText(
     "$0.27 known only",
   );
-  for (const mode of ["unknown", "conflict"]) {
-    state.mode = mode;
-    await panel
-      .getByRole("button", { name: "Calculate estimate", exact: true })
-      .click();
-    await expect(panel.getByLabel("Advisory quote")).toContainText(
-      "No complete total",
-    );
-    await expect(panel.getByLabel("Advisory quote")).not.toContainText("$0.00");
-  }
+  state.mode = "unknown";
+  await panel
+    .getByRole("button", { name: "Calculate estimate", exact: true })
+    .click();
+  await expect(panel.getByLabel("Advisory quote")).toContainText(
+    "No complete total",
+  );
+  await expect(panel.getByLabel("Advisory quote")).not.toContainText("$0.00");
+  state.mode = "disagreement";
+  await panel
+    .getByRole("button", { name: "Calculate estimate", exact: true })
+    .click();
+  await expect(panel.getByLabel("Advisory quote")).toContainText(
+    "Covered estimate",
+  );
+  await expect(panel.getByLabel("Advisory quote")).toContainText(
+    "Catalogs disagree; using the higher price",
+  );
   state.mode = "malformed";
   await panel
     .getByRole("button", { name: "Calculate estimate", exact: true })

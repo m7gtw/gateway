@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -167,7 +168,17 @@ export function DatabaseBoundsControl({
                 </dd>
               </div>
               <div>
-                <dt>Restart state</dt>
+                <dt>
+                  Restart state
+                  <Help>
+                    A value saved here beats the YAML from the next restart on;
+                    Revert to YAML removes it. Each replica adopts the values at
+                    its own restart.
+                    {savePinsDerivedAdmin(state)
+                      ? " Saving writes all three values: the console step timeout, now derived from admission_timeout, is saved as shown and no longer follows it."
+                      : ""}
+                  </Help>
+                </dt>
                 <dd>
                   {state.pending_restart
                     ? "Restart pending: the next start applies new values"
@@ -175,14 +186,7 @@ export function DatabaseBoundsControl({
                 </dd>
               </div>
             </dl>
-            <p className="feature-help">
-              A value saved here beats the YAML from the next restart on; Revert
-              to YAML removes it. Each replica adopts the values at its own
-              restart.
-              {savePinsDerivedAdmin(state)
-                ? " Saving writes all three values: the console step timeout, now derived from admission_timeout, is saved as shown and no longer follows it."
-                : ""}
-            </p>
+
             <div className="boot-policy-control__values">
               {state.settings.map((row) => (
                 <section key={row.name} aria-label={row.label}>
@@ -241,18 +245,20 @@ export function DatabaseBoundsControl({
                   {databaseBoundKeys.map((key) => {
                     const row = state.settings.find((r) => r.name === key)!;
                     return (
-                      <label key={key}>
-                        Next {row.label.toLowerCase()}
-                        <input
-                          aria-label={`Next ${row.label.toLowerCase()}`}
-                          value={form[key]}
-                          disabled={busy}
-                          onChange={(e) => update(key, e.target.value)}
-                        />
-                        <small>
+                      <div key={key} className="field-with-help">
+                        <label>
+                          Next {row.label.toLowerCase()}
+                          <input
+                            aria-label={`Next ${row.label.toLowerCase()}`}
+                            value={form[key]}
+                            disabled={busy}
+                            onChange={(e) => update(key, e.target.value)}
+                          />
+                        </label>
+                        <Help>
                           {row.minimum}–{row.maximum}; default {row.default}.
-                        </small>
-                      </label>
+                        </Help>
+                      </div>
                     );
                   })}
                 </div>

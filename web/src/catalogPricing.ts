@@ -96,8 +96,14 @@ export const mediaUnitLabel: Record<string, string> = {
   per_video_second: "second of video",
 };
 
+export function priceDisagreementLabel(confidence?: string) {
+  return confidence === "higher_of_disagreeing"
+    ? "Catalogs disagree; using the higher price"
+    : "Catalogs disagree";
+}
+
 export function resolvedPriceLabel(price: {
-  status: "available" | "unknown" | "conflict";
+  status: "available" | "unknown";
   input_per_million?: string;
   output_per_million?: string;
   unit?: string;
@@ -131,8 +137,6 @@ export function resolvedPriceLabel(price: {
     price.input_per_million === undefined ||
     price.output_per_million === undefined
   ) {
-    if (price.status === "conflict")
-      return "Sources disagree · not used for valuation until resolved";
     return `Price unknown${price.reason ? ` · ${price.reason.replaceAll("_", " ")}` : ""}`;
   }
   return `$${price.input_per_million} input · $${price.output_per_million} output / 1M text tokens`;

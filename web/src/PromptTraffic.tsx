@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useMemo, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -94,7 +95,15 @@ export function PromptTraffic({
   return (
     <section className="panel prompt-traffic" aria-label="Prompt traffic">
       <header>
-        <h2>Traffic by revision</h2>
+        <h2 aria-label="Traffic by revision">
+          Traffic by revision
+          <Help>
+            Requests that recorded this prompt, of its team.{" "}
+            <strong>Rendered</strong> and <strong>system prompt</strong> are
+            observed by the gateway; <strong>declared</strong> is the client's
+            own claim.
+          </Help>
+        </h2>
         <label>
           Range
           <select
@@ -109,12 +118,7 @@ export function PromptTraffic({
           </select>
         </label>
       </header>
-      <p>
-        Requests that recorded this prompt, of its team.{" "}
-        <strong>Rendered</strong> and <strong>system prompt</strong> are
-        observed by the gateway; <strong>declared</strong> is the client's own
-        claim.
-      </p>
+
       {settings && (
         <p className="prompt-tracking-settings">
           {trackingSettingsText(settings)}

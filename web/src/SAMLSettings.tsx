@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config, type ConsoleUser } from "./api";
 import { featureAvailable } from "./featureAccess";
@@ -69,12 +71,6 @@ export function SAMLSettings({
         if (controller.signal.aborted || current.current !== context) return;
         const settings = readSAMLSettings(raw);
         setView({ context, settings });
-        setDraft(
-          settings.saml
-            ? structuredClone(settings.saml)
-            : blankSAMLPolicy(settings.defaults, window.location.origin),
-        );
-        setMappings(Object.entries(settings.saml?.subject_users ?? {}));
         setUsers(result.data ?? []);
       })
       .catch(() => {
@@ -180,19 +176,23 @@ export function SAMLSettings({
   return (
     <section className="panel saml-settings" aria-label="SAML login settings">
       <div className="panel-head">
-        <h3>SAML single sign-on</h3>
+        <h3 aria-label="SAML single sign-on">
+          SAML single sign-on
+          <Help>
+            SP-initiated login with mandatory signed responses and assertions.
+            Only explicitly mapped local users can sign in; identity-provider
+            roles and email never grant access. Token login remains available
+            for recovery.
+          </Help>
+        </h3>
         <span className="badge">
           {settings
             ? `${settings.enabled ? "Enabled" : "Disabled"} · ${settings.source}`
             : "Unavailable"}
         </span>
       </div>
-      <p className="feature-help">
-        SP-initiated login with mandatory signed responses and assertions. Only
-        explicitly mapped local users can sign in; identity-provider roles and
-        email never grant access. Token login remains available for recovery.
-      </p>
-      {error && (
+
+      {!draft && error && (
         <p className="form-error" role="alert">
           {error}
         </p>
@@ -207,324 +207,355 @@ export function SAMLSettings({
           Reload SAML settings
         </button>
       )}
-      {settings && draft && (
-        <form
-          className="saml-settings-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void mutate(false);
+      {settings && <p className="feature-help">Version {settings.version}</p>}
+      {settings && (
+        <button
+          type="button"
+          className="identity-button"
+          disabled={busy}
+          onClick={() => {
+            setDraft(
+              settings.saml
+                ? structuredClone(settings.saml)
+                : blankSAMLPolicy(settings.defaults, window.location.origin),
+            );
+            setMappings(Object.entries(settings.saml?.subject_users ?? {}));
           }}
         >
-          <fieldset disabled={busy || denied}>
-            <legend>Trusted identity provider</legend>
-            <div className="saml-settings-grid">
-              {(
-                [
-                  ["label", "Login button label"],
-                  ["entity_id", "SP entity ID"],
-                  ["acs_url", "ACS URL"],
-                  ["idp_entity_id", "IdP entity ID"],
-                  ["idp_sso_url", "IdP SSO URL"],
-                  ["session_epoch", "Session epoch"],
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key}>
-                  {label}
-                  <input
-                    required
-                    value={draft[key]}
-                    maxLength={
-                      key === "label" ? 80 : key === "session_epoch" ? 64 : 2048
-                    }
-                    autoComplete="off"
-                    onChange={(e) => update(key, e.target.value)}
-                  />
-                </label>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => update("session_epoch", crypto.randomUUID())}
-            >
-              Generate session epoch
-            </button>
-            {!settings.saml && (
+          Edit SAML settings
+        </button>
+      )}
+      {settings && draft && (
+        <Modal
+          title="SAML single sign-on settings"
+          onClose={() => setDraft(null)}
+          busy={busy}
+          wide
+        >
+          {error && <p role="alert">{error}</p>}
+          <form
+            className="saml-settings-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void mutate(false);
+            }}
+          >
+            <fieldset disabled={busy || denied}>
+              <legend>Trusted identity provider</legend>
+              <div className="saml-settings-grid">
+                {(
+                  [
+                    ["label", "Login button label"],
+                    ["entity_id", "SP entity ID"],
+                    ["acs_url", "ACS URL"],
+                    ["idp_entity_id", "IdP entity ID"],
+                    ["idp_sso_url", "IdP SSO URL"],
+                    ["session_epoch", "Session epoch"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      required
+                      value={draft[key]}
+                      maxLength={
+                        key === "label"
+                          ? 80
+                          : key === "session_epoch"
+                            ? 64
+                            : 2048
+                      }
+                      autoComplete="off"
+                      onChange={(e) => update(key, e.target.value)}
+                    />
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => update("session_epoch", crypto.randomUUID())}
+              >
+                Generate session epoch
+              </button>
+              {!settings.saml && (
+                <p className="feature-help">
+                  {samlServiceAddresses(window.location.origin)
+                    ? "The SP entity ID and ACS URL are this gateway's own: register them at the identity provider (the entity ID is its Client ID)."
+                    : "This console is not served over HTTPS, so the SP entity ID and ACS URL are left for you: enter the HTTPS address the identity provider reaches, ending in /saml and /api/v1/admin/saml/callback."}
+                </p>
+              )}
               <p className="feature-help">
-                {samlServiceAddresses(window.location.origin)
-                  ? "The SP entity ID and ACS URL are this gateway's own: register them at the identity provider (the entity ID is its Client ID)."
-                  : "This console is not served over HTTPS, so the SP entity ID and ACS URL are left for you: enter the HTTPS address the identity provider reaches, ending in /saml and /api/v1/admin/saml/callback."}
+                Use the exact HTTPS callback /api/v1/admin/saml/callback. Policy
+                changes invalidate existing SAML sessions and pending login
+                flows.
               </p>
-            )}
-            <p className="feature-help">
-              Use the exact HTTPS callback /api/v1/admin/saml/callback. Policy
-              changes invalidate existing SAML sessions and pending login flows.
-            </p>
-            {draft.idp_signing_certificates_pem.map((pem, index) => (
-              <div className="saml-certificate" key={index}>
-                <label>
-                  IdP signing certificate {index + 1}
-                  <textarea
-                    required
-                    rows={5}
-                    maxLength={16384}
-                    spellCheck={false}
-                    value={pem}
-                    onChange={(e) =>
+              {draft.idp_signing_certificates_pem.map((pem, index) => (
+                <div className="saml-certificate" key={index}>
+                  <label>
+                    IdP signing certificate {index + 1}
+                    <textarea
+                      required
+                      rows={5}
+                      maxLength={16384}
+                      spellCheck={false}
+                      value={pem}
+                      onChange={(e) =>
+                        update(
+                          "idp_signing_certificates_pem",
+                          draft.idp_signing_certificates_pem.map((v, i) =>
+                            i === index ? e.target.value : v,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={draft.idp_signing_certificates_pem.length === 1}
+                    onClick={() =>
                       update(
                         "idp_signing_certificates_pem",
-                        draft.idp_signing_certificates_pem.map((v, i) =>
-                          i === index ? e.target.value : v,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={draft.idp_signing_certificates_pem.length === 1}
-                  onClick={() =>
-                    update(
-                      "idp_signing_certificates_pem",
-                      draft.idp_signing_certificates_pem.filter(
-                        (_, i) => i !== index,
-                      ),
-                    )
-                  }
-                >
-                  Remove certificate {index + 1}
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="secondary"
-              disabled={draft.idp_signing_certificates_pem.length >= 8}
-              onClick={() =>
-                update("idp_signing_certificates_pem", [
-                  ...draft.idp_signing_certificates_pem,
-                  "",
-                ])
-              }
-            >
-              Add signing certificate
-            </button>
-          </fieldset>
-          <fieldset disabled={busy || denied}>
-            <legend>Explicit identity bindings</legend>
-            <p className="feature-help">
-              Bind the IdP's exact persistent NameID to an existing local user.
-              This does not create users or change roles.
-            </p>
-            {mappings.map(([subject, id], index) => (
-              <div className="saml-mapping" key={index}>
-                <label>
-                  Persistent NameID {index + 1}
-                  <input
-                    required
-                    value={subject}
-                    maxLength={255}
-                    autoComplete="off"
-                    onChange={(e) =>
-                      setMappings((rows) =>
-                        rows.map((row, i) =>
-                          i === index ? [e.target.value, row[1]] : row,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  Local user {index + 1}
-                  <select
-                    required
-                    value={id}
-                    onChange={(e) =>
-                      setMappings((rows) =>
-                        rows.map((row, i) =>
-                          i === index ? [row[0], e.target.value] : row,
+                        draft.idp_signing_certificates_pem.filter(
+                          (_, i) => i !== index,
                         ),
                       )
                     }
                   >
-                    <option value="">Choose an existing user</option>
-                    {id && !users.some((u) => u.id === id) && (
-                      <option value={id}>{id} · unavailable</option>
-                    )}
-                    {users.map((user) => (
-                      <option key={user.id} value={user.id}>
-                        {user.name} · {user.id}
-                        {user.disabled_at ? " · disabled" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() =>
-                    setMappings((rows) => rows.filter((_, i) => i !== index))
-                  }
-                >
-                  Remove binding {index + 1}
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="secondary"
-              disabled={mappings.length >= 1000}
-              onClick={() => setMappings((rows) => [...rows, ["", ""]])}
-            >
-              Add identity binding
-            </button>
-          </fieldset>
-          <fieldset disabled={busy || denied}>
-            <legend>Validation and resource limits</legend>
-            <div className="saml-settings-grid">
-              {(
-                [
-                  ["request_ttl", "Login request TTL · 1m–10m"],
-                  ["assertion_max_age", "Maximum assertion age · 1m–10m"],
-                  ["clock_skew", "Clock skew · 0s–2m"],
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key}>
-                  {label}
+                    Remove certificate {index + 1}
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="secondary"
+                disabled={draft.idp_signing_certificates_pem.length >= 8}
+                onClick={() =>
+                  update("idp_signing_certificates_pem", [
+                    ...draft.idp_signing_certificates_pem,
+                    "",
+                  ])
+                }
+              >
+                Add signing certificate
+              </button>
+            </fieldset>
+            <fieldset disabled={busy || denied}>
+              <legend>Explicit identity bindings</legend>
+              <p className="feature-help">
+                Bind the IdP's exact persistent NameID to an existing local
+                user. This does not create users or change roles.
+              </p>
+              {mappings.map(([subject, id], index) => (
+                <div className="saml-mapping" key={index}>
+                  <label>
+                    Persistent NameID {index + 1}
+                    <input
+                      required
+                      value={subject}
+                      maxLength={255}
+                      autoComplete="off"
+                      onChange={(e) =>
+                        setMappings((rows) =>
+                          rows.map((row, i) =>
+                            i === index ? [e.target.value, row[1]] : row,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <label>
+                    Local user {index + 1}
+                    <select
+                      required
+                      value={id}
+                      onChange={(e) =>
+                        setMappings((rows) =>
+                          rows.map((row, i) =>
+                            i === index ? [row[0], e.target.value] : row,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="">Choose an existing user</option>
+                      {id && !users.some((u) => u.id === id) && (
+                        <option value={id}>{id} · unavailable</option>
+                      )}
+                      {users.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.name} · {user.id}
+                          {user.disabled_at ? " · disabled" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() =>
+                      setMappings((rows) => rows.filter((_, i) => i !== index))
+                    }
+                  >
+                    Remove binding {index + 1}
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="secondary"
+                disabled={mappings.length >= 1000}
+                onClick={() => setMappings((rows) => [...rows, ["", ""]])}
+              >
+                Add identity binding
+              </button>
+            </fieldset>
+            <fieldset disabled={busy || denied}>
+              <legend>Validation and resource limits</legend>
+              <div className="saml-settings-grid">
+                {(
+                  [
+                    ["request_ttl", "Login request TTL · 1m–10m"],
+                    ["assertion_max_age", "Maximum assertion age · 1m–10m"],
+                    ["clock_skew", "Clock skew · 0s–2m"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      required
+                      value={draft[key]}
+                      maxLength={32}
+                      onChange={(e) => update(key, e.target.value)}
+                    />
+                  </label>
+                ))}
+                <label>
+                  Maximum response bytes
                   <input
+                    type="number"
                     required
-                    value={draft[key]}
-                    maxLength={32}
-                    onChange={(e) => update(key, e.target.value)}
+                    min={16384}
+                    max={1048576}
+                    step={1}
+                    value={draft.max_response_bytes}
+                    onChange={(e) =>
+                      update("max_response_bytes", Number(e.target.value))
+                    }
                   />
                 </label>
-              ))}
-              <label>
-                Maximum response bytes
+                <label>
+                  Maximum XML tokens
+                  <input
+                    type="number"
+                    required
+                    min={1000}
+                    max={50000}
+                    step={1}
+                    value={draft.max_xml_tokens}
+                    onChange={(e) =>
+                      update("max_xml_tokens", Number(e.target.value))
+                    }
+                  />
+                </label>
+                <label>
+                  Maximum concurrent callbacks
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={64}
+                    step={1}
+                    value={draft.max_concurrent_callbacks}
+                    onChange={(e) =>
+                      update("max_concurrent_callbacks", Number(e.target.value))
+                    }
+                  />
+                </label>
+              </div>
+            </fieldset>
+            <fieldset disabled={busy || denied}>
+              <legend>Encryption and Single Logout</legend>
+              <p className="feature-help">
+                Decryption and logout signing use the service provider key from
+                admin.saml_service_provider in YAML, never a value stored here.
+                Encrypted assertions need saml_encrypted_assertions; Single
+                Logout needs saml_single_logout and both URLs.
+              </p>
+              <label className="checkbox-row">
                 <input
-                  type="number"
-                  required
-                  min={16384}
-                  max={1048576}
-                  step={1}
-                  value={draft.max_response_bytes}
+                  type="checkbox"
+                  checked={!!draft.require_encrypted_assertions}
                   onChange={(e) =>
-                    update("max_response_bytes", Number(e.target.value))
+                    update("require_encrypted_assertions", e.target.checked)
                   }
                 />
+                Refuse unencrypted assertions
               </label>
-              <label>
-                Maximum XML tokens
-                <input
-                  type="number"
-                  required
-                  min={1000}
-                  max={50000}
-                  step={1}
-                  value={draft.max_xml_tokens}
-                  onChange={(e) =>
-                    update("max_xml_tokens", Number(e.target.value))
-                  }
-                />
-              </label>
-              <label>
-                Maximum concurrent callbacks
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={64}
-                  step={1}
-                  value={draft.max_concurrent_callbacks}
-                  onChange={(e) =>
-                    update("max_concurrent_callbacks", Number(e.target.value))
-                  }
-                />
-              </label>
-            </div>
-          </fieldset>
-          <fieldset disabled={busy || denied}>
-            <legend>Encryption and Single Logout</legend>
-            <p className="feature-help">
-              Decryption and logout signing use the service provider key from
-              admin.saml_service_provider in YAML, never a value stored here.
-              Encrypted assertions need saml_encrypted_assertions; Single Logout
-              needs saml_single_logout and both URLs.
-            </p>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={!!draft.require_encrypted_assertions}
-                onChange={(e) =>
-                  update("require_encrypted_assertions", e.target.checked)
+              <div className="saml-settings-grid">
+                <label>
+                  IdP Single Logout URL
+                  <input
+                    type="url"
+                    value={draft.idp_slo_url ?? ""}
+                    maxLength={2048}
+                    autoComplete="off"
+                    placeholder="https://idp.example.com/.../logout"
+                    onChange={(e) => update("idp_slo_url", e.target.value)}
+                  />
+                </label>
+                <label>
+                  Gateway logout URL
+                  <input
+                    type="url"
+                    value={draft.slo_url ?? ""}
+                    maxLength={2048}
+                    autoComplete="off"
+                    placeholder="https://gateway.example.com/api/v1/admin/saml/slo"
+                    onChange={(e) => update("slo_url", e.target.value)}
+                  />
+                </label>
+              </div>
+            </fieldset>
+            <div className="saml-settings-actions">
+              <button
+                type="submit"
+                className="primary"
+                disabled={busy || conflict || denied || !valid}
+              >
+                Save SAML policy
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setReload((v) => v + 1)}
+              >
+                Reload SAML settings
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={
+                  busy || conflict || denied || settings.source !== "console"
                 }
-              />
-              Refuse unencrypted assertions
-            </label>
-            <div className="saml-settings-grid">
-              <label>
-                IdP Single Logout URL
-                <input
-                  type="url"
-                  value={draft.idp_slo_url ?? ""}
-                  maxLength={2048}
-                  autoComplete="off"
-                  placeholder="https://idp.example.com/.../logout"
-                  onChange={(e) => update("idp_slo_url", e.target.value)}
-                />
-              </label>
-              <label>
-                Gateway logout URL
-                <input
-                  type="url"
-                  value={draft.slo_url ?? ""}
-                  maxLength={2048}
-                  autoComplete="off"
-                  placeholder="https://gateway.example.com/api/v1/admin/saml/slo"
-                  onChange={(e) => update("slo_url", e.target.value)}
-                />
-              </label>
+                onClick={() => void mutate(true)}
+              >
+                Revert SAML to YAML
+              </button>
             </div>
-          </fieldset>
-          <div className="saml-settings-actions">
-            <button
-              type="submit"
-              className="primary"
-              disabled={busy || conflict || denied || !valid}
-            >
-              Save SAML policy
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy}
-              onClick={() => setReload((v) => v + 1)}
-            >
-              Reload SAML settings
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={
-                busy || conflict || denied || settings.source !== "console"
-              }
-              onClick={() => void mutate(true)}
-            >
-              Revert SAML to YAML
-            </button>
-          </div>
-          <p className="feature-help">
-            Version {settings.version}. Saved policies apply atomically;
-            reverting restores the YAML baseline. API writes require the same
-            administrator permission and CSRF protection.
-          </p>
-          {settings.enabled && settings.metadata_url && (
-            <a href={settings.metadata_url} target="_blank" rel="noreferrer">
-              Download SP metadata
-            </a>
-          )}
-        </form>
+            <p className="feature-help">
+              Saved policies apply atomically; reverting restores the YAML
+              baseline. API writes require the same administrator permission and
+              CSRF protection.
+            </p>
+            {settings.enabled && settings.metadata_url && (
+              <a href={settings.metadata_url} target="_blank" rel="noreferrer">
+                Download SP metadata
+              </a>
+            )}
+          </form>
+        </Modal>
       )}
     </section>
   );

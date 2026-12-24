@@ -1,5 +1,6 @@
 import { managedPolicy, managedPreset, managedRange } from "./managedPolicy.ts";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 const retryCapabilities = [
   "chat",
@@ -9,6 +10,25 @@ const retryCapabilities = [
   "moderations",
   "rerank",
 ];
+
+export function modelRetryEligible(model: Model, geminiRetries: boolean) {
+  const capabilities = model.capabilities?.length
+    ? model.capabilities
+    : ["chat"];
+  return capabilities.some(
+    (c) =>
+      retryCapabilities.includes(c) ||
+      (geminiRetries && c === "generate_content"),
+  );
+}
+
+export function createModelRetryPolicy(): NonNullable<Model["retry"]> {
+  return {
+    max_attempts: Number(managedPreset("models[].retry.max_attempts")),
+    initial_backoff: managedPreset("models[].retry.initial_backoff"),
+    max_backoff: managedPreset("models[].retry.max_backoff"),
+  };
+}
 
 export function ModelRetryFields({
   model,
@@ -25,33 +45,27 @@ export function ModelRetryFields({
   // Mirrors config.RetryCapability: an alias without capabilities
   // serves chat. Each target gets its own attempts, so any number of targets
   // is accepted.
-  const capabilities = model.capabilities?.length
-    ? model.capabilities
-    : ["chat"];
   const eligible =
-    model.targets.length > 0 &&
-    capabilities.some(
-      (c) =>
-        retryCapabilities.includes(c) ||
-        (geminiRetries && c === "generate_content"),
-    );
+    model.targets.length > 0 && modelRetryEligible(model, geminiRetries);
   if (!eligible && !model.retry) return null;
   return (
     <fieldset className="target-routing" aria-label="Inference retry policy">
-      <legend>Bounded inference retries</legend>
-      <p>
-        Chat, Messages, Responses, embeddings, moderations and rerank
-        {geminiRetries ? ", and native Gemini generateContent" : ""}. Each
-        target gets these attempts before the next target is tried. A repeat
-        happens only before the first byte reaches the client, never after a
-        stream starts, and never for stateful Responses or hosted tools.
-        Repeated requests can be charged again.
-      </p>
-      <small>
-        {enabled
-          ? "Global inference retries enabled"
-          : "Global inference retries disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Bounded inference retries
+        <Help>
+          Chat, Messages, Responses, embeddings, moderations and rerank
+          {geminiRetries ? ", and native Gemini generateContent" : ""}. Each
+          target gets these attempts before the next target is tried. A repeat
+          happens only before the first byte reaches the client, never after a
+          stream starts, and never for stateful Responses or hosted tools.
+          Repeated requests can be charged again.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Global inference retries disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -60,17 +74,7 @@ export function ModelRetryFields({
           onChange={(e) =>
             onChange({
               ...model,
-              retry: e.target.checked
-                ? {
-                    max_attempts: Number(
-                      managedPreset("models[].retry.max_attempts"),
-                    ),
-                    initial_backoff: managedPreset(
-                      "models[].retry.initial_backoff",
-                    ),
-                    max_backoff: managedPreset("models[].retry.max_backoff"),
-                  }
-                : undefined,
+              retry: e.target.checked ? createModelRetryPolicy() : undefined,
             })
           }
         />
@@ -129,12 +133,12 @@ export function ModelRetryFields({
               }
             />
           </label>
-          <small>
+          <Help>
             {managedRange("models[].retry.max_attempts")} total attempts.
             Initial backoff {managedRange("models[].retry.initial_backoff")};
             maximum {managedRange("models[].retry.max_backoff")}. Retry-After
             outside the maximum preserves the provider response.
-          </small>
+          </Help>
         </>
       )}
     </fieldset>

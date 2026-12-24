@@ -193,13 +193,18 @@ func (s *Server) quotaVideoCreatePrepared(w http.ResponseWriter, r *http.Request
 		s.quotaVideoError(w, r, e)
 		return
 	}
-	if !s.beginDurableUsage(w, r) {
+	if !s.beginDurableUsage(w, r, m, "video", payload) {
 		s.quotaVideoAbandon(r.Context(), j)
 		return
 	}
 	// timeout-policy:outbound the video provider's job creation (destination slot, circuit, provider call); the reservation and receipt before it use admission bounds
 	ctx, cancel = context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+	if !s.admitTargetPrice(r, alias, m.Targets[0], "video") {
+		s.quotaVideoAbandon(r.Context(), j)
+		modelPriceRequired(w, alias)
+		return
+	}
 	release, e := s.acquireDestination(ctx, s.current(r), m.Targets[0], p)
 	if e != nil {
 		s.quotaVideoAbandon(r.Context(), j)
@@ -312,6 +317,10 @@ func (s *Server) quotaVideoAbandon(rctx context.Context, j store.QuotaVideoJob) 
 	}
 }
 func (s *Server) quotaVideoUnknown(rctx context.Context, j store.QuotaVideoJob) {
+	// Reading the full response does not prove whether a task was accepted.
+	if u, _ := rctx.Value(usageContextKey{}).(*usageState); u != nil && u.durable != nil && u.sent.Load() {
+		u.durable.markUncertain()
+	}
 	ctx, cancel := s.admissionContext(context.Background())
 	defer cancel()
 	if _, err := s.quotaRepository().UpdateQuotaVideo(ctx, j, "unknown", j.ProviderJobID, ""); err != nil {

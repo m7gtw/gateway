@@ -337,7 +337,7 @@ func (c *filterChain) settle(result streamUsageResult, valuation *valuationAttem
 	}
 }
 
-// streamCostFor is the trailer's cost (knownCost) for a stream whose end the
+// streamCostFor is the trailer's cost (the whole request's valuation) for a stream whose end the
 // observer has measured but not yet handed to the request: the measurement
 // is applied to copies, so the request's own state is untouched, and it is
 // valued exactly as the request will be recorded (inputsFor, requestValuation).
@@ -352,12 +352,11 @@ func streamCostFor(c *config.Config, u *usageState, result streamUsageResult, ob
 	// As the request will be recorded: a translated stream from its
 	// adapter's meter, a covered one with no amount.
 	rate, reason, tokens := u.inputsFor(&v)
-	if u.durable != nil && u.durable.indeterminate() {
-		return "", false
-	}
 	counts := streamCounts{input: u.inputTokens, output: u.outputTokens, cached: u.cachedInput, tier: u.serviceTier}
 	if result.Status == "reported" {
 		counts = streamCounts{input: result.InputTokens, output: result.OutputTokens, cached: result.CachedInputTokens, tier: result.ServiceTier}
 	}
-	return costAmount(u.valuationOf(http.StatusOK, counts, u.mediaUnits, v.imageTokens, rate, reason, tokens))
+	event := countsEvent(http.StatusOK, counts, u.mediaUnits, v.imageTokens, tokens)
+	event, estimate := u.prepareValuation(&v, event, reason)
+	return costAmount(u.composeLines(event, estimate.evaluate(event, rate, reason)))
 }

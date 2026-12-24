@@ -51,7 +51,7 @@ A request the gateway process dies during keeps the first step, so it can still 
 | --- | --- |
 | What it does | Opt-in audit capture of request and response bodies for teams with a capture policy, encrypted with `storage.content_encryption_key_env`, read only by users whose permissions or grant cover it, every read audited |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each request a team's policy selects writes one encrypted record after the answer is complete, bounded to 3 seconds on the request's goroutine ([runtime cost](#runtime-cost)); records hold personal data for the policy's `retention_days` |
 | When off | Nothing new is captured; the content capture admin routes answer `404 feature_disabled` (*Content capture is disabled*), except deletion, which keeps working; the expiry purge keeps running; records already stored stay until they expire or are deleted |
 | Requires | [`console_users`](access-control.md#console_users-flag), PostgreSQL and a content key of 32 bytes in hex ([startup refusals](#what-the-gateway-refuses-at-startup)) |
@@ -87,11 +87,11 @@ openssl rand -hex 32
 
 ### What the gateway refuses at startup
 
-The gateway refuses to start (or a console change to the flag is refused) when `content_capture` is on and any of these holds:
+Without a content key, capture waits for configuration. Startup or a console change is refused when a configured key is malformed or a required setting contradicts the capture policy.
 
 | Condition | Error |
 | --- | --- |
-| The key is missing or is not 32 bytes in hex | `content_capture requires storage.content_encryption_key_env with a 32-byte hex key` |
+| A configured key is malformed | `content encryption keys must be 32 bytes in hex` |
 | `console_users` is off | `content_capture requires console_users: every read is attributed to a named user` |
 | There is no database | `PostgreSQL is required: set …` with the variable that names the database URL |
 
@@ -154,7 +154,7 @@ With the flag `content_capture_evaluation` one team policy says which copies a r
 | --- | --- |
 | What it does | Gives a team's content capture policy `request_view`, `purposes` and `operations`, so one policy serves audit and live evaluation, and folds the separate evaluation capture policies into content capture |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Live evaluation rules judge chat, Messages, Responses and generateContent requests, streamed ones included, from the sent view and the answer, never from the received view; the first use [folds the evaluation capture policies](#the-evaluation-capture-policies-move-here); each request span says whether its content was captured and for what |
 | When off | The three fields are stored but not applied, and never widen a policy ([what each policy captures with the flag off](#rules-the-gateway-enforces)); live evaluation returns to its own capture; folded policies stay as written |
 | Requires | `content_capture` (otherwise the gateway refuses to start: `content_capture_evaluation requires content_capture`); [`eval_capture`](evals.md#eval_capture-flag) only if rules should judge the captured requests |
@@ -429,7 +429,7 @@ A request with an image, or an answer with audio, is mostly base64.
 | --- | --- |
 | What it does | Keeps the images and audio of a captured request or buffered answer as attachments beside the record, encrypted under the record's own data key and expiring with it |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | For every team with a policy, attachments are stored within the `media` bounds below (by default 4 per record, 2 MiB each, 1 GiB per team); a request holds its decoded attachments in memory until the record is written |
 | When off | Images and audio stay inside the body, up to `max_bytes`; the `media` fields are stored and not applied; the attachment route answers `404` |
 | Requires | `content_capture` (otherwise the gateway refuses to start: `content_capture_media requires content_capture`) |
@@ -557,7 +557,7 @@ Every provider the gateway translates reaches the client in one of these four sh
 | --- | --- |
 | What it does | Keeps the model's reasoning or thinking, streamed or buffered, as its own part of a captured record, apart from the answer, within the policy's `max_bytes` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Records of policies that capture the response keep a reasoning part, shown only to readers with `content_reasoning:read`; a judge reads it only when its evaluator sets `include_reasoning` |
 | When off | Reasoning deltas of a stream are dropped from the captured text; a buffered answer's raw body, which may hold reasoning, is still shown only to readers who hold the reasoning permission |
 | Requires | `content_capture` (otherwise the gateway refuses to start: `content_capture_reasoning requires content_capture`) |
@@ -607,7 +607,7 @@ stored:    "Sou [PERSON_1], CPF [BR_CPF_1], e-mail [EMAIL_ADDRESS_1]"
 | --- | --- |
 | What it does | Replaces personal data in what content captures store with typed markers numbered per record, before the record is encrypted |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every team policy applies its `redaction` block; a policy without one gets the `essential` level. The provider request, usage, budgets and analytics do not change |
 | When off | Records are stored as captured; a policy's `redaction` block is kept and not applied. Records already stored keep their markers |
 | Requires | `content_capture` (otherwise the gateway refuses to start: `stored_content_redaction requires content_capture`) |
@@ -728,7 +728,7 @@ A team that captures no content can still record the **shape** of each conversat
 | --- | --- |
 | What it does | Records the conversation's shape, without any content, on the request span and the exported OTLP server span: message count and roles, declared tools and tool calls by name (bounded), attachment counts by type and the token split |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The span gets the `structure` attribute above, under 4 KiB; tool names your application chose leave the gateway with an exported span |
 | When off | Spans carry no `structure` attribute |
 | Requires | Nothing else to switch on; it needs a reader to be visible: the [span store](traces.md) (`span_store`) or the OTLP trace export ([`otlp_traces`](observability.md#otlp_traces-flag)). It does not need `content_capture` |
@@ -786,10 +786,10 @@ There are two ways: rewrap the stored records under the new key with `gateway co
 | --- | --- |
 | What it does | Content key rotation with an online, resumable rewrap (`gateway content-rewrap`), per-key record counts, and a startup refusal while any record still needs a key that is not configured |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `gateway content-rewrap` runs; every replica checks at startup that no unexpired record names an unconfigured key ([what the retirement check refuses](#what-the-retirement-check-refuses)); `key.rotation` reports the counts |
 | When off | `gateway content-rewrap` exits `1` (flag off); there is no retirement check at startup |
-| Requires | `storage.content_encryption_key_env` with a 32-byte hex key and a database, even when `content_capture` itself is off. Otherwise the gateway refuses to start: `content_key_rotation requires storage.content_encryption_key_env` (or `… with a 32-byte hex key`) |
+| Requires | `storage.content_encryption_key_env` with a 32-byte hex key and a database, even when `content_capture` itself is off. Rotation stays inactive until the current key is available. An explicit previous-key reference still requires a valid current key. |
 | Change it | Restart only: a boot operator flag, set in the YAML and rolled out |
 
 ```yaml

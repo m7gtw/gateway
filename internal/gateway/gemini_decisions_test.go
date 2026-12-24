@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 // The Gemini Decisions API (gemini-decision-1) at POST
@@ -188,7 +189,7 @@ func decisionGateway(t *testing.T, up *decisionUpstream) (*Server, *httptest.Ser
 	return s, gateway
 }
 
-func postDecision(t *testing.T, gateway *httptest.Server, path, header, token, body string) (int, string, string) {
+func postDecision(t *testing.T, gateway *httptest.Server, path, header, token, body string) (int, string, string, string) {
 	t.Helper()
 	req, _ := http.NewRequest("POST", gateway.URL+path, strings.NewReader(body))
 	req.Header.Set(header, map[bool]string{true: "Bearer " + token, false: token}[header == "Authorization"])
@@ -203,7 +204,11 @@ func postDecision(t *testing.T, gateway *httptest.Server, path, header, token, b
 	if cost == "" {
 		cost = resp.Trailer.Get(costHeader)
 	}
-	return resp.StatusCode, cost, string(raw)
+	state := resp.Header.Get(costStateHeader)
+	if state == "" {
+		state = resp.Trailer.Get(costStateHeader)
+	}
+	return resp.StatusCode, cost, state, string(raw)
 }
 
 func TestGeminiDecisionsThroughTheGateway(t *testing.T) {
@@ -211,14 +216,14 @@ func TestGeminiDecisionsThroughTheGateway(t *testing.T) {
 	s, gateway := decisionGateway(t, up)
 	body := `{"model":"public","input":"The blue mug arrived cracked.","questions":{"damaged":{"type":"noul","instructions":"Did the item arrive damaged?"}}}`
 	// The Gemini SDK's own header carries the gateway key.
-	status, cost, answer := postDecision(t, gateway, "/v1beta/decisions", "x-goog-api-key", testToken, body)
+	status, cost, _, answer := postDecision(t, gateway, "/v1beta/decisions", "x-goog-api-key", testToken, body)
 	if status != 200 || answer != decisionAnswer || up.path != "/v1beta/decisions" || up.model != "gemini-decision-1" || up.key != "upstream-secret" || cost != "0.00001" {
 		t.Fatalf("decision: %d cost %q %.300s upstream %+v", status, cost, answer, up)
 	}
-	// A blocked answer is relayed and not valued.
+	// A blocked answer is relayed with an estimate based on the available evidence.
 	up.answer = `{"answers":{},"prompt_feedback":{"block_reason":"safety"},"usage":{"total_input_tokens":10,"total_tokens":10}}`
-	if status, cost, _ = postDecision(t, gateway, "/v1beta/decisions", "Authorization", testToken, body); status != 200 || cost != "" {
-		t.Fatalf("blocked valued: %d %q", status, cost)
+	if status, cost, state, _ := postDecision(t, gateway, "/v1beta/decisions", "Authorization", testToken, body); status != 200 || cost == "" || cost == "0" || state != "estimated" {
+		t.Fatalf("blocked decision: %d cost %q state %q", status, cost, state)
 	}
 	up.answer = decisionAnswer
 	before := up.requests
@@ -233,20 +238,20 @@ func TestGeminiDecisionsThroughTheGateway(t *testing.T) {
 		"repeated uri":         {"/v1beta/decisions", `{"model":"public","input":[{"type":"image","uri":"https://generativelanguage.googleapis.com/v1beta/files/OTHER","uri":"https://example.com/a.png","mime_type":"image/png"}],"questions":{"a":{"type":"noul","instructions":"?"}}}`, 400, "repeats a member"},
 		"repeated instruction": {"/v1beta/decisions", `{"model":"public","input":"x","questions":{"a":{"type":"noul","instructions":[{"type":"image","uri":"https://e.org/x"}],"instructions":"?"}}}`, 400, "repeats a member"},
 	} {
-		status, _, answer := postDecision(t, gateway, tc.path, "Authorization", testToken, tc.body)
+		status, _, _, answer := postDecision(t, gateway, tc.path, "Authorization", testToken, tc.body)
 		if status != tc.status || !strings.Contains(answer, tc.code) {
 			t.Errorf("%s: %d %s", name, status, answer)
 		}
 	}
 	editLiveConfig(s, func(c *config.Config) { c.Keys[0].Scopes = []string{"route:decisions", "route:systemone"} })
-	if status, _, answer := postDecision(t, gateway, "/v1beta/decisions", "Authorization", testToken, body); status != 403 || !strings.Contains(answer, "scope") {
+	if status, _, _, answer := postDecision(t, gateway, "/v1beta/decisions", "Authorization", testToken, body); status != 403 || !strings.Contains(answer, "scope") {
 		t.Errorf("other decision scopes: %d %s", status, answer)
 	}
 	editLiveConfig(s, func(c *config.Config) {
 		c.Keys[0].Scopes = []string{"route:gemini_decisions"}
 		c.Features["gemini_decisions"] = false
 	})
-	if status, _, _ := postDecision(t, gateway, "/v1beta/decisions", "Authorization", testToken, body); status == 200 {
+	if status, _, _, _ := postDecision(t, gateway, "/v1beta/decisions", "Authorization", testToken, body); status == 200 {
 		t.Error("served with the flag off")
 	}
 	if up.requests != before {
@@ -260,7 +265,7 @@ func TestGeminiDecisionsConfiguration(t *testing.T) {
 	}
 	base := func() *config.Config {
 		gemini, _ := config.LookupProviderPreset("gemini")
-		return &config.Config{Version: 1, Features: map[string]bool{"gemini_decisions": true}, Keys: []config.Key{{ID: "app", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"decide"}, Scopes: []string{"route:gemini_decisions"}}}, Providers: []config.Provider{{ID: "gemini", Protocol: gemini.Protocol, BaseURL: gemini.BaseURL, APIKeyEnv: "GEMINI_API_KEY"}, {ID: "openai", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKeyEnv: "OPENAI_API_KEY"}, {ID: "vertex", Protocol: "gemini", BaseURL: "https://us-central1-aiplatform.googleapis.com/v1/projects/p-123456/locations/us-central1/publishers/google", Auth: &config.ProviderAuth{Type: "gcp_adc"}}},
+		return &config.Config{Version: 1, Features: map[string]bool{"gemini_decisions": true}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "app", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"decide"}, Scopes: []string{"route:gemini_decisions"}}), Providers: []config.Provider{{ID: "gemini", Protocol: gemini.Protocol, BaseURL: gemini.BaseURL, APIKeyEnv: "GEMINI_API_KEY"}, {ID: "openai", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKeyEnv: "OPENAI_API_KEY"}, {ID: "vertex", Protocol: "gemini", BaseURL: "https://us-central1-aiplatform.googleapis.com/v1/projects/p-123456/locations/us-central1/publishers/google", Auth: &config.ProviderAuth{Type: "gcp_adc"}}},
 			Models: []config.Model{{ID: "decide", Capabilities: []string{"gemini_decisions"}, Targets: []config.Target{{Provider: "gemini", Model: "gemini-decision-1"}}}}}
 	}
 	if err := base().Validate(); err != nil {

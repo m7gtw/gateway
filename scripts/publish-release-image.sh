@@ -90,5 +90,22 @@ fi
 # shellcheck disable=SC2086
 have=$(crane digest $insecure "$ref")
 if [ "$have" != "$expected" ]; then echo "$ref resolves to $have, expected $expected" >&2; exit 1; fi
+# Delivery adds the v-prefixed tag while the Helm chart and existing
+# installation channels continue to use the numeric tag.
+if [ "${RELEASE_IMAGE_V_TAG:-0}" = 1 ]; then
+  alias="$repository:v$version"
+  if alias_digest=$(crane digest "$alias" 2>"$work/alias.err"); then
+    if [ "$alias_digest" != "$expected" ]; then
+      echo "$alias already exists with $alias_digest; versions are immutable" >&2
+      exit 1
+    fi
+  elif grep -Eq '^Error: GET [^ ]+: (MANIFEST_UNKNOWN|NAME_UNKNOWN): ' "$work/alias.err"; then
+    crane tag "$repository@$expected" "v$version"
+    [ "$(crane digest "$alias")" = "$expected" ] || { echo "$alias does not resolve to $expected" >&2; exit 1; }
+  else
+    echo "cannot tell whether $alias exists; refusing to tag" >&2
+    exit 1
+  fi
+fi
 private_check
 echo "$expected"

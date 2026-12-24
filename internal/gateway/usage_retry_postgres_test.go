@@ -175,14 +175,14 @@ func TestExecutionAuditRecordRetriedAfterSlowDatabasePostgres(t *testing.T) {
 	}
 }
 
-// TestRefusedUsageRecordKeptWithUnknownCostPostgres: a charged usage
+// TestRefusedUsageRecordKeepsValuationPostgres: a charged usage
 // record PostgreSQL refuses for good (here a CHECK constraint that refuses
 // the full row) is not retried for ever and not dropped: the request is
-// kept as an accounting-only row, its tokens and an unknown cost of reason
-// usage_record_refused, counted as refused_kept, and it leaves the backlog.
+// kept as an accounting-only row with its tokens, valuation and the
+// usage_record_refused error code. It is counted as refused_kept and leaves the backlog.
 // Before, the record stayed queued for as long as the process ran, counted
 // toward the backlog that refuses inference, and no row ever appeared.
-func TestRefusedUsageRecordKeptWithUnknownCostPostgres(t *testing.T) {
+func TestRefusedUsageRecordKeepsValuationPostgres(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"x","object":"chat.completion","model":"upstream-model","choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3}}`))
@@ -204,10 +204,11 @@ func TestRefusedUsageRecordKeptWithUnknownCostPostgres(t *testing.T) {
 	l.waitFor("the accounting-only row", func() bool {
 		return l.count(`SELECT count(*) FROM gateway_usage_events WHERE request_id='refused-1'`) == 1
 	})
-	if n := l.count(`SELECT count(*) FROM gateway_usage_events e JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE e.request_id='refused-1' AND e.error_code='usage_record_refused' AND e.input_tokens=7 AND e.output_tokens=3 AND e.status=200 AND v.state='unknown' AND v.reason='usage_record_refused' AND v.amount_usd IS NULL`); n != 1 {
+	// The fixture charges USD 1 per million input tokens and USD 2 per million output tokens.
+	if n := l.count(`SELECT count(*) FROM gateway_usage_events e JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE e.request_id='refused-1' AND e.error_code='usage_record_refused' AND e.input_tokens=7 AND e.output_tokens=3 AND e.status=200 AND v.state='known' AND v.amount_usd=0.000013`); n != 1 {
 		var row string
 		_ = l.sql.QueryRow(ctx, `SELECT row_to_json(x)::text FROM (SELECT e.error_code,e.input_tokens,e.output_tokens,e.status,v.state,v.reason,v.amount_usd FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE e.request_id='refused-1') x`).Scan(&row)
-		t.Fatal("the kept row must carry the tokens and an unknown cost", n, row)
+		t.Fatal("the kept row must carry the measured tokens and their original cost", n, row)
 	}
 	r := l.s.usageRetries()
 	l.waitFor("the refused record to leave the backlog", func() bool { return r.charged.Load() == 0 })

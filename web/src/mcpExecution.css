@@ -1,23 +1,23 @@
 .mcp-execution {
-  margin-top: 24px;
-  padding: 24px;
+  margin-top: 1.5rem;
+  padding: 1.5rem;
   min-width: 0;
 }
 .mcp-execution-heading {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 20px;
-  margin-bottom: 20px;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
 }
 .mcp-execution h2 {
-  margin: 8px 0;
-  font-size: 22px;
+  margin: 0.5rem 0;
+  font-size: 1.375rem;
 }
 /* A title straight in the panel (Team MCP) keeps the heading block's gap
    to the form under it, not 8 px on its first label. */
 .mcp-execution > h2 {
-  margin-bottom: 20px;
+  margin-bottom: 1.25rem;
 }
 .mcp-execution p {
   color: var(--color-text-soft);
@@ -27,12 +27,12 @@
 .mcp-execution-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 1.25rem;
 }
 .mcp-execution label {
   display: grid;
-  gap: 9px;
-  font-size: 12px;
+  gap: 0.5625rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-text-body);
   min-width: 0;
@@ -44,7 +44,7 @@
   min-width: 0;
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
-  padding: 12px;
+  padding: 0.75rem;
   background: var(--color-surface);
   color: var(--color-text-high);
   font: inherit;
@@ -58,49 +58,49 @@
 /* A note is the console's small text wherever it is used, not the
    browser's 16px outside the execution panel. */
 .mcp-execution-note {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .mcp-execution .mcp-execution-note {
-  font-size: 12px;
-  margin: 14px 0;
+  font-size: 0.75rem;
+  margin: 0.875rem 0;
 }
 .mcp-execution-workspace {
-  margin-top: 24px;
+  margin-top: 1.5rem;
   align-items: start;
 }
 .mcp-execution .mcp-execution-consent {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  margin: 18px 0;
+  gap: 0.5625rem;
+  margin: 1.125rem 0;
   line-height: 1.6;
 }
 .mcp-execution input[type="checkbox"] {
   flex: 0 0 auto;
-  margin-top: 4px;
+  margin-top: 0.25rem;
 }
 .mcp-execution pre {
-  max-height: 420px;
+  max-height: 26.25rem;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  padding: 16px;
+  padding: 1rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
   background: var(--color-surface);
   font:
-    12px/1.65 ui-monospace,
+    0.75rem/1.65 ui-monospace,
     monospace;
 }
 .mcp-execution details {
   min-width: 0;
-  padding: 14px;
+  padding: 0.875rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
 }
 @media (max-width: 700px) {
   .mcp-execution {
-    padding: 18px;
+    padding: 1.125rem;
   }
   .mcp-execution-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -109,20 +109,59 @@
     flex-direction: column;
   }
 }
+.mcp-server-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.mcp-server-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem var(--density-gap);
+  padding: var(--density-row-y) 0;
+  border-bottom: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+  font-size: var(--density-text);
+}
+.mcp-server-row > div > small {
+  display: block;
+  font-size: var(--density-small);
+  color: var(--muted);
+}
+.mcp-server-row .mcp-health {
+  margin-top: 0.25rem;
+  gap: 0.25rem;
+}
+.mcp-server-details {
+  grid-column: 1 / -1;
+}
+.mcp-server-details > .mcp-schedule {
+  display: flex;
+}
+@media (max-width: 600px) {
+  .mcp-server-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mcp-server-row > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
 .mcp-health {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
   min-width: 0;
 }
 .mcp-health-badge {
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 12px;
+  padding: 0.1875rem 0.625rem;
+  font-size: 0.75rem;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -148,33 +187,33 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 .mcp-schedule select {
-  font-size: 12px;
+  font-size: 0.75rem;
   max-width: 100%;
 }
 .mcp-team-credentials {
-  margin-top: 10px;
-  font-size: 12px;
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
   min-width: 0;
 }
 .mcp-team-credentials ul {
   list-style: none;
   padding: 0;
-  margin: 6px 0;
+  margin: 0.375rem 0;
 }
 .mcp-team-credentials li {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
 }
 .mcp-team-credentials-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.375rem;
   align-items: center;
 }
 .mcp-team-credentials-form select,
@@ -183,9 +222,9 @@
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text-high);
-  padding: 6px 8px;
+  padding: 0.375rem 0.5rem;
   min-width: 0;
-  flex: 1 1 120px;
+  flex: 1 1 7.5rem;
 }
 
 /* Authorized tool search results scroll inside the panel on narrow screens. */
@@ -209,39 +248,39 @@
   color: var(--color-danger-text, var(--color-text-body));
 }
 .mcp-ingress-choice {
-  max-width: 480px;
+  max-width: 30rem;
 }
 .mcp-ingress-snippet {
   margin: 0;
-  padding: 14px;
+  padding: 0.875rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   min-width: 0;
 }
 .mcp-boot-history {
-  margin-top: 8px;
-  font-size: 12px;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
   min-width: 0;
 }
 .mcp-boot-history ul {
   list-style: none;
   padding: 0;
-  margin: 6px 0;
+  margin: 0.375rem 0;
   overflow-wrap: anywhere;
 }
 
 .mcp-apps-policy fieldset {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .mcp-apps-policy label {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 /* An endpoint or a setup command is one long word: it wraps inside the form

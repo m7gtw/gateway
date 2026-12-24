@@ -1,16 +1,24 @@
+import { createPortal } from "react-dom";
+import { Help } from "./Help";
 import { createContext, useContext, type ReactNode } from "react";
 import { docsHref } from "./docsSite.ts";
 
 // The Evals screens' empty states say what the object is and
 // link its section of the reader guide, when the gateway has a docs site.
 export const EvalsDocs = createContext<string | undefined>(undefined);
+export const EvalsHeader = createContext<HTMLElement | null>(null);
+
+// A tab owns its action and places it next to the page title.
+export function EvalsAction({ children }: { children: ReactNode }) {
+  const header = useContext(EvalsHeader);
+  return header ? createPortal(children, header) : children;
+}
 
 export function EvalsEmpty({
   title,
   children,
   anchor,
   page = "evals",
-  compact = false,
 }: {
   title: string;
   children: ReactNode;
@@ -25,13 +33,9 @@ export function EvalsEmpty({
   const section = anchor.startsWith("#") ? anchor : `#${anchor}`;
   const href = docsHref(root, `features/${page}/${section}`);
   return (
-    <div
-      className={`evals-empty${compact ? " compact" : ""}`}
-      role="note"
-      aria-label={title}
-    >
-      <p className="evals-empty-title">{title}</p>
-      <p>
+    <div className="evals-empty compact" role="note" aria-label={title}>
+      <strong>{title}</strong>{" "}
+      <Help label={`About ${title.toLowerCase()}`}>
         {children}
         {href && (
           <>
@@ -41,7 +45,7 @@ export function EvalsEmpty({
             </a>
           </>
         )}
-      </p>
+      </Help>
     </div>
   );
 }

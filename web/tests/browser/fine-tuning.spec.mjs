@@ -152,11 +152,12 @@ for (const width of [1440, 390]) {
     ).toBeVisible();
     await expect(page.getByText(/Showing the newest 100 jobs/)).toBeVisible();
     // Only jobs that can still change offer cancellation.
-    await expect(list.getByRole("button", { name: /^Cancel/ })).toHaveCount(1);
-    await list
+    await expect(list.getByRole("button", { name: /^Manage / })).toHaveCount(1);
+    await list.getByRole("button", { name: "Manage ftjob-running" }).click();
+    await page
       .getByRole("button", { name: "Cancel fine-tuning job ftjob-running" })
       .click();
-    await expect(list.getByRole("button", { name: /^Cancel/ })).toHaveCount(0);
+    await expect(list.getByRole("button", { name: /^Manage / })).toHaveCount(0);
     const cancel = requests.find(
       (r) => r.path === "/fine-tuning/jobs/ftjob-running/cancel",
     );
@@ -180,7 +181,7 @@ test("a read-only viewer sees fine-tuning jobs without cancel", async ({
   await navigate(page, "Fine-tuning");
   const list = page.getByRole("region", { name: "Fine-tuning jobs" });
   await expect(list.getByText("ftjob-running")).toBeVisible();
-  await expect(list.getByRole("button", { name: /^Cancel/ })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /^Manage / })).toHaveCount(0);
   await expect(page.getByText(/Showing the newest 100 jobs/)).toHaveCount(0);
 });
 

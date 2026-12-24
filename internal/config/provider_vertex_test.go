@@ -9,6 +9,7 @@ import (
 
 func loadVertexYAML(t *testing.T, provider, capability, model string) error {
 	t.Helper()
+	fixtureValidationDatabase(t)
 	yaml := `version: 1
 listen: ":8080"
 features: {embeddings: true, chat_completions: true}

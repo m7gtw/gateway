@@ -55,6 +55,7 @@ func decodedMembers(t *testing.T, raw []byte) map[string]json.RawMessage {
 func samePublicModel(s *Server) {
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["preserve_chat_body"] = true })
 	s.config.Load().Models[0].Targets[0].Model = "public"
+	addTestTextPrices(s.config.Load(), "a", "public")
 }
 
 // A body nothing in the gateway changed reaches a same-protocol provider
@@ -152,6 +153,7 @@ func TestChangedChatBodyIsEncodedAgain(t *testing.T) {
 		s := fixture(t, first.server(t, 429), second.server(t, 200))
 		samePublicModel(s)
 		s.config.Load().Models[0].Targets[1].Model = "backup"
+		addTestTextPrices(s.config.Load(), "b", "backup")
 		raw := `{"model":"public","messages":[{"role":"user","content":"x"}]}`
 		if got := call(s, "POST", "/v1/chat/completions", testToken, raw); got.Code != 200 {
 			t.Fatalf("status %d %s", got.Code, got.Body.String())
@@ -325,6 +327,7 @@ func TestPreserveChatBodyDefaultAndExplicitFlag(t *testing.T) {
 			var rec bodyRecorder
 			s := fixture(t, rec.server(t, 200))
 			s.config.Load().Models[0].Targets[0].Model = "public"
+			addTestTextPrices(s.config.Load(), "a", "public")
 			if mode.set {
 				editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["preserve_chat_body"] = mode.enabled })
 			}

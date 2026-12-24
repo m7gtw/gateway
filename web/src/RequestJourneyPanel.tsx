@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Check, Link2 } from "lucide-react";
 import { api, type Event } from "./api";
 import { Identifier } from "./Identifier";
-import { formatUSD, localTime, utcTitle } from "./format";
+import { formatUSD, localTime, smallUSD, utcTitle } from "./format";
 import { evaluatorLabel, judgeTarget, type JudgeOf } from "./TraceDrawer";
+import { RequestInspection } from "./RequestInspection";
 import "./requestJourney.css";
 
 export type JourneyFact = { name: string; value: string };
@@ -55,13 +56,6 @@ export type RequestJourney = {
   // On a judge's own request (evaluation_tracing): what it
   // judged.
   judge_of?: JudgeOf;
-};
-
-const outcomeLabels: Record<string, string> = {
-  answered: "Answered",
-  provider_error: "Provider error",
-  transport_failure: "No answer",
-  unmeasured_answer: "Answer not measured",
 };
 
 export const fetchJourney = (id: string, signal?: AbortSignal) =>
@@ -168,7 +162,10 @@ function FactValue({ fact }: { fact: JourneyFact }) {
         {localTime(fact.value)}
       </time>
     );
-  if (fact.name === "amount_usd") return <>{formatUSD(fact.value)}</>;
+  if (fact.name === "amount_usd")
+    return (
+      <span title={formatUSD(fact.value)}>{smallUSD(Number(fact.value))}</span>
+    );
   if (identifierFacts.has(fact.name))
     return <Identifier value={fact.value} max={18} />;
   return <>{fact.value}</>;
@@ -189,8 +186,10 @@ export function RequestJourneyPanel({
   csrf = "",
   canErase = false,
   onOpenTrace,
+  event,
 }: {
   requestID: string;
+  event: Event;
   onOpenRequest: (id: string) => void;
   // Opens the stored trace of the request (span_store); absent when off.
   onOpenTrace?: (traceID: string, spanID: string) => void;
@@ -207,7 +206,9 @@ export function RequestJourneyPanel({
     setJourney(null);
     setError("");
     fetchJourney(requestID, controller.signal)
-      .then(setJourney)
+      .then((result) => {
+        if (!controller.signal.aborted) setJourney(result);
+      })
       .catch((e: Error & { status?: number }) => {
         if (controller.signal.aborted) return;
         setError(
@@ -222,6 +223,7 @@ export function RequestJourneyPanel({
     return (
       <div className="journey-error" role="alert">
         {error}
+        <RequestInspection event={event} tracesOn={!!onOpenTrace} />
       </div>
     );
   if (!journey)
@@ -334,6 +336,17 @@ export function RequestJourneyPanel({
           {eraseNote}
         </p>
       )}
+      <RequestInspection
+        event={journey.event}
+        tracesOn={!!onOpenTrace}
+        storedTrace={journey.stored_trace}
+        sends={journey.upstream_sends}
+        blockedGuardrail={
+          journey.stages
+            .find((stage) => stage.id === "admission")
+            ?.facts.find((fact) => fact.name === "guardrail")?.value
+        }
+      />
       <ol className="journey journey-stages">
         {journey.stages.map((stage, i) => (
           <li key={stage.id} className="journey-stage">
@@ -343,6 +356,13 @@ export function RequestJourneyPanel({
                 <strong>{stageLabels[stage.id] ?? stage.id}</strong>
                 <small
                   className={`journey-state journey-state-${stateTone(stage.state)}`}
+                  title={
+                    stage.state === "estimated"
+                      ? stage.facts.find(
+                          ({ name }) => name === "valuation_reason",
+                        )?.value
+                      : undefined
+                  }
                 >
                   {stateLabels[stage.state] ?? stage.state}
                 </small>
@@ -359,38 +379,6 @@ export function RequestJourneyPanel({
                   </div>
                 ))}
               </dl>
-            )}
-            {stage.id === "upstream" && !!journey.upstream_sends?.length && (
-              <ol
-                className="journey-list journey-sends"
-                aria-label="Provider sends"
-              >
-                {journey.upstream_sends.map((send) => (
-                  <li key={send.attempt}>
-                    <strong>
-                      Send {send.attempt}
-                      {send.final ? " (final)" : ""}
-                    </strong>{" "}
-                    {send.provider} · {send.model} ·{" "}
-                    {outcomeLabels[send.outcome] ?? send.outcome}
-                    {send.status !== undefined ? ` · HTTP ${send.status}` : ""}
-                    {send.valuation_state && (
-                      <small>
-                        {" "}
-                        ·{" "}
-                        {stateLabels[send.valuation_state] ??
-                          send.valuation_state}
-                        {send.amount_usd !== undefined
-                          ? ` · ${formatUSD(send.amount_usd)}`
-                          : ""}
-                        {send.input_tokens !== undefined
-                          ? ` · ${send.input_tokens} in / ${send.output_tokens ?? 0} out`
-                          : ""}
-                      </small>
-                    )}
-                  </li>
-                ))}
-              </ol>
             )}
             {(gapsByStage.get(stage.id) ?? []).map((gap) => (
               <p className="journey-gap" key={gap.code} data-gap={gap.code}>

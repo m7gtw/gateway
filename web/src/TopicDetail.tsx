@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, BellOff, Copy, EyeOff, Pin } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -999,12 +1000,15 @@ function EvaluatorDialog({
         aria-label="Evaluator draft"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3>Evaluator draft</h3>
-        <p className="drawer-intro">
-          A judge written from <strong>{topic.name}</strong>. Nothing is saved
-          yet: the evaluator form saves it, and a rule with the filter below
-          applies it to this topic's requests.
-        </p>
+        <h3 aria-label="Evaluator draft">
+          Evaluator draft
+          <Help>
+            A judge written from <strong>{topic.name}</strong>. Nothing is saved
+            yet: the evaluator form saves it, and a rule with the filter below
+            applies it to this topic's requests.
+          </Help>
+        </h3>
+
         {error && (
           <p className="journey-error" role="alert">
             {error}

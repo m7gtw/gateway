@@ -70,11 +70,10 @@ func validateEnterpriseCatalog(c config.EnterpriseCatalog) error {
 }
 
 // suspendUnlicensedEnterprise switches the Enterprise features of a
-// configuration about to run off when no licence or trial is available, in a
-// build that can verify one. Only the running copy changes; the
+// configuration about to run off when no licence or trial is available, Only the running copy changes; the
 // operator's YAML and stored overrides are untouched.
 func (s *Server) suspendUnlicensedEnterprise(c *config.Config) {
 	if off := config.SuspendUnlicensedEnterprise(c, time.Now()); len(off) > 0 {
-		s.log.Warn("enterprise_features_suspended", "reason", "no available licence or trial", "features", off)
+		s.log.Warn("enterprise_features_suspended", "reason", "needs an Enterprise licence", "features", off)
 	}
 }

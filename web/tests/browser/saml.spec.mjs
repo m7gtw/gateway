@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 const userID = "usr_" + "a".repeat(32);
 const defaults = {
   label: "Corporate SAML",
@@ -120,9 +120,15 @@ async function settings(
     return route.fulfill({ json });
   });
   await page.goto("/ui/#/configuration");
+  await openSettingsGroup(page, "Access control");
   await expect(
     page.getByRole("heading", { name: "Settings & sources" }),
   ).toBeVisible();
+  if (config.admin_role === "admin" && config.features.saml_management) {
+    await page
+      .getByRole("button", { name: "Edit SAML settings", exact: true })
+      .click();
+  }
   return { state, writes, reads, errors, config };
 }
 for (const width of [1440, 390])
@@ -166,9 +172,13 @@ for (const width of [1440, 390])
     });
     await panel.getByRole("button", { name: "Save SAML policy" }).click();
     await expect(panel).toContainText("Disabled · console");
-    await expect(panel.getByLabel("Login button label")).toBeEnabled();
-    // The reloaded form mounts unlocked; nothing was unlocked before it.
+    await expect(panel.getByRole("dialog")).toHaveCount(0);
+    // Nothing was unlocked on the old form before it closed.
     expect(await page.evaluate(() => window.__samlUnlocks)).toBe(0);
+    await panel
+      .getByRole("button", { name: "Edit SAML settings", exact: true })
+      .click();
+    await expect(panel.getByLabel("Login button label")).toBeEnabled();
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({
       method: "PUT",
@@ -311,6 +321,9 @@ for (const width of [1440, 390])
     expect(Object.keys(writes[0].body.saml)).not.toContain(
       "require_encrypted_assertions",
     );
+    await panel
+      .getByRole("button", { name: "Edit SAML settings", exact: true })
+      .click();
     await panel.getByLabel("Refuse unencrypted assertions").check();
     await panel
       .getByLabel("IdP Single Logout URL")
@@ -326,6 +339,9 @@ for (const width of [1440, 390])
       slo_url: "https://gateway.example.test/api/v1/admin/saml/slo",
     });
     // The saved policy reads back with the optional fields.
+    await panel
+      .getByRole("button", { name: "Edit SAML settings", exact: true })
+      .click();
     await expect(
       panel.getByLabel("Refuse unencrypted assertions"),
     ).toBeChecked();

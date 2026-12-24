@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { formatUSD } from "./format";
 import { moneySubjectDefinition } from "./QuotaScopes";
@@ -109,12 +110,14 @@ export function QuotaTemporaryHistoryPanel({
     >
       <div className="quota-section-head">
         <div>
-          <h2>Budget history</h2>
-          <p>
-            Temporary ceiling changes, including recovery while the feature is
-            disabled. Declared YAML base changes may be masked by console
-            overrides.
-          </p>
+          <h2 aria-label="Budget history">
+            Budget history
+            <Help>
+              Temporary ceiling changes, including recovery while the feature is
+              disabled. Declared YAML base changes may be masked by console
+              overrides.
+            </Help>
+          </h2>
         </div>
         <button
           className="btn secondary"

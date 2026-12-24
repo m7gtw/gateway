@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 const snapshot = {
   backend: "postgres",
@@ -149,10 +150,8 @@ for (const width of [1440, 390]) {
     expect(purge.headers["x-csrf-token"]).toBe("synthetic-csrf");
 
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Caching");
     const fields = page.getByRole("group", {
       name: "Chat answer cache policy",
       exact: true,
@@ -173,9 +172,9 @@ for (const width of [1440, 390]) {
       .getByLabel("Cache scope", { exact: true })
       .selectOption("team");
     expect(
-      await page
-        .locator(".editor")
-        .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+      await formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+        (e) => e.scrollWidth <= e.clientWidth + 1,
+      ),
     ).toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
     await expect(
@@ -226,10 +225,8 @@ for (const n of [0, 8000, 8001])
   test(`V7 continuous threshold and raw max input ${n}`, async ({ page }) => {
     const calls = await mockSemanticCache(page);
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Caching");
     const fields = page.getByRole("group", {
       name: "Chat answer cache policy",
       exact: true,
@@ -293,10 +290,8 @@ test("chat cache on Redis shows unknown counts and a generation purge", async ({
 test("the chat cache policy saves sharing past the team", async ({ page }) => {
   const requests = await mockSemanticCache(page);
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Caching");
   const fields = page.getByRole("group", {
     name: "Chat answer cache policy",
     exact: true,

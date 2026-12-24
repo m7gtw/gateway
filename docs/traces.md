@@ -22,7 +22,7 @@ Spans start when the flag is turned on; nothing is backfilled. A request made be
 | --- | --- |
 | What it does | Keeps the gateway's own spans (request, routing, provider attempts with timing and ledger cost, cache, guardrails, MCP tools, helper calls) in PostgreSQL or the analytics store, written off the request path |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Collection on the request path (one allocation of about 1.1 KiB per request, see [below](#on-the-request-path)), the writer, daily partitions, retention, the trace API and the trace drawer. Each request writes 3 to 5 span rows |
 | When off | Nothing is collected (zero added allocations); the span store routes answer `404 feature_disabled`; stored spans stay until their retention removes them |
 | Requires | `usage_analytics` and PostgreSQL |
@@ -34,7 +34,7 @@ Spans start when the flag is turned on; nothing is backfilled. A request made be
 | --- | --- |
 | What it does | Copies the stored spans to the analytics store's `gateway_spans_v1` table, with the same cursor, gap and change-log copy as the usage events ([analytics store copy](#analytics-store-copy)) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The copy keeps spans for `analytics_store.spans_retention_days` (default 90), and a trace the database's retention dropped is read from it with `source: analytics_store`. Single-trace reads stay on PostgreSQL while it holds the trace |
 | When off | Nothing is copied; reads use the database only |
 | Requires | `span_store`, the `analytics_store` block and `spans.engine: database` (with `engine: analytics_store` there is nothing to copy) |

@@ -19,7 +19,7 @@ Two flags control this page: `quota_finance` for imports, reports, reconciliatio
 | --- | --- |
 | What it does | Evidence-based reconciliation of budget reservations, imported provider statements and ledger retention |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The `/api/v1/admin/quota-finance/` routes below answer, and the console shows **Finance & reconciliation**; for every budgeted request the gateway records the provider's native request ID (`Request-Id` on Messages, `X-Request-Id` on the other profiles), one more PostgreSQL write with a 1-second timeout, so a charge line can later be `matched` |
 | When off | The finance routes answer `404 feature_disabled` ("Quota finance is disabled"); provider native request IDs are no longer recorded; reservations stay held as before; imported statements, reconciliations and archives stay stored and show again when the flag is turned back on |
 | Requires | [`quota_management`](/docs/features/budgets-and-tpm/#quota_management-flag), [`durable_usage`](/docs/features/durable-usage/#durable_usage-flag) and PostgreSQL; otherwise validation refuses the configuration with `quota_finance requires quota_management and durable_usage` |
@@ -38,7 +38,7 @@ features:
 | --- | --- |
 | What it does | Lets an administrator holding `quota_reservations:release` give back the holds of an unknown reservation, one or a reviewed filtered set, with a written reason |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The unknown-reservations list, `POST /api/v1/admin/quota-finance/release-unknown` and the manual-release trail answer, and the console shows **Unknown reservations**; every release is recorded in the finance trail and the audit log and states that the provider may still have charged; nothing is released automatically |
 | When off | Those three routes answer `404 feature_disabled` ("Manual release of unknown reservations is disabled") and the screen is hidden; a charge attested later for an already released reservation still goes back into the budget, because that needs `quota_finance` only |
 | Requires | `quota_finance`; otherwise validation refuses the configuration with `quota_manual_release requires quota_finance`. Releasing also needs the `quota_reservations:release` permission |

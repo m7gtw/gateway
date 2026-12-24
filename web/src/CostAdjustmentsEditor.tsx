@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState, useRef } from "react";
 import { api, can, type Config } from "./api";
 import "./CostAdjustmentsEditor.css";
@@ -146,17 +147,20 @@ export function CostAdjustmentsEditor({
       aria-label="Discounts and margins"
     >
       <div className="panel-head">
-        <h3>Discounts and margins</h3>
+        <h3 aria-label="Discounts and margins">
+          Discounts and margins
+          <Help>
+            A negotiated discount lowers what a provider costs; a margin (a
+            percentage, a fixed fee per request, or both) is added for internal
+            billing. A provider row replaces the global one. Each valued request
+            keeps the adjustments in force when it was valued.
+          </Help>
+        </h3>
         {snapshot && (
           <span className="badge">{sourceLabel[snapshot.source]}</span>
         )}
       </div>
-      <p className="feature-help">
-        A negotiated discount lowers what a provider costs; a margin (a
-        percentage, a fixed fee per request, or both) is added for internal
-        billing. A provider row replaces the global one. Each valued request
-        keeps the adjustments in force when it was valued.
-      </p>
+
       {message && (
         <p className="feature-help" role="status">
           {message}

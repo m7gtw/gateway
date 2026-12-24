@@ -25,7 +25,7 @@ The prerequisites are checked when a listing is read, not at startup. With `publ
 | --- | --- |
 | What it does | Lists operator-published MCP registry servers on the public hub: names, descriptions and gateway paths only |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /v1/hub/mcp-servers` and the hub's MCP tab answer anonymously with the published servers that pass [what is listed](#what-is-listed), from the in-memory configuration |
 | When off | The endpoint answers `404 feature_disabled` and the tab is hidden; `public_hub.mcp_servers` listings stay in the configuration |
 | Requires | `public_model_hub` (which requires `ui`) and `mcp_registry`; a server is listed only while `mcp_execution` is on as well |
@@ -45,7 +45,7 @@ features:
 | --- | --- |
 | What it does | Lists operator-published A2A agents on the public hub: names, descriptions and gateway paths only |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /v1/hub/agents` and the hub's agents tab answer anonymously with the published agents that pass [what is listed](#what-is-listed), from the in-memory configuration |
 | When off | The endpoint answers `404 feature_disabled` and the tab is hidden; `public_hub.agents` listings stay in the configuration |
 | Requires | `public_model_hub` (which requires `ui`) and `a2a_agents` |
@@ -65,7 +65,7 @@ features:
 | --- | --- |
 | What it does | Lists operator-published skills on the public hub, only from a published registry revision |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /v1/hub/skills` and the hub's skills tab answer anonymously. The answer reads PostgreSQL and is kept in memory for `public_hub.cache.ttl` (30 seconds by default); storage down answers `503 hub_unavailable` |
 | When off | The endpoint answers `404 feature_disabled` and the tab is hidden; `public_hub.skills` listings stay in the configuration |
 | Requires | `public_model_hub` (which requires `ui`), `skill_registry` and PostgreSQL |

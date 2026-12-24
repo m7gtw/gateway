@@ -36,14 +36,16 @@ test("filter panels start collapsed, count applied filters and remember the choi
   page,
 }) => {
   const requests = await mock(page);
-  await page.goto("/ui/");
-  await expect(page.locator(".content h1")).toHaveText("Usage");
+  await page.goto("/ui/#/analytics");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Usage");
   const toggle = page.getByRole("button", {
     name: "Show filters",
     exact: true,
   });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle).toContainText("Last 24 hours");
+  await expect(page.getByLabel("Time range", { exact: true })).toHaveValue(
+    "24h",
+  );
   await expect(page.getByLabel("Principal", { exact: true })).toBeHidden();
   // The results show up without opening the panel.
   await expect(
@@ -88,7 +90,9 @@ test("logs group requests, receipts and audit as tabs with their own links", asy
   await mock(page, config);
   await page.goto("/ui/#/audit");
   // The link opens the right tab directly, with the Logs item active in the menu.
-  await expect(page.locator(".content h1")).toHaveText("Administrative audit");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Administrative audit",
+  );
   await expect(
     page
       .locator(".sidebar nav")
@@ -102,13 +106,17 @@ test("logs group requests, receipts and audit as tabs with their own links", asy
   ]);
   await tabs.getByRole("tab", { name: "Requests", exact: true }).click();
   await expect(page).toHaveURL(/#\/logs$/);
-  await expect(page.locator(".content h1")).toHaveText("Request logs");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Request logs",
+  );
   await expect(
     page.getByRole("button", { name: "Show filters", exact: true }),
   ).toBeVisible();
   // The browser's Back goes to the previous tab.
   await page.goBack();
-  await expect(page.locator(".content h1")).toHaveText("Administrative audit");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Administrative audit",
+  );
 });
 
 test("gateway menu shows the client base URL and real destinations", async ({
@@ -135,7 +143,9 @@ test("gateway menu shows the client base URL and real destinations", async ({
     menu.getByRole("menuitem", { name: "Documentation" }),
   ).toHaveAttribute("href", "https://docs.example.com/");
   await menu.getByRole("menuitem", { name: "API reference" }).click();
-  await expect(page.locator(".content h1")).toHaveText("API reference");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "API reference",
+  );
   await expect(menu).toBeHidden();
 });
 

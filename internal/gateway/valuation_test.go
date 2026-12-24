@@ -229,7 +229,11 @@ func TestUsageValuationScopedReadDoesNotRevealRatesWithPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	csrf := strings.Split(bootstrap, ".")[1]
+	parts := strings.Split(bootstrap, ".")
+	if len(parts) < 2 {
+		t.Fatal("bootstrap session cookie has no CSRF token")
+	}
+	csrf := parts[1]
 	for _, role := range []string{"team_viewer", "team_admin", "user", "operator", "viewer"} {
 		body := map[string]any{"name": "Valuation " + role, "role": role}
 		if corekit.ScopedConsoleRole(role) {
@@ -248,7 +252,11 @@ func TestUsageValuationScopedReadDoesNotRevealRatesWithPostgres(t *testing.T) {
 		if login.Code != 200 {
 			t.Fatalf("login=%d", login.Code)
 		}
-		cookie := login.Result().Cookies()[0].String()
+		cookies := login.Result().Cookies()
+		if len(cookies) == 0 {
+			t.Fatal("login returned no session cookie")
+		}
+		cookie := cookies[0].String()
 		got := adminGet(s, "/api/v1/admin/valuation", cookie)
 		if role == "operator" {
 			if got.Code != 403 {
@@ -278,7 +286,7 @@ func TestUsageValuationScopedReadDoesNotRevealRatesWithPostgres(t *testing.T) {
 			if got := adminGet(s, "/api/v1/admin/valuation?team=foreign", cookie); got.Code != 403 {
 				t.Fatal("explicit foreign team accepted")
 			}
-		} else if report.Coverage.Events != 2 || report.Items[0].Rate == nil {
+		} else if report.Coverage.Events != 2 || len(report.Items) != 2 || report.Items[0].Rate == nil {
 			t.Fatal("global viewer provenance unavailable")
 		}
 	}
@@ -309,8 +317,10 @@ func TestValuationCaptureUsesRequestSnapshotWithoutNetwork(t *testing.T) {
 		t.Fatal("rate changed to newer global config")
 	}
 	s.captureValuation(ctx, "a", "upstream-model", "chat", payload)
-	if u.valuation.reason != "multiple_upstream_attempts" {
-		t.Fatal("multiple attempts called complete cost")
+	if len(u.chargeLines) != 1 || u.chargeLines[0].State != "estimated" ||
+		u.chargeLines[0].AmountUSD == nil || *u.chargeLines[0].AmountUSD != "0.000001000000000000000000" ||
+		len(u.chargeLines[0].Basis) == 0 {
+		t.Fatalf("unobserved earlier send lost its estimate: %+v", u.chargeLines)
 	}
 }
 
@@ -327,6 +337,7 @@ func TestValuationRefreshOnlyNeededSourcesAndCancellation(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`[{"model_name":"upstream-model","type":"text-generation","pricing":{"type":"tokens","cents_per_input_token":0.0001,"cents_per_output_token":0.0002}}]`))}, nil
 	})
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	done := s.StartValuationRefresh(ctx)
 	// The used connection's direct feed and its community votes are warmed;
 	// the unused provider's feed never is.
@@ -378,6 +389,7 @@ func TestValuationActualRouteAndFallbackWithPostgres(t *testing.T) {
 			c.Features["usage_analytics"] = true
 			c.Features["usage_valuation"] = true
 			c.Features["manual_price_catalog"] = true
+			c.PriceBook = nil
 			for _, p := range c.Providers {
 				c.PriceBook = append(c.PriceBook, config.ManualPrice{ProviderID: p.ID, ModelID: "upstream-model", InputPerMillion: "1.25", OutputPerMillion: "2.5", EffectiveFrom: "2026-01-01T00:00:00Z", SourceURL: "https://example.com/prices"})
 			}
@@ -399,11 +411,9 @@ func TestValuationActualRouteAndFallbackWithPostgres(t *testing.T) {
 				t.Fatal("ingress IDs merged client correlation IDs")
 			}
 			for _, item := range report.Items {
-				if fallback {
-					if item.State != "unknown" || item.Reason != "multiple_upstream_attempts" || item.AmountUSD != nil {
-						t.Fatalf("fallback valuation=%+v", item.UsageValuation)
-					}
-				} else if item.State != "known" || item.Rate == nil || item.AmountUSD == nil {
+				// An earlier 429 proves a zero-cost refusal. The measured answer
+				// costs the same with or without that refusal.
+				if item.State != "known" || item.Rate == nil || item.AmountUSD == nil || *item.AmountUSD != "0.000175000000000000000000" {
 					t.Fatalf("route unvalued=%+v", item.UsageValuation)
 				}
 			}
@@ -524,5 +534,25 @@ func TestValuationZeroCacheWritePriceNeedsNoWriteCounter(t *testing.T) {
 	markValuationResponse(state, []byte(`{"model":"upstream","usage":{"completion_tokens":164,"prompt_tokens":10,"total_tokens":174}}`))
 	if state.valuation.reason != "cache_usage_unreported" {
 		t.Fatalf("missing read counter accepted: %q", state.valuation.reason)
+	}
+}
+
+func TestUnpriceableCustomModelRefusedBeforeDispatch(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unpriceable target reached its upstream")
+		w.WriteHeader(500)
+	}))
+	defer upstream.Close()
+	s := fixture(t, upstream.URL)
+	editLiveConfig(s, func(c *config.Config) { c.PriceBook = nil })
+	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`))
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	for _, want := range []string{"model_price_required", "public", "price_book"} {
+		if w.Code != 422 || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("expected %q in refusal, got %d %s", want, w.Code, w.Body.String())
+		}
 	}
 }

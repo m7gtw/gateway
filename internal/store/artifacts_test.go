@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -177,6 +178,25 @@ func TestArtifactsReadablePostgres(t *testing.T) {
 	}
 	if _, err := s.Artifact(ctx, org, globex.ID); !errors.Is(err, ErrArtifactNotFound) {
 		t.Fatal("another organization's page to a manager:", err)
+	}
+	// Global administrators get the full catalog, with the requested view
+	// still applied. The direct query must bind only parameters it uses.
+	global := ArtifactReader{UserID: "usr_alice", ManageAll: true, Policy: policy}
+	for view, want := range map[string][]string{
+		"":        {page.ID, globex.ID},
+		"mine":    {page.ID},
+		"shared":  {globex.ID},
+		"managed": {page.ID, globex.ID},
+	} {
+		pages, err := s.ListArtifacts(ctx, global, ArtifactQuery{View: view, Limit: 50})
+		if err != nil || len(pages) != len(want) {
+			t.Fatalf("global view %q: %v (%v)", view, pages, err)
+		}
+		for _, row := range pages {
+			if !slices.Contains(want, row.ID) {
+				t.Fatalf("global view %q includes %s", view, row.ID)
+			}
+		}
 	}
 	// A cap below the page's audience closes it to its audience.
 	share("organization", []string{})

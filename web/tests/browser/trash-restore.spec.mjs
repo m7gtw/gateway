@@ -84,7 +84,7 @@ async function mock(page, width) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Recycle bin", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Recycle bin");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Recycle bin");
   return writes;
 }
 
@@ -97,7 +97,8 @@ for (const width of [1440, 390]) {
     // Only restorable kinds inside the window have the action.
     await expect(list.getByRole("button")).toHaveCount(1);
     page.once("dialog", (d) => void d.accept());
-    await list.getByRole("button", { name: "Restore key vk_1" }).click();
+    await list.getByRole("button", { name: /^Manage / }).click();
+    await page.getByRole("button", { name: "Restore key vk_1" }).click();
     await expect(
       page.getByText("gw_new_synthetic_secret", { exact: true }),
     ).toBeVisible();

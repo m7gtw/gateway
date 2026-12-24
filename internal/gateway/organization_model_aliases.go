@@ -40,8 +40,8 @@ func organizationRead(c *config.Config, team string) bool {
 // stamped with (usageState.organization), read as readKeyOrganization reads
 // it, for a caller outside the request path that must derive what the
 // request path derived: the purge of a cache group.
-func (s *Server) stampedOrganization(ctx context.Context, c *config.Config, team string) (string, error) {
-	if !organizationRead(c, team) {
+func (s *Server) stampedOrganization(ctx context.Context, team string) (string, error) {
+	if team == "" {
 		return "", nil
 	}
 	reader, ok := s.identityRepository().(teamOrganizationReader)
@@ -58,8 +58,22 @@ func (s *Server) stampedOrganization(ctx context.Context, c *config.Config, team
 // that holds its aliases.
 func (s *Server) readKeyOrganization(w http.ResponseWriter, r *http.Request, k *config.Key) (keyOrganization, bool) {
 	c := s.current(r)
-	if !organizationRead(c, k.Team) {
-		return keyOrganization{}, true
+	enforce := organizationRead(c, k.Team)
+	if !enforce {
+		if k.OrganizationID != "" || k.Team == "" {
+			return keyOrganization{read: k.OrganizationID != "", organization: k.OrganizationID}, true
+		}
+		if _, ok := s.identityRepository().(teamOrganizationReader); !ok {
+			return keyOrganization{}, true
+		}
+		ctx, cancel := s.admissionContext(r.Context())
+		defer cancel()
+		organization, err := s.stampedOrganization(ctx, k.Team)
+		if err != nil {
+			s.failAs(w, r, "organization_lookup_failed", 503, "organization_unavailable", "Organization storage unavailable", err)
+			return keyOrganization{}, false
+		}
+		return keyOrganization{read: true, organization: organization}, true
 	}
 	if s.identityRepository() == nil {
 		s.fail(w, r, 503, "organization_unavailable", "Organization storage unavailable", errNoStorage)

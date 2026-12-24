@@ -16,7 +16,10 @@ How to install m7gtw with the smallest attack surface. The first part is what th
 
 Swagger UI is not a separate Pod: the gateway itself serves it at `/docs/swagger/`, so no extra container runs.
 
-**How it is checked:** the release gate runs `trivy config` on the Dockerfile, Kustomize, Helm and Terraform, and fails on any finding of medium severity or higher ([secure development](secure-development.md)). The accepted exceptions live in `.trivyignore.yaml`, each with its reason. On 2026-10-27, the hardened manifests were applied on minikube:
+**How it is checked.** The CI static stages check Compose rules and render deployment manifests. The separate Trivy configuration scan checks the Dockerfile, Kubernetes manifests, Helm and Terraform. Its accepted findings are in `.trivyignore.yaml`. [Secure development](secure-development.md#security-scanning)
+
+The minikube validation on 2026-10-27 covered startup and effective users.
+
 - all five components came up;
 - the gateway responded at `/health/ready`, `/ui/`, `/docs/` and `/docs/swagger/`;
 - Prometheus scraped the gateway and Grafana became healthy;

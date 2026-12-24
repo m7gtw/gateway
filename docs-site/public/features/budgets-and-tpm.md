@@ -13,6 +13,8 @@ Each limit has its own counter, charged when a request is admitted. That is what
 - the former organization's [tenant ceiling](/docs/features/quota-governance/#tenant-ceiling) keeps what the team spent there;
 - the new organization's starts counting the team at the move.
 
+For supported inference profiles without an approved rate, a dollar budget reserves against the [conservative pricing ladder](/docs/features/automatic-pricing/#price-and-token-estimates). A reported measurement settles at the captured rate. The budget charge report shows the estimated share of settled charges. When a sent request ends without usable measurement, the budget keeps the reserved amount until reconciliation. Request logs can show a separate cost estimate with its basis.
+
 ## How to turn it on
 
 ```yaml
@@ -86,7 +88,7 @@ These four flags turn enforcement and its management on. The flags of one featur
 | --- | --- |
 | What it does | Reserves USD before a call reaches the provider and settles the reservation against the usage the provider reports, shared by every replica through PostgreSQL |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every applicable policy with `budget_usd` is enforced: a call that does not fit answers `429 quota_exceeded` (or [`422 quota_request_exceeds_limit`](#responses), with no `Retry-After`, when its reservation alone is larger than the whole budget of the caller's own ceiling), and a call without an [approved rate](#approved-rates) or a protected profile answers `422 quota_profile_unsupported`, both before the provider is called. Reservations and settlements are kept in the PostgreSQL ledger |
 | When off | USD is not enforced: new calls go through without a USD reservation, earlier commitments stay recorded, and calls made while it is off are not charged later. `tpm` and `tpd` still apply when their flags are on |
 | Requires | `durable_usage` (startup refuses `budget_limits requires durable_usage`) and the PostgreSQL store; an approved rate in `quotas.rates` for each connection and model a budget prices |
@@ -113,7 +115,7 @@ features:
 | --- | --- |
 | What it does | Reserves tokens per UTC minute before a call reaches the provider and settles them against the reported usage, shared by every replica through PostgreSQL |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every applicable policy with `tpm` is enforced: a call that does not fit answers `429 quota_exceeded` with `X-Gateway-Quota-Dimension`, before the provider is called; a call whose reservation alone is larger than the whole limit of the caller's own ceiling answers [`422 quota_request_exceeds_limit`](#responses) with no `Retry-After` |
 | When off | `tpm` is not enforced, and neither is `tpd`, which counts on the same reservation; USD budgets still apply when `budget_limits` is on |
 | Requires | `durable_usage` (startup refuses `tpm_limits requires durable_usage`) and the PostgreSQL store |
@@ -131,7 +133,7 @@ features:
 | --- | --- |
 | What it does | Adds UTC-day token ceilings (`tpd`) on the same reservation and settlement as TPM; see [tokens per day](/docs/features/quota-governance/#tokens-per-day-tpd) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A policy's `tpd` is enforced: over the limit the answer carries `X-Gateway-Quota-Dimension: tokens_day` and a `Retry-After` until UTC midnight. Image, audio, video and rerank have no tokens and are rejected when a TPD applies |
 | When off | `tpd` is not enforced; `tpm` and `budget_usd` on the same policy still are |
 | Requires | `tpm_limits` (startup refuses `tpd_limits requires tpm_limits`) |
@@ -149,7 +151,7 @@ features:
 | --- | --- |
 | What it does | Lets administrators edit quota policies, approved rates and [quota settings](#quota-settings) from the console (**Budget & TPM**) and the admin API, with versioning and audit |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT` and `DELETE` on `/api/v1/admin/quota-policies/{id}`, `/api/v1/admin/quota-rates` and `/api/v1/admin/quota-settings`, and `POST /api/v1/admin/quota-policies/adopt-base`, accept writes from an administrator with `quotas:manage`, checked against the current version and base fingerprint and audited |
 | When off | Those writes answer `404 feature_disabled` ("Quota management is disabled"). Reads such as `GET /api/v1/admin/quota-policies` still answer while `budget_limits` or `tpm_limits` is on, and answer `404 feature_disabled` when all three flags are off. Policies from the YAML keep being enforced |
 | Requires | `ui` (startup refuses `quota_management requires ui`) |
@@ -180,7 +182,45 @@ Policies are set under `quotas.policies` in the YAML, or from the console (**Bud
 | `quotas.policies[].clients` | none (every client) | 1 to 16 unique client names; requires `ai_tool_budgets` | Counts and refuses only the requests of these [recognized clients](#budgets-per-ai-coding-tool), each on its own counter |
 | `quotas.policies[].temporary_budget_increase` | none | See [temporary budget increases](#temporary-budget-increases); requires `temporary_budget_increases` to take effect | Raises the USD ceiling until an expiry |
 
-A policy needs at least one of `tpm`, `tpd`, `budget_usd` and `child`. User, project and organization depend on an explicit binding on the managed key, explained in [attribution and alerts](/docs/features/quota-governance/). Up to 128 policies and 256 rates fit.
+A policy needs at least one of `tpm`, `tpd`, `budget_usd` and `child`. A user budget follows the key’s user owner. A project budget follows the key’s optional project and uses `<team ID>/<project ID>` as its subject ID. An organization budget follows the key’s team and uses the tenant organization’s ID. See [projects and budget alerts](/docs/features/quota-governance/). Up to 128 policies and 256 rates fit.
+
+### Set a spending limit when you create a key
+
+1. In **Virtual keys → Create key**, open **Limits**. Enter **Spending limit (USD)** and choose the period. The console starts on a UTC month. Leave the amount blank to skip the key budget. The field requires `budget_limits`, `quota_management` and quota policy write access. Week, quarter and year require `calendar_budget_periods`. Lifetime requires `lifetime_budget_limits` and does not reset.
+2. Create the key and copy its one-time secret. The console saves the budget after issuing the key. If the policy fails, keep the secret and select **Retry limits**. Wait for the save to succeed before using the key under the new cap. Covered calls require an approved [quota rate](#approve-a-rate).
+3. Open the key's **Overview → Limits** to see applicable policies and current balances when your role can read them. The smallest remaining hard shared budget constrains additional spend at the time shown. A specific model, provider, client or end user can have a tighter cap. Select an editable policy to open its editor.
+
+With the API, make two writes. First call `POST /api/v1/admin/keys` with the key's usual fields and copy the returned secret. Then read `GET /api/v1/admin/quota-policies` for the current `version` and `base_fingerprint`, and use them in a session-authenticated, CSRF-protected `PUT /api/v1/admin/quota-policies/key-monthly`. For example, a catalog at version zero could produce this body. Substitute its fingerprint and the `key.id` returned by the first write.
+
+```json
+{
+  "version": 0,
+  "base_fingerprint": "REPLACE_WITH_CURRENT_BASE_FINGERPRINT",
+  "policy": {
+    "id": "key-monthly",
+    "subject": "key",
+    "subject_id": "batch-key",
+    "budget_usd": "50.00",
+    "budget_period": "month"
+  }
+}
+```
+
+Use a unique policy ID for each key. On a conflict, read the catalog again and review any policy at that ID before retrying the policy write. For an optional request cap, see [key request limits](/docs/features/rate-limits/#set-requests-per-minute-when-creating-a-key).
+
+In YAML, use the ID of an existing key. A YAML policy applies with `budget_limits` enabled and needs no management write.
+
+```yaml
+features:
+  budget_limits: true
+quotas:
+  policies:
+    - id: key-monthly
+      subject: key
+      subject_id: batch-key
+      budget_usd: "50.00"
+      budget_period: month
+```
 
 ### Per end-user limits
 
@@ -198,7 +238,7 @@ quotas:
 | --- | --- |
 | What it does | Applies a `subject: end_user` policy to each end user of one team, declared in the `X-Gateway-End-User` header |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each end user a key of the team declares gets its own counter, named after the team and the end user (`acme/<end user>`), in PostgreSQL; a request without the header counts against no end user |
 | When off | The admission does not read the end user, so `subject: end_user` policies count nothing. A YAML policy with `subject: end_user` that is not `disabled` is refused by configuration validation (`quota policy "<id>" with subject end_user requires end_user_budgets`) |
 | Requires | `end_user_tracking` and `budget_limits` or `tpm_limits` (startup refuses `end_user_budgets requires end_user_tracking and budget_limits or tpm_limits`) |
@@ -250,7 +290,7 @@ How it is accounted:
 - **Independent counters.** Each child has its own counters, named after the parent and the child (`team:acme/key:k1`). Two children never share one, so a busy key cannot use a quiet key's room, and two parents never share one either.
 - **One transaction.** A request reserves its child counters and the parent ceilings together, in the same PostgreSQL transaction as every other applicable policy: it fits all of them or none. Concurrent requests of many children serialize on the counters, so no child passes its own ceiling and, when the policy sets its own `tpm`, `tpd` or `budget_usd`, the children together never pass it. A template without parent limits caps each child only.
 - **Exact settlement.** Settlement moves the child and the parent by the same measured amount; an unknown outcome keeps both holds, as for any policy.
-- **Who the child is.** The child is server-owned identity: the request's key, the key's team, or the user bound to the key by [financial attribution](/docs/features/quota-governance/). A request whose child cannot be established (a key with no attributed user under a `user` template, for example) is refused before any provider call with `422 quota_profile_unsupported (child_identity_required)`, never let through without its child ceiling.
+- **Who the child is.** The child is server-owned identity: the request's key, the key's team, or the key’s [user owner](/docs/features/access-control/#virtual-keys). A request whose child cannot be established (a key with no attributed user under a `user` template, for example) is refused before any provider call with `422 quota_profile_unsupported (child_identity_required)`, never let through without its child ceiling.
 - **Over the limit.** A child counter that refuses answers `429 quota_exceeded` with the template's policy ID and an extra `X-Gateway-Quota-Scope: child` header; a refusal by the parent's own ceiling has no such header.
 - **Windows and restarts.** Child counters use the same UTC windows as every other counter (minute, day, calendar periods, lifetime), live in PostgreSQL and survive restarts; expired windows are pruned like the others.
 - **Flag off.** With an enabled template in the YAML, `hierarchical_quotas` is required at boot; a disabled template may stay without it. If a console-managed template exists and the flag is later turned off, a request whose enforced dimensions the template limits is refused with `503 quota_unavailable` instead of running under the parent ceiling alone.
@@ -266,7 +306,7 @@ How it is accounted:
 | --- | --- |
 | What it does | Lets a policy carry a `child` template: one TPM, TPD or USD ceiling applied independently to every key, user or team of a parent team, project or organization, reserved atomically with the parent's cumulative ceiling |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each child has its own counters in PostgreSQL, reserved in the same transaction as the parent; a child refusal answers `429 quota_exceeded` with `X-Gateway-Quota-Scope: child`; one reservation may store up to 132 charges |
 | When off | An enabled `child` template in the YAML is refused at boot (`quota policy "<id>" with a child template requires hierarchical_quotas`), and a console or API write of one answers `422 feature_disabled`. A console-managed template that already exists makes the requests it limits answer `503 quota_unavailable` instead of running under the parent ceiling alone |
 | Requires | `budget_limits` or `tpm_limits` (startup refuses `hierarchical_quotas requires budget_limits or tpm_limits`); the PostgreSQL quota store |
@@ -340,7 +380,7 @@ quotas:
 | --- | --- | --- | --- |
 | `quotas.policies[].clients` | none: the policy counts every request of its subject | 1 to 16 unique names. A name is a recognition rule's name (lowercase letters, digits, dots, underscores and dashes, at most 64) or `user-agent:<product>` | The policy counts and refuses only requests of these clients |
 
-- **Subjects.** `key`, `team`, `user`, `membership`, `project`, `organization` and a `subjects` list. A `user` subject needs the key's [financial attribution](/docs/features/quota-governance/), as any user policy does.
+- **Subjects.** `key`, `team`, `user`, `membership`, `project`, `organization` and a `subjects` list. A `user` subject needs the key’s [user owner](/docs/features/access-control/#virtual-keys), as any user policy does.
 - **One counter per client.** `clients: [claude-code, codex]` gives each tool its own counter with the policy's limits, as a subject list does for subjects. For one shared ceiling over several tools, use the subject's own policy.
 - **Limits and alerts.** `tpm`, `tpd`, `budget_usd`, every budget period, `soft_budget` and `alert_thresholds` work as on any policy, read on the client's own counter.
 - **Not combined.** A policy with `clients` cannot carry a `child` template, `budget_fallbacks` or a `temporary_budget_increase`.
@@ -380,7 +420,7 @@ Give each team or member a policy without `clients` for the amount you are not w
 | --- | --- |
 | What it does | Lets a quota policy carry a `clients` list, so it counts and refuses only the requests of the listed recognized clients, each on its own counter; records the client on each request so the usage query groups by it |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The quota admission reads the request's recognized client; a `clients` policy reserves and settles on the counter `client` / `<subject>:<subject ID>/<client>`; a refusal answers `429 quota_exceeded` with `X-Gateway-Quota-Scope: client`; the request log stores the client and `group_by=client` is accepted |
 | When off | A `clients` policy in the YAML is refused at boot (`quota policy "<id>": clients requires ai_tool_budgets`), and a console or API write of one answers `422 feature_disabled`. A stored one makes the requests of its subject answer `503 quota_unavailable`. No client is stored, and `group_by=client` answers `400 feature_disabled` |
 | Requires | `agent_recognition`, and `budget_limits` or `tpm_limits` (startup refuses `ai_tool_budgets requires agent_recognition and budget_limits or tpm_limits`) |
@@ -436,7 +476,7 @@ For every protected USD subject, the gateway records the same reserved/settled a
 | --- | --- |
 | What it does | Adds the calendar UTC `week`, `quarter` and `year` values of `budget_period` for USD budgets |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A policy with one of those periods denies on its calendar window, with the boundaries in the table above taken from the PostgreSQL clock. Writing such a policy from the console also needs `quota_policy_access.calendar_write` |
 | When off | Such a policy can still be staged; while `budget_limits` is on and it applies, inference fails closed with `503 quota_unavailable` ("Calendar budget period is disabled") before external work. `day` and `month` budgets are unaffected |
 | Requires | `budget_limits` (startup refuses `calendar_budget_periods requires budget_limits`) |
@@ -486,7 +526,7 @@ You can stage a lifetime policy with its flag off. While USD protection is enabl
 | --- | --- |
 | What it does | Adds `budget_period: lifetime`: a permanent USD ceiling with no automatic reset |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A lifetime policy denies once the subject's recorded consumption, settled and held, reaches its ceiling, with `429` and no `Retry-After`. Each distinct protected financial subject keeps one permanent counter row. Writing such a policy from the console also needs the `lifetime_write` capability |
 | When off | A lifetime policy can still be staged; while `budget_limits` is on and it applies, inference fails closed with `503 quota_unavailable` ("Lifetime budget period is disabled") before external work |
 | Requires | `budget_limits` (startup refuses `lifetime_budget_limits requires budget_limits`); independent of `calendar_budget_periods` |
@@ -549,7 +589,7 @@ With `temporary_budget_increases` off, the increase is staged/inactive and the *
 | --- | --- |
 | What it does | Applies a policy's optional `temporary_budget_increase`: an additive USD ceiling until an absolute expiry |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An unexpired increase raises the policy's effective ceiling; the database clock, read after the counters are locked, decides whether it is still active. Writing one from the console also needs the `temporary_write` capability, and every change is recorded in the temporary history |
 | When off | The increase is staged and inactive, and the **base remains enforced**; consumption and holds are unchanged |
 | Requires | `budget_limits` (startup refuses `temporary_budget_increases requires budget_limits`) |
@@ -611,7 +651,7 @@ A threshold is reached at `ceil(budget × percent / 100)`, the rule the [budget 
 | --- | --- |
 | What it does | Applies the `budget_fallbacks` tiers of budget policies: from each tier's percentage of the budget, requests of the listed aliases are served by the tier's alias |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | One short PostgreSQL read per Chat Completions, Messages, Responses or GenerateContent request, before the reservation; a request past a tier runs on, is reserved for and is billed at the cheaper alias |
 | When off | Tiers stay stored and validated but do nothing: the requested alias serves until the budget refuses at 100% |
 | Requires | `budget_limits` (startup refuses `edition flag budget_fallbacks requires budget_limits`) and PostgreSQL; writing tiers from the console or the API also needs `quota_management` |
@@ -722,7 +762,7 @@ team_requirements:
 | --- | --- |
 | What it does | Enforces the team and key `require` blocks: an inference request that does not declare `X-Gateway-End-User` or the listed usage tags is refused before any provider call or quota reservation |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every request under an inference route scope is checked once, before the rate limit, against the union of its key's and team's requirement; a gap answers `400 missing_attribution`. A YAML key of a console team reads that team's stored requirement from PostgreSQL on each request (`503 attribution_unavailable` if the read fails). Positive [managed credential caching](/docs/features/managed-key-cache/) is bypassed |
 | When off | No request is checked; stored and YAML `require` blocks are kept and apply again when the flag is turned back on |
 | Requires | Nothing at startup. `require.end_user` needs `end_user_tracking`, and `require.tags` needs `usage_tags` with each name in `usage_tags.allowed_values` |
@@ -804,7 +844,7 @@ The budget uses `quotas.rates`, a list of rates that **you approve** for enforce
   | `quotas.rates[].reasoning` | `false` | `true` or `false` | Marks a model that reasons by default: an OpenAI-compatible chat call to it must carry `max_completion_tokens`, which bounds its reasoning, since `max_tokens` may not |
   | `quotas.rates[].revision` | required | Same form as `provider_id` (for example `rev-1`) | Required identifier of this approval; give it a new value when you approve new prices |
 - Text uses `input_usd_per_million` and `output_usd_per_million`. Image, audio and rerank use `unit`, `variant` and `unit_usd`, and so do the [per-call rates](#per-call-rates) of agents, MCP tools, fine-tuning jobs and containers.
-- A realtime model adds `audio_input_usd_per_million` and `audio_output_usd_per_million` (both or neither), for the audio tokens its responses report separately.
+- A realtime model adds `audio_input_usd_per_million` and `audio_output_usd_per_million` (both or neither), for the audio tokens its responses report separately. Reservations consider the long-context text rates when the input bound crosses the threshold. Settlement uses the total input count, including audio, to choose the text tier. Above the threshold, any audio usage keeps the reservation held because the long-context tier has no audio prices.
 - Prompt caching adds `cache_read_usd_per_million` and `cache_write_usd_per_million`, each optional. When the answer reports tokens read from or written to the provider's prompt cache, they are charged at these prices and the rest of the input at `input_usd_per_million`. Without the matching price, such an answer **keeps its reservation**: cached tokens are never charged as plain input. The write price is the five-minute write; a one-hour write uses `cache_write_1h_usd_per_million`, or keeps the reservation without it. On a TPM-only policy, cached tokens simply count as tokens.
 - **Long context** adds a higher tier that providers bill for a whole request whose input crosses a threshold:
 
@@ -962,7 +1002,7 @@ With an applicable global/provider ceiling configured but its corresponding flag
 | --- | --- |
 | What it does | Turns on the `global` subject: one USD ceiling shared by the whole installation, with the fixed `subject_id: gateway` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A `global` policy covers supported protected inference across every replica sharing this gateway database; its counter rows serialize that shared boundary across replicas. Writing one from the console also needs the `global_write` capability |
 | When off | A `global` policy can still be staged; while `budget_limits` is on and it applies, protected inference fails closed with `503 quota_unavailable` ("Applicable monetary scope is disabled") |
 | Requires | `budget_limits` (startup refuses `global_budget_limits requires budget_limits`) |
@@ -980,7 +1020,7 @@ features:
 | --- | --- |
 | What it does | Turns on the `provider` subject: a USD ceiling on one exact provider connection (`subject_id` is an existing `providers[].id`) across its models, keys and teams |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A `provider` policy is charged by every protected call whose selected upstream connection is that provider; removing a provider a policy references is refused. Writing one from the console also needs the `provider_write` capability |
 | When off | A `provider` policy can still be staged; while `budget_limits` is on and it applies, protected inference fails closed with `503 quota_unavailable` ("Applicable monetary scope is disabled") |
 | Requires | `budget_limits` (startup refuses `provider_budget_limits requires budget_limits`) |

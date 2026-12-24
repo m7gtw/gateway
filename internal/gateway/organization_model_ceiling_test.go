@@ -67,15 +67,18 @@ func TestModelCeilingsIntersectWildcards(t *testing.T) {
 	}
 }
 
+func wildcardCeilingModel(c *config.Config) {
+	c.Features["wildcard_aliases"] = true
+	c.Models = append(c.Models, config.Model{ID: "wild/*", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "*"}}})
+	addTestTextPrices(c, "a", "small", "large", "eu/small")
+}
+
 // On the request path, with two organizations: a key that names one model
 // of a provider prefix its organization allows is served, and neither the
 // prefix nor a key wildcard reaches past the organization's own ceiling.
 func TestOrganizationWildcardCeilingPostgres(t *testing.T) {
 	l := newOrgAdminLab(t)
-	editLiveConfig(l.s, func(c *config.Config) {
-		c.Features["wildcard_aliases"] = true
-		c.Models = append(c.Models, config.Model{ID: "wild/*", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "*"}}})
-	})
+	editLiveConfig(l.s, wildcardCeilingModel)
 	for org, ceiling := range map[string]string{l.acme: `["wild/*"]`, l.globex: `["public"]`} {
 		name := map[string]string{l.acme: "Acme", l.globex: "Globex"}[org]
 		if got := l.asAdmin("PUT", "/api/admin/organizations/"+org, `{"name":"`+name+`","allowed_models":`+ceiling+`,"version":0}`); got.Code != 200 {
@@ -125,8 +128,8 @@ func TestOrganizationWildcardCeilingPostgres(t *testing.T) {
 func TestTeamPolicyWildcardCeilingPostgres(t *testing.T) {
 	l := newOrgAdminLab(t)
 	editLiveConfig(l.s, func(c *config.Config) {
-		c.Features["wildcard_aliases"], c.Features["team_policy_enforcement"] = true, true
-		c.Models = append(c.Models, config.Model{ID: "wild/*", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "*"}}})
+		c.Features["team_policy_enforcement"] = true
+		wildcardCeilingModel(c)
 		c.TeamPolicies = append(c.TeamPolicies,
 			config.TeamPolicy{Team: l.acmeTeam, AllowedModels: []string{"wild/*"}, Scopes: []string{"route:chat"}},
 			config.TeamPolicy{Team: l.globTeam, AllowedModels: []string{"public"}, Scopes: []string{"route:chat"}})

@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // The alias editor's request body limit: saved as
 // max_request_body_mib with the rest of the model, omitted when empty, and
@@ -42,10 +43,11 @@ async function openEditor(page, { existing } = {}) {
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Context and inputs",
+  );
   return writes;
 }
 

@@ -23,6 +23,12 @@ func IsWildcardAlias(id string) bool {
 	return strings.HasSuffix(id, "/*") && len(id) > 2
 }
 
+// ResolvedFromWildcard reports whether alias resolution filled in the
+// target's declared "*" model.
+func (t *Target) ResolvedFromWildcard() bool {
+	return t.resolvedFromWildcard
+}
+
 // ResolveModel returns the model for an alias: the exact alias, or a copy of
 // the longest matching wildcard alias with "*" targets replaced by the
 // requested suffix. The suffix is validated: no "..", no control characters.
@@ -50,9 +56,9 @@ func (c *Config) ResolveModel(alias string) (*Model, bool) {
 		return nil, false
 	}
 	m, ok := c.resolveDeclaredModel(alias)
-	if ok && !c.wildcardServingApproved(alias, m, time.Now()) {
+	if ok && !c.wildcardServingApproved(m, time.Now()) {
 		// Catalog_review: a model reached through a wildcard alias is
-		// served only once approved for its connection.
+		// served only once approved for a connection under model review.
 		return nil, false
 	}
 	return m, ok
@@ -102,6 +108,7 @@ func (c *Config) resolveDeclaredModel(alias string) (*Model, bool) {
 	for i := range concrete.Targets {
 		if concrete.Targets[i].Model == "*" {
 			concrete.Targets[i].Model = suffix
+			concrete.Targets[i].resolvedFromWildcard = true
 		}
 	}
 	return &concrete, true

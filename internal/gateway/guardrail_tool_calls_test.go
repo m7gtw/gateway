@@ -59,6 +59,8 @@ func newToolLab(t *testing.T) *toolLab {
 		config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-test"}}},
 		config.Model{ID: "gem", Capabilities: []string{"interactions"}, Targets: []config.Target{{Provider: "g", Model: "gemini-test"}}})
 	c.Keys[0].AllowedModels = []string{"public", "claude", "gem"}
+	addTestTextPrices(c, "claude", "claude-test")
+	addTestTextPrices(c, "g", "gemini-test")
 	lab.c = c
 	return lab
 }

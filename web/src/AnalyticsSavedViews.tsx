@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Bookmark, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
@@ -143,7 +145,7 @@ export function SavedViews({
     });
   }
   async function submit() {
-    if (!draft) return;
+    if (!draft || busy || conflict) return;
     setBusy(true);
     setError("");
     try {
@@ -190,7 +192,8 @@ export function SavedViews({
     }
   }
   async function reloadActive() {
-    if (!active) return;
+    if (!active || busy) return;
+    setBusy(true);
     try {
       const fresh = await api<unknown>(`/analytics/views/${active.id}`);
       if (!validSavedView(fresh)) throw new Error("Unexpected view shape");
@@ -203,6 +206,8 @@ export function SavedViews({
     } catch (cause) {
       setError((cause as Error).message);
       if ((cause as { status?: number }).status === 404) onClose();
+    } finally {
+      setBusy(false);
     }
   }
   async function remove(view: SavedView) {
@@ -362,7 +367,7 @@ export function SavedViews({
           {notice}
         </p>
       )}
-      {error && (
+      {error && !(editing && draft) && (
         <div className="identity-message saved-views-error" role="alert">
           {conflict
             ? "This view changed or was removed elsewhere. Reload it before saving again."
@@ -379,6 +384,13 @@ export function SavedViews({
       )}
       {editing && draft && (
         <ViewEditor
+          error={
+            conflict
+              ? "This view changed or was removed elsewhere. Reload it before saving again."
+              : error
+          }
+          onReload={conflict && active ? reloadActive : undefined}
+          submitBlocked={conflict}
           config={config}
           scoped={scoped}
           draft={draft}
@@ -404,6 +416,7 @@ export function SavedViews({
 }
 
 function ViewEditor({
+  error,
   config,
   scoped,
   draft,
@@ -413,7 +426,10 @@ function ViewEditor({
   submitLabel,
   onSubmit,
   onCancel,
+  onReload,
+  submitBlocked,
 }: {
+  error?: string;
   config: Config;
   scoped: boolean;
   draft: Draft;
@@ -423,6 +439,8 @@ function ViewEditor({
   submitLabel: string;
   onSubmit: () => void;
   onCancel: () => void;
+  onReload?: () => Promise<void>;
+  submitBlocked: boolean;
 }) {
   const setWidget = (i: number, patch: Partial<ViewWidget>) =>
     setDraft({
@@ -446,209 +464,230 @@ function ViewEditor({
     draft.widgets.length > 0 &&
     draft.widgets.every((w) => w.title.trim().length > 0);
   return (
-    <form
-      className="saved-view-editor"
-      aria-label={title}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid) onSubmit();
-      }}
+    <Modal
+      title={title}
+      onClose={onCancel}
+      busy={busy}
+      help={
+        <Help>
+          The view stores the applied filters and time range below, not the
+          data. Anyone who opens it sees only the usage their own role allows.
+        </Help>
+      }
     >
-      <h3>{title}</h3>
-      <p className="analysis-table-note">
-        The view stores the applied filters and time range below, not the data.
-        Anyone who opens it sees only the usage their own role allows.
-      </p>
-      <div className="saved-view-fields">
-        <label className="analysis-inline-label">
-          Name
-          <input
-            required
-            maxLength={120}
-            value={draft.name}
-            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          />
-        </label>
-        <label className="analysis-inline-label">
-          Description
-          <input
-            maxLength={500}
-            value={draft.description}
-            onChange={(e) =>
-              setDraft({ ...draft, description: e.target.value })
-            }
-          />
-        </label>
-        <label className="analysis-inline-label">
-          Sharing
-          {scoped ? (
-            <select
-              aria-label="Share with team"
-              value={draft.team}
-              onChange={(e) => setDraft({ ...draft, team: e.target.value })}
-            >
-              <option value="">Private (only you)</option>
-              {config.viewer_team_ids.map((id) => (
-                <option key={id} value={id}>
-                  Read-only for team {id}
-                </option>
-              ))}
-            </select>
-          ) : (
+      {error && (
+        <p role="alert" className="identity-message">
+          {error}
+        </p>
+      )}
+      {onReload && (
+        <button
+          className="identity-button"
+          disabled={busy}
+          onClick={() => void onReload()}
+        >
+          <RefreshCw size={14} /> Reload view
+        </button>
+      )}
+      <form
+        className="saved-view-editor"
+        aria-label={title}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid && !busy && !submitBlocked) onSubmit();
+        }}
+      >
+        <div className="saved-view-fields">
+          <label className="analysis-inline-label">
+            Name
             <input
-              aria-label="Share with team"
-              placeholder="Team ID, empty for private"
-              maxLength={256}
-              value={draft.team}
+              required
+              maxLength={120}
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </label>
+          <label className="analysis-inline-label">
+            Description
+            <input
+              maxLength={500}
+              value={draft.description}
               onChange={(e) =>
-                setDraft({ ...draft, team: e.target.value.trim() })
+                setDraft({ ...draft, description: e.target.value })
               }
             />
-          )}
-        </label>
-      </div>
-      <fieldset className="saved-view-widgets">
-        <legend>
-          Widgets ({draft.widgets.length} of {maxWidgets})
-        </legend>
-        {draft.widgets.map((w, i) => (
-          <div className="saved-view-widget" key={i}>
-            <label className="analysis-inline-label">
-              Title
+          </label>
+          <label className="analysis-inline-label">
+            Sharing
+            {scoped ? (
+              <select
+                aria-label="Share with team"
+                value={draft.team}
+                onChange={(e) => setDraft({ ...draft, team: e.target.value })}
+              >
+                <option value="">Private (only you)</option>
+                {config.viewer_team_ids.map((id) => (
+                  <option key={id} value={id}>
+                    Read-only for team {id}
+                  </option>
+                ))}
+              </select>
+            ) : (
               <input
-                aria-label={`Widget ${i + 1} title`}
-                maxLength={80}
-                value={w.title}
-                onChange={(e) => setWidget(i, { title: e.target.value })}
+                aria-label="Share with team"
+                placeholder="Team ID, empty for private"
+                maxLength={256}
+                value={draft.team}
+                onChange={(e) =>
+                  setDraft({ ...draft, team: e.target.value.trim() })
+                }
               />
-            </label>
-            <label className="analysis-inline-label">
-              Measure
-              <select
-                aria-label={`Widget ${i + 1} measure`}
-                value={w.measure}
-                onChange={(e) =>
-                  setWidget(i, { measure: e.target.value as ViewMeasure })
-                }
-              >
-                {Object.entries(measureLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="analysis-inline-label">
-              Group by
-              <select
-                aria-label={`Widget ${i + 1} group by`}
-                value={w.group_by}
-                onChange={(e) =>
-                  setWidget(i, { group_by: e.target.value as ViewGroup })
-                }
-              >
-                {Object.entries(groupLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="analysis-inline-label">
-              Chart
-              <select
-                aria-label={`Widget ${i + 1} chart`}
-                value={w.chart}
-                disabled={w.group_by === "time"}
-                onChange={(e) =>
-                  setWidget(i, { chart: e.target.value as ViewChart })
-                }
-              >
-                {w.group_by === "time" ? (
-                  <option value="line">Line</option>
-                ) : (
-                  <>
-                    <option value="bar">Bars</option>
-                    <option value="table">Table</option>
-                  </>
-                )}
-              </select>
-            </label>
-            {w.group_by === "time" && (
-              <span className="saved-view-widget-spacer" aria-hidden="true" />
             )}
-            {w.group_by !== "time" && (
+          </label>
+        </div>
+        <fieldset className="saved-view-widgets">
+          <legend>
+            Widgets ({draft.widgets.length} of {maxWidgets})
+          </legend>
+          {draft.widgets.map((w, i) => (
+            <div className="saved-view-widget" key={i}>
               <label className="analysis-inline-label">
-                Groups
+                Title
                 <input
-                  aria-label={`Widget ${i + 1} groups`}
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={w.limit || 10}
-                  onChange={(e) =>
-                    setWidget(i, {
-                      limit: Math.max(
-                        1,
-                        Math.min(20, Number(e.target.value) || 1),
-                      ),
-                    })
-                  }
+                  aria-label={`Widget ${i + 1} title`}
+                  maxLength={80}
+                  value={w.title}
+                  onChange={(e) => setWidget(i, { title: e.target.value })}
                 />
               </label>
-            )}
-            <button
-              type="button"
-              className="identity-button"
-              aria-label={`Remove widget ${i + 1}`}
-              disabled={draft.widgets.length <= 1}
-              onClick={() =>
-                setDraft({
-                  ...draft,
-                  widgets: draft.widgets.filter((_, j) => j !== i),
-                })
-              }
-            >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="identity-button"
-          disabled={draft.widgets.length >= maxWidgets}
-          onClick={() =>
-            setDraft({
-              ...draft,
-              widgets: [
-                ...draft.widgets,
-                {
-                  title: "Top providers by requests",
-                  measure: "requests",
-                  group_by: "provider",
-                  chart: "table",
-                  limit: 10,
-                },
-              ],
-            })
-          }
-        >
-          <Plus size={14} /> Add widget
-        </button>
-      </fieldset>
-      <div className="analysis-filter-actions">
-        <button type="button" className="identity-button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="identity-button primary"
-          disabled={busy || !valid}
-        >
-          {submitLabel}
-        </button>
-      </div>
-    </form>
+              <label className="analysis-inline-label">
+                Measure
+                <select
+                  aria-label={`Widget ${i + 1} measure`}
+                  value={w.measure}
+                  onChange={(e) =>
+                    setWidget(i, { measure: e.target.value as ViewMeasure })
+                  }
+                >
+                  {Object.entries(measureLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="analysis-inline-label">
+                Group by
+                <select
+                  aria-label={`Widget ${i + 1} group by`}
+                  value={w.group_by}
+                  onChange={(e) =>
+                    setWidget(i, { group_by: e.target.value as ViewGroup })
+                  }
+                >
+                  {Object.entries(groupLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="analysis-inline-label">
+                Chart
+                <select
+                  aria-label={`Widget ${i + 1} chart`}
+                  value={w.chart}
+                  disabled={w.group_by === "time"}
+                  onChange={(e) =>
+                    setWidget(i, { chart: e.target.value as ViewChart })
+                  }
+                >
+                  {w.group_by === "time" ? (
+                    <option value="line">Line</option>
+                  ) : (
+                    <>
+                      <option value="bar">Bars</option>
+                      <option value="table">Table</option>
+                    </>
+                  )}
+                </select>
+              </label>
+              {w.group_by === "time" && (
+                <span className="saved-view-widget-spacer" aria-hidden="true" />
+              )}
+              {w.group_by !== "time" && (
+                <label className="analysis-inline-label">
+                  Groups
+                  <input
+                    aria-label={`Widget ${i + 1} groups`}
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={w.limit || 10}
+                    onChange={(e) =>
+                      setWidget(i, {
+                        limit: Math.max(
+                          1,
+                          Math.min(20, Number(e.target.value) || 1),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                className="identity-button"
+                aria-label={`Remove widget ${i + 1}`}
+                disabled={draft.widgets.length <= 1}
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    widgets: draft.widgets.filter((_, j) => j !== i),
+                  })
+                }
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="identity-button"
+            disabled={draft.widgets.length >= maxWidgets}
+            onClick={() =>
+              setDraft({
+                ...draft,
+                widgets: [
+                  ...draft.widgets,
+                  {
+                    title: "Top providers by requests",
+                    measure: "requests",
+                    group_by: "provider",
+                    chart: "table",
+                    limit: 10,
+                  },
+                ],
+              })
+            }
+          >
+            <Plus size={14} /> Add widget
+          </button>
+        </fieldset>
+        <div className="analysis-filter-actions">
+          <button type="button" className="identity-button" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="identity-button primary"
+            disabled={busy || !valid || submitBlocked}
+          >
+            {submitLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

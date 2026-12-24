@@ -5,18 +5,18 @@ description: "The Playground lets you try a model right in the console: chat, co
 
 The Playground lets you try a model right in the console: chat, compare up to three models side by side with the same question, generate an image or audio, ask a decision model typed questions, and copy ready-made code to take to your app.
 
-- It calls the gateway's own `/v1` routes with a key you type in, so the same models, scopes, policies and limits apply as for any application.
-- With [evaluation tracing](/docs/features/evaluation-tracing/#the-session-playground) on, it can also send with your console session, as you in one of your teams.
-- Flag: `playground`; each extra tab or control has its own flag, listed below.
+- The console session sends as you in the selected team. The gateway applies its configured models, policies and limits.
+- [Evaluation tracing](/docs/features/evaluation-tracing/#the-session-playground) adds the Playground origin to these requests. To test a key's restrictions, choose **More → Test with a specific key**.
+- Flag: `playground`. Optional types and controls have additional flags.
 
 | Flag | What it adds |
 | --- | --- |
-| `playground` | Chat and Compare, in text |
+| `playground` | Session inference in the Playground, including Chat and Compare |
 | `playground_streaming` | The option to receive the response as a stream |
 | `playground_images` | Attach one image (PNG, JPEG or WebP, up to 512 KiB) per session |
-| `playground_media` | The Images, Speech, Transcription and Embeddings tabs |
+| `playground_media` | Images, Image edits, Speech, Transcription, Embeddings, Video, Rerank and Moderation in **Endpoint** |
 | `guardrail_compliance` | The Compliance tab, to test [guardrails](/docs/features/guardrails/#compliance-testing) |
-| `playground_decisions` | The [Decisions](#decisions) tab, for aliases with a decision capability |
+| `playground_decisions` | [Decisions](#decisions) types for aliases with a decision capability |
 | `playground_parameters` | Top-p, stop sequences, seed, reasoning effort and response format in Chat and Compare ([request parameters](#request-parameters)) |
 | `playground_message_cost` | The [cost of each answer](#cost-per-message), from the gateway's valuation |
 | `playground_tools` | [Tools](#tools) in Chat: your own functions, MCP tools and code mode |
@@ -25,15 +25,16 @@ The Playground lets you try a model right in the console: chat, compare up to th
 | `playground_prompt_variants` | [Prompt variants](#prompt-variants): revisions of one prompt side by side, an experiment from a variant, and a trace's request reopened with its variables (requires `playground_prompts`) |
 | `playground_request_options` | [Request options](#request-options): add guardrails, usage tags and vector-store context to a request |
 | `playground_compare_turns` | [Multi-turn Compare](#multi-turn-compare): follow-up questions to every model with its own history |
+| `playground_agent_builder` | [Build, test and connect an agent](#agent-builder) |
 | `playground_save_session` | [Save a session](#save-a-session) as a prompt revision or an eval case |
-| `playground_realtime` | The [Realtime](#realtime-and-voice) tab: text and voice over the realtime WebSocket |
+| `playground_realtime` | The [Realtime](#realtime-and-voice) workspace for text and voice over the realtime WebSocket |
 | `playground_decision_media` | [Decisions media](#decisions-media-and-box-questions): images in OpenAI Decisions, Gemini audio, video and PDF, several files, System One box questions |
 | `playground_cost_details` | Each provider send's [charge line](#cost-per-message) next to the cost |
 | `playground_stream_content` | Tool calls and audio in the stream, [spoken answers and the structured-output view](#spoken-answers-and-structured-output) |
 
-`playground_decisions`, `playground_parameters`, `playground_message_cost`, `playground_tools`, `playground_stream_content`, `playground_dialects`, `playground_prompts`, `playground_prompt_variants`, `playground_request_options`, `playground_compare_turns`, `playground_save_session`, `playground_realtime`, `playground_decision_media` and `playground_cost_details` are off by default, require `playground` and are operator controls.
+The Playground and all `playground_*` flags default to on in Community and Enterprise. In custom YAML, an omitted flag follows its required flags. For example, disabling `ui` suppresses omitted Playground flags, and disabling `chat_completions` suppresses omitted `playground_streaming`.
 
-The menu requires the `playground:use` permission and the chat route turned on.
+The menu requires `playground:use`. An endpoint appears when its route is enabled and the selected team has a callable alias, A2A agent or MCP server for it.
 
 ### Playground feature flags
 
@@ -43,9 +44,9 @@ Every flag below has a compiled default of `false` when the YAML omits it, and c
 
 | Field | Value |
 | --- | --- |
-| What it does | The **Playground** menu: Chat and Compare, in text, through the gateway's own routes. |
+| What it does | The **Playground** menu and console-session inference through the gateway's own routes. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each send is a real request of the key or team you send with: admitted, budgeted, billed and logged like any application request. |
 | When off | No Playground menu, and none of the `playground_*` flags can be on. |
 | Requires | `ui` |
@@ -62,7 +63,7 @@ features:
 | --- | --- |
 | What it does | The option to receive a Chat Completions text answer as a [stream](#stream). |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Stream text response** appears in Chat; the provider must accept `stream_options.include_usage`. |
 | When off | Answers arrive whole. |
 | Requires | `playground` and `chat_completions` |
@@ -79,7 +80,7 @@ features:
 | --- | --- |
 | What it does | Attach one image (PNG, JPEG or WebP, up to 512 KiB) per session, sent as OpenAI image content. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The image goes with the request to the chosen alias; provider charges for image input apply. |
 | When off | No image can be attached in Chat. |
 | Requires | `playground` |
@@ -94,12 +95,12 @@ features:
 
 | Field | Value |
 | --- | --- |
-| What it does | The **Images**, **Speech**, **Transcription** and **Embeddings** tabs. |
+| What it does | The **Images**, **Image edits**, **Speech**, **Transcription**, **Embeddings**, **Video**, **Rerank** and **Moderation** endpoint options. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
-| When on | Each tab calls its route, only with aliases that have the capability and with the route turned on. |
-| When off | The four tabs are not shown. |
-| Requires | `playground`; each tab also needs its route flag |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Each media endpoint appears when its inference route is enabled and has a callable alias. |
+| When off | The media, embedding, moderation and rerank types are hidden. |
+| Requires | `playground`; each endpoint also needs its route flag |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/playground_media` when `feature_management` is on |
 
 ```yaml
@@ -109,7 +110,7 @@ features:
 
 ### Playground option flags
 
-Each of these flags adds the tab or control its section links to; with the flag off, that tab or control is not shown. All are operator controls with a compiled default of `false`, and the shipped `config/gateway.yaml` sets each to `false`. The Compliance tab has its own [`guardrail_compliance` flag](/docs/features/guardrails/#guardrail_compliance-flag), which requires `guardrails` and `playground`.
+Each of these flags adds the tab or control its section links to; with the flag off, that tab or control is not shown. These operator controls are enabled in the shipped configuration. The Compliance tab is enabled in the shipped configuration. In custom YAML, the omitted [`guardrail_compliance` flag](/docs/features/guardrails/#guardrail_compliance-flag) follows `guardrails` and `playground`.
 
 "Requires" names the flags checked at startup first, then what the control also needs when you use it.
 
@@ -119,7 +120,7 @@ Each of these flags adds the tab or control its section links to; with the flag 
 | --- | --- |
 | What it does | Adds the [Decisions](#decisions) tab: typed yes/no, choice and score questions to aliases with a decision capability (System One, Gemini Decisions, OpenAI Decisions), each through its own route |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The tab lists only enabled aliases with a decision capability whose route flag is on. Each answer shows the probabilities, confidence, request ID, browser time and cost; the gateway's decision validation, translation, budgets and valuation apply as for any client |
 | When off | The Decisions tab is not shown, and `playground_decision_media` cannot be on |
 | Requires | `playground` (otherwise `playground_decisions requires playground`); at use, an alias with a decision capability and its route flag (`openai_decisions`, `systemone_decisions` or `gemini_decisions`) |
@@ -137,7 +138,7 @@ features:
 | --- | --- |
 | What it does | Lets the Decisions tab send what the decision routes accept: images in OpenAI Decisions, audio, video and PDF in Gemini Decisions, several files, and System One box questions ([Decisions media](#decisions-media-and-box-questions)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Up to 16 files per request, 4 MiB each and 5 MiB in all, kept only in the page's memory. Box questions are offered for System One aliases; only TypeSafe targets accept them, others refuse with `422` before any call |
 | When off | The tab takes one image (up to 512 KiB) where its table allows it, OpenAI Decisions stays text only, and no box questions are offered |
 | Requires | `playground` and `playground_decisions` (otherwise `playground_decision_media requires playground_decisions`) |
@@ -156,7 +157,7 @@ features:
 | --- | --- |
 | What it does | Adds the [Request parameters](#request-parameters) group to Chat and Compare: top-p, stop sequences, seed, reasoning effort and response format (JSON object or JSON schema) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Only the fields you set go in the body and in Get code; an empty field leaves the provider's default. The alias's request parameter policy still applies: a target that cannot honor a parameter refuses the request (`422`) before any provider call, or drops it if the alias says so |
 | When off | The group is not shown; **Maximum output tokens** and **Temperature** stay |
 | Requires | `playground` (otherwise `playground_parameters requires playground`) |
@@ -174,7 +175,7 @@ features:
 | --- | --- |
 | What it does | Shows the [cost of each answer](#cost-per-message) in Chat, each Compare column and each Decisions call, from the gateway's own valuation |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The amount comes from the `X-Gateway-Cost-USD` header, a stream's `gateway_cost_usd` member, or the request's record for a role with `analytics:read`; otherwise the answer shows **unknown** with its reason. The console never estimates a cost |
 | When off | No cost is shown next to the answers |
 | Requires | `playground` (otherwise `playground_message_cost requires playground`); at use, the gateway's valuation: `server.response_headers.cost` or `server.response_headers.stream_cost`, or `usage_valuation` and `usage_analytics` for the request's record |
@@ -192,7 +193,7 @@ features:
 | --- | --- |
 | What it does | Lists the charge line of every provider send of a retried or fallen-back request next to its cost ([cost per message](#cost-per-message)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | One line per send, read from the request's own record: the send number (the last marked final), provider and model, outcome and status, and its own amount or why it is unknown. Rates are never shown |
 | When off | Only the request's cost is shown |
 | Requires | `playground` (otherwise `playground_cost_details requires playground`); at use, `attempt_charge_lines` on the gateway |
@@ -208,11 +209,11 @@ features:
 
 | Field | Value |
 | --- | --- |
-| What it does | Adds the [Tools](#tools) group to Chat: your own function tools with a JSON schema and manual results, the tools of the MCP servers the inference key may use, and code mode |
+| What it does | Adds the [Tools](#tools) group to Chat and the [MCP tool call](#edit-images-message-agents-and-call-tools) endpoint |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The Playground never runs a tool by itself: each MCP or code-mode run is one explicit click through the gateway's MCP routes, sent once and never retried. Up to 8 function tools and 16 tools in all |
-| When off | Chat offers no tools |
+| When off | The Chat Tools group and MCP tool call endpoint are hidden |
 | Requires | `playground` (otherwise `playground_tools requires playground`); at use, `mcp_registry` and `mcp_execution` for MCP tools and `mcp_code_mode` for code mode. Streaming with tools needs `playground_stream_content` |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/playground_tools` when `feature_management` is on |
 
@@ -228,7 +229,7 @@ features:
 | --- | --- |
 | What it does | Shows tool calls and audio in Chat streams, [spoken answers and the structured-output view](#spoken-answers-and-structured-output) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Spoken answer** offers a voice: the request adds `modalities: ["text", "audio"]`, streamed as PCM16 or whole as WAV, and the audio stays in the page's memory. A JSON object or JSON schema answer shows as **Structured output** with a check made in the browser, a reading aid rather than a full JSON Schema validator |
 | When off | Tools are not streamed (uncheck **Stream text response** to offer tools), and there are no spoken answers or structured-output view |
 | Requires | `playground` (otherwise `playground_stream_content requires playground`); the structured-output view needs a response format from `playground_parameters`, and a spoken answer an alias that serves a model that speaks |
@@ -244,12 +245,12 @@ features:
 
 | Field | Value |
 | --- | --- |
-| What it does | Adds an **API** choice to Chat: [Responses and Messages](#responses-and-messages) (`/v1/responses`, `/v1/messages`) next to Chat Completions |
+| What it does | Adds [Responses and Messages](#responses-and-messages) and [Gemini Interactions](#edit-images-message-agents-and-call-tools) to the Chat endpoint picker |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | Only the APIs whose route flag is on are offered, with the aliases that declare that capability (`responses` or `messages`), streamed or not, with tools, and Get code for each. A parameter the chosen API does not have blocks the send with its name |
-| When off | Chat sends Chat Completions only |
-| Requires | `playground` (otherwise `playground_dialects requires playground`); at use, [`openai_responses`](/docs/reference/inference-flags/#openai_responses-flag) for Responses and [`anthropic_messages`](/docs/reference/inference-flags/#anthropic_messages-flag) for Messages |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | The picker offers each enabled route with an alias that declares its capability. Responses and Messages support streaming and tools where available. Gemini Interactions uses its own text composer and continuation controls |
+| When off | Responses, Messages and Gemini Interactions are hidden in the endpoint picker |
+| Requires | `playground` (otherwise `playground_dialects requires playground`); at use, [`openai_responses`](/docs/reference/inference-flags/#openai_responses-flag) for Responses, [`anthropic_messages`](/docs/reference/inference-flags/#anthropic_messages-flag) for Messages and `gemini_interactions` for Gemini Interactions |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/playground_dialects` when `feature_management` is on |
 
 ```yaml
@@ -264,7 +265,7 @@ features:
 | --- | --- |
 | What it does | Adds the **Prompt** group to Chat: pick a [registry prompt](#prompts) and revision, fill its variables, render it into the Chat, and get versioned Get code |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Render and load** calls `POST /v1/prompts/{id}/render` with the inference key, which needs the `prompts:render` scope and the prompt's owning team; only the published revision renders. **Load prompts** lists the first 50 prompts the console role may read |
 | When off | The group is not shown, and `playground_prompt_variants` cannot be on |
 | Requires | `playground` (otherwise `playground_prompts requires playground`); at use, `prompt_registry`, `prompt_api_render` and a console role that reads prompts (`prompts:read`; outside global administrators, also `prompt_scoped_read`) |
@@ -282,7 +283,7 @@ features:
 | --- | --- |
 | What it does | Adds the [Prompt variants](#prompt-variants) tab: up to three revisions of one prompt side by side, each on its own model, an experiment from a variant, and a request span [reopened](#reopen-a-request) with its revision and variables |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each column renders through `POST /api/v1/admin/prompts/{id}/versions/{revision}/render` (no provider call, nothing stored) and is sent with the inference key, declaring `X-Gateway-Prompt-Id` and `X-Gateway-Prompt-Revision`. Reopening a request reads its captured content: it needs `content_sent:read` and is audited as `content_capture.read` |
 | When off | The tab is not shown; `POST /api/v1/admin/prompts/{id}/versions/{revision}/render` and `GET /api/v1/admin/prompts/{id}/requests/{request_id}/variables` answer `404 feature_disabled` |
 | Requires | `playground_prompts` (otherwise `playground_prompt_variants requires playground_prompts`), and so `playground`; at use, `prompt_registry`, `prompt_tracking` to reopen a request, and `evals` with `evals:manage` for **Run experiment** |
@@ -301,7 +302,7 @@ features:
 | --- | --- |
 | What it does | Adds the [Request options](#request-options) group to Chat: guardrails your teams may add, usage tags from the allowed list, and context from a vector store the inference key may search |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each choice applies to the next sends in every API and appears in Get code. The gateway still checks the inference key: a guardrail its team may not add is refused with `403`, a tag outside the allowed list with `400`. A vector store search is a separate request with its own cost |
 | When off | The group is not shown |
 | Requires | `playground` (otherwise `playground_request_options requires playground`); at use, `request_guardrails`, `usage_tags` and `vector_stores`, one for each option |
@@ -319,7 +320,7 @@ features:
 | --- | --- |
 | What it does | Makes Compare [multi-turn](#multi-turn-compare): each column keeps its own conversation, so a follow-up goes to every model with that model's own earlier answers |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A column whose request fails, stops early (`length`, `content_filter`) or asks for a tool keeps its earlier turns without this one. Up to 20 messages per column, then **New comparison** |
 | When off | Each Compare sends one question with no history |
 | Requires | `playground` (otherwise `playground_compare_turns requires playground`) |
@@ -331,13 +332,31 @@ features:
   playground_compare_turns: true
 ```
 
+#### `playground_agent_builder` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Offers the [Agent builder](#agent-builder) in Playground |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Authorized administrators can publish a static prompt, bind it to a Chat alias, test it, and issue a key scoped to the alias |
+| When off | The Agent builder tab is hidden. Published aliases and keys continue to use their normal controls |
+| Requires | `playground`. Saving uses `system_prompt`, `prompt_registry`, `prompt_management`, and `admin_model_editor`, with global model and prompt management permissions |
+| Change it | YAML or at runtime in **Settings & sources** or with `PUT /api/v1/admin/features/playground_agent_builder` when `feature_management` is on |
+
+```yaml
+features:
+  playground: true
+  playground_agent_builder: true
+```
+
 #### `playground_save_session` flag
 
 | Field | Value |
 | --- | --- |
 | What it does | Adds **Save session** below a Chat conversation: save it as a new draft revision of a prompt, a new prompt, or an eval dataset item ([save a session](#save-a-session)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The write uses the console session and CSRF token, never the inference key, and the gateway checks the rights again on every write. The system prompt and text turns are saved; tool calls, tool results, images and audio are left out |
 | When off | No **Save session** is shown |
 | Requires | `playground` (otherwise `playground_save_session requires playground`); at use, `prompt_registry` and `prompt_management` with a role that writes prompts, or `evals` with `evals:manage` |
@@ -355,7 +374,7 @@ features:
 | --- | --- |
 | What it does | Adds the [Realtime](#realtime-and-voice) tab: text or push-to-talk voice turns over the gateway's realtime WebSocket for one alias, with text or spoken answers and usage per response |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Connect** mints a token with the inference key that works only for that alias, for 10 minutes; the key never reaches the WebSocket. Up to 20 responses per session, each admitted, budgeted and recorded as a request (operation `realtime`); provider charges apply |
 | When off | The tab is not shown |
 | Requires | `playground` (otherwise `playground_realtime requires playground`); at use, `realtime`, `realtime_client_secrets` and an enabled alias with the `realtime` capability |
@@ -369,47 +388,65 @@ features:
 
 ## How to use it
 
-1. Open **Playground** and, under **Gateway access**, choose how to send:
-   - **My console session** with one of your teams (offered with `evaluation_tracing` on, and the default then);
-   - or **Typed key**, and paste a gateway key.
+1. Open **Playground**. If you can send as several teams, choose **Team**. A single team is selected automatically.
+2. Choose an **Endpoint** and its **Model**, **Agent** or **MCP server**. The endpoint list reflects active routes and the selected team’s available targets. Each model option shows its upstream name and gives the gateway alias in its tooltip. A wildcard alias lists its discovered models when connection discovery is available. The gateway runs the selected alias's routing policy, including its configured fallbacks.
+3. Enter the input and send. For extra parameters or to test a key's restrictions, open **More**. **Test with a specific key** uses a gateway key you supply for that test.
 
-   Nothing is sent when you open the page, paste the key or change the model.
-2. Choose the alias (or type it, if you cannot see the global catalog).
-3. Write and click **Send message**.
-
-| Tab | What it does |
+| Type or workspace | Controls |
 | --- | --- |
-| **Chat** | Conversation with an optional **System prompt** and **Temperature** (empty = the provider's default; 0 to 2) |
-| **Compare** | The same question to up to three aliases at once, with response, latency, tokens and request ID per column |
-| **Images**, **Speech**, **Transcription**, **Embeddings** | Call the corresponding routes, only with aliases that have the capability and with the route turned on |
-| **Decisions** | Typed yes/no, choice and score questions about one shared input, sent to the alias's own decision route |
-| **Realtime** | A text or voice conversation over the gateway's realtime WebSocket |
-| **Compliance** | Runs datasets against the guardrails, with the console session (requires `guardrails:manage`) |
+| **Chat**, **Responses**, **Messages** | System prompt, temperature and maximum output tokens. Streaming, sampling and structured responses follow the selected model, route, and Playground flags. Chat tools are available when supported. |
+| **Embeddings** | Input lines, output dimensions and encoding format where supported. |
+| **Images** | Prompt, size, quality and image count where supported. |
+| **Image edits** | One to sixteen PNG, JPEG or WebP files, edit instructions and an optional PNG mask on supported aliases. |
+| **A2A** | Pick an agent, load its card, then send a message. The response shows tasks, messages and artifacts. |
+| **MCP tool call** | Pick a server, list its tools and call a tool using its input schema. |
+| **Gemini Interactions** | Send text, continue a stored interaction or check and cancel a background interaction. |
+| **Speech** | Text, voice, audio format and speed where supported. |
+| **Transcription** | Audio file, language and transcript format where supported. |
+| **Video** | Prompt, duration and size. For a Runway job, use **Check status** to observe the existing generation. |
+| **Rerank**, **Moderation**, **Decisions** | Query and documents for rerank, text for moderation, and typed questions for Decisions. |
+| **More → Workspace** | Compare, Prompt variants, Realtime and Compliance when their feature and access requirements are met. |
 
-**Get code** shows the current request in curl, Python and TypeScript, with the OpenAI SDK pointed at the gateway (Decisions use plain HTTP: `requests` in Python, `fetch` in TypeScript), including every request parameter you set. The key you typed never goes into the code: the example reads `GATEWAY_KEY` from the environment.
+**Code** shows a bearer-key example for the selected endpoint. Image edits, A2A, MCP tool calls and Gemini Interactions show curl. The message dialects also offer Python and JavaScript. The key you typed never goes into the code: the example reads `GATEWAY_KEY` from the environment.
 
 Each response shows the request ID, trace ID, reported model, browser time and tokens. Use the request ID in **Request logs** to investigate.
 
 ### Send with your console session
 
-With `playground` and `evaluation_tracing` on, **Send with: My console session** runs each request as you in the team you choose, through `POST /api/v1/admin/playground/<v1|v1beta>/<route>` with the session cookie and CSRF token, never a key.
+Open **Playground**, select the team that should own the request, then choose an endpoint and target. The default request uses your signed-in session in Community and Enterprise. The selected endpoint determines which parameters are available. To run the same request under a particular virtual key's policy, choose **More → Test with a specific key**.
 
-The team's models, policy, limits and budgets apply, and the request is billed to that team and its organization. It is logged, counted, timed and costed like any other request, with origin `playground` ([how it works](/docs/features/evaluation-tracing/#the-session-playground)).
+The Community `playground` flag and the `playground:use` permission allow session inference. The console sends the session cookie, CSRF token and the selected team to the public route under `/api/v1/admin/playground`. `GET /api/v1/admin/playground/catalog` lists the authorized teams, callable aliases, A2A agents and MCP servers. `GET` and `POST /api/v1/admin/playground/{version}/{route}` forward the selected endpoint's request, such as `v1/chat/completions`, as the chosen team. Agent-card, tool-list and interaction reads also send CSRF because they can reach an upstream.
 
-| Role | Teams it can send as |
+The chosen team's model policy, limits and budgets apply. The gateway records the call and bills it to the team and its organization. With Enterprise [evaluation tracing](/docs/features/evaluation-tracing/#the-session-playground), the call gets origin `playground`. With the flag off, it is recorded as ordinary team traffic.
+
+With team policy enforcement on, an active team needs a policy that grants at least one scope. The catalog and session inference return `403 team_policy_required` for a missing policy or one with no scopes. The catalog includes the selected `team` and the authorized `teams` in that response so you can switch teams.
+
+In Playground and Home's **Test request**, select **Create team** if you have no active team and can manage teams. If your selected team has no access policy, **Edit access policy** opens its editor when your session can manage team policies. To list models and send Chat requests, allow an active alias and grant `route:models` and `route:chat`. See [Teams and team policy](/docs/features/access-control/#teams-and-team-policy).
+
+| Session role | Teams it can send as |
 | --- | --- |
-| member | one of their teams |
-| organization admin | any team of its organization |
-| global administrator | any team |
-| viewer, team viewer | none: they use a typed key |
+| Member or operator | Its own active teams |
+| Organization administrator | Active teams in its organization |
+| Global administrator without a custom role | Any active team |
+| Viewer or team viewer | Uses the advanced test with a specific key |
 
-| Works with the session | Still needs a typed key (and says so) |
-| --- | --- |
-| Chat, Compare, the dialects, the media tabs and Decisions | Realtime, prompts, MCP tools and code mode, and vector-store context |
-
-**Typed key** keeps the behaviour above: its requests are the application's (origin `app`).
+Session calls cover chat, comparison, media, Decisions, A2A, MCP direct calls and Gemini Interactions. Realtime, key-bound prompts and vector-store context use the advanced specific-key test. Requests sent with a specific key keep origin `app`.
 
 A traffic capture or an item under review in [evals](/docs/features/evals/) opens in the Playground with the system prompt, the history and the last question, ready to resend.
+
+## Edit images, message agents and call tools
+
+- **Image edits** sends multipart files to `/v1/images/edits`. The displayed limit applies to the whole request, including form fields and the mask. The default is 8 MiB and an alias can override it. Download inline images from the result or open provider-hosted images to save them. Edits use the alias's gateway image valuation, including its estimate basis when applicable. [Image generation and editing](/docs/features/image-generation/)
+- **A2A** sends JSON-RPC to `/a2a/{agent_id}`. The card determines the protocol version and whether to use streaming. The team needs `agents:invoke` and the agent must allow that team. [A2A agents](/docs/features/a2a-agents/)
+- **MCP tool call** uses the gateway's MCP execution endpoints for upstream `tools/list` and `tools/call`. Fill required fields and enter JSON for nested input. For a personal credential, open **MCP connections**, connect or store your credential for that server, then return and list tools again. Each explicit call runs once. The MCP execution trail records it when `mcp_execution_audit` is enabled. [MCP execution](/docs/features/mcp-execution/)
+- **Gemini Interactions** sends text to `/v1beta/interactions`. Use a returned interaction ID to continue with the same team and caller. On a single-target alias that can store interactions, select **Run in background** and use **Get interaction** or **Cancel interaction**. Guardrails and quotas can restrict background execution and continuation. [Gemini Interactions](/docs/features/file-inputs/)
+
+## Agent builder
+
+1. Select an active team in **Playground → Agent builder**. If prompted, enable the existing System prompt, Prompt registry, Prompt management and Model editor flags in **Settings & sources**.
+2. Enter a name, a static system prompt and a callable Chat base alias with concrete targets. Under **MCP tools**, choose up to eight authorized servers to offer tools from in Chat tests. **Save agent** creates a prompt revision, publishes it and creates a new Chat alias bound to that team's revision. If a step fails, **Resume save** continues the draft. Find saved objects in **Prompts** and **Model catalog**.
+3. **Test in Chat** opens the saved alias. The alias keeps the server selection in `models[].system_prompt.playground_mcp_servers`. The list defaults to empty, can be staged in YAML or saved at runtime with the model API, and grants no access. The session can explicitly run tool calls only on servers it can still use. **Batch test in Compliance** sends selected dataset prompts to the alias with its configured guardrails, at normal inference cost.
+4. **Connect · Create key** requires managed-key permission. Copy the newly issued key once, set it as `GATEWAY_KEY`, and use the curl example. The key is scoped to Chat and the new alias. The selected team's policy and budget still apply.
 
 ## Stream
 
@@ -424,7 +461,7 @@ Every stream also reads the gateway's in-band cost (`gateway_cost_usd`) when the
 
 ## Realtime and voice
 
-With `playground_realtime`, the **Realtime** tab appears when `realtime` and `realtime_client_secrets` are on and an enabled alias declares the `realtime` capability; only those aliases are listed.
+With `playground_realtime`, **Realtime** appears under **More → Workspace** when `realtime` and `realtime_client_secrets` are on and an enabled alias declares the `realtime` capability; only those aliases are listed.
 
 1. Choose the **Realtime alias**, optional **Instructions**, and the **Answer**: text, or spoken with a voice.
 2. **Connect** mints a token with your key, `POST /v1/realtime/client_secrets` with `{"expires_after": {"anchor": "created_at", "seconds": 600}, "session": {"type": "realtime", "model": "<alias>"}}`, and opens `wss://<gateway>/v1/realtime?model=<alias>` with the subprotocols `realtime` and `openai-insecure-api-key.<token>`. The key itself never reaches the WebSocket; the token works only for that alias, for 10 minutes, and the tab closes the session when it expires. See [realtime](/docs/features/realtime/#browser-ephemeral-gateway-tokens).
@@ -587,7 +624,7 @@ With `playground_stream_content`:
 
 ## Decisions
 
-With `playground_decisions`, the **Decisions** tab lists only enabled aliases that declare a decision capability and whose route flag is on:
+With `playground_decisions`, **Type** offers the decision capabilities of the chosen provider whose routes are enabled:
 
 | Capability | Route called | Image input in this tab |
 | --- | --- | --- |
@@ -595,14 +632,14 @@ With `playground_decisions`, the **Decisions** tab lists only enabled aliases th
 | `gemini_decisions` (Gemini Decisions) | `POST /v1beta/decisions` | PNG, JPEG or WebP, sent as an `image` content block |
 | `decisions` (OpenAI Decisions) | `POST /v1/decisions` | Text only (images with `playground_decision_media`) |
 
-1. Choose the **Decision alias** and write the **Shared input** (up to 8,000 characters). Attach one image (up to 512 KiB) where the table allows it.
+1. Choose the decision **Type** and **Model** and write the **Shared input** (up to 8,000 characters). Attach one image (up to 512 KiB) where the table allows it.
 2. Add up to 16 questions. Each has a **Name** (1-64 letters, digits, `_` or `-`, unique), a **Type** and **Instructions** (up to 2,000 characters):
    - **Yes / no**: `noul` (System One, Gemini) or `predicate` (OpenAI).
    - **Choice**: 2 to 32 options, one per line, up to 128 characters each.
    - **Score**: 2 to 10 levels from lowest to highest, one per line.
 3. Click **Decide**.
 
-The request is built in the alias's native format and goes to its own route with your key. The tab does not translate between formats, and the gateway's [decision](/docs/features/decisions/) validation, translation, budgets and valuation apply as usual.
+The request is built in the alias's native format and goes to its own route with your session or specific key. The tab does not translate between formats, and the gateway's [decision](/docs/features/decisions/) validation, translation, budgets and valuation apply as usual.
 
 Each answer shows, as the provider reported them:
 

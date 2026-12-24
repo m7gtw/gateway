@@ -145,7 +145,7 @@ func TestTimeoutKindPostgresAllPersistenceProfiles(t *testing.T) {
 		case "valued":
 			err = db.RecordValuedUsage(ctx, id, e, store.EvaluateUsage(e, valuationRate(), ""))
 		case "durable":
-			if err = db.BeginDurableUsage(ctx, id, e); err == nil {
+			if err = db.BeginDurableUsage(ctx, id, e, nil); err == nil {
 				err = db.FinalizeDurableUsage(ctx, id, e, nil, false)
 			}
 		}

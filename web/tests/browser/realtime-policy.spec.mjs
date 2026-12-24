@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 async function open(
   page,
@@ -140,6 +140,7 @@ async function open(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Gateway");
   if (width < 768) {
     await expect(nav).toHaveAttribute("aria-expanded", "false");
     await expect

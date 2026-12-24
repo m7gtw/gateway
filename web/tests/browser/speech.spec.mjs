@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold, openModelFold } from "./fixtures.mjs";
 
 // The alias editor's Speech settings: delivery, the buffer limit and
 // the declared voices are saved with the rest of the model, appear only on
@@ -53,10 +54,11 @@ async function openEditor(
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Request and streaming",
+  );
   return writes;
 }
 
@@ -67,7 +69,9 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1000 });
     const writes = await openEditor(page);
     const field = page.getByRole("group", { name: "Speech", exact: true });
-    await expect(field.getByText("Speech buffer mode enabled")).toBeVisible();
+    await expect(
+      field.getByRole("combobox", { name: "Delivery", exact: true }),
+    ).toBeVisible();
     const delivery = field.getByLabel("Delivery");
     await expect(delivery).toHaveValue("stream");
     await expect(field.getByLabel("Largest clip, MiB")).toHaveCount(0);
@@ -148,6 +152,7 @@ test("a stored choice stays visible with its flags off, and a chat alias has no 
 
 test("a chat alias has no speech settings", async ({ page }) => {
   await openEditor(page, { capabilities: ["chat"] });
+  await openModelFold(page, "Context and inputs");
   await expect(page.getByLabel("Request body limit")).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Speech", exact: true }),

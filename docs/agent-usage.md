@@ -2,7 +2,9 @@
 
 The Agent usage page shows the agents that call models through the gateway: how much each is used, how fast it answers, what it costs and how often it fails, and how its versions differ. It reads the request spans the [span store](traces.md) already keeps; there is no agent SDK to install.
 
-## Turn it on
+## Enable agent identification
+
+The shipped profile opens Agent usage and collects spans. To populate the page with client-declared agents, enable agent sessions and session tracking and send the headers below. Session tracking validates every supplied session ID.
 
 ```yaml
 features:
@@ -21,7 +23,7 @@ features:
 | --- | --- |
 | What it does | The Agent usage page: the agents that use the gateway, their usage over time, latency, cost, error rate and versions, and a comparison of two versions |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Observability → Agent usage** and the `GET /api/v1/admin/agent-usage` routes answer ([API](#api)); request spans record each agent's version and its keyed digests, and the version catalogue `gateway_agent_versions` is written |
 | When off | The routes answer `404 feature_disabled` and no version is recorded; the catalogue stays |
 | Requires | `trace_explorer`; `agent_sessions` to read declared agents. A tenant read: with `feature_plan_entitlements` the team's plan must include it |

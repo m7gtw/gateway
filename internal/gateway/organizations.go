@@ -267,14 +267,10 @@ func restrictKeyToOrganization(k *config.Key, ceiling []string) *config.Key {
 
 // recordedOrganization is the organization a row written outside the
 // request path (an experiment run, an evaluation result, a judge run's
-// span, a replay link) records for its team: the team's organization with
-// organizations on, and none with the flag off. That is what the request
-// path writes on a request log row and its spans, so every recorded row of
-// a team says the same thing: turning the flag on later and moving the
-// team treats its earlier runs, results and requests alike (none of them
-// names an organization, so all of them stay with the team).
+// span, a replay link) records for its team. Like request logs and spans,
+// these rows retain the tenant that owned them when they were written.
 func (s *Server) recordedOrganization(ctx context.Context, team string) (string, error) {
-	if s.store == nil || team == "" || !s.config.Load().Features["organizations"] {
+	if s.store == nil || team == "" {
 		return "", nil
 	}
 	return s.store.TeamOrganization(ctx, team)

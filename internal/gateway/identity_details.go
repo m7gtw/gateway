@@ -215,7 +215,7 @@ func (s *Server) identityDetailLimits(ctx context.Context, c *config.Config, per
 		out.State = "unavailable"
 		out.RPMState = "unavailable"
 		out.QuotasState = "unavailable"
-		out.Note = "Console user identity is not an inference quota account binding."
+		out.Note = "User quotas follow managed keys owned by the user."
 		return nil
 	}
 	if scope != nil {

@@ -17,9 +17,11 @@ const JourneyEventLimit = 20
 // the record was never valued (legacy rows or valuation off).
 type JourneyEvent struct {
 	UsageEvent
-	ValuationState  string  `json:"valuation_state,omitempty"`
-	ValuationReason string  `json:"valuation_reason,omitempty"`
-	AmountUSD       *string `json:"amount_usd,omitempty"`
+	RequestLogDetails
+	ValuationState  string       `json:"valuation_state,omitempty"`
+	ValuationReason string       `json:"valuation_reason,omitempty"`
+	AmountUSD       *string      `json:"amount_usd,omitempty"`
+	Revaluation     *Revaluation `json:"revaluation,omitempty"`
 	// ChargeLines are the record's provider sends, read only when
 	// the caller asks for them (journey_attempt_lines).
 	ChargeLines   []ChargeLine `json:"-"`
@@ -48,7 +50,7 @@ type RequestJourneyRecords struct {
 	Related         []JourneyRelated `json:"related"`
 	RelatedTrunc    bool             `json:"related_truncated"`
 	// Reservations and Receipts of the request, only those of the
-	// same team and trace as an authorized record.
+	// same organization, team and trace as an authorized record.
 	Reservations []JourneyReservation `json:"reservations"`
 	Receipts     []JourneyReceipt     `json:"receipts"`
 }
@@ -89,10 +91,12 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `SELECT e.occurred_at,e.request_id,e.trace_id,e.principal,e.key_id,e.team,e.operation,e.model,e.provider,e.status,e.duration_ms,e.input_tokens,e.output_tokens,e.tags,coalesce(e.owner_kind,''),coalesce(e.owner_id,''),coalesce(e.end_user,''),e.ttfb_ms,coalesce(e.session_id,''),e.attempts,coalesce(e.timeout_kind,''),coalesce(e.requested_model,''),coalesce(e.service_tier,''),coalesce(e.error_code,''),coalesce(e.guardrail_blocked,''),coalesce(e.origin,''),coalesce(e.helper_kind,''),coalesce(e.parent_request_id,''),coalesce(e.batch_id,''),
+	rows, err := tx.Query(ctx, `SELECT e.occurred_at,e.request_id,e.trace_id,e.principal,e.key_id,e.team,e.operation,e.model,e.provider,e.status,e.duration_ms,e.input_tokens,e.output_tokens,e.tags,coalesce(e.owner_kind,''),coalesce(e.owner_id,''),coalesce(e.organization_id,''),coalesce(e.project_id,''),coalesce(e.key_created_by,''),coalesce(e.end_user,''),e.ttfb_ms,coalesce(e.session_id,''),e.attempts,coalesce(e.timeout_kind,''),coalesce(e.requested_model,''),coalesce(e.service_tier,''),coalesce(e.error_code,''),coalesce(e.guardrail_blocked,''),coalesce(e.origin,''),coalesce(e.helper_kind,''),coalesce(e.parent_request_id,''),coalesce(e.batch_id,''),
 		coalesce(e.cache_kind,''),e.avoided_input_tokens,e.avoided_output_tokens,e.cached_input_tokens,coalesce(e.auto_route,''),coalesce(e.auto_route_baseline,''),coalesce(e.auto_route_choice,''),coalesce(e.auto_route_reason,''),coalesce(e.auto_route_transition,''),
-		coalesce(v.state,''),coalesce(v.reason,''),v.amount_usd::text,e.id,e.tag_sources,e.cache_saving
+		coalesce(v.state,''),coalesce(v.reason,''),v.amount_usd::text,e.id,e.tag_sources,e.cache_saving,v.revaluation,v.basis,
+		coalesce(v.rate_snapshot_id,''),coalesce(v.revaluation->>'original_rate_snapshot_id',''),coalesce(rate.body->>'confidence','')
 		FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id
+		LEFT JOIN gateway_usage_rate_snapshots rate ON rate.id=v.rate_snapshot_id
 		WHERE e.request_id=$1 AND `+journeyTeamScope+`
 		ORDER BY e.occurred_at DESC,e.id DESC LIMIT $3`, requestID, teams, JourneyEventLimit+1)
 	if err != nil {
@@ -100,10 +104,12 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 	}
 	for rows.Next() {
 		var j JourneyEvent
+		var valuation RequestLogValuation
 		e := &j.UsageEvent
-		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID,
+		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.Organization, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID,
 			&e.CacheKind, &e.AvoidedInputTokens, &e.AvoidedOutputTokens, &e.CachedInputTokens, &e.AutoRoute, &e.AutoRouteBaseline, &e.AutoRouteChoice, &e.AutoRouteReason, &e.AutoRouteTransition,
-			&j.ValuationState, &j.ValuationReason, &j.AmountUSD, &j.usageID, &j.tagSourcesRaw, &e.CacheSaving); err != nil {
+			&j.ValuationState, &j.ValuationReason, &j.AmountUSD, &j.usageID, &j.tagSourcesRaw, &e.CacheSaving, &j.Revaluation, &valuation.Basis,
+			&valuation.RateSnapshotID, &valuation.OriginalRateSnapshotID, &valuation.PriceRule); err != nil {
 			rows.Close()
 			return out, err
 		}
@@ -113,6 +119,11 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 		}
 		if len(j.tagSourcesRaw) > 0 {
 			_ = json.Unmarshal(j.tagSourcesRaw, &j.TagSources)
+		}
+		if j.ValuationState != "" {
+			valuation.State, valuation.Reason, valuation.AmountUSD = j.ValuationState, j.ValuationReason, j.AmountUSD
+			valuation.Revalued = j.Revaluation != nil
+			j.Valuation = &valuation
 		}
 		out.Events = append(out.Events, j)
 	}
@@ -154,14 +165,21 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 			return out, err
 		}
 	}
-	// The request's reservations and receipt, of the teams and traces of
-	// the records the reader may see.
-	teamsOf, tracesOf := make([]string, len(out.Events)), make([]string, len(out.Events))
+	// Match the organization, team and trace together from an authorized
+	// record. EXISTS keeps each result unique even when events share a tuple.
+	teamsOf := make([]string, len(out.Events))
+	tracesOf := make([]string, len(out.Events))
+	orgsOf := make([]string, len(out.Events))
 	for i, e := range out.Events {
-		teamsOf[i], tracesOf[i] = e.Team, e.TraceID
+		teamsOf[i], tracesOf[i], orgsOf[i] = e.Team, e.TraceID, e.Organization
 	}
 	res, err := tx.Query(ctx, `SELECT q.id,q.state,(q.reserved_units::numeric/1e12)::text,CASE WHEN q.actual_units IS NULL THEN NULL ELSE (q.actual_units::numeric/1e12)::text END,coalesce(q.backfill,false),q.created_at,q.settled_at
-		FROM gateway_quota_reservations q WHERE q.request_id=$1 AND (q.team_id,q.trace_id) IN (SELECT * FROM unnest($2::text[],$3::text[])) ORDER BY q.created_at LIMIT $4`, requestID, teamsOf, tracesOf, JourneyEventLimit)
+		FROM gateway_quota_reservations q
+		WHERE q.request_id=$1 AND EXISTS (
+			SELECT 1 FROM unnest($2::text[],$3::text[],$4::text[]) AS authorized(team_id,trace_id,organization_id)
+			WHERE q.team_id=authorized.team_id AND q.trace_id=authorized.trace_id AND coalesce(q.organization_id,'')=authorized.organization_id
+		)
+		ORDER BY q.created_at LIMIT $5`, requestID, teamsOf, tracesOf, orgsOf, JourneyEventLimit)
 	if err != nil {
 		return out, err
 	}
@@ -178,7 +196,11 @@ func (s *Store) RequestJourney(ctx context.Context, requestID string, teams []st
 		return out, err
 	}
 	rec, err := tx.Query(ctx, `SELECT d.state,d.reason,d.accepted_at,d.finalized_at FROM gateway_durable_usage d
-		WHERE d.request_id=$1 AND (d.team,d.trace_id) IN (SELECT * FROM unnest($2::text[],$3::text[])) ORDER BY d.accepted_at LIMIT $4`, requestID, teamsOf, tracesOf, JourneyEventLimit)
+		WHERE d.request_id=$1 AND EXISTS (
+			SELECT 1 FROM unnest($2::text[],$3::text[],$4::text[]) AS authorized(team_id,trace_id,organization_id)
+			WHERE d.team=authorized.team_id AND d.trace_id=authorized.trace_id AND coalesce(d.organization_id,'')=authorized.organization_id
+		)
+		ORDER BY d.accepted_at LIMIT $5`, requestID, teamsOf, tracesOf, orgsOf, JourneyEventLimit)
 	if err != nil {
 		return out, err
 	}

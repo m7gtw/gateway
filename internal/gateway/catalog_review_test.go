@@ -75,9 +75,9 @@ func TestCatalogReviewDraftApprovalAndArchivePostgres(t *testing.T) {
 	ctx := context.Background()
 	setModelsDev(s, `{"input":0.5,"output":1.5}`, true)
 
-	// Imported but unapproved: the catalog's own rate does not apply.
-	if p := priceOf(t, s, "chat-a", time.Now()); p.Status != "unknown" || p.Reason != "price_not_approved" || p.InputPerMillion != "" {
-		t.Fatalf("unapproved price applied: %+v", p)
+	// Published pricing applies before the first archive decision.
+	if p := priceOf(t, s, "chat-a", time.Now()); p.Status != "available" || p.Source != "modelsdev" || p.InputPerMillion != "0.5" {
+		t.Fatalf("published price missing: %+v", p)
 	}
 	if got := adminProviderRequest(s, "POST", "/api/v1/admin/catalog/drafts", cookie, "wrong", `{"source":"modelsdev"}`); got.Code != 403 {
 		t.Fatalf("CSRF %d", got.Code)
@@ -98,8 +98,8 @@ func TestCatalogReviewDraftApprovalAndArchivePostgres(t *testing.T) {
 		t.Fatalf("first draft %+v", first)
 	}
 	// Creating the draft changed nothing.
-	if p := priceOf(t, s, "chat-a", time.Now()); p.Status != "unknown" {
-		t.Fatalf("draft applied a price: %+v", p)
+	if p := priceOf(t, s, "chat-a", time.Now()); p.Source != "modelsdev" || p.InputPerMillion != "0.5" {
+		t.Fatalf("draft replaced the published rate: %+v", p)
 	}
 	decide := func(id, body string) (int, string) {
 		got := adminProviderRequest(s, "POST", "/api/v1/admin/catalog/drafts/"+id+"/decisions", cookie, csrf, body)
@@ -127,7 +127,7 @@ func TestCatalogReviewDraftApprovalAndArchivePostgres(t *testing.T) {
 	if err := replica.RefreshControl(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := replica.config.Load().ApprovedCatalogPrice("oa", "gpt-test", time.Now()); !ok {
+	if row, ok := replica.config.Load().CatalogApprovalAt("price", "oa", "gpt-test", time.Now()); !ok || row.Kind != "price" {
 		t.Fatal("replica misses the approved price")
 	}
 
@@ -135,7 +135,7 @@ func TestCatalogReviewDraftApprovalAndArchivePostgres(t *testing.T) {
 	setModelsDev(s, `{"input":0.6,"output":1.5}`, true)
 	older := createDraft(t, s, cookie, csrf, "modelsdev")
 	newer := createDraft(t, s, cookie, csrf, "modelsdev")
-	if older.Items[0].Change != "changed" || older.Items[0].PreviousInput != "0.5" || newer.Items[0].InputPerMillion != "0.6" {
+	if len(older.Items) != 1 || len(newer.Items) != 1 || older.Items[0].Change != "changed" || older.Items[0].PreviousInput != "0.5" || newer.Items[0].InputPerMillion != "0.6" {
 		t.Fatalf("changed drafts %+v %+v", older.Items, newer.Items)
 	}
 	if code, body := decide(older.ID, `{"approve_all":true}`); code != 409 || !strings.Contains(body, "draft_closed") {
@@ -230,8 +230,8 @@ func TestCatalogReviewDraftApprovalAndArchivePostgres(t *testing.T) {
 func TestCatalogReviewWildcardModelsPostgres(t *testing.T) {
 	s, _, _, db, _ := catalogReviewFixture(t)
 	ctx := context.Background()
-	if _, ok := s.config.Load().ResolveModel("oa/new-model"); ok {
-		t.Fatal("unapproved model routable through the wildcard")
+	if _, ok := s.config.Load().ResolveModel("oa/new-model"); !ok {
+		t.Fatal("an empty review archive blocked the declared wildcard")
 	}
 	if _, ok := s.config.Load().ResolveModel("chat-a"); !ok {
 		t.Fatal("declared alias needs no approval")
@@ -250,8 +250,11 @@ func TestCatalogReviewWildcardModelsPostgres(t *testing.T) {
 	if err := s.RefreshControl(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := s.config.Load().ResolveModel("oa/new-model"); !ok || m.Targets[0].Model != "new-model" {
+	if m, ok := s.config.Load().ResolveModel("oa/new-model"); !ok || m == nil || len(m.Targets) != 1 || m.Targets[0].Model != "new-model" {
 		t.Fatal("approved model not routable")
+	}
+	if _, ok := s.config.Load().ResolveModel("oa/other"); ok {
+		t.Fatal("unapproved model routable after model review began")
 	}
 	// A gateway clock behind the database's must not delay an approval the
 	// database already applied (it did, for the length of the skew).
@@ -279,6 +282,7 @@ func TestCatalogReviewWildcardModelsPostgres(t *testing.T) {
 
 func TestCatalogReviewAuthorizationAndFlag(t *testing.T) {
 	s, cookie := adminFixture(t)
+	s.config.Load().Features["catalog_review"] = false
 	if got := adminGet(s, "/api/v1/admin/catalog/drafts", cookie); got.Code != 404 {
 		t.Fatalf("flag off %d", got.Code)
 	}

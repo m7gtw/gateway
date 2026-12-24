@@ -63,6 +63,7 @@ test("binding a SCIM group to a team is an explicit console decision", async ({
   page,
 }) => {
   const writes = await open(page);
+  await page.locator("summary").filter({ hasText: "SCIM groups" }).click();
   const panel = page.getByRole("region", { name: "SCIM groups" });
   await expect(panel).toContainText("2 from the identity provider");
   await expect(panel).toContainText("2 members · IdP okta-eng");

@@ -41,7 +41,7 @@ func TestValuationStreamsCheckEveryEventLikeAnAnswer(t *testing.T) {
 		if v.reason != tc.reason {
 			t.Errorf("%s: reason %q, want %q", name, v.reason, tc.reason)
 		}
-		if tc.reason == "" && (result.Status != "reported" || *result.InputTokens != 40 || *result.OutputTokens != 12) {
+		if tc.reason == "" && (result.Status != "reported" || result.InputTokens == nil || result.OutputTokens == nil || *result.InputTokens != 40 || *result.OutputTokens != 12) {
 			t.Errorf("%s: %+v", name, result)
 		}
 		// The measurement splits the cache read out of the prompt; the
@@ -62,18 +62,19 @@ func TestValuationStreamsCheckEveryEventLikeAnAnswer(t *testing.T) {
 		t.Fatalf("gemini running count reported: %+v", result)
 	}
 	final := sseEvent("", `{"modelVersion":"m","candidates":[{"content":{"role":"model","parts":[{"text":"lo"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":2,"totalTokenCount":12}}`)
-	if result := copyStreamWithUsage(context.Background(), httptest.NewRecorder(), strings.NewReader(early+final), "generate_content", nil); result.Status != "reported" || *result.OutputTokens != 2 {
+	if result := copyStreamWithUsage(context.Background(), httptest.NewRecorder(), strings.NewReader(early+final), "generate_content", nil); result.Status != "reported" || result.OutputTokens == nil || *result.OutputTokens != 2 {
 		t.Fatalf("gemini final usage: %+v", result)
 	}
-	// A cut stream reports no counters, so the event stays unknown with
-	// usage_unreported even though no event left the profile.
-	v := &valuationAttempt{rate: &store.RateSnapshot{ModelID: "m", Unit: "per_million_text_tokens"}}
+	// A cut stream reports no counters. The valuation uses the text
+	// available on the request path and states its basis.
+	v := &valuationAttempt{model: "m", inputPayload: []byte(`{"messages":[{"content":"hello"}]}`),
+		rate: &store.RateSnapshot{ModelID: "m", Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"}}
 	cut := stream("m", plain)
 	result := copyStreamWithUsage(context.Background(), httptest.NewRecorder(), strings.NewReader(cut[:len(cut)/2]), "chat", v)
 	if result.Status == "reported" || result.InputTokens != nil {
 		t.Fatalf("cut stream reported counters: %+v", result)
 	}
-	if got := store.EvaluateUsage(store.UsageEvent{Status: 200}, v.rate, v.reason); got.State != "unknown" {
-		t.Fatalf("cut stream valued: %+v", got)
+	if got := v.evaluate(store.UsageEvent{Status: 200}, v.rate, v.reason); got.State != "estimated" || got.AmountUSD == nil || len(got.Basis) == 0 {
+		t.Fatalf("cut stream valuation: %+v", got)
 	}
 }

@@ -45,6 +45,7 @@ func TestEvalsCompareAndAnalyticsPostgres(t *testing.T) {
 		config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}},
 		config.Model{ID: "bad", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "bad-model"}}},
 		config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}})
+	addTestTextPrices(c, "a", "good-model", "bad-model", "judge-model")
 	if got := adminGet(s, "/api/v1/admin/evals/evaluator-templates", admin); got.Code != 404 {
 		t.Fatal("templates with the flag off", got.Code)
 	}

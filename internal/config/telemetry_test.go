@@ -106,10 +106,11 @@ func TestTelemetryDisabledUncapturedAndInvalidActiveSelection(t *testing.T) {
 }
 
 func TestTelemetryYAMLAndShippedDefaults(t *testing.T) {
+	shippedEnvironment(t)
 	t.Setenv("TEST_TELEMETRY_PROVIDER", "synthetic")
 	base := `version: 1
 features: {otlp_logs: false, otlp_traces: false}
-keys: [{id: local, kind: virtual, principal: app, sha256: "` + strings.Repeat("c", 64) + `", allowed_models: [public]}]
+keys: [{id: local, kind: virtual, team: platform, principal: app, sha256: "` + strings.Repeat("c", 64) + `", allowed_models: [public]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: TEST_TELEMETRY_PROVIDER}]
 models: [{id: public, targets: [{provider: provider, model: exact-model}]}]
 `
@@ -137,9 +138,10 @@ models: [{id: public, targets: [{provider: provider, model: exact-model}]}]
 		Telemetry Telemetry       `yaml:"telemetry"`
 		Features  map[string]bool `yaml:"features"`
 	}
-	// Export is off by default: the gateway never needs a
-	// collector; the endpoints keep their defaults for when a flag is turned on.
-	if yaml.Unmarshal(raw, &shipped) != nil || shipped.Features["otlp_logs"] || shipped.Features["otlp_traces"] || shipped.Features["otlp_metrics"] || shipped.Telemetry.OTLP.LogsEndpoint != DefaultOTLPLogsEndpoint || shipped.Telemetry.OTLP.TracesEndpoint != DefaultOTLPTracesEndpoint {
+	// All signals are requested, and none has a receiver in the shipped YAML.
+	if yaml.Unmarshal(raw, &shipped) != nil ||
+		!shipped.Features["otlp_logs"] || !shipped.Features["otlp_traces"] || !shipped.Features["otlp_metrics"] ||
+		shipped.Telemetry.OTLP.LogsEndpoint != "" || shipped.Telemetry.OTLP.TracesEndpoint != "" || shipped.Telemetry.OTLP.MetricsEndpoint != "" {
 		t.Fatal("base image telemetry defaults drifted")
 	}
 }

@@ -16,7 +16,7 @@ Every call of both sides is an ordinary gateway request: routed, budgeted, price
 | --- | --- |
 | What it does | Experiments whose dataset items are scenarios, each played as one conversation between a simulated user and the agent under test |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/evals/runs` accepts `simulation`; each item of the run is one conversation, one session of the request log, judged as a whole |
 | When off | A run with `simulation` is refused with `400 invalid_request`; nothing is called |
 | Requires | `experiment_traces` and `session_tracking`; `remote_experiments` when the agent under test is your endpoint. A tenant resource with a plan right of the same name: with `feature_plan_entitlements` on, a team simulates only when its plan includes `agent_simulation` and `experiment_traces` |

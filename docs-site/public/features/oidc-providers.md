@@ -38,7 +38,7 @@ Management can stage a declared provider while named runtime is off. Flags enabl
 | --- | --- |
 | What it does | Named OIDC providers with isolated trusted identity bindings |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | each enabled entry of `admin.oidc_providers` with a valid explicit local-user link gets its own button on the login screen and its own `/api/v1/admin/auth/oidc/<id>/start` and callback routes |
 | When off | named providers are not listed by `GET /api/v1/admin/auth/providers`, and their start route answers `404 not_found` ("Named OIDC provider is unavailable"); the legacy `admin.oidc` profile and SAML are unchanged; turning it off and on again does not revive old flows or sessions |
 | Requires | `oidc_login`, `ui` and `console_users` (startup error `oidc_providers requires oidc_login, ui and console_users`), the session signing key, PostgreSQL and each client's secret |
@@ -55,7 +55,7 @@ features:
 | --- | --- |
 | What it does | Manage boot-admitted named OIDC policies |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | a builtin global administrator can replace, revert and adopt the mutable access policy of each named provider from **Console users → Named OIDC providers** or the [API](#api-operations); trust keys stay boot-only |
 | When off | the catalog stays readable by a global administrator, but `PUT`, `DELETE` and adopt-base answer `404 feature_disabled` ("Named OIDC management is disabled"); the YAML policies keep applying |
 | Requires | `ui` and `console_users`, PostgreSQL (`503 storage_unavailable` without it) and the `oidc_providers:manage` authority of a global administrator; a non-admin gets `403 role_forbidden` |

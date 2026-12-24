@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/realcall"
 )
 
@@ -32,7 +33,7 @@ func TestRealBedrockTranslation(t *testing.T) {
 			for _, ingress := range []string{"chat", "messages", "responses", "generate_content"} {
 				p := config.Provider{ID: "up", Protocol: "bedrock", BaseURL: "https://bedrock-runtime." + region + ".amazonaws.com", CustomEndpoint: custom,
 					Auth: &config.ProviderAuth{Type: "aws_sigv4", Region: region, Credential: "process"}}
-				c := &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: sha256Hex(testToken), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
+				c := &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "test", Principal: "app", Kind: "service_account", SHA256: sha256Hex(testToken), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
 					Providers: []config.Provider{p}, Models: []config.Model{{ID: "m", Capabilities: []string{ingress}, Targets: []config.Target{{Provider: "up", Model: model}}}}}
 				c.Features[config.InferenceCapabilityFlags[ingress]] = true
 				if err := c.Validate(); err != nil {

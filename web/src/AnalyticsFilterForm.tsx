@@ -1,8 +1,10 @@
 import { FormerTeamOptions } from "./formerTeams";
 import { originOptions } from "./requestOrigin";
 import { UsageTagFields } from "./UsageTagFields";
-import type { Dispatch, SetStateAction } from "react";
-import { FilterPanel } from "./FilterPanel";
+import { useId, useState, type Dispatch, type SetStateAction } from "react";
+import { ChevronDown, X } from "lucide-react";
+import { Help } from "./Help";
+import { useTeamNames } from "./teamNames";
 import type { Config, Report } from "./api";
 import { featureAvailable } from "./featureAccess";
 import {
@@ -45,6 +47,16 @@ export function AnalyticsFilterForm({
   // organization at once: the team selector then opens with it.
   wholeOrganization?: boolean;
 }) {
+  const storageKey = "filters-open:Analytics filters";
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const bodyID = useId();
+  const teamNames = useTeamNames();
   const scoped = teamScoped(config);
   // A team the selector does not list: one that the organization's by-team
   // ranking names and the session no longer holds (deleted, or moved away
@@ -92,34 +104,78 @@ export function AnalyticsFilterForm({
     ].sort();
   };
   return (
-    <FilterPanel
+    <form
       className="analysis-filters"
-      label="Analytics filters"
-      active={filterCount}
-      onSubmit={() => apply()}
-      summary={
-        <>
-          {rangeOptions.find(([value]) => value === applied.range)?.[1] ??
-            "Custom range"}
-          {pending ? " · unapplied changes" : ""}
-        </>
-      }
+      data-records-filter
+      aria-label="Analytics filters"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply();
+        if (window.matchMedia("(max-width: 767px)").matches) setOpen(false);
+      }}
     >
-      <div className="analysis-filter-grid">
-        <label>
-          Time range
-          <select
-            aria-label="Time range"
-            value={draft.range}
-            onChange={(e) => set("range", e.target.value)}
-          >
-            {rangeOptions.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="analysis-filter-bar">
+        <select
+          aria-label="Time range"
+          value={draft.range}
+          onChange={(e) => {
+            set("range", e.target.value);
+            if (e.target.value === "custom") setOpen(true);
+          }}
+        >
+          {rangeOptions.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="identity-button analysis-filter-toggle"
+          aria-label={open ? "Hide filters" : "Show filters"}
+          aria-expanded={open}
+          aria-controls={bodyID}
+          onClick={() => {
+            setOpen(!open);
+            try {
+              localStorage.setItem(storageKey, open ? "0" : "1");
+            } catch {
+              // The controls remain usable without browser storage.
+            }
+          }}
+        >
+          Filters{" "}
+          {filterCount > 0 && (
+            <span className="filter-count">{filterCount}</span>
+          )}
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        <button type="submit" className="identity-button">
+          Apply analytics filters
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Reset analytics filters"
+          title="Reset analytics filters"
+          onClick={() => {
+            const next = { ...initial };
+            setDraft(next);
+            apply(next);
+          }}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+        <Help label="About analytics filters">
+          Exact filters, up to 90 days, in your local timezone.
+        </Help>
+        {pending && (
+          <span className="muted" role="status">
+            Unapplied changes
+          </span>
+        )}
+      </div>
+      <div id={bodyID} className="analysis-filter-grid" hidden={!open}>
         {draft.range === "custom" && (
           <>
             <label>
@@ -129,7 +185,7 @@ export function AnalyticsFilterForm({
                 type="datetime-local"
                 value={draft.from}
                 onChange={(e) => set("from", e.target.value)}
-                required
+                required={open}
               />
             </label>
             <label>
@@ -139,7 +195,7 @@ export function AnalyticsFilterForm({
                 type="datetime-local"
                 value={draft.to}
                 onChange={(e) => set("to", e.target.value)}
-                required
+                required={open}
               />
             </label>
           </>
@@ -212,7 +268,9 @@ export function AnalyticsFilterForm({
             >
               {wholeOrganization && <option value="">All teams</option>}
               {config.viewer_team_ids.map((id) => (
-                <option key={id}>{id}</option>
+                <option key={id} value={id} title={id}>
+                  {teamNames[id] || id}
+                </option>
               ))}
               <FormerTeamOptions config={config} />
               {unlisted && <option value={draft.team}>{draft.team}</option>}
@@ -250,28 +308,11 @@ export function AnalyticsFilterForm({
           onDimension={(value) => set("tag_dimension", value)}
         />
       </div>
-      <div className="analysis-filter-actions">
-        <span>Exact filters · up to 90 days · local timezone</span>
-        <button
-          type="button"
-          className="identity-button"
-          onClick={() => {
-            const next = { ...initial };
-            setDraft(next);
-            apply(next);
-          }}
-        >
-          Reset analytics filters
-        </button>
-        <button type="submit" className="identity-button primary">
-          Apply analytics filters
-        </button>
-      </div>
       {validation && (
         <p className="analysis-error" role="alert">
           {validation}
         </p>
       )}
-    </FilterPanel>
+    </form>
   );
 }

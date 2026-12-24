@@ -34,7 +34,7 @@ func (s *Server) catalogReviewRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/catalog/archive", s.catalogArchive)
 }
 
-// catalogReviewOn says imported catalog data needs approval.
+// catalogReviewOn reports whether reviewed catalog decisions apply.
 func catalogReviewOn(c *config.Config) bool {
 	return c.FeatureOn("catalog_review")
 }
@@ -455,18 +455,21 @@ func writeCatalogJSON(w http.ResponseWriter, status int, body any) {
 
 // approvedCatalogRate applies the archive to a resolved text price while
 // catalog_review is on: the approved rate replaces whatever the catalogs
-// voted, and without an approved rate the target is unknown (a manual
-// price may still fill it, as for any unknown target).
+// voted once a decision takes effect. A retirement removes that approval.
 func approvedCatalogRate(c *config.Config, item *resolvedPrice, now time.Time) {
-	if item.Status == "available" && item.Source == "provider_docs" {
-		// A documented free tier is compiled operator data, not an import.
+	row, ok := c.CatalogApprovalAt("price", item.ProviderID, item.ModelID, now)
+	if !ok {
 		return
 	}
 	item.ServiceTiers, item.unreadableTiers = nil, nil
-	item.Votes, item.Confidence, item.SourcesDisagree = nil, "", false
+	if !item.SourcesDisagree {
+		item.Votes = nil
+	}
+	item.Confidence = ""
+	item.CacheReadPerMillion, item.PriceWindow, item.Native = "", "", nil
+	item.ratePricing, item.alternateRatePricing = nil, nil
 	item.FetchedAt, item.Stale, item.EffectiveFrom = nil, false, ""
-	row, ok := c.ApprovedCatalogPrice(item.ProviderID, item.ModelID, now)
-	if !ok {
+	if row.Kind != "price" {
 		item.Status, item.Reason, item.Source, item.SourceURL = "unknown", "price_not_approved", "", ""
 		item.InputPerMillion, item.OutputPerMillion = "", ""
 		return

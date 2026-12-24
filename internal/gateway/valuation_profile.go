@@ -651,10 +651,24 @@ func markValuationResponse(state *usageState, payload []byte) {
 		state.valuation.reason = "response_profile_unavailable"
 		return
 	}
-	if object, ok := response.(map[string]any); ok && state.valuation.rate != nil {
+	if object, ok := response.(map[string]any); ok && (state.valuation.rate != nil || state.valuation.revalueEnabled) {
 		for _, field := range []string{"model", "modelVersion"} {
 			if actual, ok := object[field].(string); ok && actual != "" && !state.valuation.acceptModel(actual) {
-				state.valuation.reason = "response_model_mismatch"
+				attempt := state.valuation
+				attempt.reason = "response_model_mismatch"
+				// Parse the already bounded answer without its rejected rate.
+				// Keep the proof separate from the frozen attempt valuation.
+				if suffix, ok := strings.CutPrefix(actual, attempt.model); attempt.revalueEnabled && ok && valuationSnapshot.MatchString(suffix) {
+					proof := *attempt
+					proof.rate, proof.reason, proof.tokens = nil, "", nil
+					state.valuation = &proof
+					markValuationResponse(state, payload)
+					state.valuation = attempt
+					if proof.reason == "" && !proof.responseModelConflict {
+						attempt.revalueTokens = proof.tokens
+						attempt.cacheReadReported, attempt.cacheWriteReported = proof.cacheReadReported, proof.cacheWriteReported
+					}
+				}
 				return
 			}
 		}
@@ -733,9 +747,12 @@ func markValuationResponse(state *usageState, payload []byte) {
 		state.valuation.tokens = &tokens
 		state.valuation.proveMedia()
 	}
-	if state.valuation.reason == "" && state.valuation.rate != nil {
-		read, write := valuationCacheCounters(response)
-		if state.valuation.rate.CacheReadCounterRequired && !read || state.valuation.rate.CacheWriteCounterRequired && !write {
+	if state.valuation.reason == "" {
+		v := state.valuation
+		if v.revalueEnabled || v.rate != nil && (v.rate.CacheReadCounterRequired || v.rate.CacheWriteCounterRequired || v.rate.Confidence == higherOfDisagreeing) {
+			v.cacheReadReported, v.cacheWriteReported = valuationCacheCounters(response)
+		}
+		if v.rate != nil && (v.rate.CacheReadCounterRequired && !v.cacheReadReported || v.rate.CacheWriteCounterRequired && !v.cacheWriteReported) {
 			state.valuation.reason = "cache_usage_unreported"
 		}
 	}

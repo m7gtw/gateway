@@ -22,7 +22,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
-WORKFLOW = ROOT / ".github/workflows/release.yml"
+WORKFLOW = ROOT / ".github/workflows/deliver.yml"
 spec = importlib.util.spec_from_file_location("test_release_image", Path(__file__).with_name("test_release_image.py"))
 fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixtures)
@@ -125,7 +125,7 @@ class Guard(unittest.TestCase):
 class Workflow(unittest.TestCase):
     def test_push_step_takes_the_switch_visibility(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        steps = re.split(r"(?m)^      - ", text.split("\n  publish:\n", 1)[1])
+        steps = re.split(r"(?m)^      - ", text.split("\n  promote:\n", 1)[1])
         switch = next(step for step in steps if step.startswith("id: signing"))
         push = next(step for step in steps if step.startswith("name: Push the scanned index"))
         self.assertIn("REPOSITORY_VISIBILITY: ${{ steps.signing.outputs.visibility }}", push)
@@ -136,7 +136,7 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("visibility=public", otherwise)
         self.assertIn('echo "visibility=private"', otherwise)
         # The live read fails the step (bash -e) rather than defaulting.
-        self.assertIn('live=$(gh api "repos/$REPO" --jq .visibility)', switch)
+        self.assertIn('live=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)', switch)
         self.assertNotIn("|| true", switch)
 
 

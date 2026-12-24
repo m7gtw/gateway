@@ -219,7 +219,7 @@ async function openEvals(page, hash = "") {
       .getByRole("button", { name: "Evals", exact: true })
       .click();
   }
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
 }
 
 const pageOverflow = (page) =>
@@ -410,7 +410,7 @@ test("the comparison has chips, a score filter, deltas, request links, tokens an
   // Reload: the same comparison comes back, and asks the same question.
   const before = calls.length;
   await page.reload();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
   const again = page.getByLabel("Run comparison");
   await expect(again.getByLabel("Comparison baseline")).toHaveValue("run_01");
   await expect(again.getByLabel("Comparison filter")).toHaveValue("regressed");
@@ -589,7 +589,7 @@ for (const width of [1440, 390]) {
     await tools.getByLabel("Search experiments").fill("");
     await expect(tools.getByRole("status")).toHaveText("30 rows");
     await page.reload();
-    await expect(page.locator(".content h1")).toHaveText("Evals");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
     await expect(heads).toHaveText([
       "RUN",
       "DATASET",
@@ -737,22 +737,18 @@ for (const width of [1440, 390]) {
       await select(tab);
       const note = page.getByRole("note", { name: title });
       await expect(note).toBeVisible();
+      const help = note.getByRole("button", { name: /^About / });
+      await help.click();
       await expect(
         note.getByRole("link", { name: "Read the guide" }),
       ).toHaveAttribute("href", "/docs/features/evals/" + anchor);
-      // Body text, not a faint 11 px caption; inside the page.
-      const style = await note.evaluate((e) => {
-        const p = e.querySelectorAll("p")[1];
-        const r = e.getBoundingClientRect();
-        return {
-          size: parseFloat(getComputedStyle(p).fontSize),
-          words: p.textContent.split(" ").length,
-          right: r.right,
-        };
-      });
-      expect(style.size, title).toBeGreaterThanOrEqual(12);
-      expect(style.words, title).toBeGreaterThanOrEqual(15);
-      expect(style.right, title).toBeLessThanOrEqual(width);
+      const tooltip = note.getByRole("tooltip");
+      await expect(tooltip).toBeVisible();
+      expect(
+        await tooltip.evaluate((e) => e.getBoundingClientRect().right),
+        title,
+      ).toBeLessThanOrEqual(width);
+      await help.press("Escape");
       await shot(page, `empty-${tab.replace(" ", "-").toLowerCase()}-${width}`);
     }
     expect(await pageOverflow(page)).toBeLessThanOrEqual(0);

@@ -23,7 +23,7 @@ You turn on the flag and list the connectors in the YAML.
 | --- | --- |
 | What it does | Reads the Anthropic cost report or OpenAI organization costs with an administrative credential from the environment, imports only what changed and reconciles provider charges against gateway estimates per UTC day |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/quota-finance/connectors`, the synchronization route and the daily reconciliation answer, and the console shows **Provider cost connectors**; the provider is called only when an administrator synchronizes, never on a timer |
 | When off | Those routes answer `404 feature_disabled` ("Billing connectors are disabled") |
 | Requires | [`quota_finance`](/docs/features/quota-finance/#quota_finance-flag) (and so `quota_management`, `durable_usage` and PostgreSQL); otherwise validation refuses the configuration with `billing_connectors requires quota_finance`. The connector list itself is boot configuration |

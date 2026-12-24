@@ -120,6 +120,7 @@ func vertexServer(t *testing.T, upstream, capability, model string) *Server {
 	p := &c.Providers[0]
 	p.Protocol, p.APIKeyEnv, p.Auth = "gemini", "", &config.ProviderAuth{Type: "gcp_adc"}
 	c.Models[0].Targets[0].Model = model
+	addTestTextPrices(c, c.Providers[0].ID, model)
 	if capability != "" {
 		c.Models[0].Capabilities = []string{capability}
 	}

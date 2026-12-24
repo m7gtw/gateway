@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, navigateRail } from "./fixtures.mjs";
+import { playgroundCatalogFixture } from "./playground-helpers.mjs";
 import {
   auditLayout,
   auditViewports,
@@ -29,19 +30,62 @@ const theme = (page, choice) =>
     choice,
   );
 
-for (const state of ["refused", "loading"])
+// The summary an empty period gets from the analytics API, latencies included.
+const emptySummary = {
+  requests: 0,
+  success: 0,
+  errors: 0,
+  average_latency_ms: 0,
+  p95_latency_ms: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  token_reports: 0,
+  calls: 0,
+};
+const emptyCatalogFixtures = {
+  ...fixtures,
+  keys: [],
+  events: [],
+  report: {
+    ...Object.fromEntries(
+      Object.entries(fixtures.report).map(([key, value]) => [
+        key,
+        Array.isArray(value) ? [] : value,
+      ]),
+    ),
+    summary: emptySummary,
+    previous_summary: emptySummary,
+  },
+};
+
+for (const state of ["refused", "loading", "empty catalog"])
   for (const choice of ["dark", "light"])
     for (const { width, height } of auditViewports) {
+      // A fresh installation adds one desktop walk to the existing matrix.
+      const emptyCatalog = state === "empty catalog";
+      if (emptyCatalog && (width !== 1280 || choice !== "light")) continue;
       test(`every rail page and tab holds its layout and contrast, ${state} requests, ${choice} at ${width}px`, async ({
         page,
       }, testInfo) => {
         test.setTimeout(600_000);
         await page.setViewportSize({ width, height });
         await theme(page, choice);
-        await routeFixtures(page, fixtures, {
-          config: everything(fixtures),
-          pending: state === "loading",
-        });
+        const config = everything(fixtures);
+        if (emptyCatalog) {
+          config.providers = [];
+          config.models = [];
+          config.keys = [];
+        }
+        await routeFixtures(
+          page,
+          emptyCatalog ? emptyCatalogFixtures : fixtures,
+          { config, pending: state === "loading" },
+        );
+        if (emptyCatalog) {
+          await page.route("**/api/v1/admin/playground/catalog*", (route) =>
+            route.fulfill({ json: playgroundCatalogFixture(config) }),
+          );
+        }
         await page.goto("/ui/");
         await expect(page.locator(".content h1").first()).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute(
@@ -57,7 +101,8 @@ for (const state of ["refused", "loading"])
             : page.waitForLoadState("networkidle");
         const rail = page.locator(".sidebar nav");
         const labels = await rail
-          .locator(".nav-item")
+          .locator(".nav-item:not([aria-haspopup])")
+          .filter({ hasNotText: /^And more…$/ })
           .evaluateAll((items) => items.map((item) => item.textContent.trim()));
         // The fixtures' own flags alone show fifteen entries.
         expect(labels.length).toBeGreaterThan(25);
@@ -73,17 +118,58 @@ for (const state of ["refused", "loading"])
           await picture(page, testInfo, name);
         };
         for (const label of labels) {
-          if (width < 851)
-            await page.getByRole("button", { name: "Open navigation" }).click();
-          const entry = rail.getByRole("button", { name: label, exact: true });
-          await entry.click();
-          await expect(entry).toHaveAttribute("aria-current", "page");
+          await navigateRail(page, label);
           await drawn();
+          if (emptyCatalog) {
+            if (label === "Providers") {
+              await expect(
+                page.getByText("No providers configured"),
+              ).toBeVisible();
+              await expect(
+                page.getByRole("button", { name: "Add provider", exact: true }),
+              ).toBeVisible();
+            } else if (
+              ["Home", "Model catalog", "Playground"].includes(label)
+            ) {
+              await expect(
+                page.getByRole("link", { name: "Add a provider", exact: true }),
+              ).toHaveAttribute("href", "#/providers");
+              if (label === "Playground") {
+                await expect(
+                  page.locator(".playground-page > .playground-status"),
+                ).toContainText("No model aliases configured");
+                const { top, bottom } = await page.evaluate(() => {
+                  const chat = document
+                    .querySelector(".playground-chat")
+                    .getBoundingClientRect();
+                  const trace = document
+                    .querySelector(".playground-inspector")
+                    .getBoundingClientRect();
+                  return {
+                    top: Math.abs(chat.top - trace.top),
+                    bottom: Math.abs(chat.bottom - trace.bottom),
+                  };
+                });
+                expect(top).toBeLessThanOrEqual(2);
+                expect(bottom).toBeLessThanOrEqual(2);
+              }
+            }
+          }
           await audit(label);
           // Every tab of the page, and the tabs a tab reveals.
           await eachTab(page, (trail) => audit(`${label} / ${trail}`), drawn);
         }
-        expect(findings).toEqual({});
+        if (width < 851)
+          await page.getByRole("button", { name: "Open navigation" }).click();
+        await rail
+          .getByRole("button", { name: "And more…", exact: true })
+          .click();
+        await expect(
+          page.getByRole("dialog", { name: "And more…" }),
+        ).toBeVisible();
+        await audit("And more…");
+        await page.keyboard.press("Escape");
+        expect(findings, JSON.stringify(findings)).toEqual({});
         await page.unrouteAll({ behavior: "ignoreErrors" });
       });
     }
@@ -157,7 +243,9 @@ for (const choice of ["dark", "light"])
       await page.keyboard.press("Escape");
       // The request drawer.
       await page.goto("/ui/#/logs");
-      await expect(page.locator(".content h1")).toHaveText("Request logs");
+      await expect(page.locator(".content h1")).toHaveAccessibleName(
+        "Request logs",
+      );
       await page.locator("tbody tr").first().click();
       const drawer = page.locator(".drawer");
       await expect(drawer).toBeVisible();

@@ -1,5 +1,7 @@
 # Quickstart
 
+Feature flags default on in both editions during validation. Optional integrations with missing settings stay idle. In the console, **Settings & sources** shows the missing setting or Enterprise licence and links to its setup guide.
+
 <!-- Editors: CI runs this page with scripts/run-quickstart.py. The line right above each bash fence is a comment holding run: ID (it runs, in order) or no-run: REASON (shown only); `python3 scripts/run-quickstart.py check` lists problems. -->
 
 In about ten minutes you run m7gtw on your machine with Docker Compose and make a first call through it. You then sign in to the console, create a key for an app and find the API reference.
@@ -12,6 +14,10 @@ In about ten minutes you run m7gtw on your machine with Docker Compose and make 
 :::note[These commands are tested]
 Continuous integration runs every command on this page, in this order, whenever this page, the Compose files or the image's build files change, and before every version.
 :::
+
+Both editions enable the community price catalogs by default. Use [automatic pricing](/docs/features/automatic-pricing/) to see the published rates and the ceiling used for estimated costs.
+
+Before using a custom or offline upstream, add its [price book rate](/docs/features/pricing/) and give each YAML key a `team`.
 
 ## What you need
 
@@ -154,6 +160,8 @@ Two services start:
 
 No collector starts, and the gateway sends no telemetry until you turn it on ([send telemetry to your collector](/docs/features/observability/#send-telemetry-to-your-collector)). Logs go to stdout as JSON.
 
+To send signed lifecycle or budget events to your receiver, enable [event webhooks](/docs/features/alerting/#event-webhooks) and add an endpoint under **Settings → Webhooks**.
+
 `--wait` returns once the gateway's health check passes, which took about 40 seconds on the validation machine (the database migrations run on the first start). `--no-build` runs the image `GATEWAY_IMAGE` names, pulling it if it is not on the machine, and never builds one.
 
 **You should see:** Compose report the three containers of the `m7gtw` project as started, and the gateway as healthy, before the command returns with exit code 0.
@@ -176,6 +184,27 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/health/ready
 **If it fails:** `000` means nothing answers on that port (the gateway is not running, or you moved it with `GATEWAY_PORT`); `503` means the replica is shutting down. See [health checks](#health-checks).
 
 An optional analytics store (ClickHouse) for large deployments starts only when you add `--profile analytics-store` to the start command; you do not need it here ([analytics store](/docs/features/analytics-store/)).
+
+### Start with an empty model catalog
+
+To set up inference in the console, replace the four example lists in your gateway YAML with empty lists.
+
+```yaml
+providers: []
+models: []
+keys: []
+team_policies: []
+```
+
+Keep `features.ui`, `features.provider_catalog`, `features.provider_management` and `features.admin_model_editor` enabled. Supply the PostgreSQL URL, the console sign-in settings and the 32-byte provider encryption key from step 3. Both health endpoints return `200` before a provider is configured.
+
+1. [Open the console](#6-open-the-console) and select **Providers → Add provider**. If the connection lists models, select one and check **Enable the aliases right away** before Review and Save.
+2. If you saved only the connection, select **Model catalog → Add model** and point the alias at a model on that connection. If the target requires a manual price, set it in the [Price book](/docs/features/pricing/). Saved providers and aliases take effect without a restart.
+3. Open **Playground** or Home's **Test request**. Create a team and, when enforcement is enabled, use **Edit access policy** to grant the alias and inference scopes. Send a test request with your session, then [create a virtual key](#7-create-a-key-for-an-app) for the client call below.
+
+Feature plans are optional during first setup. The team access policy grants the alias and route before you bind a plan. Once a binding exists, each team also needs the rights in its [feature plan](/docs/features/entitlements/#when-enforcement-starts).
+
+With a valid key and the required scopes, the initial `GET /v1/models` returns `{"object":"list","data":[]}`. Inference returns `404 no_models_configured` with `X-Request-Id` and `traceparent` until an alias is configured. Those IDs identify the refusal in Request logs with `request_logs` enabled and in Traces with `span_store` enabled.
 
 ## 5. Make your first call
 
@@ -264,9 +293,11 @@ Until you create a named administrator, the console shows a warning: the shared 
 In the console you:
 
 - see the call you just made in **Logs → Requests**, with tokens, latency and the team;
-- connect other providers in **Providers** (the **Integrations** tab lists the ready-made presets), then route a model alias to them in **Model catalog**;
-- try models in the **Playground**;
-- follow usage and cost on the home page, **Usage**.
+- inspect collected spans in **Traces** and open **Alerts** to configure rule evaluation and delivery;
+- filter **Request logs** by session ID and open the agent graph, or browse recognized coding-agent traffic in **Agent runs**;
+- connect a provider and select its first aliases in [Providers](/docs/features/providers/#add-a-provider). The **Integrations** tab lists the ready-made presets;
+- try models, A2A agents and MCP tools in the [**Playground**](/docs/features/playground/). The endpoint picker shows enabled routes with targets the selected team can use;
+- follow usage and cost on the home page, **Usage**. To fill missing estimates after adding a price, see [Recalculate costs](/docs/features/usage-valuation/#recalculate-costs).
 
 The [console guide](/docs/features/console/) describes every page.
 
@@ -666,6 +697,10 @@ A rollback does not undo migrations: going back means restoring the backup taken
 - [Deployment modes](/docs/operate/deployment-modes/): the variables of each mode (`GATEWAY_IMAGE`, `GATEWAY_PORT`, `GATEWAY_BIND_ADDRESS`, `GATEWAY_CONFIG_FILE`, `GATEWAY_ENV_FILE`).
 
 ## Next steps
+
+The shipped profile enables [guardrails and Compliance](/docs/features/guardrails/), the [Prompt registry](/docs/features/prompt-registry/) and [Vector stores](/docs/features/vector-stores/). Add guardrails, publish a prompt revision or create a vector store to start using them.
+
+To call tools with a gateway key, [enable MCP execution, register a server and grant tools to the key’s team](/docs/features/mcp-execution/#from-the-console).
 
 - [Concepts](/docs/start/concepts/): providers, models, keys, teams and flags.
 - [Providers and models](/docs/features/feature-providers/): connect other providers and create aliases.

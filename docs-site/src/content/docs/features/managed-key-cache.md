@@ -46,7 +46,7 @@ A policy outside these values is refused, for example with `managed key cache du
 | --- | --- |
 | What it does | Opt-in bounded local managed-key authentication cache |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | [Eligible lookups](#which-lookups-are-eligible) reuse a verified snapshot within `ttl`, and within `stale_on_database_error` after a transient database failure; with both windows at `0s` nothing is cached (`zero_windows`) |
 | When off | Valid managed credentials are checked against PostgreSQL on each request; `GET /api/v1/admin/security/managed-key-cache` reports `feature_disabled` among `bypass_reasons`, and a policy can still be staged |
 | Requires | PostgreSQL; positive caching is bypassed while `attribution_requirements`, `identity_ownership`, `mcp_user_oauth` or `source_ip_controls` is on |
@@ -216,5 +216,5 @@ Every route below needs a console session or an admin Bearer token, the role's p
 ## See also
 
 - [Access control](/docs/features/access-control/) and [credential rotation](/docs/features/key-rotation/).
-- [Financial ownership](/docs/features/identity-ownership/) and [attribution/budget controls](/docs/features/quota-governance/).
+- [Key ownership](/docs/features/identity-ownership/) and [project budgets](/docs/features/quota-governance/). Budget or TPM enforcement requires live key ownership and bypasses the credential cache.
 - [Response cache](/docs/features/feature-cache/), a separate feature.

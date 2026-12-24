@@ -93,11 +93,17 @@ func TestDurableUsageAtomicFinalizeAndRecoveryPostgres(t *testing.T) {
 	e := valuationEvent("platform")
 	e.RequestID = "same-client-request-id"
 	e.DurationMS = 42
+	e.Organization = "org_a"
 	id := corekit.RandomHex(16)
-	if err := db.BeginDurableUsage(ctx, id, e); err != nil {
+	attempt := valuationAttempt{rate: valuationRate(), model: "upstream", inputPayload: []byte(`{"input":"hello"}`)}
+	estimate := attempt.recoveryEstimate()
+	if estimate == nil {
+		t.Fatal("priced receipt fixture has no recovery estimate")
+	}
+	if err := db.BeginDurableUsage(ctx, id, e, estimate); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.BeginDurableUsage(ctx, id, e); !errors.Is(err, store.ErrConflict) {
+	if err := db.BeginDurableUsage(ctx, id, e, nil); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("duplicate acceptance=%v", err)
 	}
 	// Failed finalization must leave both the receipt and analytics untouched.
@@ -105,9 +111,17 @@ func TestDurableUsageAtomicFinalizeAndRecoveryPostgres(t *testing.T) {
 	if err := db.FinalizeDurableUsage(ctx, id, e, &invalid, false); err == nil {
 		t.Fatal("invalid valuation committed")
 	}
+	unpriced := store.UsageValuation{State: "unknown", Reason: "rate_unavailable"}
+	amount := "0.000001"
+	noBasis := store.UsageValuation{State: "estimated", Reason: "token_count_estimate", AmountUSD: &amount}
+	for _, value := range []*store.UsageValuation{nil, &unpriced, &noBasis} {
+		if err := db.FinalizeDurableUsage(ctx, id, e, value, true); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("indeterminate receipt accepted incomplete valuation %+v: %v", value, err)
+		}
+	}
 	f := store.DurableUsageFilter{Filter: store.Filter{From: e.At.Add(-time.Hour), To: e.At.Add(time.Hour), Team: "platform"}, Limit: 50}
 	pending, err := db.DurableUsage(ctx, f)
-	if err != nil || pending.Coverage.Pending != 1 || pending.Items[0].Status != nil {
+	if err != nil || pending.Coverage.Pending != 1 || len(pending.Items) != 1 || pending.Items[0].Status != nil {
 		t.Fatalf("receipt=%+v %v", pending, err)
 	}
 	var count int
@@ -115,6 +129,13 @@ func TestDurableUsageAtomicFinalizeAndRecoveryPostgres(t *testing.T) {
 		t.Fatalf("partial usage insert=%d %v", count, err)
 	}
 	// Crash recovery records uncertainty only; it cannot infer a provider result.
+	if _, err := conn.Exec(ctx, `INSERT INTO gateway_quota_reservations
+(id,request_id,trace_id,key_id,team_id,model,provider_id,upstream_model,state,reserved_tokens,reserved_units,charges,organization_id)
+VALUES(repeat('a',32),$1,$2,$3,$4,$5,'test','upstream','reserved',1,100,'[]','org_a'),
+      (repeat('b',32),$1,$2,$3,$4,$5,'test','upstream','reserved',1,100,'[]','org_b')`,
+		e.RequestID, e.TraceID, e.KeyID, e.Team, e.Model); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := conn.Exec(ctx, `UPDATE gateway_durable_usage SET lease_until=clock_timestamp()-interval '1 second' WHERE internal_event_id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +143,27 @@ func TestDurableUsageAtomicFinalizeAndRecoveryPostgres(t *testing.T) {
 		t.Fatalf("recovery=%d %v", n, err)
 	}
 	r, err := db.DurableUsage(ctx, f)
-	if err != nil || r.Coverage.Indeterminate != 1 || r.Items[0].FinalizedAt != nil || r.Items[0].Status != nil {
+	if err != nil || r.Coverage.Indeterminate != 1 || len(r.Items) != 1 || r.Items[0].FinalizedAt != nil || r.Items[0].Status != nil {
 		t.Fatalf("indeterminate=%+v %v", r, err)
+	}
+	var recoveredState, recoveredAmount, recoveredRequest, recoveredTrace string
+	var recoveredBasis []string
+	if err := conn.QueryRow(ctx, `SELECT v.state,v.amount_usd::text,v.basis,e.request_id,e.trace_id
+FROM gateway_usage_events e JOIN gateway_usage_valuations v ON v.usage_id=e.id
+WHERE e.internal_event_id=$1 AND e.error_code='outcome_indeterminate'`, id).
+		Scan(&recoveredState, &recoveredAmount, &recoveredBasis, &recoveredRequest, &recoveredTrace); err != nil {
+		t.Fatal(err)
+	}
+	if recoveredState != "estimated" || strings.TrimRight(recoveredAmount, "0") != "0.00000125" ||
+		len(recoveredBasis) == 0 || recoveredRequest != e.RequestID || recoveredTrace != e.TraceID {
+		t.Fatalf("recovery valuation lost amount, basis or correlation: %s %s %v %s %s", recoveredState, recoveredAmount, recoveredBasis, recoveredRequest, recoveredTrace)
+	}
+	for organization, want := range map[string]string{"org_a": "unknown", "org_b": "reserved"} {
+		var state string
+		if err := conn.QueryRow(ctx, `SELECT state FROM gateway_quota_reservations WHERE organization_id=$1 AND team_id=$2`,
+			organization, e.Team).Scan(&state); err != nil || state != want {
+			t.Fatalf("reservation of %s: state=%q, want %q, error=%v", organization, state, want, err)
+		}
 	}
 	v := store.EvaluateUsage(e, valuationRate(), "")
 	var wg sync.WaitGroup
@@ -140,7 +180,7 @@ func TestDurableUsageAtomicFinalizeAndRecoveryPostgres(t *testing.T) {
 		}
 	}
 	r, err = db.DurableUsage(ctx, f)
-	if err != nil || r.Coverage.Completed != 1 || r.Items[0].FinalizedAt == nil || r.Items[0].Status == nil || *r.Items[0].Status != 200 {
+	if err != nil || r.Coverage.Completed != 1 || len(r.Items) != 1 || r.Items[0].FinalizedAt == nil || r.Items[0].Status == nil || *r.Items[0].Status != 200 {
 		t.Fatalf("final receipt=%+v %v", r, err)
 	}
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM gateway_usage_events`).Scan(&count); err != nil || count != 1 {
@@ -158,15 +198,58 @@ func TestDurableUsageAtomicFinalizeAndRecoveryPostgres(t *testing.T) {
 		t.Fatal("uncertain outcome acquired a known financial estimate")
 	}
 	second := corekit.RandomHex(16)
-	if err := db.BeginDurableUsage(ctx, second, e); err != nil {
+	if err := db.BeginDurableUsage(ctx, second, e, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.FinalizeDurableUsage(ctx, second, e, nil, false); err != nil {
-		t.Fatal(err)
+	cached := evaluateUsage(e, nil, cacheHitZeroCost)
+	refused := http.StatusTooManyRequests
+	earlier := store.EarlierLine("test", "upstream", store.LineProviderError, &refused, nil)
+	cached = store.ComposeAttempts(cached, []store.ChargeLine{earlier}, store.ChargeLine{
+		Provider: "test", Model: "upstream", Outcome: store.LineAnswered,
+	})
+	if err := db.FinalizeDurableUsage(ctx, second, e, &cached, true); err != nil {
+		t.Fatalf("interrupted cache delivery lost the proven zero-cost valuation: %v", err)
 	}
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM gateway_usage_events`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("request-ID reused ingress was deduplicated: %d %v", count, err)
 	}
+
+	// An interrupted provider-plan request remains covered during lease
+	// recovery and when the original process finalizes its observation.
+	u := &usageState{subscription: "synthetic-plan", durable: &durableReceipt{requestContext: ctx}}
+	request := httptest.NewRequest("POST", "/", nil).
+		WithContext(context.WithValue(ctx, usageContextKey{}, u))
+	covered := (&Server{}).durableRecoveryEstimate(request, nil, "chat", nil)
+	third := corekit.RandomHex(16)
+	if covered == nil {
+		t.Fatal("provider-plan receipt lost its coverage evidence")
+	}
+	if err := db.BeginDurableUsage(ctx, third, e, covered); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE gateway_durable_usage SET lease_until=clock_timestamp()-interval '1 second' WHERE internal_event_id=$1`, third); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.ReconcileDurableUsage(ctx, 500); err != nil || n != 1 {
+		t.Fatalf("provider-plan recovery=%d %v", n, err)
+	}
+	valuationFilter := f.Filter
+	valuationFilter.Team = store.RecordedTeamFilter(e.Organization, e.Team)
+	assertCovered := func() {
+		t.Helper()
+		got, err := db.UsageValuations(ctx, valuationFilter, 0, 50)
+		if err != nil || got.Coverage.Covered != 1 {
+			t.Fatalf("provider-plan receipt lost coverage: %+v %v", got, err)
+		}
+	}
+	assertCovered()
+	u.durable.attemptStarted()
+	rate, reason, _ := u.valuationInputs()
+	value := u.requestValuation(e, rate, reason)
+	if err := db.FinalizeDurableUsage(ctx, third, e, &value, true); err != nil {
+		t.Fatal(err)
+	}
+	assertCovered()
 }
 
 func TestDurableRecoveryBoundedConcurrentAndFinalizationRacePostgres(t *testing.T) {
@@ -182,7 +265,7 @@ func TestDurableRecoveryBoundedConcurrentAndFinalizationRacePostgres(t *testing.
 	for range 13 {
 		id := corekit.RandomHex(16)
 		ids = append(ids, id)
-		if err := db.BeginDurableUsage(ctx, id, e); err != nil {
+		if err := db.BeginDurableUsage(ctx, id, e, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -219,7 +302,7 @@ func TestDurableRecoveryBoundedConcurrentAndFinalizationRacePostgres(t *testing.
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := db.BeginDurableUsage(canceled, corekit.RandomHex(16), e); err == nil {
+	if err := db.BeginDurableUsage(canceled, corekit.RandomHex(16), e, nil); err == nil {
 		t.Fatal("canceled ingress accepted")
 	}
 	s := fixture(t)

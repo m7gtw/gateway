@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -206,7 +207,7 @@ async function mock(
     .locator(".sidebar nav")
     .getByRole("button", { name: "MCP servers", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("MCP servers");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("MCP servers");
   return { writes, catalogQueries };
 }
 
@@ -217,8 +218,13 @@ test("review flags schema drift and approves tools per team", async ({
   const list = page.locator('[aria-label="MCP server results"]');
   await expect(list).toContainText("tools changed, review needed");
   await expect(list).toContainText("imported");
-  await page.getByRole("button", { name: "Review weather" }).click();
-  const review = page.locator('[aria-label="Tool review"]');
+  await page
+    .getByRole("button", { name: "Manage weather", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Review weather", exact: true })
+    .click();
+  const review = formDialog(page, /^Review .+$/);
   await expect(review).toContainText("Schema changed");
   // The previously approved team is preselected; the new tool is unchecked.
   await expect(
@@ -269,9 +275,11 @@ test("import sends mcp.json and reports refused local commands", async ({
   page,
 }) => {
   const { writes } = await mock(page);
+  await page.getByText("Import and discover servers", { exact: true }).click();
   await page.getByRole("button", { name: "Import mcp.json" }).click();
   await page
-    .locator('[aria-label="Import mcp.json"] textarea')
+    .getByRole("dialog", { name: "Import mcp.json", exact: true })
+    .locator("textarea")
     .fill(
       '{"mcpServers":{"docs":{"url":"https://docs.example.com/mcp"},"fs":{"command":"npx"}}}',
     );
@@ -293,6 +301,7 @@ test("viewers see the queue without review controls", async ({ page }) => {
 // Discover reads the registry through the gateway and fills the form.
 test("discover a registry server and draft it", async ({ page }) => {
   const { writes, catalogQueries } = await mock(page, { catalog: true });
+  await page.getByText("Import and discover servers", { exact: true }).click();
   await page.getByRole("button", { name: "Discover" }).click();
   const results = page.locator('[aria-label="MCP catalog results"]');
   await expect(results).toContainText("needs Authorization (secret)");
@@ -302,7 +311,7 @@ test("discover a registry server and draft it", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Use io.github.acme/files" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(results).toContainText("Second page");
   await page.getByLabel("Search the MCP registry").fill("tickets");
   await page.getByLabel("Search the MCP registry").press("Enter");
@@ -312,7 +321,7 @@ test("discover a registry server and draft it", async ({ page }) => {
   await page
     .getByRole("button", { name: "Use io.github.acme/tickets" })
     .click();
-  const form = page.locator('[aria-label="MCP server form"]');
+  const form = formDialog(page, "New MCP server");
   await expect(form.getByLabel("ID")).toHaveValue("tickets");
   await expect(form.getByLabel("Endpoint URL")).toHaveValue(
     "https://mcp.acme.dev/mcp",
@@ -355,7 +364,12 @@ test("discovery history shows the diff and approves against the reviewed base", 
   servers[0].approved_snapshot = 7;
   try {
     const { writes } = await mock(page, { history: true });
-    await page.getByRole("button", { name: "Review weather" }).click();
+    await page
+      .getByRole("button", { name: "Manage weather", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review weather", exact: true })
+      .click();
     const history = page.getByRole("region", { name: "Discovery history" });
     await expect(history).toContainText("Changes since approved snapshot #7");
     await expect(history).toContainText(
@@ -391,7 +405,12 @@ test("without discovery history the approval sends no base", async ({
   servers[0].approved_snapshot = 7;
   try {
     const { writes } = await mock(page);
-    await page.getByRole("button", { name: "Review weather" }).click();
+    await page
+      .getByRole("button", { name: "Manage weather", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review weather", exact: true })
+      .click();
     await expect(
       page.getByRole("region", { name: "Discovery history" }),
     ).toHaveCount(0);

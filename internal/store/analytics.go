@@ -208,14 +208,14 @@ func (s *Store) Analytics(ctx context.Context, f Filter) (Report, error) {
 }
 
 func (s *Store) recentEvents(ctx context.Context, f Filter, r *Report) error {
-	rows, err := s.pool.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms FROM gateway_usage_events WHERE `+whereUsageOf(f)+` ORDER BY occurred_at DESC,id DESC LIMIT 50`, usageArgs(f)...)
+	rows, err := s.pool.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms FROM gateway_usage_events WHERE `+whereUsageOf(f)+` ORDER BY occurred_at DESC,id DESC LIMIT 50`, usageArgs(f)...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e UsageEvent
-		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS); err != nil {
+		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS); err != nil {
 			return err
 		}
 		r.Recent = append(r.Recent, e)

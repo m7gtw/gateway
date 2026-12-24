@@ -1,4 +1,5 @@
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 // Alias-level settle-on-disconnect override. Shown while the
 // overrides are read, or when a stored value would otherwise be invisible.
@@ -17,14 +18,16 @@ export function ModelStreamSettleField({
   if (!enabled && !model.stream_settle_on_disconnect) return null;
   return (
     <fieldset className="target-routing" aria-label="Settle on disconnect">
-      <legend>Settle on disconnect</legend>
-      <p>
-        When the client of a measured stream disconnects, on reads the
-        provider&apos;s answer to its end without writing to the client, so the
-        reservation settles; the provider bills the whole answer. Off closes the
-        provider connection at once. A key&apos;s own setting wins over this
-        one.
-      </p>
+      <legend>
+        Settle on disconnect
+        <Help>
+          When the client of a measured stream disconnects, on reads the
+          provider&apos;s answer to its end without writing to the client, so
+          the reservation settles; the provider bills the whole answer. Off
+          closes the provider connection at once. A key&apos;s own setting wins
+          over this one.
+        </Help>
+      </legend>
       <small>
         {enabled
           ? `Overrides enabled; inherit follows the global flag (${global ? "on" : "off"})`

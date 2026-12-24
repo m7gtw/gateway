@@ -1,12 +1,18 @@
+import { formDialog } from "./form-dialog.mjs";
+import { controlHeight } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
 import { dropBaseFieldRule, restoreRule } from "./layout-probe.mjs";
-import { setupQuotas, quotaFingerprint } from "./quota-fixture.mjs";
+import {
+  setupQuotas,
+  quotaFingerprint,
+  openQuotaFold,
+} from "./quota-fixture.mjs";
 for (const width of [1440, 390])
   test(`quota dashboard and frozen policy editor at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
-    const { requests, advance } = await setupQuotas(page);
+    const { requests, advance } = await setupQuotas(page, { direct: true });
     await expect(
       page.getByRole("heading", { name: "Budget & TPM", exact: true }),
     ).toBeVisible();
@@ -17,9 +23,12 @@ for (const width of [1440, 390])
       page.getByRole("region", { name: "Quota reservations ledger" }),
     ).toContainText("unknown");
     await page
+      .getByRole("button", { name: "Manage platform_limit", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota platform_limit", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Quota policy editor" });
+    const editor = formDialog(page, /^((New|Edit) quota policy)$/);
     await expect(
       editor.getByLabel("Policy ID", { exact: true }),
     ).toBeDisabled();
@@ -34,11 +43,13 @@ for (const width of [1440, 390])
         };
       });
     expect(themed.radius).toBeGreaterThanOrEqual(8);
-    expect(themed.height).toBeGreaterThanOrEqual(40);
+    expect(themed.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(themed.bg).toBe("rgb(12, 24, 35)");
     // Without the editor's class and the base rule every field starts from,
     // the field is the browser's own.
-    await editor.evaluate((el) => el.classList.remove("quota-editor"));
+    await editor
+      .locator("form")
+      .evaluate((el) => el.classList.remove("quota-editor"));
     const base = await dropBaseFieldRule(page);
     expect(
       await editor
@@ -46,12 +57,16 @@ for (const width of [1440, 390])
         .evaluate((el) => getComputedStyle(el).backgroundColor),
     ).not.toBe(themed.bg);
     await restoreRule(page, base);
-    await editor.evaluate((el) => el.classList.add("quota-editor"));
+    await editor
+      .locator("form")
+      .evaluate((el) => el.classList.add("quota-editor"));
     advance();
-    await page
+    await editor
       .getByRole("button", { name: "Refresh quotas", exact: true })
       .click();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(
+      page.getByText("Loading quota observations…", { exact: true }),
+    ).toHaveCount(0);
     await editor.getByLabel("Budget USD", { exact: true }).fill("21.000001");
     await editor
       .getByRole("button", { name: "Save quota policy", exact: true })
@@ -98,10 +113,11 @@ test("quota rate editing preserves exact strings and rejects unapproved identity
   page,
 }) => {
   const { requests } = await setupQuotas(page);
+  await openQuotaFold(page, "Approved rates");
   await page
     .getByRole("button", { name: "Edit approved rates", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Approved quota rates editor" });
+  const form = formDialog(page, "Edit approved quota rates");
   await form
     .getByLabel("Approved rates JSON")
     .fill('[{"provider_id":"synthetic","model":"fake"}]');
@@ -136,15 +152,18 @@ test("quota conflict keeps draft and original reviewed concurrency evidence", as
 }) => {
   const { requests } = await setupQuotas(page, { conflict: true });
   await page
+    .getByRole("button", { name: "Manage platform_limit", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota platform_limit", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   await form.getByLabel("TPM ceiling").fill("12000");
   for (let i = 0; i < 2; i++) {
     await form
       .getByRole("button", { name: "Save quota policy", exact: true })
       .click();
-    await expect(page.getByRole("alert")).toContainText(
+    await expect(form.getByRole("alert")).toContainText(
       "Quota version conflict",
     );
     await expect(
@@ -218,7 +237,7 @@ test("quota console handles empty catalog, status and ledger", async ({
 }) => {
   await setupQuotas(page, { empty: true });
   await expect(
-    page.getByText("No matching quota policies.", { exact: true }),
+    page.getByText("No quota policies yet.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("No active quota windows to display.", { exact: true }),
@@ -235,12 +254,15 @@ test("quota create, disable and revert keep explicit subject and reviewed state"
   await page
     .getByRole("button", { name: "Add quota policy", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   await form.getByLabel("Policy ID", { exact: true }).fill("key_budget");
   await form.getByLabel("Subject", { exact: true }).selectOption("key");
   await form.getByLabel("Subject ID", { exact: true }).fill("key_synthetic");
   await form.getByLabel("Budget USD", { exact: true }).fill("10.000001");
   await form.getByLabel("Budget period", { exact: true }).selectOption("month");
+  await form
+    .getByText("Budget overrides, child limits and alerts", { exact: true })
+    .click();
   await form.getByLabel("Disable this policy").check();
   await form
     .getByRole("button", { name: "Save quota policy", exact: true })
@@ -260,10 +282,13 @@ test("quota create, disable and revert keep explicit subject and reviewed state"
   });
   page.once("dialog", (dialog) => dialog.accept());
   await page
+    .getByRole("button", { name: "Manage key_budget", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Revert quota key_budget", exact: true })
     .click();
   await expect(
-    page.getByText("No matching quota policies.", { exact: true }),
+    page.getByText("No quota policies yet.", { exact: true }),
   ).toBeVisible();
   expect(requests.find((r) => r.method === "DELETE")).toMatchObject({
     path: "/quota-policies/key_budget",
@@ -275,11 +300,13 @@ test("quota rates revert uses YAML source and preserves explicit confirmation", 
 }) => {
   const { requests } = await setupQuotas(page);
   page.once("dialog", (dialog) => dialog.dismiss());
+  await openQuotaFold(page, "Approved rates");
   await page
     .getByRole("button", { name: "Revert rates to YAML", exact: true })
     .click();
   expect(requests.some((r) => r.method === "DELETE")).toBe(false);
   page.once("dialog", (dialog) => dialog.accept());
+  await openQuotaFold(page, "Approved rates");
   await page
     .getByRole("button", { name: "Revert rates to YAML", exact: true })
     .click();
@@ -310,10 +337,11 @@ test("F02 quota settings conflict retains the reviewed draft and original guards
   page,
 }) => {
   const { requests, advance } = await setupQuotas(page, { conflict: true });
+  await openQuotaFold(page, "Quota configuration");
   await page
     .getByRole("button", { name: "Edit quota settings", exact: true })
     .click();
-  const editor = page.getByRole("form", { name: "Quota settings editor" });
+  const editor = formDialog(page, "Quota settings editor");
   await editor.getByLabel(/^Max messages per request/).fill("2048");
   advance();
   const response = page.waitForResponse(
@@ -321,7 +349,7 @@ test("F02 quota settings conflict retains the reviewed draft and original guards
       new URL(r.url()).pathname.endsWith("/quota-policies") &&
       r.request().method() === "GET",
   );
-  const refresh = page.getByRole("button", {
+  const refresh = editor.getByRole("button", {
     name: "Refresh quotas",
     exact: true,
   });
@@ -331,9 +359,7 @@ test("F02 quota settings conflict retains the reviewed draft and original guards
   await editor
     .getByRole("button", { name: "Save quota settings", exact: true })
     .click();
-  await expect(
-    page.getByText("Quota version conflict", { exact: true }),
-  ).toBeVisible();
+  await expect(editor.getByRole("alert")).toHaveText("Quota version conflict");
   await expect(editor).toBeVisible();
   await expect(editor.getByLabel(/^Max messages per request/)).toHaveValue(
     "2048",

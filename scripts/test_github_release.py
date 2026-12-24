@@ -76,6 +76,12 @@ class Notes(Fixture):
 
 
 class Body(Fixture):
+    def test_a_merge_release_states_only_the_entries_added_since_the_last_release(self):
+        (self.root / "CHANGELOG.md").write_text("## [Unreleased]\n\n### Added\n\n- old\n- new\n\n### Fixed\n\n- fix\n")
+        previous = "## [Unreleased]\n\n### Added\n\n- old\n\n## [1.2.2] - 2026-12-01\n"
+        self.assertEqual(module.body(self.root, "v1.2.3", unreleased=True, previous=previous),
+                         "### Added\n\n- new\n\n### Fixed\n\n- fix\n")
+
     def test_body_without_record_is_the_notes_byte_for_byte(self):
         self.assertEqual(module.body(self.root, "v1.2.3"), NOTES)
 
@@ -166,7 +172,7 @@ echo https://github.com/m7gtw/gateway/releases/tag/v1.2.3
         self.assertEqual((self.root / "sent.md").read_text().split("\n", 1)[0], "- x")
 
 
-IDENTITY = "https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v1.2.3"
+IDENTITY = "https://github.com/m7gtw/gateway/.github/workflows/deliver.yml@refs/heads/main"
 FILES = {"SHA256SUMS": b"sums\n", "m7gtw-1.2.3-linux-amd64.tar.gz": b"archive\n",
          "m7gtw-1.2.3-openapi.yaml": b"openapi: 3.1.0\n", "m7gtw-1.2.3-sbom.cdx.json": b"{}\n"}
 SIGNATURES = {"SHA256SUMS.sigstore.json": b"{}", "m7gtw-1.2.3-linux-amd64.tar.gz.sigstore.json": b"{}"}
@@ -203,8 +209,16 @@ class Assets(Create):
         self.assertIn("cosign verify-blob --bundle SHA256SUMS.sigstore.json \\\n"
                       f"  --certificate-identity {IDENTITY} \\\n"
                       "  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\n", text)
-        self.assertIn("gh attestation verify m7gtw-1.2.3-linux-amd64.tar.gz --repo m7gtw/gateway", text)
+        self.assertIn("gh attestation verify m7gtw-1.2.3-linux-amd64.tar.gz --repo m7gtw/gateway"
+                      " --signer-workflow m7gtw/gateway/.github/workflows/deliver.yml --source-ref refs/heads/main", text)
         self.assertIn("(https://m7gtw.com/docs/start/install-binary/)", text)
+
+    def test_a_historical_record_keeps_its_tag_identity(self):
+        identity = "https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v1.2.3"
+        self.with_assets(mutate=lambda assets: assets.update(certificate_identity=identity))
+        text = module.body(self.root, "v1.2.3", self.record, "m7gtw/gateway")
+        self.assertIn(f"--certificate-identity {identity}", text)
+        self.assertIn("--signer-workflow m7gtw/gateway/.github/workflows/release.yml --source-ref refs/tags/v1.2.3", text)
 
     def test_unsigned_files_say_so_and_show_no_signature_command(self):
         self.with_assets(signed=False)

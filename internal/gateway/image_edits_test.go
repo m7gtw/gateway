@@ -245,11 +245,11 @@ func TestImageEditsThroughTheGateway(t *testing.T) {
 	if status != 200 || cost != "0.06825" || up.model != "gpt-image-2.6-flare" || !up.sawImage || !up.sawMask || !up.sawPrompt || !strings.HasPrefix(up.contentType, "multipart/form-data") {
 		t.Fatalf("multipart edit: %d cost %q upstream %+v", status, cost, up)
 	}
-	// A multipart stream is not valued; an SVG answer's separate
-	// authoring usage is not proven either.
+	// The stream profile lacks a supported usage measurement. The
+	// estimate uses the two prompt tokens at $5 per million.
 	ct, mp = editMultipart(t, map[string]string{"model": "public", "prompt": "a kite", "stream": "true"}, map[string][]byte{"image": []byte("png")})
-	if status, cost, _ = postEdit(t, gateway, testToken, ct, mp); status != 200 || cost != "" {
-		t.Fatalf("stream edit valued: %d %q", status, cost)
+	if status, cost, _ = postEdit(t, gateway, testToken, ct, mp); status != 200 || cost != "0.00001" {
+		t.Fatalf("stream edit estimate: %d %q", status, cost)
 	}
 
 	// Refusals spend no provider call.

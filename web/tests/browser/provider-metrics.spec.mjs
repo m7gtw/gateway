@@ -1,5 +1,6 @@
+import { formDialog, saveNewProvider } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { providerRow, openFold, fixtures } from "./fixtures.mjs";
 
 // A self-hosted model server's own metrics. With
 // provider_metrics_scrape on, the provider card says what the last scrape
@@ -94,24 +95,37 @@ for (const viewport of [
     page,
   }) => {
     const writes = await open(page, viewport);
+    await providerRow(page, "replica-one")
+      .locator(".provider-item-title .help-tip-button")
+      .click();
     await expect(
       page.getByText("Metrics /metrics · 349 series", { exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    const settings = await openFold(
+      page,
+      "Provider metrics and request labels",
+    );
     await expect(
-      page.getByText(
+      settings.getByText(
         /Model server metrics: scraped every 15s \(timeout 2s\), up to 500 series per connection, names starting with vllm:, llamacpp:/,
       ),
     ).toBeVisible();
+    await providerRow(page, "replica-two")
+      .locator(".provider-item-title .help-tip-button")
+      .click();
     await expect(
       page.getByText(
         "Metrics /metrics · scrape failing: the server did not answer",
         { exact: true },
       ),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await page
       .getByRole("button", { name: "Add provider", exact: true })
       .click();
-    const form = page.locator(".identity-form");
+    const form = formDialog(page, /^(Add provider|Edit .+)$/);
+    await openFold(form, "Metrics, labels and batches");
     const path = form.getByLabel("Model server metrics path (optional)");
     const credential = form.getByLabel(/Send this connection's bearer secret/);
     await expect(path).toHaveValue("");
@@ -126,7 +140,7 @@ for (const viewport of [
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await form.getByRole("button", { name: "Save provider" }).click();
+    await saveNewProvider(page, form, "replica-three");
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0].path).toBe("/providers/replica-three");
     expect(writes[0].body.provider).toMatchObject({
@@ -144,8 +158,8 @@ test("with the flag off the card and the form say nothing about metrics", async 
   await expect(page.getByText(/Model server metrics: scraped/)).toHaveCount(0);
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
   await expect(
-    page
-      .locator(".identity-form")
-      .getByLabel("Model server metrics path (optional)"),
+    formDialog(page, /^(Add provider|Edit .+)$/).getByLabel(
+      "Model server metrics path (optional)",
+    ),
   ).toHaveCount(0);
 });

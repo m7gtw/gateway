@@ -808,6 +808,7 @@ func TestEvaluationTracingDecisionJudgePostgres(t *testing.T) {
 		c.Features["systemone_decisions"] = true
 		c.Providers = append(c.Providers, config.Provider{ID: "dec", Protocol: "systemone", BaseURL: decisions.URL, APIKeyEnv: c.Providers[0].APIKeyEnv})
 		c.Models = append(c.Models, config.Model{ID: "clef", Capabilities: []string{"systemone"}, Targets: []config.Target{{Provider: "dec", Model: "clef"}}})
+		addTestTextPrices(c, "dec", "clef")
 	})
 	// The organization's LLM judge pauses, so only the decision judge runs.
 	if got := l.asAdmin("POST", "/api/v1/admin/evals/evaluators/"+l.acmeEv.ID+"/status", `{"status":"paused"}`); got.Code != 200 {

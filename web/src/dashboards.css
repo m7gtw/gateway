@@ -10,7 +10,7 @@
 }
 .dash-heading-text {
   min-width: 0;
-  flex: 1 1 320px;
+  flex: 1 1 20rem;
 }
 .dash-heading-text h1 {
   overflow-wrap: anywhere;
@@ -46,7 +46,7 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text-soft);
 }
@@ -64,12 +64,12 @@
   border: 1px solid var(--color-line-field);
   border-radius: var(--radius-field);
   color: var(--color-text);
-  font: 14px / 1.4 var(--font-body);
+  font: 0.875rem / 1.4 var(--font-body);
 }
 .dash-page textarea,
 .dash-editor textarea {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
   resize: vertical;
 }
 .dash-page ::placeholder,
@@ -79,7 +79,7 @@
 }
 .dash-page small,
 .dash-editor small {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: var(--font-weight-regular, 400);
   color: var(--color-text-soft);
   line-height: 1.5;
@@ -90,7 +90,7 @@
 .dash-status,
 .dash-widget-note {
   margin: var(--space-2) 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--color-text-soft);
 }
@@ -100,7 +100,7 @@
 .dash-inline-error,
 .dash-issues {
   margin: var(--space-3) 0 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--color-danger-text);
 }
@@ -118,7 +118,7 @@
   border-radius: var(--radius-field);
   background: var(--color-field);
   box-shadow: var(--shadow-hairline);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text);
 }
 
@@ -127,7 +127,7 @@
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-4);
-  align-items: start;
+  align-items: stretch;
 }
 .dash-widget {
   grid-column: span 3;
@@ -143,7 +143,8 @@
 }
 .dash-widget-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  min-height: var(--control-height);
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
@@ -153,13 +154,13 @@
 }
 .dash-widget-head h3 {
   margin: 0;
-  font: var(--font-weight-medium) 16px / 1.3 var(--font-display);
+  font: var(--font-weight-medium) 1rem / 1.3 var(--font-display);
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 .dash-widget-head p {
   margin: var(--space-1) 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--color-text-soft);
   overflow-wrap: anywhere;
@@ -190,21 +191,21 @@
   min-width: 0;
 }
 .dash-figure strong {
-  font: 400 36px / 1.15 var(--font-display);
+  font: 400 2.25rem / 1.15 var(--font-display);
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 .dash-figure span {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text-soft);
 }
 .dash-chart-empty {
-  min-height: 96px;
+  min-height: 6rem;
   margin: 0;
   display: grid;
   place-items: center;
   text-align: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text-soft);
 }
 .dash-problem {
@@ -230,11 +231,11 @@
   color: var(--color-status-error);
 }
 .dash-problem strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .dash-problem p {
   margin: var(--space-1) 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--color-text-soft);
   overflow-wrap: anywhere;
@@ -251,7 +252,7 @@
   margin: 0 0 var(--space-2);
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 .dash-legend li {
@@ -281,7 +282,7 @@
 }
 .dash-chart-svg .dash-tick {
   fill: var(--color-text-soft);
-  font: 11px var(--font-body);
+  font: 0.6875rem var(--font-body);
 }
 .dash-chart-svg .dash-hit {
   fill: transparent;
@@ -298,12 +299,12 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-width: 180px;
+  max-width: 11.25rem;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-field);
   background: var(--color-surface);
   box-shadow: var(--shadow-menu);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
   color: var(--color-text);
   pointer-events: none;
@@ -316,7 +317,7 @@
 }
 .dash-table {
   margin-top: var(--space-2);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 .dash-table summary,
@@ -330,7 +331,7 @@
   width: fit-content;
 }
 .dash-table .table-scroll {
-  max-height: 240px;
+  max-height: 15rem;
   overflow: auto;
 }
 .dash-table table {
@@ -340,7 +341,7 @@
 
 /* --- a Markdown note --- */
 .dash-note {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.6;
   color: var(--color-text);
   overflow-wrap: anywhere;
@@ -357,13 +358,13 @@
   margin-top: 0;
 }
 .dash-note h3 {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .dash-note h4 {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 .dash-note h5 {
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .dash-note p,
 .dash-note ul,
@@ -376,7 +377,7 @@
 .dash-note pre,
 .dash-note code {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .dash-note pre {
   padding: var(--space-3);
@@ -420,10 +421,26 @@
   min-height: var(--size-tap-target);
   border: 0;
   background: none;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* --- the list --- */
+.dash-list-page {
+  display: grid;
+  gap: var(--density-gap);
+}
+.dash-list-page .page-heading {
+  margin: 0;
+}
+.dash-list li > .row-menu {
+  justify-self: end;
+}
+.dash-list li > .dash-inline-error {
+  grid-column: 1 / -1;
+}
+.dash-list > p {
+  margin: 0.5rem 0;
+}
 .dash-list {
   padding: var(--space-2) var(--space-5);
 }
@@ -434,10 +451,10 @@
 }
 .dash-list li {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
   gap: var(--space-3) var(--space-5);
   align-items: center;
-  padding: var(--space-3) 0;
+  padding: var(--density-row-y) 0;
   border-top: 1px solid var(--color-line);
 }
 .dash-list li:first-child {
@@ -447,27 +464,29 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 0.125rem;
   min-width: 0;
-  min-height: var(--size-tap-target);
   justify-content: center;
   padding: 0;
   border: 0;
   background: none;
   text-align: left;
   color: var(--color-text-soft);
-  font: 13px / 1.4 var(--font-body);
+  font: 0.8125rem / 1.15 var(--font-body);
   cursor: pointer;
 }
 .dash-list-open strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-primary);
   text-decoration: underline;
-  overflow-wrap: anywhere;
 }
+.dash-list-open strong,
 .dash-list-open span {
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dash-list dl,
 .dash-limits dl {
@@ -478,7 +497,7 @@
 }
 .dash-list dt,
 .dash-limits dt {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--letter-spacing-overline);
   text-transform: uppercase;
@@ -487,13 +506,12 @@
 .dash-list dd,
 .dash-limits dd {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 .dash-limits {
-  margin-top: var(--space-4);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text-soft);
 }
 .dash-limits dl {
@@ -503,46 +521,20 @@
 .dash-limits dt {
   text-transform: none;
   letter-spacing: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .dash-limits code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   overflow-wrap: anywhere;
 }
 
 /* --- the widget builder --- */
-.dash-backdrop {
-  justify-content: center;
-  align-items: flex-start;
-  overflow: auto;
-  padding: var(--space-6) var(--space-4);
-  background: var(--color-glass-drop);
-}
-.dash-editor {
-  width: min(1040px, 100%);
-  padding: var(--space-6);
-  border-radius: var(--radius-glass);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-glass);
-  color: var(--color-text);
-}
-.dash-editor-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-.dash-editor-head h2 {
-  margin: 0;
-  font: var(--font-weight-medium) 19px / 1.3 var(--font-display);
-}
 .dash-editor-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch;
 }
 .dash-editor-form {
   display: flex;
@@ -562,7 +554,7 @@
 .dash-types legend {
   padding: 0;
   margin-bottom: var(--space-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text-soft);
 }
@@ -597,7 +589,7 @@
   outline-offset: 2px;
 }
 .dash-types strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text);
 }
@@ -605,7 +597,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text-soft);
 }
@@ -633,7 +625,7 @@
 .dash-preview-label {
   display: block;
   margin-bottom: var(--space-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text-soft);
 }
@@ -649,7 +641,7 @@
   margin-bottom: var(--space-2);
 }
 .dash-editor .dash-preview-title {
-  font: var(--font-weight-medium) 16px / 1.3 var(--font-display);
+  font: var(--font-weight-medium) 1rem / 1.3 var(--font-display);
 }
 .dash-editor-foot {
   display: flex;
@@ -672,12 +664,12 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
   overflow-wrap: anywhere;
 }
 .dash-version-list strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text);
 }
@@ -738,14 +730,14 @@
 .dash-badge {
   display: inline-block;
   margin-top: var(--space-1);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--letter-spacing-overline);
   text-transform: uppercase;
   color: var(--color-text-soft);
 }
 .dash-rows {
-  max-height: 420px;
+  max-height: 26.25rem;
   overflow: auto;
 }
 .dash-rows table {
@@ -756,7 +748,7 @@
 .dash-rows td {
   padding: var(--space-2) var(--space-3) var(--space-2) 0;
   text-align: left;
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .dash-rows .dash-number {
@@ -768,7 +760,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-medium);
   color: var(--color-text-soft);
 }
@@ -791,17 +783,6 @@
   color: var(--color-text);
   font-weight: var(--font-weight-regular);
 }
-.dash-editor.dash-copy {
-  width: min(560px, 100%);
-}
-.dash-list h2 {
-  margin: var(--space-3) 0 0;
-  font: var(--font-weight-medium) 16px / 1.3 var(--font-display);
-  color: var(--color-text);
-}
-.dash-list dl:has(> div:only-child) {
-  grid-template-columns: minmax(0, 1fr);
-}
 .dash-add {
   position: relative;
   display: inline-block;
@@ -813,20 +794,9 @@
   min-height: var(--size-tap-target);
 }
 .dash-add-form {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  width: min(340px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-field);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-menu);
-  color: var(--color-text);
-  font-size: 13px;
 }
 .dash-add-form label {
   display: flex;
@@ -844,7 +814,7 @@
   border: 1px solid var(--color-line-field);
   border-radius: var(--radius-field);
   color: var(--color-text);
-  font: 14px / 1.4 var(--font-body);
+  font: 0.875rem / 1.4 var(--font-body);
 }
 .dash-add-form a {
   color: var(--color-primary);
@@ -888,10 +858,6 @@
   }
 }
 @media (max-width: 600px) {
-  .dash-add-form {
-    right: auto;
-    left: 0;
-  }
   .dash-form-grid,
   .dash-types,
   .dash-limits dl {
@@ -902,9 +868,6 @@
   }
   .dash-editor {
     padding: var(--space-4);
-  }
-  .dash-backdrop {
-    padding: var(--space-3) var(--space-2);
   }
   .dash-filter-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -924,10 +887,5 @@
   }
   .dash-widget {
     padding: var(--space-4);
-  }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .dash-backdrop {
-    background: var(--color-bg-deep);
   }
 }

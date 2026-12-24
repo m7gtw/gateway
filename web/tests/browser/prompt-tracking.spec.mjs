@@ -202,8 +202,10 @@ async function open(page) {
   await expect(
     page.getByRole("heading", { name: "Prompt registry", exact: true }),
   ).toBeVisible();
-  await page.locator(".prompt-select").click();
-  await expect(page.getByRole("form", { name: "Prompt editor" })).toBeVisible();
+  await page.locator(".prompt-rows .identity-row > div > button").click();
+  await expect(
+    page.getByRole("button", { name: /(?:Edit|View) prompt draft/ }),
+  ).toBeVisible();
 }
 
 async function overflow(page, selectors) {
@@ -231,7 +233,7 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1000 });
     await mock(page);
     await open(page);
-    await expect(page.locator(".prompt-select")).toContainText(
+    await expect(page.locator(".prompt-rows .identity-row")).toContainText(
       "21 requests in 7 days",
     );
     const panel = page.getByRole("region", { name: "Prompt traffic" });
@@ -299,7 +301,7 @@ test("nothing of it with prompt_tracking off", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Prompt traffic" }),
   ).toHaveCount(0);
-  await expect(page.locator(".prompt-select")).not.toContainText(
+  await expect(page.locator(".prompt-rows .identity-row")).not.toContainText(
     "requests in 7 days",
   );
   expect(seen.some((p) => p.endsWith("/metrics"))).toBe(false);

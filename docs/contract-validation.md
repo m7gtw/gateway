@@ -12,16 +12,15 @@
 
 | Where | Runs it? |
 | --- | --- |
-| `scripts/quality-gate.sh release` in the pull request's CI run, and its `checks` group | Always: the gate refuses to start without the locked interpreter |
-| The fast gate in CI (every push and pull request) | Always: the job provisions the locked environment before the gate |
+| Static gate in CI | Runs on pull requests, pushes to `main` and manual dispatch. The workflow provisions the locked interpreter. |
 
 The gate finds the interpreter in `OPENAPI_PYTHON`, or, when that is unset, at `~/.cache/m7gtw-tooling/openapi/bin/python`. It never installs packages from the network. The check and its tests take about 50 seconds (8 s for the document, 40 s for the inverse tests, measured on 2026-12-04 with the 2.73 MiB contract).
 
-A `SKIP` is not a pass. The contract was invalid for eleven days (2026-11-23 to 2026-12-04) while every fast gate was green, because the environment was missing and the release gate had not run: provision it once, as below.
+CI requires the locked interpreter for the semantic check.
 
-## Local or CI provisioning
+## Provisioning the locked interpreter
 
-Use a fresh isolated venv and dependencies pinned by hash:
+In the isolated environment, use a fresh venv and dependencies pinned by hash.
 
 ```sh
 python3 -m venv ~/.cache/m7gtw-tooling/openapi
@@ -34,7 +33,7 @@ python3 -m venv ~/.cache/m7gtw-tooling/openapi
 
 Every gate mode uses that environment from then on. To use another one, export `OPENAPI_PYTHON` with its interpreter. Recreate the environment when the lock changes: the verifier refuses an installed version that differs from the lock.
 
-The release gate runs only in CI, in the pull request's run, with the locked `OPENAPI_PYTHON`; the [owned validation runner](validation-isolation.md) supplies isolated PostgreSQL/cache fixtures. `SDK_PYTHON` additionally enables [SDK certification](sdk-compatibility.md). In any CI, provision the tools once, keep the lock/cache and run the same gate; do not depend on an external account's configuration to validate the contract.
+Run individual verifier commands in an [isolated environment](validation-isolation.md). See [SDK certification](sdk-compatibility.md) for the separate compatibility harness.
 
 ## Resolution and network
 

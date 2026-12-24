@@ -14,11 +14,8 @@ import {
   lifecycleResponse,
   historyEvent,
 } from "./registryHistoryFixtures.mjs";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 import { fixtures } from "./browser/fixtures.mjs";
 test("typed updates URLs separate source commit pages from event pagination and current lifecycle", () => {
   const q = {

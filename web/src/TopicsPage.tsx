@@ -315,7 +315,7 @@ function TopicsExplore({
 
   return (
     <>
-      <div className="topics-head">
+      <div className="page-heading topics-head">
         <p className="drawer-intro">
           A map groups the traffic that matches its filter into topics, one set
           per facet. Pick a map, then a facet.
@@ -379,7 +379,7 @@ function TopicsExplore({
       )}
 
       {maps && maps.maps.length === 0 && (
-        <div className="empty small topics-empty">
+        <div className="empty small topics-empty" data-records>
           <strong>No topic map yet</strong>
           <p>
             {canManage
@@ -390,7 +390,7 @@ function TopicsExplore({
       )}
 
       {maps && maps.maps.length > 0 && (
-        <ul className="topics-maps" aria-label="Topic maps">
+        <ul className="topics-maps" aria-label="Topic maps" data-records>
           {maps.maps.map((m) => {
             const s = mapStatus(m);
             return (

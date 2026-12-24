@@ -15,11 +15,11 @@ import (
 func pendingMigrationsBaselineFixture(t *testing.T) (*Store, context.Context) {
 	t.Helper()
 	s, ctx := inventoryTestStore(t)
-	if _, err := s.pool.Exec(ctx, `DROP TABLE gateway_cost_adjustments_override,gateway_stream_clock_override;
+	if _, err := s.pool.Exec(ctx, `DROP TABLE gateway_cost_adjustments_override,gateway_stream_clock_override,gateway_event_webhook_endpoints,gateway_event_webhook_events;
 ALTER TABLE gateway_usage_events DROP COLUMN timeout_kind;
 ALTER TABLE gateway_quota_state DROP COLUMN settings_override;
 ALTER TABLE gateway_quota_reservations DROP COLUMN overrun_alert;
-DELETE FROM gateway_schema_migrations WHERE version BETWEEN 92 AND 95 OR version=315;
+DELETE FROM gateway_schema_migrations WHERE version BETWEEN 92 AND 95 OR version IN (315,461);
 UPDATE gateway_schema_migrations SET applied_at='2026-01-01T00:00:00Z';
 INSERT INTO gateway_usage_events(occurred_at,request_id,trace_id,principal,key_id,operation,model,provider,status,duration_ms,input_tokens,output_tokens)
 VALUES('2026-01-01T00:00:00Z','migration-request','migration-trace','synthetic','migration-key','chat','alias','synthetic',200,1,17,3);
@@ -96,10 +96,17 @@ func TestPendingMigrationsPostgresFreshUpgradeAndReopen(t *testing.T) {
 			t.Fatalf("fresh schema missing migration %d", id)
 		}
 	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_event_webhook_endpoints(id,events,enabled,source,url_origin)
+VALUES('invalid',ARRAY['key.created'],true,'console','https://example.com')`); err == nil {
+		t.Fatal("webhook schema accepted an active endpoint without encrypted credentials")
+	}
 	s, ctx = pendingMigrationsBaselineFixture(t)
 	before := pendingMigrationHistory(t, ctx, s)
 	if err := s.migrate(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if pendingMigrationHistory(t, ctx, s)[461] == "" {
+		t.Fatal("upgrade did not apply event webhooks migration")
 	}
 	pendingMigrationPreserved(t, ctx, s, before)
 	upgraded := pendingMigrationHistory(t, ctx, s)

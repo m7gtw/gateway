@@ -80,7 +80,7 @@ func TestPassthroughProfilesAndMetadata(t *testing.T) {
 func TestPassthroughFullConfigAndAliases(t *testing.T) {
 	t.Setenv("TEST_RAW_SECRET", "synthetic-secret")
 	hash := sha256.Sum256([]byte("synthetic-client"))
-	c := &Config{Version: 1, Features: map[string]bool{"provider_passthrough": true, "provider_passthrough_usage": true, "model_aliases": true}, Keys: []Key{{ID: "key", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"raw"}, Scopes: []string{"route:passthrough"}}}, Providers: []Provider{{ID: "origin", Protocol: "openai", BaseURL: "https://provider.test/base", APIKeyEnv: "TEST_RAW_SECRET"}}, Models: []Model{{ID: "raw", Capabilities: []string{"passthrough"}, Targets: []Target{{Provider: "origin", Model: "reporting"}}, Passthrough: &PassthroughPolicy{Method: "POST", UpstreamPath: "/native"}}, {ID: "raw-alias", AliasOf: "raw"}}}
+	c := &Config{Version: 1, Features: map[string]bool{"provider_passthrough": true, "provider_passthrough_usage": true, "model_aliases": true}, Keys: fixtureKeys(Key{ID: "key", Principal: "app", Kind: "virtual", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"raw"}, Scopes: []string{"route:passthrough"}}), Providers: []Provider{{ID: "origin", Protocol: "openai", BaseURL: "https://provider.test/base", APIKeyEnv: "TEST_RAW_SECRET"}}, Models: []Model{{ID: "raw", Capabilities: []string{"passthrough"}, Targets: []Target{{Provider: "origin", Model: "reporting"}}, Passthrough: &PassthroughPolicy{Method: "POST", UpstreamPath: "/native"}}, {ID: "raw-alias", AliasOf: "raw"}}}
 	for _, protocol := range []string{"openai", "anthropic", "gemini"} {
 		c.Providers[0].Protocol = protocol
 		if err := c.Validate(); err != nil {

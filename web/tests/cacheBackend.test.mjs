@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 import {
   cacheBackendPayload,
   cachePolicySpecs,

@@ -57,7 +57,8 @@ func (s *Server) requestJourney(w http.ResponseWriter, r *http.Request) {
 	show := journeyVisibility{
 		Tags:           c.Features["usage_tags"],
 		Session:        c.Features["session_tracking"],
-		Valuation:      c.Features["usage_valuation"] && effectiveConsolePermissions(session)["analytics:read"],
+		Valuation:      s.logValuationReadable(r, session),
+		Prices:         s.pricesReadable(session),
 		EndUser:        c.Features["end_user_tracking"],
 		Owner:          c.Features["identity_ownership"],
 		RequestedModel: c.FeatureOn("model_aliases"),
@@ -76,14 +77,20 @@ func (s *Server) requestJourney(w http.ResponseWriter, r *http.Request) {
 		show.ClientIP = ips[store.ClientSourceKey{RequestID: latest.RequestID, TraceID: latest.TraceID, KeyID: latest.KeyID}]
 	}
 	journey := buildRequestJourney(id, records, show)
+	ref := store.LogReference(journey.Event.UsageEvent, 0)
+	journey.Event.RequestIdentityNames = s.requestIdentity(ctx, r, ref).RequestIdentityNames
+	journey.Events[len(journey.Events)-1] = journey.Event
 	// With stored spans the stage, attempt and guardrail timing
 	// is recorded: the journey links the trace and drops those gaps.
 	if c.Features["span_store"] {
 		traceID, spanID, source, err := s.traceOfRequest(ctx, id, teams)
 		switch {
-		case err == nil:
+		case err == nil && (journey.Event.TraceID == "" || traceID == journey.Event.TraceID):
 			journey.withStoredTrace(traceID, spanID, source)
 			journey.SpanState = spanStateStored
+		case err == nil:
+			// A reused request ID can link to a different record's spans.
+			journey.withSpanAbsence(spanStateNotStored, spanRetentionDays(c))
 		case errors.Is(err, pgx.ErrNoRows):
 			// No spans in the database: the copy may hold them, else the
 			// journey says why there are none and offers no trace.
@@ -93,7 +100,7 @@ func (s *Server) requestJourney(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			journey.SpanState = state
-			if state == spanStateAnalyticsStore {
+			if state == spanStateAnalyticsStore && (journey.Event.TraceID == "" || copiedTrace == journey.Event.TraceID) {
 				journey.withStoredTrace(copiedTrace, copiedSpan, spanSourceAnalyticsStore)
 			} else {
 				journey.withSpanAbsence(state, spanRetentionDays(c))
@@ -130,9 +137,9 @@ func (s *Server) requestJourney(w http.ResponseWriter, r *http.Request) {
 // journeyVisibility follows the request log export's flag gating: a field
 // appears only while the feature that defines it is on.
 type journeyVisibility struct {
-	Tags, Session, Valuation       bool
-	EndUser, Owner, RequestedModel bool
-	Savings                        bool
+	Tags, Session, Valuation, Prices bool
+	EndUser, Owner, RequestedModel   bool
+	Savings                          bool
 	// CacheSaving shows what a chat cache hit saved (cache_hit_savings).
 	CacheSaving bool
 	// TagSources shows which layer set each tag (usage_tag_provenance).
@@ -311,11 +318,15 @@ func buildRequestJourney(id string, records store.RequestJourneyRecords, show jo
 			events[i].AvoidedInputTokens, events[i].AvoidedOutputTokens, events[i].CachedInputTokens, events[i].AutoRouteBaseline, events[i].AutoRouteTransition = nil, nil, nil, "", ""
 		}
 		if !show.Valuation {
-			events[i].ValuationState, events[i].ValuationReason, events[i].AmountUSD = "", "", nil
-		} else {
-			if events[i].ValuationState == "" {
-				events[i].ValuationState, events[i].ValuationReason = "unvalued", "valuation_not_recorded"
-			}
+			events[i].ValuationState, events[i].ValuationReason, events[i].AmountUSD, events[i].Revaluation = "", "", nil, nil
+			events[i].Valuation = nil
+		} else if events[i].ValuationState == "" {
+			events[i].ValuationState, events[i].ValuationReason = "unvalued", "valuation_not_recorded"
+			events[i].Valuation = &store.RequestLogValuation{State: "unvalued", Reason: "valuation_not_recorded"}
+		} else if events[i].Valuation != nil {
+			cost := *events[i].Valuation
+			cost.Basis = store.LogValuationBasis(append([]string(nil), cost.Basis...), show.Prices)
+			events[i].Valuation = &cost
 		}
 	}
 	e := events[len(events)-1]
@@ -360,6 +371,8 @@ func buildRequestJourney(id string, records store.RequestJourneyRecords, show jo
 	received = fact(received, "principal", e.Principal)
 	received = fact(received, "key_id", e.KeyID)
 	received = fact(received, "team", e.Team)
+	received = fact(received, "project_id", e.ProjectID)
+	received = fact(received, "created_by", e.KeyCreatedBy)
 	if e.OwnerKind != "" {
 		received = fact(received, "owner", e.OwnerKind+":"+e.OwnerID)
 	}
@@ -484,6 +497,9 @@ func buildRequestJourney(id string, records store.RequestJourneyRecords, show jo
 		accounting.Facts = fact(accounting.Facts, "valuation_reason", e.ValuationReason)
 		if e.AmountUSD != nil {
 			accounting.Facts = fact(accounting.Facts, "amount_usd", *e.AmountUSD)
+		}
+		if e.Revaluation != nil {
+			accounting.Facts = fact(accounting.Facts, "revalued_at", e.Revaluation.At.Format(time.RFC3339Nano))
 		}
 		if e.ValuationState == "unvalued" {
 			gap("valuation_not_recorded", "accounting", "No valuation was recorded for this record; its cost is unknown, not zero.")

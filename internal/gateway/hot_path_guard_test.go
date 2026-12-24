@@ -176,9 +176,10 @@ func hotPathGateway(t testing.TB, protocol string, upstream http.RoundTripper, m
 	t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 	hash := sha256.Sum256([]byte(testToken))
 	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true},
-		Keys:      []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}},
+		Keys:      []config.Key{{ID: "test", Team: "platform", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}},
 		Models:    []config.Model{{ID: "public", Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}}},
 		Providers: []config.Provider{{ID: "a", Protocol: protocol, BaseURL: "http://upstream.invalid/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}}
+	addTestTextPrices(c, "a", "upstream-model")
 	if mutate != nil {
 		mutate(c)
 	}

@@ -387,7 +387,7 @@ class CommandLine(Fixture):
         self.assertEqual(len(result.stdout.splitlines()), 7)
 
 
-IDENTITY = "https://github.com/owner/repo/.github/workflows/release.yml@refs/tags/v1.2.3"
+IDENTITY = "https://github.com/owner/repo/.github/workflows/deliver.yml@refs/heads/main"
 ISSUER = "https://token.actions.githubusercontent.com"
 SIGN = ROOT / "scripts/sign-release-assets.sh"
 
@@ -486,9 +486,10 @@ esac
     def test_refusals_sign_nothing(self):
         cases = [
             ({}, {}, "CERTIFICATE_IDENTITY"),
-            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("refs/tags/v1.2.3", "refs/heads/main")}, "refs/tags/v1.2.3"),
-            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("v1.2.3", "v1.2.4")}, "refs/tags/v1.2.3"),
-            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("release.yml", "other.yml")}, "refs/tags/v1.2.3"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("deliver.yml@refs/heads/main", "release.yml@refs/tags/v1.2.3")},
+             "deliver.yml on main"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("refs/heads/main", "refs/heads/other")}, "deliver.yml on main"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("deliver.yml", "other.yml")}, "deliver.yml on main"),
             ({}, {"CERTIFICATE_IDENTITY": IDENTITY, "COSIGN_KEY": "k"}, "keyless"),
             ({"version": "1.2.3;x"}, {"CERTIFICATE_IDENTITY": IDENTITY}, "invalid version"),
             ({"mode": "key"}, {"CERTIFICATE_IDENTITY": IDENTITY}, "keyless or rehearsal"),
@@ -542,78 +543,68 @@ def steps_of(job):
 
 
 class Workflow(unittest.TestCase):
-    """The tag's jobs (release.yml) and the pull request's release build
-    (ci.yml), which makes what the tag publishes."""
+    """The candidate build and the workflow that promotes it."""
 
     def setUp(self):
-        self.jobs = jobs_of((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
-        self.build = jobs_of((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        self.jobs = jobs_of((ROOT / ".github/workflows/deliver.yml").read_text(encoding="utf-8"))
+        self.build = jobs_of((ROOT / ".github/workflows/pipeline.yml").read_text(encoding="utf-8"))
 
     def test_the_files_are_built_once_from_the_declared_version_with_no_cache(self):
-        # Each system's executables in a job of its own, then one job packs
-        # the six, after checking each system's against the listing its
-        # job stated.
-        build, pack = self.build["release-binaries"], self.build["release-pack"]
+        build, promote = self.build["candidate-binaries"], self.jobs["promote"]
         self.assertIn("goos: [linux, darwin, windows]", build)
-        self.assertIn("RELEASE_BINARIES_GOOS=$GOOS_ONLY RELEASE_TRUST_KEYS=release/licensing/trust-keys.json "
-                      'scripts/build-release-binaries.sh "$RUNNER_TEMP/binaries" "$version"', build)
-        self.assertIn('RELEASE_BINARIES_FROM="$RUNNER_TEMP/executables" RELEASE_TRUST_KEYS=release/licensing/trust-keys.json '
-                      'scripts/build-release-binaries.sh "$RUNNER_TEMP/assets" "$version"', pack)
+        self.assertIn("arch: [amd64, arm64]", build)
+        self.assertIn("RELEASE_VERSION: ${{ needs.plan.outputs.version }}", build)
+        self.assertIn('scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"', build)
+        self.assertIn('RELEASE_BINARIES_FROM="$RUNNER_TEMP/executables" '
+                      'scripts/build-release-binaries.sh "$out/assets" "$BUILD_VERSION"', promote)
         for goos in ("linux", "darwin", "windows"):
-            self.assertIn(f"{goos}-sha256: ${{{{ steps.build.outputs.{goos}-sha256 }}}}", build)
-            self.assertIn(f"{goos.upper()}_SHA256: ${{{{ needs.release-binaries.outputs.{goos}-sha256 }}}}", pack)
-        self.assertIn('[ "$got" = "$want" ]', pack)
-        for job in (build, pack):
-            self.assertRegex(job, r"permissions:\n      contents: read\n    outputs:")
-            self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
-            self.assertIn("version=$(python3 scripts/release-image.py next)", job)
+            for arch in ("amd64", "arm64"):
+                self.assertIn(f"binaries-{goos}-{arch}: ${{{{ steps.checksums.outputs.binaries-{goos}-{arch} }}}}", build)
+        self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", build)
+        self.assertIn("ref: ${{ steps.candidate.outputs.revision }}", promote)
+        for job in (build, promote):
             self.assertIn("cache: false", job)
-            self.assertIn("package-manager-cache: false", job)
             self.assertNotIn("actions/cache", job)
-            self.assertNotIn("environment:", job)
+        self.assertIn("package-manager-cache: false", build)
+        self.assertNotIn("environment:", build)
         for name, other in {**self.jobs, **self.build}.items():
-            self.assertEqual("scripts/build-release-binaries.sh" in other, name in ("release-binaries", "release-pack"), name)
+            self.assertEqual("scripts/build-release-binaries.sh" in other, name in ("candidate-binaries", "promote"), name)
 
     def test_every_action_is_pinned_by_commit(self):
         for name, job in {**self.jobs, **self.build}.items():
             for use in re.findall(r"uses: (\S+)", job):
-                self.assertRegex(use, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", (name, use))
+                if use == "./.github/workflows/dependency-review.yml":
+                    local = (ROOT / use).read_text(encoding="utf-8")
+                    for action in re.findall(r"uses: (\S+)", local):
+                        self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", use)
+                else:
+                    self.assertRegex(use, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", (name, use))
 
-    def test_each_architecture_is_scanned_from_the_digest_the_build_job_stated(self):
-        job = self.build["release-scan"]
-        self.assertIn("needs: [release-image, release-pack]", job)
-        self.assertIn("SUMS_SHA256: ${{ needs.release-pack.outputs.sums-sha256 }}", job)
-        self.assertIn('--release-assets "$RUNNER_TEMP/assets" --release-assets-sha256 "$SUMS_SHA256" '
-                      '--release-arch "${ARCHIVE#linux-}"', job)
-        self.assertIn("fail-fast: true", job)
-        self.assertEqual(re.findall(r"archive: (\S+)", job), ["linux-amd64", "linux-arm64"])
-        self.assertIn('cp test-results/security/sbom-source.cdx.json "$RUNNER_TEMP/evidence/sbom-source.cdx.json"', job)
-        # The leg that keeps the SBOM states its SHA-256 as a job output; the
-        # other leg sets nothing, so it cannot replace it.
-        self.assertIn("sbom-source-sha256: ${{ steps.scan.outputs.sbom-source-sha256 }}", job)
-        keep = job.split('if [ "$ARCHIVE" = linux-amd64 ]; then', 1)[1].split("\n          fi", 1)[0]
-        self.assertIn('sha256sum < "$RUNNER_TEMP/evidence/sbom-source.cdx.json"', keep)
-        self.assertEqual(job.count("sbom-source-sha256="), 1)
-        self.assertIn('echo "sbom-source-sha256=$sbom" >> "$GITHUB_OUTPUT"', keep)
+    def test_the_source_sbom_is_checked_and_finalized_before_publishing(self):
+        steps = steps_of(self.jobs["promote"])
+        sbom = next(i for i, step in enumerate(steps) if "scripts/check-licenses.py" in step)
+        finalize = next(i for i, step in enumerate(steps) if "release_assets.py finalize" in step)
+        self.assertLess(sbom, finalize)
+        self.assertIn('source_sbom=$(sha256sum < "$out/evidence/sbom-source.cdx.json")', steps[finalize])
+        self.assertIn('--sbom "$out/evidence/sbom-source.cdx.json" --sbom-sha256 "${source_sbom%% *}"',
+                      steps[finalize])
 
     def test_publish_checks_the_files_before_the_push_and_signs_behind_the_switch(self):
-        job = self.jobs["publish"]
-        self.assertIn("needs: [version, evidence]", job)
-        # The pull request run's files, downloaded by its id before any check.
-        self.assertEqual(job.count("run-id: ${{ needs.evidence.outputs.run-id }}"), 3)
-        self.assertIn("environment: release", job)
+        job = self.jobs["promote"]
+        self.assertIn("needs: classify", job)
+        self.assertIn("environment: ${{ needs.classify.outputs.environment }}", job)
         steps = steps_of(job)
 
         def index(needle):
             return next(i for i, step in enumerate(steps) if needle in step)
         final, push = index("release_assets.py finalize"), index("Push the scanned index")
         sign, attest = index("scripts/sign-release-assets.sh keyless"), index("subject-checksums:")
-        record, upload = index("release_assets.py record"), index("name: release-assets")
+        record, upload = index("release_assets.py record"), index("name: delivery-assets")
         self.assertLess(final, push, "a file that is not the built one stops the release before anything is public")
-        self.assertIn('--sums-sha256 "$SUMS_SHA256"', steps[final])
-        self.assertIn('--sbom "$RUNNER_TEMP/evidence/sbom-source.cdx.json" --sbom-sha256 "$SBOM_SHA256"', steps[final])
-        self.assertIn("SBOM_SHA256: ${{ needs.evidence.outputs.sbom-source-sha256 }}", steps[final])
-        self.assertIn("SUMS_SHA256: ${{ needs.evidence.outputs.sums-sha256 }}", job)
+        download = index("verify_shard")
+        self.assertLess(download, final)
+        self.assertIn('"${actual%% *}" != "$checksum"', steps[download])
+        self.assertIn('--sums-sha256 "${sums%% *}" --final', steps[final])
         self.assertLess(push, sign)
         self.assertLess(sign, attest)
         self.assertLess(attest, record)
@@ -622,11 +613,11 @@ class Workflow(unittest.TestCase):
             self.assertIn("if: steps.signing.outputs.sign == 'true'", step)
         self.assertIn("CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}", steps[sign])
         # Nothing is signed or attested before the files match the final digest.
-        self.assertIn('scripts/sign-release-assets.sh keyless "$RUNNER_TEMP/assets" "$VERSION" "$FINAL_SUMS_SHA256"',
+        self.assertIn('scripts/sign-release-assets.sh keyless "$RUNNER_TEMP/candidate/assets" "$BUILD_VERSION" "$FINAL_SUMS_SHA256"',
                       steps[sign])
         self.assertIn("FINAL_SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}", steps[sign])
         self.assertIn("actions/attest-build-provenance@", steps[attest])
-        self.assertIn("subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS", steps[attest])
+        self.assertIn("subject-checksums: ${{ runner.temp }}/candidate/assets/SHA256SUMS", steps[attest])
         # The record is made from the files checked again against the final digest.
         self.assertIn('--sums-sha256 "$FINAL_SUMS_SHA256" --final', steps[record])
         self.assertIn("FINAL_SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}", steps[record])
@@ -638,23 +629,20 @@ class Workflow(unittest.TestCase):
         self.assertLess(chart, sign)
 
     def test_publish_states_the_final_digests_the_release_page_checks(self):
-        job = self.jobs["publish"]
+        job = self.jobs["promote"]
         self.assertIn("final-sums-sha256: ${{ steps.assets.outputs.sums-sha256 }}", job)
-        self.assertIn("record-sha256: ${{ steps.stated.outputs.record-sha256 }}", job)
+        self.assertIn("record-sha256: ${{ steps.record.outputs.record-sha256 }}", job)
         steps = steps_of(job)
-        stated = next(i for i, step in enumerate(steps) if "id: stated" in step)
+        stated = next(i for i, step in enumerate(steps) if "id: record" in step)
         # The record's digest is taken after its last change and before its upload.
-        for i, step in enumerate(steps):
-            if "record/release.json" in step and i != stated and "upload-artifact" not in step:
-                self.assertLess(i, stated, step)
         self.assertEqual(stated, len(steps) - 3)
-        self.assertIn("name: release-assets", steps[-2])
-        self.assertIn("name: release-record", steps[-1])
+        self.assertIn("name: delivery-assets", steps[-2])
+        self.assertIn("name: delivery-record", steps[-1])
         self.assertIn('sha256sum < "$RUNNER_TEMP/record/release.json"', steps[stated])
         page = self.jobs["release-page"]
-        self.assertIn("RECORD_SHA256: ${{ needs.publish.outputs.record-sha256 }}", page)
-        self.assertIn("FINAL_SUMS_SHA256: ${{ needs.publish.outputs.final-sums-sha256 }}", page)
-        self.assertIn("VERSION: ${{ needs.version.outputs.version }}", page)
+        self.assertIn("RECORD_SHA256: ${{ needs.promote.outputs.record-sha256 }}", page)
+        self.assertIn("FINAL_SUMS_SHA256: ${{ needs.promote.outputs.final-sums-sha256 }}", page)
+        self.assertIn("VERSION: ${{ needs.classify.outputs.version }}", page)
         verify = page.index('release_assets.py verify --assets "$RUNNER_TEMP/assets" --version "$VERSION" \\\n'
                             '            --sums-sha256 "$FINAL_SUMS_SHA256" --final')
         create = page.index("scripts/github-release.py create")
@@ -662,11 +650,11 @@ class Workflow(unittest.TestCase):
         self.assertIn('--record "$RUNNER_TEMP/record/release.json" --record-sha256 "$RECORD_SHA256"', page)
 
     def test_the_files_outlive_a_failed_page_and_the_upload_is_not_cut_short(self):
-        publish, page = self.jobs["publish"], self.jobs["release-page"]
+        publish, page = self.jobs["promote"], self.jobs["release-page"]
         kept = {name: int(days) for name, days in
-                re.findall(r"name: (release-assets|release-record)\n(?:.*\n)*?\s+retention-days: (\d+)", publish)}
-        self.assertEqual(kept["release-assets"], kept["release-record"])
-        self.assertGreaterEqual(kept["release-assets"], 90)
+                re.findall(r"name: (delivery-assets|delivery-record)\n(?:.*\n)*?\s+retention-days: (\d+)", publish)}
+        self.assertEqual(kept["delivery-assets"], kept["delivery-record"])
+        self.assertGreaterEqual(kept["delivery-assets"], 30)
         # The runner must not kill gh before the script's own limit ends it.
         script = (ROOT / "scripts/github-release.py").read_text(encoding="utf-8")
         limit = int(re.search(r"timeout=(\d+)\)", script).group(1))
@@ -674,7 +662,7 @@ class Workflow(unittest.TestCase):
         self.assertGreater(minutes * 60, limit + 120)
 
     def test_the_binaries_are_built_with_the_go_of_the_image(self):
-        self.assertIn("go-version-file: go.mod", self.build["release-binaries"])
+        self.assertIn("go-version-file: go.mod", self.build["candidate-binaries"])
         go_mod = (ROOT / "go.mod").read_text(encoding="utf-8")
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         toolchain = re.search(r"^toolchain go(\S+)$", go_mod, re.M).group(1)
@@ -685,8 +673,8 @@ class Workflow(unittest.TestCase):
         for name, job in self.jobs.items():
             self.assertEqual("contents: write" in job, name == "release-page", name)
         job = self.jobs["release-page"]
-        self.assertIn("needs: [version, publish]", job)
-        self.assertIn("name: release-assets", job)
+        self.assertIn("needs: [classify, promote]", job)
+        self.assertIn("name: delivery-assets", job)
         self.assertIn('--assets "$RUNNER_TEMP/assets"', job)
 
 

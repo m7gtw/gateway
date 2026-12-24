@@ -158,7 +158,7 @@ func (s *Server) strategyOrder(c *config.Config, model *config.Model, order []in
 			rows[i].value, rows[i].known = prices[priceKey(t.Provider, t.Model)]
 		case "least_busy":
 			if p := s.providerByID(c, t.Provider); p != nil {
-				key := admissionIdentity(t, p)
+				key := s.destinationKey(t, p)
 				rows[i].value, rows[i].known = float64(s.busy.get(key)+s.remoteInflight(c, key)), true
 				// A replica that is not ready goes last instead of
 				// first: with nothing in flight it would otherwise
@@ -185,7 +185,7 @@ func (s *Server) strategyOrder(c *config.Config, model *config.Model, order []in
 // acquireDestination counts in-flight requests per destination for the
 // least-busy strategy around the admission limits.
 func (s *Server) acquireDestination(ctx context.Context, c *config.Config, target config.Target, p *config.Provider) (func(), error) {
-	release, err := s.acquireDestinationLimit(ctx, c, target, p)
+	release, key, err := s.acquireDestinationLimit(ctx, c, target, p)
 	if err == nil && p != nil && p.Source == config.LocalInferenceSource {
 		// A replica counts its requests in flight so that a stop can
 		// wait for them.
@@ -195,11 +195,27 @@ func (s *Server) acquireDestination(ctx context.Context, c *config.Config, targe
 	if err != nil || !c.Features["routing_strategies"] && !c.Features["adaptive_routing"] {
 		return release, err
 	}
-	key := admissionIdentity(target, p)
+	if !c.Features["destination_limits"] {
+		key = s.destinationKey(target, p)
+	}
 	s.busy.add(key, 1)
 	var once sync.Once
 	return func() {
 		once.Do(func() { s.busy.add(key, -1) })
 		release()
 	}, nil
+}
+
+// destinationKey also serves routing and busy tracking when limits are off.
+func (s *Server) destinationKey(target config.Target, p *config.Provider) string {
+	exact := admissionIdentity(target, p)
+	m := s.admission
+	if !target.ResolvedFromWildcard() || m == nil {
+		return exact
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reconcileLocked(s.config.Load())
+	key, _ := m.admissionKey(exact, &target, p)
+	return key
 }

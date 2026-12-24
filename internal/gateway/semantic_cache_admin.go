@@ -146,7 +146,7 @@ func (s *Server) purgeSemanticGroup(w http.ResponseWriter, r *http.Request, c *c
 	defer cancel()
 	// The organization a request of the team's keys is stamped with: the
 	// one the cache key of its answers begins with.
-	organization, err := s.stampedOrganization(ctx, c, team)
+	organization, err := s.stampedOrganization(ctx, team)
 	if err != nil {
 		s.fail(w, r, 503, "organization_unavailable", "Organization storage unavailable", err)
 		return 0, false

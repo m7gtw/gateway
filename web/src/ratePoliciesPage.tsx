@@ -1,6 +1,12 @@
+import { Modal } from "./Modal";
+import { useRecordColumns } from "./DataResourceList";
+import { RowMenu } from "./RowMenu";
+import { DataList } from "./DataList";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { useEffect, useRef, useState } from "react";
-import { Gauge, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   api,
   can,
@@ -24,6 +30,7 @@ import {
   rateDraft,
   ratePayload,
   readRateStatus,
+  readVersionedRateStatus,
   validRateDraft,
   type RateDraft,
   type RateStatusView,
@@ -53,10 +60,12 @@ export function RatePoliciesPage({
   config,
   csrf,
   onChanged,
+  policyID,
 }: {
   config: Config | null;
   csrf: string;
   onChanged: (value: Config) => void;
+  policyID?: string;
 }) {
   const [query, setQuery] = useState(""),
     [statusFilter, setStatusFilter] = useState(""),
@@ -88,6 +97,11 @@ export function RatePoliciesPage({
       !!config.features.rate_policy_management;
   const current = editor?.access === access ? editor : null,
     draft = current?.draft;
+  const { visible, menu } = useRecordColumns(
+    config?.admin_user_id || config?.admin_role || "",
+    "rate-policies",
+    ["Ceilings", "Current usage", "Status"],
+  );
   const statusOn =
     canRead &&
     !!(config?.features.rate_limits || config?.features.concurrency_limits);
@@ -193,6 +207,72 @@ export function RatePoliciesPage({
       clearInterval(timer);
     };
   }, [access, statusOn, config?.version]);
+  useEffect(() => {
+    if (
+      !policyID ||
+      !config ||
+      !manage ||
+      !canRead ||
+      deniedSnapshots.has(config)
+    )
+      return;
+    const controller = new AbortController();
+    const turn = operation.current;
+    const active = () =>
+      !controller.signal.aborted &&
+      latest.current === access &&
+      operation.current === turn;
+    void getConfig(controller.signal)
+      .then(async (next) => {
+        if (!active()) return;
+        let linked = next.rate_policies?.find((p) => p.id === policyID);
+        if (
+          rateAuthority(next, csrf) !== access ||
+          !linked ||
+          !policyWritable(linked, next)
+        ) {
+          setError("This rate policy is unavailable for editing.");
+          return;
+        }
+        if (
+          next.features.rate_limit_observe_mode &&
+          !linked.mode &&
+          (linked.rpm || linked.requests_per_window)
+        ) {
+          const raw = await api<unknown>(
+            "/rate-policies/status?status_version=2",
+            {
+              signal: controller.signal,
+            },
+          );
+          if (!active()) return;
+          const counter = readVersionedRateStatus(raw, next)?.items.get(
+            policyID,
+          );
+          if (!counter) {
+            setError(
+              "The current rate policy mode is unavailable for editing.",
+            );
+            return;
+          }
+          if (counter.wouldLimit !== undefined)
+            linked = { ...linked, mode: "observe" };
+        }
+        onChanged(next);
+        setEditor({
+          access,
+          version: next.version,
+          draft: rateDraft(linked),
+          original: linked,
+          conflict: false,
+          reviewVersion: null,
+        });
+      })
+      .catch((cause: Error) => {
+        if (active()) setError(cause.message);
+      });
+    return () => controller.abort();
+  }, [access, canRead, manage, policyID]);
   function close() {
     operation.current++;
     mutation.current?.abort();
@@ -412,12 +492,26 @@ export function RatePoliciesPage({
   const models = config.models.filter(
     (m) => !m.alias_of && !m.follows && !m.id.endsWith("/*") && m.id !== "*",
   );
+  const subjectName = (p: RatePolicy) => {
+    if (p.subject === "team" || p.subject === "end_user")
+      return (
+        availableTeams.find((t) => t.id === p.subject_id)?.name || p.subject_id
+      );
+    if (p.subject === "key" || p.subject === "key_model")
+      return (
+        availableKeys.find((k) => k.id === p.subject_id)?.alias ||
+        config.keys.find((k) => k.id === p.subject_id)?.principal ||
+        p.subject_id
+      );
+    return p.subject_id;
+  };
   const policies = config.rate_policies.filter(
     (p) =>
       matchesSearch(
         query,
         p.id,
         p.subject_id,
+        subjectName(p),
         p.subject,
         p.model_id,
         p.window,
@@ -429,28 +523,14 @@ export function RatePoliciesPage({
   return (
     <>
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">GOVERNANCE / ADMISSION</div>
-          <h1>Rate policies</h1>
-          <p>
-            Fixed UTC request windows are shared across replicas. Legacy RPM
-            admission stays separate; model windows count an authorized
-            operation once before work. Concurrency caps count in-flight
-            requests on each replica.
-          </p>
-        </div>
-        <span className={"feature-status" + (statusOn ? " enabled" : "")}>
-          {config.features.rate_limits && config.features.concurrency_limits
-            ? "Request limits and concurrency enforced"
-            : config.features.rate_limits
-              ? "Request limits enforced"
-              : config.features.concurrency_limits
-                ? "Concurrency enforced"
-                : "Enforcement disabled"}
-        </span>
-      </div>
-      {manage && (
-        <div className="identity-actions">
+        <PageTitle title="Rate policies">
+          Fixed UTC request windows are shared across replicas. Legacy RPM
+          admission stays separate; model windows count an authorized operation
+          once before work. Concurrency caps count in-flight requests on each
+          replica. Request ceilings grant no model access. TPM and spending use
+          separate accounting.
+        </PageTitle>
+        {manage && (
           <button
             className="identity-button primary"
             disabled={busy || deniedSnapshots.has(config)}
@@ -459,12 +539,8 @@ export function RatePoliciesPage({
             <Plus size={16} />
             Add policy
           </button>
-          <span>
-            Request ceilings grant no model access. TPM and spending use
-            separate accounting.
-          </span>
-        </div>
-      )}
+        )}
+      </div>
       {error && (
         <div className="error-banner" role="alert">
           {error}
@@ -476,319 +552,332 @@ export function RatePoliciesPage({
         </div>
       )}
       {draft && current && manage && (
-        <div className="panel identity-form rate-policy-editor">
-          <div className="panel-head">
-            <h3>{current.original ? "Edit rate policy" : "New rate policy"}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close rate policy editor"
-              onClick={close}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <p>
-            Draft configuration version {current.version}. Reload and review
-            explicitly after a conflict.
-          </p>
-          {!writable && (
-            <p role="status">
-              This policy profile is read only for the current metadata, access
-              or license.
+        <Modal
+          title={current.original ? "Edit rate policy" : "New rate policy"}
+          onClose={close}
+          busy={busy && !current.conflict}
+          wide
+          help={
+            <Help>
+              Draft configuration version {current.version}. Reload and review
+              explicitly after a conflict.
+            </Help>
+          }
+        >
+          {error && (
+            <p role="alert" className="identity-message">
+              {error}
             </p>
           )}
-          <div className="identity-grid">
-            <label>
-              Policy ID
-              <input value={draft.id} readOnly />
-            </label>
-            <label>
-              Subject
-              <select
-                aria-label="Subject"
-                value={draft.subject}
-                disabled={busy || !writable}
-                onChange={(e) => {
-                  const subject = e.target.value as RatePolicy["subject"],
-                    isModel = modelRate({ subject });
-                  if (isModel && !definition) return;
-                  change({
-                    subject,
-                    subject_id: "",
-                    model_id: "",
-                    rpm: isModel ? 0 : bounds.rpm.creation_preset,
-                    max_concurrent: 0,
-                    requests_per_window: isModel
-                      ? definition!.requests_per_window.creation_preset
-                      : 0,
-                    window: "1m",
-                  });
-                }}
-              >
-                <option value="team">Team</option>
-                <option value="key">API key</option>
-                {config.features.end_user_rate_limits && (
-                  <option value="end_user">Each end user of a team</option>
-                )}
-                {config.features.organizations && (
-                  <option value="tenant">
-                    Tenant organization (RPM and concurrency, all its teams)
-                  </option>
-                )}
-                <option
-                  value="model"
-                  disabled={!definition || !caps.model_write}
+          <div className="identity-form rate-policy-editor">
+            <div className="panel-head">
+              <div className="panel-head-actions">
+                <button
+                  className="identity-button primary"
+                  disabled={
+                    busy ||
+                    !writable ||
+                    current.conflict ||
+                    !validRateDraft(draft, definition)
+                  }
+                  onClick={() => void save()}
                 >
-                  Model
-                </option>
-                <option
-                  value="key_model"
-                  disabled={!definition || !caps.keymodel_write}
-                >
-                  API key × model
-                </option>
-              </select>
-            </label>
-            <label>
-              {draft.subject === "model"
-                ? "Canonical model"
-                : draft.subject === "key" || draft.subject === "key_model"
-                  ? "API key"
-                  : "Team"}
-              <select
-                aria-label={
-                  draft.subject === "model"
-                    ? "Canonical model"
-                    : draft.subject === "key" || draft.subject === "key_model"
-                      ? "API key"
-                      : "Team"
-                }
-                value={draft.subject_id}
-                disabled={busy || !writable}
-                onChange={(e) => change({ subject_id: e.target.value })}
-              >
-                <option value="">
-                  Select an active{" "}
-                  {draft.subject === "model"
-                    ? "canonical model"
-                    : draft.subject === "key" || draft.subject === "key_model"
-                      ? "key"
-                      : "team"}
-                </option>
+                  Save policy
+                </button>
+                {current.conflict && (
+                  <button
+                    className="identity-button"
+                    disabled={busy}
+                    onClick={() => void review()}
+                  >
+                    Reload policy snapshot for review
+                  </button>
+                )}
+                {current.reviewVersion !== null && (
+                  <button
+                    className="identity-button"
+                    disabled={busy || !writable}
+                    onClick={() => {
+                      setEditor((v) =>
+                        v
+                          ? {
+                              ...v,
+                              version: v.reviewVersion!,
+                              reviewVersion: null,
+                              conflict: false,
+                            }
+                          : null,
+                      );
+                      setError("");
+                    }}
+                  >
+                    Keep draft with reviewed configuration version
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!writable && (
+              <p role="status">
+                This policy profile is read only for the current metadata,
+                access or license.
+              </p>
+            )}
+            <div className="identity-grid">
+              <label>
+                Policy ID
+                <input value={draft.id} readOnly />
+              </label>
+              <div className="field-with-help">
+                <label>
+                  Subject
+                  <select
+                    aria-label="Subject"
+                    value={draft.subject}
+                    disabled={busy || !writable}
+                    onChange={(e) => {
+                      const subject = e.target.value as RatePolicy["subject"],
+                        isModel = modelRate({ subject });
+                      if (isModel && !definition) return;
+                      change({
+                        subject,
+                        subject_id: "",
+                        model_id: "",
+                        rpm: isModel ? 0 : bounds.rpm.creation_preset,
+                        max_concurrent: 0,
+                        requests_per_window: isModel
+                          ? definition!.requests_per_window.creation_preset
+                          : 0,
+                        window: "1m",
+                      });
+                    }}
+                  >
+                    <option value="team">Team</option>
+                    <option value="key">API key</option>
+                    {config.features.end_user_rate_limits && (
+                      <option value="end_user">Each end user of a team</option>
+                    )}
+                    {config.features.organizations && (
+                      <option value="tenant">
+                        Tenant organization (RPM and concurrency, all its teams)
+                      </option>
+                    )}
+                    <option
+                      value="model"
+                      disabled={!definition || !caps.model_write}
+                    >
+                      Model
+                    </option>
+                    <option
+                      value="key_model"
+                      disabled={!definition || !caps.keymodel_write}
+                    >
+                      API key × model
+                    </option>
+                  </select>
+                </label>
+                {modelRate(draft) && (
+                  <Help>
+                    Exact canonical aliases only. Alias-of requests share their
+                    canonical counter; dynamic wildcard profiles are excluded.
+                    Disabled enforcement flags stage this configuration.
+                  </Help>
+                )}
+              </div>
+              <label>
                 {draft.subject === "model"
-                  ? models.map((m) => (
+                  ? "Canonical model"
+                  : draft.subject === "key" || draft.subject === "key_model"
+                    ? "API key"
+                    : "Team"}
+                <select
+                  aria-label={
+                    draft.subject === "model"
+                      ? "Canonical model"
+                      : draft.subject === "key" || draft.subject === "key_model"
+                        ? "API key"
+                        : "Team"
+                  }
+                  value={draft.subject_id}
+                  disabled={busy || !writable}
+                  onChange={(e) => change({ subject_id: e.target.value })}
+                >
+                  <option value="">
+                    Select an active{" "}
+                    {draft.subject === "model"
+                      ? "canonical model"
+                      : draft.subject === "key" || draft.subject === "key_model"
+                        ? "key"
+                        : "team"}
+                  </option>
+                  {draft.subject === "model"
+                    ? models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id}
+                          {m.disabled ? " (disabled)" : ""}
+                        </option>
+                      ))
+                    : (draft.subject === "key" || draft.subject === "key_model"
+                        ? keyChoices
+                        : availableTeams.map((t) => ({
+                            id: t.id,
+                            label: `${t.name} (${t.id})`,
+                          }))
+                      ).map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                </select>
+              </label>
+              {draft.subject === "key_model" && (
+                <label>
+                  Canonical model
+                  <select
+                    aria-label="Canonical model"
+                    value={draft.model_id}
+                    disabled={busy || !writable}
+                    onChange={(e) => change({ model_id: e.target.value })}
+                  >
+                    <option value="">Select a canonical model</option>
+                    {models.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.id}
                         {m.disabled ? " (disabled)" : ""}
                       </option>
-                    ))
-                  : (draft.subject === "key" || draft.subject === "key_model"
-                      ? keyChoices
-                      : availableTeams.map((t) => ({
-                          id: t.id,
-                          label: `${t.name} (${t.id})`,
-                        }))
-                    ).map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.label}
-                      </option>
-                    ))}
-              </select>
-            </label>
-            {draft.subject === "key_model" && (
-              <label>
-                Canonical model
-                <select
-                  aria-label="Canonical model"
-                  value={draft.model_id}
-                  disabled={busy || !writable}
-                  onChange={(e) => change({ model_id: e.target.value })}
-                >
-                  <option value="">Select a canonical model</option>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.id}
-                      {m.disabled ? " (disabled)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {modelRate(draft) ? (
-              <>
-                <label>
-                  Requests per window
-                  <input
-                    type="number"
-                    min={definition?.requests_per_window.minimum}
-                    max={definition?.requests_per_window.maximum}
-                    value={draft.requests_per_window}
-                    disabled={busy || !writable}
-                    onChange={(e) =>
-                      change({ requests_per_window: Number(e.target.value) })
-                    }
-                  />
-                </label>
-                <label>
-                  Window
-                  <select
-                    aria-label="Window"
-                    value={draft.window}
-                    disabled={busy || !writable}
-                    onChange={(e) =>
-                      change({ window: e.target.value as RateWindow })
-                    }
-                  >
-                    {(definition?.window.values || [draft.window]).map((v) => (
-                      <option
-                        key={v}
-                        value={v}
-                        disabled={v !== "1m" && !caps.window_write}
-                      >
-                        {v === "1m"
-                          ? "1 minute"
-                          : v === "1h"
-                            ? "1 hour"
-                            : "1 day"}
-                      </option>
                     ))}
                   </select>
                 </label>
-                <p className="identity-wide">
-                  Exact canonical aliases only. Alias-of requests share their
-                  canonical counter; dynamic wildcard profiles are excluded.
-                  Disabled enforcement flags stage this configuration.
-                </p>
-              </>
-            ) : (
-              <>
-                <label>
-                  Requests per minute (0 for none)
-                  <input
-                    type="number"
-                    min={bounds.rpm.minimum}
-                    max={bounds.rpm.maximum}
-                    value={draft.rpm}
-                    disabled={busy || !writable}
-                    onChange={(e) => change({ rpm: Number(e.target.value) })}
-                  />
-                </label>
-                {draft.subject !== "end_user" && (
+              )}
+              {modelRate(draft) ? (
+                <>
                   <label>
-                    Concurrent requests per replica (0 for none)
+                    Requests per window
                     <input
                       type="number"
-                      min={bounds.max_concurrent.minimum}
-                      max={bounds.max_concurrent.maximum}
-                      value={draft.max_concurrent}
+                      min={definition?.requests_per_window.minimum}
+                      max={definition?.requests_per_window.maximum}
+                      value={draft.requests_per_window}
                       disabled={busy || !writable}
                       onChange={(e) =>
-                        change({ max_concurrent: Number(e.target.value) })
+                        change({ requests_per_window: Number(e.target.value) })
                       }
                     />
-                    {!config.features.concurrency_limits &&
-                      draft.max_concurrent > 0 && (
-                        <small>
-                          Staged: enforced once concurrency_limits is on.
-                        </small>
-                      )}
                   </label>
-                )}
-              </>
-            )}
-            {(config.features.rate_limit_observe_mode ||
-              draft.mode === "observe") && (
-              <label>
-                Mode
-                <select
-                  aria-label="Rate policy mode"
-                  value={draft.mode}
-                  disabled={busy || !writable}
-                  onChange={(e) =>
-                    change({
-                      mode: e.target.value as RateDraft["mode"],
-                      ...(e.target.value === "observe"
-                        ? { max_concurrent: 0 }
-                        : {}),
-                    })
-                  }
-                >
-                  <option value="enforce">
-                    Enforce: refuse past the limit
-                  </option>
-                  <option
-                    value="observe"
-                    disabled={!config.features.rate_limit_observe_mode}
-                  >
-                    Observe only: count, never refuse
-                  </option>
-                </select>
-                {draft.mode === "observe" && (
-                  <small>
-                    Requests past the limit are admitted and counted as would
-                    limit (status, gateway_rate_limit_would_limit_total, the
-                    rate_limit_would_limit alert event).
-                    {!config.features.rate_limit_observe_mode &&
-                      " Needs rate_limit_observe_mode to save."}
-                  </small>
-                )}
-              </label>
-            )}
-            <label className="rate-policy-check">
-              <input
-                type="checkbox"
-                checked={draft.disabled}
-                disabled={busy || !writable}
-                onChange={(e) => change({ disabled: e.target.checked })}
-              />
-              Disabled
-            </label>
-          </div>
-          <div className="rate-policy-editor__actions">
-            <button
-              className="identity-button primary"
-              disabled={
-                busy ||
-                !writable ||
-                current.conflict ||
-                !validRateDraft(draft, definition)
-              }
-              onClick={() => void save()}
-            >
-              Save policy
-            </button>
-            {current.conflict && (
-              <button
-                className="identity-button"
-                disabled={busy}
-                onClick={() => void review()}
-              >
-                Reload policy snapshot for review
-              </button>
-            )}
-            {current.reviewVersion !== null && (
-              <button
-                className="identity-button"
-                disabled={busy || !writable}
-                onClick={() => {
-                  setEditor((v) =>
-                    v
-                      ? {
-                          ...v,
-                          version: v.reviewVersion!,
-                          reviewVersion: null,
-                          conflict: false,
+                  <label>
+                    Window
+                    <select
+                      aria-label="Window"
+                      value={draft.window}
+                      disabled={busy || !writable}
+                      onChange={(e) =>
+                        change({ window: e.target.value as RateWindow })
+                      }
+                    >
+                      {(definition?.window.values || [draft.window]).map(
+                        (v) => (
+                          <option
+                            key={v}
+                            value={v}
+                            disabled={v !== "1m" && !caps.window_write}
+                          >
+                            {v === "1m"
+                              ? "1 minute"
+                              : v === "1h"
+                                ? "1 hour"
+                                : "1 day"}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label>
+                    Requests per minute (0 for none)
+                    <input
+                      type="number"
+                      min={bounds.rpm.minimum}
+                      max={bounds.rpm.maximum}
+                      value={draft.rpm}
+                      disabled={busy || !writable}
+                      onChange={(e) => change({ rpm: Number(e.target.value) })}
+                    />
+                  </label>
+                  {draft.subject !== "end_user" && (
+                    <label>
+                      Concurrent requests per replica (0 for none)
+                      <input
+                        type="number"
+                        min={bounds.max_concurrent.minimum}
+                        max={bounds.max_concurrent.maximum}
+                        value={draft.max_concurrent}
+                        disabled={busy || !writable}
+                        onChange={(e) =>
+                          change({ max_concurrent: Number(e.target.value) })
                         }
-                      : null,
-                  );
-                  setError("");
-                }}
-              >
-                Keep draft with reviewed configuration version
-              </button>
-            )}
+                      />
+                      {!config.features.concurrency_limits &&
+                        draft.max_concurrent > 0 && (
+                          <small>
+                            Staged: enforced once concurrency_limits is on.
+                          </small>
+                        )}
+                    </label>
+                  )}
+                </>
+              )}
+              {(config.features.rate_limit_observe_mode ||
+                draft.mode === "observe") && (
+                <label>
+                  Mode
+                  <select
+                    aria-label="Rate policy mode"
+                    value={draft.mode}
+                    disabled={busy || !writable}
+                    onChange={(e) =>
+                      change({
+                        mode: e.target.value as RateDraft["mode"],
+                        ...(e.target.value === "observe"
+                          ? { max_concurrent: 0 }
+                          : {}),
+                      })
+                    }
+                  >
+                    <option value="enforce">
+                      Enforce: refuse past the limit
+                    </option>
+                    <option
+                      value="observe"
+                      disabled={!config.features.rate_limit_observe_mode}
+                    >
+                      Observe only: count, never refuse
+                    </option>
+                  </select>
+                  {draft.mode === "observe" && (
+                    <small>
+                      Requests past the limit are admitted and counted as would
+                      limit (status, gateway_rate_limit_would_limit_total, the
+                      rate_limit_would_limit alert event).
+                      {!config.features.rate_limit_observe_mode &&
+                        " Needs rate_limit_observe_mode to save."}
+                    </small>
+                  )}
+                </label>
+              )}
+              <label className="rate-policy-check">
+                <input
+                  type="checkbox"
+                  checked={draft.disabled}
+                  disabled={busy || !writable}
+                  onChange={(e) => change({ disabled: e.target.checked })}
+                />
+                Disabled
+              </label>
+            </div>
           </div>
-        </div>
+        </Modal>
       )}
       <ListToolbar
         label="Rate policies"
@@ -796,6 +885,7 @@ export function RatePoliciesPage({
         onQuery={setQuery}
         count={policies.length}
         total={config.rate_policies.length}
+        active={!!(query || statusFilter || subjectFilter)}
         onReset={() => {
           setQuery("");
           setStatusFilter("");
@@ -807,7 +897,7 @@ export function RatePoliciesPage({
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
-          <option value="">All statuses</option>
+          <option value="">Any status</option>
           <option value="active">Active</option>
           <option value="disabled">Disabled</option>
         </select>
@@ -828,166 +918,190 @@ export function RatePoliciesPage({
           <option value="model">Model</option>
           <option value="key_model">Key × model</option>
         </select>
+        {menu}
       </ListToolbar>
       {!policies.length && (
-        <Empty label="No rate policies match these filters" />
+        <div className="panel list-empty" data-records>
+          {config.rate_policies.length
+            ? "No rate policies match these filters."
+            : "No rate policies yet."}
+        </div>
       )}
-      <div className="rate-policy-grid">
-        {[...policies]
-          .sort((a, b) => a.id.localeCompare(b.id))
-          .map((p) => {
-            const counter = currentStatus?.items.get(p.id),
-              concurrent = currentStatus?.concurrency?.items.find(
-                (v) => v.id === p.id,
-              ),
-              isModel = modelRate(p),
-              window = (p.window || "1m") as RateWindow,
-              limit = isModel ? p.requests_per_window : p.rpm;
-            return (
-              <div className="panel rate-policy-card" key={p.id}>
-                <div className="panel-head">
-                  <div className="panel-title">
-                    <span className="panel-icon">
-                      <Gauge size={17} />
-                    </span>
-                    <h3>{p.id}</h3>
+      {policies.length > 0 && (
+        <DataList
+          records
+          label="Rate policy results"
+          columns={[
+            { label: "Policy", width: "1.4fr" },
+            { label: "Ceilings", width: "1.1fr" },
+            { label: "Current usage", width: "1.8fr" },
+            { label: "Status", width: "6rem" },
+            { label: "", width: "6rem" },
+          ].filter((column) => visible(column.label))}
+        >
+          {[...policies]
+            .sort((a, b) => a.id.localeCompare(b.id))
+            .map((p) => {
+              const counter = currentStatus?.items.get(p.id),
+                concurrent = currentStatus?.concurrency?.items.find(
+                  (v) => v.id === p.id,
+                ),
+                isModel = modelRate(p),
+                window = (p.window || "1m") as RateWindow,
+                limit = isModel ? p.requests_per_window : p.rpm;
+              return (
+                <div className="identity-row rate-policy-card" key={p.id}>
+                  <div>
+                    <strong>{p.id}</strong>
+                    <small>
+                      {p.subject === "team"
+                        ? "Team"
+                        : p.subject === "end_user"
+                          ? "Each end user of team"
+                          : p.subject === "model"
+                            ? "Model"
+                            : p.subject === "key_model"
+                              ? "API key × model"
+                              : p.subject === "tenant"
+                                ? "Organization"
+                                : "API key"}{" "}
+                      · <span title={p.subject_id}>{subjectName(p)}</span>
+                      {p.model_id && <> · {p.model_id}</>}
+                      {" · "}
+                      {p.source === "console" ? "Console override" : "YAML"}
+                    </small>
                   </div>
-                  <span
-                    className={
-                      "feature-status" +
-                      (!p.disabled && policyEnforced(config, p)
-                        ? " enabled"
-                        : "")
-                    }
-                  >
-                    {p.disabled
-                      ? "Disabled"
-                      : policyEnforced(config, p)
-                        ? p.mode === "observe"
-                          ? "Observing"
-                          : "Active"
-                        : "Staged"}
-                  </span>
-                </div>
-                <p>
-                  {p.subject === "team"
-                    ? "Team"
-                    : p.subject === "end_user"
-                      ? "Each end user of team"
-                      : p.subject === "model"
-                        ? "Model"
-                        : p.subject === "key_model"
-                          ? "API key × model"
-                          : "API key"}{" "}
-                  · <strong>{p.subject_id}</strong>
-                  {p.model_id && (
-                    <>
-                      {" "}
-                      · <strong>{p.model_id}</strong>
-                    </>
-                  )}
-                </p>
-                {!!limit && (
-                  <strong className="rate-policy-value">
-                    {limit.toLocaleString()}{" "}
-                    <small>requests / {durationLabel(window)}</small>
-                  </strong>
-                )}
-                {!!p.max_concurrent && (
-                  <strong className="rate-policy-value">
-                    {p.max_concurrent.toLocaleString()}{" "}
-                    <small>concurrent / replica</small>
-                  </strong>
-                )}
-                {!p.disabled &&
-                  !!p.max_concurrent &&
-                  config.features.concurrency_limits &&
-                  concurrent && (
-                    <div className="rate-policy-usage">
-                      <small>
-                        {concurrent.in_flight.toLocaleString()} in flight on
-                        this replica
-                      </small>
-                    </div>
-                  )}
-                {!p.disabled &&
-                  !!limit &&
-                  policyEnforced(config, p) &&
-                  (counter ? (
-                    <div className="rate-policy-usage">
-                      <div className="bar-track">
-                        <div
-                          style={{
-                            width: `${Math.min(100, (counter.used / counter.limit) * 100)}%`,
-                          }}
-                        />
-                      </div>
-                      <small>
-                        {counter.used.toLocaleString()} admitted ·{" "}
-                        {counter.remaining.toLocaleString()} remaining · resets{" "}
-                        {resetLabel(counter.resetsAt)}
-                      </small>
-                      {counter.wouldLimit !== undefined && (
-                        <small
-                          className="rate-policy-would-limit"
-                          data-testid={`would-limit-${p.id}`}
-                        >
-                          Observe only: {counter.wouldLimit.toLocaleString()}{" "}
-                          would have been refused in this window,{" "}
-                          {counter.wouldLimit15m!.toLocaleString()} in the last
-                          15 minutes
-                        </small>
+                  {visible("Ceilings") && (
+                    <div>
+                      {!!limit && (
+                        <strong className="rate-policy-value">
+                          {limit.toLocaleString()}{" "}
+                          <small>requests / {durationLabel(window)}</small>
+                        </strong>
+                      )}
+                      {!!p.max_concurrent && (
+                        <strong className="rate-policy-value">
+                          {p.max_concurrent.toLocaleString()}{" "}
+                          <small>concurrent / replica</small>
+                        </strong>
                       )}
                     </div>
-                  ) : (
-                    <small>
-                      {p.subject === "end_user"
-                        ? "Counters are separate for each end user; no aggregate remaining value."
-                        : "Current usage unavailable or loading…"}
-                    </small>
-                  ))}
-                <div className="rate-policy-footer">
-                  <small>
-                    {p.source === "console" ? "Console override" : "YAML"}
-                  </small>
-                  {manage && (
+                  )}
+                  {visible("Current usage") && (
                     <div>
-                      <button
-                        className="identity-button"
-                        disabled={busy || deniedSnapshots.has(config)}
-                        onClick={() => edit(p)}
-                      >
-                        <Pencil size={14} />
-                        Edit
-                      </button>
-                      {p.source === "console" && (
+                      {!p.disabled &&
+                        !!p.max_concurrent &&
+                        config.features.concurrency_limits &&
+                        concurrent && (
+                          <div className="rate-policy-usage">
+                            <small>
+                              {concurrent.in_flight.toLocaleString()} in flight
+                              on this replica
+                            </small>
+                          </div>
+                        )}
+                      {!p.disabled &&
+                        !!limit &&
+                        policyEnforced(config, p) &&
+                        (counter ? (
+                          <div className="rate-policy-usage">
+                            <div className="bar-track" aria-hidden="true">
+                              <div
+                                style={{
+                                  width: `${Math.min(100, (counter.used / counter.limit) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                            <small>
+                              {counter.used.toLocaleString()} admitted ·{" "}
+                              {counter.remaining.toLocaleString()} remaining ·
+                              resets {resetLabel(counter.resetsAt)}
+                            </small>
+                            {counter.wouldLimit !== undefined && (
+                              <small
+                                className="rate-policy-would-limit"
+                                data-testid={`would-limit-${p.id}`}
+                              >
+                                Observe only:{" "}
+                                {counter.wouldLimit.toLocaleString()} would have
+                                been refused in this window,{" "}
+                                {counter.wouldLimit15m!.toLocaleString()} in the
+                                last 15 minutes
+                              </small>
+                            )}
+                          </div>
+                        ) : (
+                          <small>
+                            {p.subject === "end_user"
+                              ? "Counters are separate for each end user; no aggregate remaining value."
+                              : "Current usage unavailable or loading…"}
+                          </small>
+                        ))}
+                    </div>
+                  )}
+                  {visible("Status") && (
+                    <span
+                      className={
+                        "feature-status" +
+                        (!p.disabled && policyEnforced(config, p)
+                          ? " enabled"
+                          : "")
+                      }
+                    >
+                      {p.disabled
+                        ? "Disabled"
+                        : policyEnforced(config, p)
+                          ? p.mode === "observe"
+                            ? "Observing"
+                            : "Active"
+                          : "Staged"}
+                    </span>
+                  )}
+                  <div>
+                    {manage && (
+                      <RowMenu label={`Manage ${p.id}`}>
                         <button
                           className="identity-button"
-                          disabled={
-                            busy ||
-                            deniedSnapshots.has(config) ||
-                            !policyWritable(p, config)
-                          }
-                          onClick={() => void remove(p)}
+                          disabled={busy || deniedSnapshots.has(config)}
+                          onClick={() => edit(p)}
                         >
-                          {p.declared ? (
-                            <RotateCcw size={14} />
-                          ) : (
-                            <Trash2 size={14} />
-                          )}{" "}
-                          {p.declared ? "Revert" : "Delete"}
+                          Edit
                         </button>
-                      )}
-                    </div>
-                  )}
+                        {p.source === "console" && (
+                          <button
+                            className="identity-button"
+                            disabled={
+                              busy ||
+                              deniedSnapshots.has(config) ||
+                              !policyWritable(p, config)
+                            }
+                            onClick={() => void remove(p)}
+                          >
+                            {p.declared ? "Revert" : "Delete"}
+                          </button>
+                        )}
+                      </RowMenu>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-      </div>
-      {!config.rate_policies.length && (
-        <Empty label="No rate policies yet. Add a team, key or canonical model ceiling to protect inference traffic." />
+              );
+            })}
+        </DataList>
       )}
+      <details className="feature-group">
+        <summary>Rate enforcement</summary>
+        <div className="list-empty">
+          <span className={"feature-status" + (statusOn ? " enabled" : "")}>
+            {config.features.rate_limits && config.features.concurrency_limits
+              ? "Request limits and concurrency enforced"
+              : config.features.rate_limits
+                ? "Request limits enforced"
+                : config.features.concurrency_limits
+                  ? "Concurrency enforced"
+                  : "Enforcement disabled"}
+          </span>
+        </div>
+      </details>
     </>
   );
 }

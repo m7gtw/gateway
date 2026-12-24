@@ -240,7 +240,7 @@ export function ListView<T>({
   const loaded = !server || !!page;
   const nothing = !active.length && !query.length && total === 0 && loaded;
   return (
-    <div className={`list-view ${className}`}>
+    <div className={`list-view ${className}`} data-records>
       {/* An empty list shows its explanation alone: nothing to filter,
           choose or export yet. The tools wait for the first page, so they
           never appear and then vanish over a list that turns out empty; once

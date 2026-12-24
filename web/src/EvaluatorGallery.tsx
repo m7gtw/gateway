@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useMemo, useState } from "react";
 import { api, time } from "./api";
 import { Dialog } from "./EvaluatorParts";
@@ -375,22 +376,24 @@ export function DecisionBuilder({
         about {text.length.toLocaleString("en")} characters before the content
         is filled in.
       </p>
-      <label className="identity-wide">
-        Question
-        <textarea
-          aria-label="Question"
-          rows={2}
-          maxLength={1000}
-          placeholder="Is the request in `input` within scope?"
-          value={question}
-          onChange={(e) => onChange({ question: e.target.value })}
-        />
-        <small>
+      <div className="field-with-help identity-wide">
+        <label className="identity-wide">
+          Question
+          <textarea
+            aria-label="Question"
+            rows={2}
+            maxLength={1000}
+            placeholder="Is the request in `input` within scope?"
+            value={question}
+            onChange={(e) => onChange({ question: e.target.value })}
+          />
+        </label>
+        <Help>
           A yes/no question for a boolean result (the probability of yes, pass
           at 0.5 or more), or which category applies for a categorical one. Name
           the state fields in backticks.
-        </small>
-      </label>
+        </Help>
+      </div>
       {categories.length > 0 && (
         <div className="identity-grid" aria-label="Options">
           {categories.map((c) => (
@@ -510,13 +513,16 @@ export function RunsPanel({
     (evaluator.status === "active" || evaluator.status === "paused");
   return (
     <section className="panel evaluator-panel" aria-label="On-demand runs">
-      <h3>Runs on chosen traffic</h3>
-      <p className="muted">
-        Run the published version on traces you choose: from the Traces screen
-        (select, then Evaluate), from a trace (Evaluate), or here over a query
-        of past traffic. Each target is judged again, whatever the filter and
-        sampling say; the run goes on on the server.
-      </p>
+      <h3 aria-label="Runs on chosen traffic">
+        Runs on chosen traffic
+        <Help>
+          Run the published version on traces you choose: from the Traces screen
+          (select, then Evaluate), from a trace (Evaluate), or here over a query
+          of past traffic. Each target is judged again, whatever the filter and
+          sampling say; the run goes on on the server.
+        </Help>
+      </h3>
+
       {canRun && !narrow && runnableNow && (
         <div className="identity-form" aria-label="Run over a query">
           <div className="identity-grid">

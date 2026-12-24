@@ -5,19 +5,38 @@ You don't need to enter the price of every model. The gateway reads the public c
 - Catalogs read: the community cost map, models.dev, OpenRouter and DeepInfra.
 - That price feeds [valuation](usage-valuation.md), the [cost strategy](routing-strategies.md) and `/v1/model/info`.
 
-## How to turn it on
+## Default sources
 
 ```yaml
 features:
   external_model_catalog: true
   automatic_price_catalog: true     # requires external_model_catalog
-  price_source_cost_map: true       # optional
-  price_source_modelsdev: true      # optional
+  price_source_cost_map: true
+  price_source_modelsdev: true
 ```
 
-You can turn sources on and off in the console under **Settings & sources**, without restarting. To approve every catalog price before it applies, turn on [catalog review](catalog-review.md) ([`catalog_review`](catalog-review.md#catalog_review-flag)). The result appears in **Model catalog** and in `GET /api/v1/admin/pricing`, for anyone who can read the global catalog.
+The flags above are enabled in both editions, including headless deployments. You can turn sources on and off in the console under **Settings & sources**, without restarting. Use [catalog review](catalog-review.md) to review catalog changes and archive rate overrides. The result appears in **Model catalog** and in `GET /api/v1/admin/pricing`, for anyone who can read the global catalog.
 
-A flag whose dependency is off makes the configuration invalid; the gateway refuses it with the message shown under **Requires**.
+Set the community sources to false before disabling automatic pricing in the console. In a custom YAML profile, disabling a parent also disables its omitted catalog dependents. An explicitly enabled dependent still requires its parent.
+
+## Price and token estimates
+
+Manual and approved prices take precedence, followed by the provider's published price. When comparable sources disagree, the gateway uses the higher published price for each field. A missing field uses the nearest published field for the same model. The valuation is `estimated` and its `basis` names the field used.
+
+| Missing field | Nearest published field |
+| --- | --- |
+| Long-context input or output | The model's base input or output, respectively |
+| Priority, flex or batch | The corresponding standard rate |
+| Cache read | Input |
+| Cache write, including five-minute and one-hour writes | Input |
+| Media tokens | The model's text input or output, according to the direction |
+| Reasoning tokens | Output |
+
+When the target model has no published price, the gateway searches the enabled catalogs in order for the same model ID on another provider, then the same model family, then a priced model on the same provider. The highest applicable published rate in the first matching group supplies the estimate. Family comes from the catalog's family field or the model ID with version and snapshot suffixes removed. Prices per physical unit are compared in the same unit.
+
+A model with no applicable price answers `422 model_price_required` before dispatch. **Model catalog → Configured routes** lists the affected capabilities. Add a rate for the target's provider connection and upstream model in the [Price book](pricing.md), using YAML or the console. Offline installations need a local price for each target whose catalogs are unavailable.
+
+Valid provider counters take precedence. When the provider omits a text counter, the gateway estimates it from the request or response text with the embedded cl100k or o200k byte-pair tokenizer. The basis includes `token_count_estimate`. Provider-specific message framing and non-text work can affect the final bill.
 
 ### `automatic_price_catalog` flag
 
@@ -25,9 +44,9 @@ A flag whose dependency is off makes the configuration invalid; the gateway refu
 | --- | --- |
 | What it does | Resolves published advisory rates automatically for each exact configured provider/model pair |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each target's rate is read from the provider's own catalog and the enabled sources below, cached for 15 minutes; valuation, the [cost strategy](routing-strategies.md) and `/v1/model/info` use it; inference only reads what is already cached |
-| When off | `GET /api/v1/admin/pricing` answers `404 feature_disabled` ("Automatic price catalog is disabled"); valuation and the cost strategy use only the [manual price book](pricing.md); configured quotes in the [cost calculator](cost-calculator.md) answer `404` |
+| When off | `GET /api/v1/admin/pricing` answers `404 feature_disabled` ("Automatic price catalog is disabled"); the cost strategy uses the [manual price book](pricing.md) and valuation uses the configured price book and applicable approved rates; configured quotes in the [cost calculator](cost-calculator.md) answer `404` |
 | Requires | `external_model_catalog` (otherwise `automatic_price_catalog requires external_model_catalog`); reading the result needs `catalog:read` |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/automatic_price_catalog` when `feature_management` is on |
 
@@ -41,9 +60,9 @@ features:
 
 | Field | Value |
 | --- | --- |
-| What it does | Adds the public community cost map as a price source; with models.dev also on, both must agree |
+| What it does | Adds the public community cost map as a price source. With both community catalogs enabled, disagreement over 1% uses the higher rate in each direction |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The cost map votes on text rates, supplies [media unit prices](#media) and [service-tier prices](#service-tiers); its rows are labelled `source: cost_map`, not a contracted rate |
 | When off | The cost map is not read; with neither source on, prices come only from the provider's own catalog and the manual price book; `image_token_pricing` cannot be on |
 | Requires | `automatic_price_catalog` (otherwise `price_source_cost_map and price_source_modelsdev require automatic_price_catalog`) |
@@ -58,9 +77,9 @@ features:
 
 | Field | Value |
 | --- | --- |
-| What it does | Adds models.dev as a price source; with the cost map also on, both must agree |
+| What it does | Adds models.dev as a price source. With both community catalogs enabled, disagreement over 1% uses the higher rate in each direction |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | models.dev votes on text rates (already USD per million tokens); it is the only catalog read for BytePlus ModelArk |
 | When off | models.dev is not read for prices |
 | Requires | `automatic_price_catalog` (otherwise `price_source_cost_map and price_source_modelsdev require automatic_price_catalog`) |
@@ -95,12 +114,14 @@ The console shows only published context, parameters, input/output modalities an
 | Both | A vote between them |
 
 **Voting:**
-- two sources agreeing within 1% give `confidence: corroborated`;
+- the gateway takes the highest input rate and the highest output rate independently. Sources within 1% give `confidence: corroborated`;
 - a single source gives `single_source`;
-- diverging sources give `status: conflict` (`sources_disagree`), and the price does not enter valuation until you set a manual price. The divergence warning stays visible;
+- a difference over 1% in either direction gives `status: available`, `confidence: higher_of_disagreeing` and `sources_disagree: true`. The console shows “Catalogs disagree; using the higher price”;
 - an isolated zero price must be confirmed by another source.
 
-The response includes `votes`, with each source's value.
+The response includes `votes`, with each source's value. The vote with the highest input-plus-output rate supplies the price source, URL, date, freshness, and cache and tier fields. Source name breaks ties. Comparable cache and tier fields use the highest published rates. The valuation falls back to the nearest published field when a price is missing, and records the basis for the estimate.
+
+Direct provider rates take precedence over community votes. An effective manual price overrides the automatic price. Effective archive approvals take precedence over published rates when catalog review is enabled. Valuation snapshots record `confidence: higher_of_disagreeing` when they use the higher-price rule. See [manual pricing](pricing.md) and [catalog review](catalog-review.md).
 
 BytePlus ModelArk is read from models.dev only, the one catalog that lists it under the preset's own base URL. Five presets have no catalog entry anywhere (`cometapi`, `kluster`, `parasail`, `azure_mistral_ocr`, and `anthropic_openai`, whose answers omit the prompt-cache usage the catalog prices); use the manual price book for them. Maritaca AI is in no catalog either: the gateway carries its published BRL price list behind [`price_source_maritaca`](maritaca.md#price_source_maritaca-flag).
 
@@ -133,11 +154,11 @@ This prevents a wrong price by mistake:
 
 ## Service tiers
 
-The cost map also publishes priority, flex and batch prices for many models (`input_cost_per_token_priority`, `output_cost_per_token_flex`, `cache_read_input_token_cost_batches` and so on). When the cost map priced the standard rate, its tier prices appear under `service_tiers` in `GET /api/v1/admin/pricing` and in the model catalog, each with its source and fetch time, and the tier the provider reports in an answer selects them. A tier no source publishes stays unknown. See [service-tier pricing](service-tier-pricing.md).
+The cost map also publishes priority, flex and batch prices for many models (`input_cost_per_token_priority`, `output_cost_per_token_flex`, `cache_read_input_token_cost_batches` and so on). When the cost map priced the standard rate, its tier prices appear under `service_tiers` in `GET /api/v1/admin/pricing` and in the model catalog, each with its source and fetch time, and the tier the provider reports in an answer selects them. A tier no source publishes uses the estimate above in request valuation. See [service-tier pricing](service-tier-pricing.md).
 
 ## Media
 
-Image, speech, transcription and video aliases get a per-unit price from the community cost map: per image, per character, per second of audio or per second of video (`unit` and `unit_price`). Valuation counts the unit in the request or response itself. Without a count, the cost stays unknown, never zero.
+Image, speech, transcription and video aliases get a per-unit price from the community cost map: per image, per character, per second of audio or per second of video (`unit` and `unit_price`). Valuation counts the unit in the request or response itself. Without a count, valuation records an estimated quantity and labels its basis.
 
 With the [`image_token_pricing` flag](#image_token_pricing-flag) (off by default; requires `price_source_cost_map`), a GPT Image model such as `gpt-image-1` is priced per token by category instead, from the cost map row that publishes `input_cost_per_token`, `input_cost_per_image_token` and `output_cost_per_image_token` (and `output_cost_per_token` when the model bills text output). The item then has `unit: per_million_image_tokens` and an `image_tokens` object, and no text rates, so cost routing and `/v1/model/info` never read it as a chat price:
 
@@ -157,7 +178,7 @@ A media model no catalog prices in its unit, such as a Replicate image model, ta
 | --- | --- |
 | What it does | Prices GPT Image aliases per token by category (text and image input, image and text output) from the community cost map, valued from the usage each answer reports |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An `images` alias whose cost map row publishes the three token prices gets `unit: per_million_image_tokens` and an `image_tokens` object, and valuation reads the answer's usage ([GPT Image tokens](usage-valuation.md#gpt-image-tokens)) |
 | When off | GPT Image aliases keep the per-image unit price, or `media_unit_unpublished` when none applies |
 | Requires | [`price_source_cost_map`](#price_source_cost_map-flag) (the configuration is refused otherwise with `edition flag image_token_pricing requires price_source_cost_map`) |
@@ -190,10 +211,10 @@ The `metadata_source`, `metadata_source_url`, `metadata_fetched_at` and `metadat
 | --- | --- |
 | What it does | Turns on live model discovery from public provider catalogs: **Model catalog → Discover available models** and `GET /api/v1/admin/catalog/models?source=...` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The gateway fetches the chosen source (`openrouter`, `deepinfra`, `cost_map` or `modelsdev`) without a provider key and keeps each snapshot for fifteen minutes; an unknown source answers `400 invalid_source` |
 | When off | `GET /api/v1/admin/catalog/models` answers `404 feature_disabled` ("External model catalog is disabled") for every `source`, the provider connection listing (`source=connection`) included |
-| Requires | `ui` (otherwise `console catalogs require ui`). `automatic_price_catalog`, `advisory_cost_calculator`, `model_rankings`, `catalog_onboarding` and `authenticated_provider_catalog` require this flag |
+| Requires | No feature prerequisite. `automatic_price_catalog`, `advisory_cost_calculator`, `model_rankings`, `catalog_onboarding` and `authenticated_provider_catalog` require this flag |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/external_model_catalog` when `feature_management` is on |
 
 ```yaml
@@ -207,7 +228,7 @@ features:
 | --- | --- |
 | What it does | Discovers the models your OpenAI, Anthropic, Gemini, Groq and xAI accounts can use, with the configured provider credentials (`source=openai`, `anthropic`, `gemini`, `groq` or `xai`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The listing calls that provider's model endpoint with the credential of a configured connection to it; with more than one such connection, the request names it with `provider_id` |
 | When off | Those sources answer `404 feature_disabled` ("Authenticated provider catalog is disabled"); the public sources keep working |
 | Requires | `external_model_catalog` (otherwise `authenticated_provider_catalog requires external_model_catalog`) |
@@ -225,7 +246,7 @@ features:
 | --- | --- |
 | What it does | Prepares disabled model aliases from verified catalog sources: **Prepare alias** on a discovered model |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | For an administrator who can manage models, when the source's provider is connected, **Prepare alias** copies the exact upstream model ID into a disabled draft in the model editor; you review its capabilities and enable it explicitly before it takes traffic |
 | When off | Discovery lists models but offers no **Prepare alias** |
 | Requires | `external_model_catalog` and `admin_model_editor` (otherwise `catalog_onboarding requires external_model_catalog and admin_model_editor`) |
@@ -248,7 +269,7 @@ With the `model_info` flag, a key with `route:models` reads from `GET /v1/model/
 | --- | --- |
 | What it does | Serves `GET /v1/model/info`: mode, capabilities, context and advisory prices of each alias the key may call, without providers or URLs |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A key with `route:models` reads one entry per enabled alias it may call that has an active capability; the prices come from automatic pricing when it is on |
 | When off | `GET /v1/model/info` answers `404 feature_disabled` ("Model info is disabled"); `GET /v1/models` is not affected |
 | Requires | Nothing else |
@@ -272,4 +293,4 @@ features:
 
 ## Quote a stated workload
 
-The optional [cost calculator](cost-calculator.md) uses the same identified public/target rates without changing valuation or budget admission. It computes exact declared base quantities and daily/30-day projections, with separate known subtotals when coverage is partial. It does not simulate routing, retries, fallback, classifier/helper calls or provider billing extras; one configured quote covers the selected exact target.
+The optional [cost calculator](cost-calculator.md) uses the same identified public/target rates without changing valuation or budget admission. It computes exact declared base quantities and daily/30-day projections, with estimated rates and a basis when published rates are incomplete. It does not simulate routing, retries, fallback, classifier/helper calls or provider billing extras; one configured quote covers the selected exact target.

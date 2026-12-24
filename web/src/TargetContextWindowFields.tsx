@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import type { Target } from "./api";
 
 // Pre-dispatch context window check of a target: the most input
@@ -40,10 +41,11 @@ export function TargetContextWindowFields({
     return (
       <fieldset className="target-routing" aria-label="Target context window">
         <legend>Context window</legend>
-        <small>
+        <p>
           The context window check applies to chat, messages, responses and
           generate_content aliases only; remove it to save this target.
-        </small>
+        </p>
+
         <button
           type="button"
           onClick={() => update({ max_input_tokens: undefined })}
@@ -56,23 +58,36 @@ export function TargetContextWindowFields({
   return (
     <fieldset className="target-routing" aria-label="Target context window">
       <legend>Context window</legend>
-      <label>
-        Maximum input tokens
-        <input
-          type="number"
-          min={1}
-          max={maxLimit}
-          step={1}
-          placeholder="Unset: no check before the call"
-          value={limit ?? ""}
-          onChange={(e) =>
-            update({
-              max_input_tokens:
-                e.target.value === "" ? undefined : Number(e.target.value),
-            })
-          }
-        />
-      </label>
+      <div className="field-with-help">
+        <label>
+          Maximum input tokens
+          <input
+            type="number"
+            min={1}
+            max={maxLimit}
+            step={1}
+            placeholder="Unset: no check before the call"
+            value={limit ?? ""}
+            onChange={(e) =>
+              update({
+                max_input_tokens:
+                  e.target.value === "" ? undefined : Number(e.target.value),
+              })
+            }
+          />
+        </label>
+        <Help>
+          Before calling this target, the gateway estimates the request&apos;s
+          input tokens from below (images and files count zero). The next target
+          is tried, then the alias&apos;s context window fallback, then the
+          client gets 400 context_length_exceeded. The provider&apos;s own
+          refusal remains the backstop.
+        </Help>
+      </div>
+      <p>
+        If the estimate exceeds the limit and its margin, this target is skipped
+        without a provider call.
+      </p>
       {limit ? (
         <label>
           Margin above the limit (%)
@@ -92,15 +107,7 @@ export function TargetContextWindowFields({
           />
         </label>
       ) : null}
-      <small>
-        Before calling this target, the gateway estimates the request&apos;s
-        input tokens from below (images and files count zero). When the estimate
-        exceeds this limit by more than the margin, the target is skipped
-        without a provider call: the next target is tried, then the alias&apos;s
-        context window fallback, then the client gets 400
-        context_length_exceeded. The provider&apos;s own refusal remains the
-        backstop.
-      </small>
+
       {!enabled && (
         <small>
           context_window_check is off: the limit is saved but not applied.

@@ -2,12 +2,12 @@ package config
 
 import "testing"
 
-func TestQuotaContractReviewFlagsAreOptInAndBootFenced(t *testing.T) {
+func TestQuotaContractReviewFlagsDefaultOnAndAreBootFenced(t *testing.T) {
 	for _, flag := range []string{"budget_limits", "tpm_limits", "quota_management"} {
 		t.Run(flag, func(t *testing.T) {
 			c := extensionConfig(t)
-			if c.Features[flag] || !KnownFeature(flag) {
-				t.Fatal("quota feature must be registered and opt-in")
+			if !editionDefault(flag) || !KnownFeature(flag) {
+				t.Fatal("quota feature must be registered and default on")
 			}
 			if RuntimeMutableFeature(flag) != (flag == "quota_management") {
 				t.Fatal("enforcement requires rollout; management may be runtime")

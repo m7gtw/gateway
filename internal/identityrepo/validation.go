@@ -9,8 +9,18 @@ func ValidateInventoryFilter(kind string, f InventoryFilter) error {
 	if f.Limit < 1 || f.Limit > 100 || f.Offset < 0 || f.Offset > 10000 || len(f.Search) > 128 || !utf8.ValidString(f.Search) || strings.ContainsRune(f.Search, 0) || len(f.TeamID) > 128 || !utf8.ValidString(f.TeamID) || strings.ContainsRune(f.TeamID, 0) {
 		return ErrInventoryFilter
 	}
-	if (f.Sort != "" && f.Sort != "created_at" && f.Sort != "name" && f.Sort != "id") || (f.Order != "" && f.Order != "asc" && f.Order != "desc") {
+	validSort := f.Sort == "" || f.Sort == "created_at" || f.Sort == "name" || f.Sort == "id" ||
+		(kind == "keys" && f.Sort == "updated_at")
+	if !validSort || (f.Order != "" && f.Order != "asc" && f.Order != "desc") {
 		return ErrInventoryFilter
+	}
+	if f.OrganizationID != "" && (kind == "users" || !validInventoryID(f.OrganizationID)) {
+		return ErrInventoryFilter
+	}
+	for _, id := range []string{f.ProjectID, f.OwnerID, f.CreatedBy} {
+		if id != "" && (kind != "keys" || !validInventoryID(id)) {
+			return ErrInventoryFilter
+		}
 	}
 	var statuses string
 	switch kind {
@@ -36,6 +46,10 @@ func ValidateInventoryFilter(kind string, f InventoryFilter) error {
 		return ErrInventoryFilter
 	}
 	return nil
+}
+
+func validInventoryID(id string) bool {
+	return len(id) <= 128 && utf8.ValidString(id) && !strings.ContainsRune(id, 0)
 }
 
 func inventoryEnum(value, choices string) bool {

@@ -62,6 +62,10 @@ func TestModelLifecycleWithPostgres(t *testing.T) {
 	base.Targets = append([]config.Target(nil), base.Targets...)
 	base.Capabilities = []string{"chat", "video"}
 	base.Targets[0].Paths = map[string]string{"video": "/custom/video"}
+	// After this edit the alias serves only video calls in this test: a
+	// target holds one price entry, so its price becomes the per-second one.
+	addTestMediaPrices(s.base, base.Targets[0].Provider, "per_video_second", base.Targets[0].Model)
+	addTestMediaPrices(s.config.Load(), base.Targets[0].Provider, "per_video_second", base.Targets[0].Model)
 	if got := put(base.ID, base, s.version.Load()); got.Code != 200 {
 		t.Fatalf("path override = %d %s", got.Code, got.Body.String())
 	}

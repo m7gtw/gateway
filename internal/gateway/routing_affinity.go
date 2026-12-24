@@ -281,7 +281,7 @@ func (s *Server) affinityEligible(c *config.Config, model *config.Model, capabil
 	if p == nil {
 		return false
 	}
-	if c.Features["destination_limits"] && s.admission != nil && s.admission.saturated(c, admissionIdentity(t, p)) {
+	if c.Features["destination_limits"] && s.admission != nil && s.admission.saturated(c, s.destinationKey(t, p)) {
 		return false
 	}
 	return !s.adaptiveCooling(c, model, capability, index)

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import { useEffect, useRef, useState } from "react";
 import { Boxes, ArrowUpRight, RefreshCw, Rss } from "lucide-react";
@@ -50,7 +51,15 @@ function EventCard({ event }: { event: HistoryEvent }) {
     >
       <div className="update-event-header">
         <div>
-          <h3>{event.model_id}</h3>
+          <div className="heading-with-help">
+            <h3>{event.model_id}</h3>
+            <Help>
+              Catalog commit recording time, not a model launch, release,
+              evaluation or provider-effective price date. Additions can be new
+              seller entries, aliases or restored listings; removals do not
+              prove provider shutdown.
+            </Help>
+          </div>
           <code>{event.offer_id}</code>
           <p>{event.provider} · original listing identity</p>
         </div>
@@ -63,11 +72,7 @@ function EventCard({ event }: { event: HistoryEvent }) {
           <span key={kind}>{historyKinds[kind]}</span>
         ))}
       </div>
-      <p>
-        Catalog commit recording time, not a model launch, release, evaluation
-        or provider-effective price date. Additions can be new seller entries,
-        aliases or restored listings; removals do not prove provider shutdown.
-      </p>
+
       <div className="updates-inline-links">
         <a href={event.source_url} target="_blank" rel="noopener noreferrer">
           Original catalog commit <ArrowUpRight size={12} />
@@ -516,12 +521,14 @@ export function RegistryUpdatesPage() {
       </header>
       <section className="updates-heading">
         <div className="registry-kicker">PUBLIC SOURCE / CHANGE DISCOVERY</div>
-        <h1>Follow the source changes.</h1>
-        <p>
-          Original commit diffs, published lifecycle dates and replacement
-          notices. Every listing keeps its identity; a catalog recording never
-          becomes an invented release date or a routing change.
-        </p>
+        <div className="heading-with-help">
+          <h1>Follow the source changes.</h1>
+          <Help>
+            Original commit diffs, published lifecycle dates and replacement
+            notices. Every listing keeps its identity; a catalog recording never
+            becomes an invented release date or a routing change.
+          </Help>
+        </div>
       </section>
       {!route.valid ? (
         <section className="registry-empty" role="alert">

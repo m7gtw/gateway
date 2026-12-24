@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { setupQuotas, quotaFingerprint } from "./quota-fixture.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -62,9 +63,15 @@ for (const width of [1440, 390])
       page.getByRole("region", { name: "Quota policies" }),
     ).toContainText("Each key:");
     await page
+      .getByRole("button", { name: "Manage team_tree", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota team_tree", exact: true })
       .click();
-    const form = page.getByRole("form", { name: "Quota policy editor" });
+    const form = formDialog(page, /^((New|Edit) quota policy)$/);
+    await form
+      .getByText("Budget overrides, child limits and alerts", { exact: true })
+      .click();
     await expect(form.getByLabel("Child selector")).toHaveValue("key");
     await expect(form.getByLabel("Per-child TPM")).toHaveValue("2000");
     // A child ceiling above the parent's is refused before any write.
@@ -120,9 +127,12 @@ test("per-child template is read only and usage hidden without the flag", async 
   ).toHaveCount(0);
   expect(requests.some((r) => r.path.endsWith("/children"))).toBe(false);
   await page
+    .getByRole("button", { name: "Manage team_tree", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota team_tree", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   await expect(form).toContainText("require the hierarchical_quotas flag");
   await expect(
     form.getByRole("button", { name: "Save quota policy", exact: true }),

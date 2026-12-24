@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { quotaCatalog, quotaLedger } from "./quota-fixture.mjs";
@@ -115,7 +116,7 @@ async function open(
   });
   await page.goto("/ui/#/quotas");
   await page
-    .getByRole("button", { name: "Edit quota temporary_limit", exact: true })
+    .getByRole("button", { name: "Manage temporary_limit", exact: true })
     .waitFor();
   return { writes, errors };
 }
@@ -128,7 +129,7 @@ for (const width of [1440, 390])
     await expect(history).toHaveClass(/panel/);
     await expect(history.getByLabel("Policy ID", { exact: true })).toHaveCSS(
       "border-radius",
-      "16px",
+      `${await page.locator("html").evaluate((root) => parseFloat(getComputedStyle(root).fontSize))}px`,
     );
     await expect(history).toContainText("No temporary context recorded");
     await expect(history).toContainText("+US$2.000001");
@@ -136,9 +137,15 @@ for (const width of [1440, 390])
     await expect(usage).toContainText("Active at observation");
     await expect(usage).toContainText("12.000001");
     await page
+      .getByRole("button", { name: "Manage temporary_limit", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota temporary_limit", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Quota policy editor" });
+    const editor = formDialog(page, /^((New|Edit) quota policy)$/);
+    await editor
+      .getByText("Budget overrides, child limits and alerts", { exact: true })
+      .click();
     await expect(
       editor.getByLabel("Expires at (UTC, RFC3339)", { exact: true }),
     ).toHaveValue("2035-01-01T00:00:00.123456789Z");
@@ -180,9 +187,12 @@ test("staged increase retains base headroom and denied write cannot rearm after 
     page.getByRole("region", { name: "Current quota usage" }),
   ).toContainText("Staged · increase flag off");
   await page
+    .getByRole("button", { name: "Manage temporary_limit", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota temporary_limit", exact: true })
     .click();
-  let editor = page.getByRole("form", { name: "Quota policy editor" });
+  let editor = formDialog(page, /^((New|Edit) quota policy)$/);
   await editor.getByLabel("Budget USD", { exact: true }).fill("11");
   await editor
     .getByRole("button", { name: "Save quota policy", exact: true })
@@ -196,15 +206,13 @@ test("staged increase retains base headroom and denied write cannot rearm after 
   await expect(page.getByRole("alert")).toContainText(
     "Quota editing was denied; drafts were discarded.",
   );
-  await expect(
-    page.getByRole("form", { name: "Quota policy editor" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, /^((New|Edit) quota policy)$/)).toHaveCount(0);
   await page
     .getByRole("button", { name: "Refresh quotas", exact: true })
     .click();
   const policies = page.getByRole("region", { name: "Quota policies" });
   await expect(
-    policies.getByRole("cell", { name: "temporary_limit", exact: true }),
+    policies.getByRole("row").filter({ hasText: "temporary_limit" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", {

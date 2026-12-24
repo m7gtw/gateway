@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -113,6 +114,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/optimization/baselines", s.listOptimizationBaselines)
 	mux.HandleFunc("POST /api/admin/optimization/baselines", s.createOptimizationBaseline)
 	mux.HandleFunc("GET /api/admin/catalog/models", s.externalModelCatalog)
+	mux.HandleFunc("POST /api/admin/catalog/models", s.draftProviderCatalog)
 	mux.HandleFunc("GET /api/admin/pricing", s.adminPricing)
 	mux.HandleFunc("GET /api/admin/price-book", s.getPriceBook)
 	mux.HandleFunc("PUT /api/admin/price-book", s.replacePriceBook)
@@ -128,6 +130,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/analytics/query", s.analyticsQuery)
 	mux.HandleFunc("GET /api/admin/valuation", s.adminUsageValuation)
 	mux.HandleFunc("GET /api/admin/valuation/consistency", s.adminChargeConsistency)
+	mux.HandleFunc("POST /api/admin/valuation/revalue/preview", s.adminPreviewUsageRevaluation)
+	mux.HandleFunc("POST /api/admin/valuation/revalue", s.adminApplyUsageRevaluation)
 	mux.HandleFunc("GET /api/admin/analytics/export", s.analyticsExport)
 	s.registerAnalyticsViewRoutes(mux)
 	mux.HandleFunc("GET /api/admin/logs", s.adminLogs)
@@ -164,7 +168,9 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/models/{id}/unpublish", s.unpublishModelHub)
 	mux.HandleFunc("POST /api/admin/models/{id}/test", s.testModel)
 	mux.HandleFunc("POST /api/admin/ask", s.askAI)
+	mux.HandleFunc("GET /api/admin/playground/catalog", s.playgroundCatalog)
 	mux.HandleFunc("POST /api/admin/playground/{version}/{route...}", s.playgroundSession)
+	mux.HandleFunc("GET /api/admin/playground/{version}/{route...}", s.playgroundSession)
 	mux.HandleFunc("POST /api/admin/ask/proposals/{id}/confirm", s.confirmAskProposal)
 	mux.HandleFunc("POST /api/admin/ask/proposals/{id}/cancel", s.cancelAskProposal)
 	mux.HandleFunc("PUT /api/admin/providers/{id}", s.upsertProvider)
@@ -197,6 +203,14 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/guardrails/catalog", s.guardrailCatalog)
 	mux.HandleFunc("GET /api/admin/guardrails/datasets", s.guardrailDatasets)
 	mux.HandleFunc("POST /api/admin/guardrails/{id}/evaluate", s.evaluateGuardrail)
+	mux.HandleFunc("GET /api/admin/event-webhooks", s.listEventWebhooks)
+	mux.HandleFunc("GET /api/admin/event-webhooks/{id}", s.getEventWebhook)
+	mux.HandleFunc("PUT /api/admin/event-webhooks/{id}", s.mutateEventWebhook)
+	mux.HandleFunc("DELETE /api/admin/event-webhooks/{id}", s.mutateEventWebhook)
+	mux.HandleFunc("POST /api/admin/event-webhooks/{id}/rotate", s.mutateEventWebhook)
+	mux.HandleFunc("POST /api/admin/event-webhooks/{id}/test", s.queueEventWebhookDelivery)
+	mux.HandleFunc("GET /api/admin/event-webhook-deliveries", s.listEventWebhookDeliveries)
+	mux.HandleFunc("POST /api/admin/event-webhooks/{id}/deliveries/{event_id}/retry", s.queueEventWebhookDelivery)
 	mux.HandleFunc("GET /api/admin/alert-channels", s.listAlertChannels)
 	mux.HandleFunc("PUT /api/admin/alert-channels/{id}", s.upsertAlertChannel)
 	mux.HandleFunc("DELETE /api/admin/alert-channels/{id}", s.deleteAlertChannel)
@@ -245,6 +259,10 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/keys/{id}/cache-group", s.getKeyCacheGroup)
 	mux.HandleFunc("PUT /api/admin/keys/{id}/cache-group", s.putKeyCacheGroup)
 	mux.HandleFunc("GET /api/admin/keys/page", s.keyInventory)
+	mux.HandleFunc("GET /api/admin/projects", s.keyProjects)
+	mux.HandleFunc("POST /api/admin/projects", s.writeProject)
+	mux.HandleFunc("PUT /api/admin/projects/{team}/{id}", s.writeProject)
+	mux.HandleFunc("PATCH /api/admin/keys/{id}/ownership", s.editKeyOwnership)
 	mux.HandleFunc("GET /api/admin/keys/{id}/detail", s.keyDetail)
 	mux.HandleFunc("GET /api/admin/keys/{id}/savings", s.keySavings)
 	mux.HandleFunc("GET /api/admin/client-connect", s.clientConnect)
@@ -956,7 +974,7 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 	if corekit.ScopedConsoleRole(session.Role) {
 		base := s.current(r)
 		memberActions := s.memberKeyActions(r, session)
-		features := map[string]bool{"key_policies": base.Features["key_policies"], "key_expiry_warnings": base.Features["key_expiry_warnings"], "key_metadata_tags": base.Features["key_metadata_tags"], "scheduled_key_rotation": base.Features["scheduled_key_rotation"], "source_ip_controls": base.Features["source_ip_controls"], "emergency_stop": base.FeatureOn("emergency_stop"), "model_test": base.FeatureOn("model_test"), "docs_site": base.FeatureOn("docs_site"), "provider_presets": base.FeatureOn("provider_presets"), "membership_roles": base.Features["membership_roles"], "skill_entitlements": base.Features["skill_entitlements"], "plan_entitlements": base.Features["plan_entitlements"], "organization_plan_entitlements": base.Features["organization_plan_entitlements"], "feature_plan_entitlements": base.Features["feature_plan_entitlements"], "skill_registry": base.Features["skill_registry"], "request_log_columns": base.Features["request_log_columns"], "identity_details": base.Features["identity_details"], "identity_inventory": base.Features["identity_inventory"], "playground_streaming": base.Features["playground_streaming"], "usage_tag_defaults": base.Features["usage_tag_defaults"], "prompt_entitlements": base.Features["prompt_entitlements"], "prompt_registry": base.Features["prompt_registry"], "prompt_management": base.Features["prompt_management"], "prompt_json_schema": base.Features["prompt_json_schema"], "prompt_scoped_write": base.Features["prompt_scoped_write"], "prompt_scoped_publish": base.Features["prompt_scoped_publish"], "prompt_delegation_management": false, "prompt_scoped_read": base.Features["prompt_scoped_read"], "ui": true, "usage_analytics": base.Features["usage_analytics"], "ask_ai": base.Features["ask_ai"], "ask_ai_actions": base.Features["ask_ai_actions"], "durable_usage": base.Features["durable_usage"], "metadata_retention": base.Features["metadata_retention"], "usage_tags": base.Features["usage_tags"], "request_logs": base.Features["request_logs"], "identity_management": base.Features["identity_management"], "team_management": base.Features["team_management"], "key_deletion": base.Features["key_deletion"], "key_rotation": base.Features["key_rotation"], "playground": base.Features["playground"], "playground_images": base.Features["playground_images"], "playground_media": base.Features["playground_media"], "playground_decisions": base.Features["playground_decisions"], "playground_parameters": base.Features["playground_parameters"], "playground_message_cost": base.Features["playground_message_cost"], "playground_cost_details": base.Features["playground_cost_details"], "playground_decision_media": base.Features["playground_decision_media"], "playground_realtime": base.Features["playground_realtime"], "playground_save_session": base.Features["playground_save_session"], "playground_compare_turns": base.Features["playground_compare_turns"], "playground_request_options": base.Features["playground_request_options"], "playground_prompts": base.Features["playground_prompts"], "playground_dialects": base.Features["playground_dialects"], "playground_stream_content": base.Features["playground_stream_content"], "playground_tools": base.Features["playground_tools"], "session_tracking": base.Features["session_tracking"], "end_user_tracking": base.Features["end_user_tracking"], "attribution_requirements": base.Features["attribution_requirements"], "request_timing": base.Features["request_timing"], "request_log_live_tail": base.Features["request_log_live_tail"], "request_journey": base.Features["request_journey"], "agent_sessions": base.Features["agent_sessions"], "request_attempts": base.Features["request_attempts"], "analytics_export": base.Features["analytics_export"], "usage_valuation": base.Features["usage_valuation"], "cost_optimization": base.Features["cost_optimization"], "cache_hit_savings": base.Features[cacheHitSavingsFlag], "team_policy_enforcement": base.Features["team_policy_enforcement"]}
+		features := map[string]bool{"key_policies": base.Features["key_policies"], "key_expiry_warnings": base.Features["key_expiry_warnings"], "key_metadata_tags": base.Features["key_metadata_tags"], "scheduled_key_rotation": base.Features["scheduled_key_rotation"], "source_ip_controls": base.Features["source_ip_controls"], "emergency_stop": base.FeatureOn("emergency_stop"), "model_test": base.FeatureOn("model_test"), "docs_site": base.FeatureOn("docs_site"), "provider_presets": base.FeatureOn("provider_presets"), "membership_roles": base.Features["membership_roles"], "skill_entitlements": base.Features["skill_entitlements"], "plan_entitlements": base.Features["plan_entitlements"], "organization_plan_entitlements": base.Features["organization_plan_entitlements"], "feature_plan_entitlements": base.Features["feature_plan_entitlements"], "skill_registry": base.Features["skill_registry"], "request_log_columns": base.Features["request_log_columns"], "identity_details": base.Features["identity_details"], "identity_inventory": base.Features["identity_inventory"], "playground_streaming": base.Features["playground_streaming"], "usage_tag_defaults": base.Features["usage_tag_defaults"], "prompt_entitlements": base.Features["prompt_entitlements"], "prompt_registry": base.Features["prompt_registry"], "prompt_management": base.Features["prompt_management"], "prompt_json_schema": base.Features["prompt_json_schema"], "prompt_scoped_write": base.Features["prompt_scoped_write"], "prompt_scoped_publish": base.Features["prompt_scoped_publish"], "prompt_delegation_management": false, "prompt_scoped_read": base.Features["prompt_scoped_read"], "ui": true, "usage_analytics": base.Features["usage_analytics"], "ask_ai": base.Features["ask_ai"], "ask_ai_actions": base.Features["ask_ai_actions"], "durable_usage": base.Features["durable_usage"], "metadata_retention": base.Features["metadata_retention"], "usage_tags": base.Features["usage_tags"], "request_logs": base.Features["request_logs"], "identity_management": base.Features["identity_management"], "team_management": base.Features["team_management"], "key_deletion": base.Features["key_deletion"], "key_rotation": base.Features["key_rotation"], "playground": base.Features["playground"], "playground_images": base.Features["playground_images"], "playground_media": base.Features["playground_media"], "playground_decisions": base.Features["playground_decisions"], "playground_parameters": base.Features["playground_parameters"], "playground_message_cost": base.Features["playground_message_cost"], "playground_cost_details": base.Features["playground_cost_details"], "playground_decision_media": base.Features["playground_decision_media"], "playground_realtime": base.Features["playground_realtime"], "playground_save_session": base.Features["playground_save_session"], "playground_agent_builder": base.Features["playground_agent_builder"], "playground_compare_turns": base.Features["playground_compare_turns"], "playground_request_options": base.Features["playground_request_options"], "playground_prompts": base.Features["playground_prompts"], "playground_dialects": base.Features["playground_dialects"], "playground_stream_content": base.Features["playground_stream_content"], "playground_tools": base.Features["playground_tools"], "session_tracking": base.Features["session_tracking"], "end_user_tracking": base.Features["end_user_tracking"], "attribution_requirements": base.Features["attribution_requirements"], "request_timing": base.Features["request_timing"], "request_log_live_tail": base.Features["request_log_live_tail"], "request_journey": base.Features["request_journey"], "agent_sessions": base.Features["agent_sessions"], "request_attempts": base.Features["request_attempts"], "analytics_export": base.Features["analytics_export"], "usage_valuation": base.Features["usage_valuation"], "usage_revaluation": base.Features["usage_revaluation"], "cost_optimization": base.Features["cost_optimization"], "cache_hit_savings": base.Features[cacheHitSavingsFlag], "team_policy_enforcement": base.Features["team_policy_enforcement"]}
 
 		// Capability switches are operational metadata, not permissions. Scoped
 		// key administrators need the same truth as route admission/UI presets.
@@ -968,8 +986,12 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 		permissions := effectiveConsolePermissions(session)
 		// The Playground offers bearer-route features only when they
 		// are on; the inference key still decides what it may use.
+		if permissions["mcp_oauth:self"] {
+			features["mcp_user_oauth"] = base.Features["mcp_user_oauth"]
+			features["mcp_user_static_credentials"] = base.Features["mcp_user_static_credentials"]
+		}
 		if permissions["playground:use"] {
-			for _, flag := range []string{"mcp_registry", "mcp_execution", "mcp_code_mode", "extensions", "extension_javascript", "prompt_api_render", "realtime_client_secrets", "guardrails", "request_guardrails", "vector_stores"} {
+			for _, flag := range []string{"a2a_agents", "mcp_registry", "mcp_execution", "mcp_code_mode", "extensions", "extension_javascript", "prompt_api_render", "realtime_client_secrets", "guardrails", "request_guardrails", "vector_stores"} {
 				features[flag] = base.Features[flag]
 			}
 		}
@@ -993,7 +1015,7 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if permissions["logs:read"] {
-			for _, flag := range []string{"span_store", traceExplorerFlag, corekit.TraceQueryFlag, agentRecognitionFlag, sessionExplorerFlag, corekit.EndUserPagesFlag, agentInsightsFlag, "session_tracking", "end_user_tracking"} {
+			for _, flag := range []string{"span_store", traceExplorerFlag, corekit.TraceQueryFlag, agentRecognitionFlag, sessionExplorerFlag, corekit.EndUserPagesFlag, agentInsightsFlag, "session_tracking", "end_user_tracking", "request_log_export"} {
 				features[flag] = base.Features[flag]
 			}
 			if permissions["evals:read"] {
@@ -1155,7 +1177,8 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 			keys = append(keys, key)
 		}
 	}
-	features := s.featureCatalogView(c, featureOverrides)
+	features := s.featureCatalogView(r.Context(), c, featureOverrides)
+	priceFeeds := s.cachedValuationFeeds(c)
 	models := make([]map[string]any, 0, len(c.Models))
 	for _, m := range c.Models {
 		declared := false
@@ -1172,6 +1195,23 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 		// Every editable field is listed: the editor saves the whole model, so
 		// a field missing here is erased by the next save of any other one.
 		view := map[string]any{"id": m.ID, "targets": m.Targets, "capabilities": m.Capabilities, "request_timeout": m.RequestTimeout, "attempt_timeout": m.AttemptTimeout, "stream_timeouts": m.StreamTimeouts, "cache": m.Cache, "retry": m.Retry, "latency_routing": m.LatencyRouting, "adaptive_routing": m.AdaptiveRouting, "affinity": m.Affinity, "canary": m.Canary, "prompt_compression": m.PromptCompression, "disabled": m.Disabled, "source": source, "declared": declared}
+		if resolved, _ := c.ResolveModel(m.ID); resolved != nil && len(resolved.Targets) > 0 && resolved.Passthrough == nil {
+			capabilities := resolved.Capabilities
+			if len(capabilities) == 0 {
+				capabilities = []string{"chat"}
+			}
+			missing := []string{}
+			for _, capability := range capabilities {
+				if !slices.ContainsFunc(resolved.Targets, func(target config.Target) bool {
+					return targetPriceable(c, m.ID, target, capability, priceFeeds)
+				}) {
+					missing = append(missing, capability)
+				}
+			}
+			if len(missing) > 0 {
+				view["price_required_for"] = missing
+			}
+		}
 		if m.Passthrough != nil {
 			view["passthrough"] = config.ClonePassthroughPolicy(m.Passthrough)
 		}
@@ -1193,6 +1233,9 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if m.AutoRoute != nil {
 			view["auto_route"] = m.AutoRoute
+		}
+		if len(m.InputModalities) > 0 {
+			view["input_modalities"] = m.InputModalities
 		}
 		if m.SemanticCache != nil {
 			view["semantic_cache"] = m.SemanticCache
@@ -1359,8 +1402,11 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(projectCustomRoleConfig(view, session, catalogVersion))
 }
 
-func (s *Server) featureCatalogView(c *config.Config, overrides map[string]bool) []map[string]any {
+func (s *Server) featureCatalogView(ctx context.Context, c *config.Config, overrides map[string]bool) []map[string]any {
 	out := make([]map[string]any, 0, len(config.FeatureCatalog))
+	ctx, cancel := s.adminStoreContext(ctx, 0)
+	defer cancel()
+	requirements := s.featureRequirements(ctx, c)
 	for _, f := range config.FeatureCatalog {
 		source := "default"
 		if s.base.DeclaredFeatures != nil {
@@ -1373,7 +1419,14 @@ func (s *Server) featureCatalogView(c *config.Config, overrides map[string]bool)
 		if _, overridden := overrides[f.ID]; overridden {
 			source = "console"
 		}
-		row := map[string]any{"id": f.ID, "group": f.Group, "description": f.Description, "enabled": c.FeatureOn(f.ID), "base_enabled": s.base.FeatureOn(f.ID), "source": source, "runtime_mutable": config.RuntimeMutableFeature(f.ID)}
+		row := map[string]any{"id": f.ID, "group": f.Group, "description": f.Description, "edition": config.FeatureEdition(f.ID), "enabled": c.FeatureOn(f.ID), "base_enabled": s.base.FeatureRequested(f.ID), "source": source, "runtime_mutable": config.RuntimeMutableFeature(f.ID)}
+		row["requested"] = c.FeatureRequested(f.ID)
+		if need, ok := requirements[f.ID]; ok {
+			if need.Doc == "" {
+				need.Doc = "reference/variables/#flag-" + f.ID
+			}
+			row["needs_configuration"] = need
+		}
 		// The flag's data-integrity class and risk, so the console
 		// says what changing it does to the data next to the switch.
 		if in, ok := config.FeatureIntegrityOf(f.ID); ok && in.Class != config.IntegrityFree && in.Class != config.IntegrityUntested {
@@ -1425,7 +1478,7 @@ func (s *Server) analytics(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSession(w, r, false) {
 		return
 	}
-	report, ok := s.loadAnalytics(w, r)
+	report, _, ok := s.loadAnalytics(w, r)
 	if !ok {
 		return
 	}
@@ -1433,26 +1486,26 @@ func (s *Server) analytics(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(report)
 }
 
-func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.Report, bool) {
+func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.Report, store.Filter, bool) {
 	session, _ := s.readSession(r)
 	team, ok := recordedScope(w, r, s.current(r), session)
 	if !ok {
-		return nil, false
+		return nil, store.Filter{}, false
 	}
 	if !s.current(r).Features["usage_analytics"] {
 		problem(w, 404, "feature_disabled", "Usage analytics is disabled")
-		return nil, false
+		return nil, store.Filter{}, false
 	}
 	if s.store == nil {
 		s.fail(w, r, 503, "storage_unavailable", "Analytics storage unavailable", errNoStorage)
-		return nil, false
+		return nil, store.Filter{}, false
 	}
 	filter, ok := analyticsFilter(w, r, team)
 	if !ok {
-		return nil, false
+		return nil, store.Filter{}, false
 	}
 	if !s.applyUsageTagFilters(w, r, &filter, true) {
-		return nil, false
+		return nil, store.Filter{}, false
 	}
 	filter.RollupReads = s.current(r).Features["analytics_rollup_reads"] && s.current(r).Features["analytics_rollups"]
 	source := s.readSource(r.Context(), s.current(r), "analytics_store_usage")
@@ -1476,7 +1529,7 @@ func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.R
 		cancel()
 		if r.Context().Err() != nil {
 			// The client left: no fallback and no store failure to report.
-			return nil, false
+			return nil, store.Filter{}, false
 		}
 		if rerr != nil {
 			// The organization's teams come from PostgreSQL: not a
@@ -1497,12 +1550,12 @@ func (s *Server) loadAnalytics(w http.ResponseWriter, r *http.Request) (*store.R
 			} else {
 				s.failAs(w, r, "analytics_query_failed", 503, "storage_unavailable", "Analytics temporarily unavailable", err)
 			}
-			return nil, false
+			return nil, store.Filter{}, false
 		}
 	}
 	report.ReadStore = source
 	s.projectUsageTags(r, report.Recent)
-	return &report, true
+	return &report, filter, true
 }
 
 // analyticsReader is what one analytics view reads; the PostgreSQL store
@@ -1602,8 +1655,16 @@ func (s *Server) adminLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.projectUsageTags(r, page.Items)
+	rows, err := s.requestLogRows(r, page, session)
+	if err != nil {
+		s.logQueryFailure(w, r, err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(page)
+	_ = json.NewEncoder(w).Encode(struct {
+		store.LogPage
+		Items []requestLogRow `json:"items"`
+	}{page, rows})
 }
 
 func (s *Server) parseLogFilter(w http.ResponseWriter, r *http.Request, team string) (store.LogFilter, bool) {
@@ -1647,11 +1708,30 @@ func (s *Server) parseLogFilter(w http.ResponseWriter, r *http.Request, team str
 		problem(w, 400, "invalid_trace_id", "Invalid trace ID")
 		return store.LogFilter{}, false
 	}
-	team, ok := organizationFilter(w, q, s.current(r), team)
+	session, _ := s.readSession(r)
+	var ok bool
+	if team != "" && len(q["organization"]) > 0 && !corekit.ScopedConsoleRole(session.Role) {
+		// For a gateway-wide reader two selectors narrow to this team's
+		// recorded rows in the named organization, including former teams.
+		_, ok = organizationFilter(w, q, s.current(r), "")
+		if ok && (len(q["team"]) != 1 || !corekit.SafeIdentityID.MatchString(team)) {
+			problem(w, 400, "invalid_filter", "team must be one team ID")
+			ok = false
+		}
+		if ok {
+			team = store.RecordedTeamFilter(q.Get("organization"), team)
+		}
+	} else {
+		team, ok = organizationFilter(w, q, s.current(r), team)
+	}
 	if !ok {
 		return store.LogFilter{}, false
 	}
-	filter := store.LogFilter{Filter: store.Filter{From: from, To: to, Principal: q.Get("principal"), Model: q.Get("model"), Team: team, KeyID: q.Get("key_id"), Provider: q.Get("provider"), Operation: q.Get("operation")}, RequestID: q.Get("request_id"), TraceID: q.Get("trace_id"), Status: status, StatusCode: statusCode}
+	if values := q["project_id"]; len(values) > 0 && (len(values) != 1 || !organizationRef.MatchString(values[0])) {
+		problem(w, 400, "invalid_filter", "project_id must be one project ID")
+		return store.LogFilter{}, false
+	}
+	filter := store.LogFilter{Filter: store.Filter{From: from, To: to, Principal: q.Get("principal"), Model: q.Get("model"), Team: team, KeyID: q.Get("key_id"), Provider: q.Get("provider"), Operation: q.Get("operation")}, ProjectID: q.Get("project_id"), RequestID: q.Get("request_id"), TraceID: q.Get("trace_id"), Status: status, StatusCode: statusCode}
 	if values := q["end_user"]; len(values) > 0 {
 		if !s.current(r).Features["end_user_tracking"] || len(values) != 1 || !corekit.ValidEndUser(values[0]) {
 			problem(w, 400, "invalid_end_user", "end_user requires end_user_tracking and one value of 1–128 printable characters")
@@ -1673,7 +1753,6 @@ func (s *Server) parseLogFilter(w http.ResponseWriter, r *http.Request, team str
 		filter.SessionID = values[0]
 	}
 	if values := q["client_ip"]; len(values) > 0 {
-		session, _ := s.readSession(r)
 		if !s.clientSourceReadable(r, session) {
 			problem(w, 404, "feature_disabled", "Client address filter is disabled or not readable by this role")
 			return store.LogFilter{}, false
@@ -1765,18 +1844,23 @@ func (s *Server) adminRequest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	_ = json.NewEncoder(w).Encode(struct {
 		store.UsageEvent
+		store.RequestIdentityNames
 		Valuation *requestValuation `json:"valuation,omitempty"`
-	}{event, valuation})
+	}{event, s.requestIdentity(ctx, r, store.LogReference(event, 0)).RequestIdentityNames, valuation})
 }
 
 // requestValuation is the valuation member of a request lookup:
 // the direct per-request lookup that replaces scanning a time window of the
 // valuation listing. Rates are never included.
 type requestValuation struct {
-	State       string             `json:"state"`
-	Reason      string             `json:"reason,omitempty"`
-	AmountUSD   *string            `json:"amount_usd,omitempty"`
-	ChargeLines []store.ChargeLine `json:"charge_lines,omitempty"`
+	Revaluation    *store.Revaluation `json:"revaluation,omitempty"`
+	Basis          []string           `json:"basis,omitempty"`
+	State          string             `json:"state"`
+	RateSnapshotID *string            `json:"rate_snapshot_id,omitempty"`
+	PriceRule      string             `json:"price_rule,omitempty"`
+	Reason         string             `json:"reason,omitempty"`
+	AmountUSD      *string            `json:"amount_usd,omitempty"`
+	ChargeLines    []store.ChargeLine `json:"charge_lines,omitempty"`
 }
 
 // requestValuationView reads the valuation of the request already found in
@@ -1798,7 +1882,10 @@ func (s *Server) requestValuationView(w http.ResponseWriter, r *http.Request, ct
 		s.log.Warn("request_valuation_failed", "request_id", telemetry.FromContext(r.Context()).RequestID, "error_class", "storage_unavailable")
 		return &requestValuation{State: "unavailable"}, true
 	}
-	out := &requestValuation{State: row.State, Reason: row.Reason, AmountUSD: row.AmountUSD}
+	out := &requestValuation{State: row.State, Reason: row.Reason, AmountUSD: row.AmountUSD, Revaluation: row.Revaluation, RateSnapshotID: row.RateSnapshotID, Basis: store.LogValuationBasis(row.Basis, s.pricesReadable(session))}
+	if row.Rate != nil {
+		out.PriceRule = row.Rate.Confidence
+	}
 	if c.Features["attempt_charge_lines"] {
 		for _, line := range row.Lines {
 			line.Rate = nil
@@ -2178,8 +2265,7 @@ func (s *Server) updateModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.InfoContext(r.Context(), "admin_model_updated", "model", input.Model.ID, "version", version, "request_id", telemetry.FromContext(r.Context()).RequestID)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"version": version, "model": input.Model})
+	s.writeModelUpdateResult(w, r, snapshot.Config, version, input.Model)
 }
 
 func (s *Server) deleteModel(w http.ResponseWriter, r *http.Request) {

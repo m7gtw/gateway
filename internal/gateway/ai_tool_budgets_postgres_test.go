@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
-	"github.com/m7gtw/gateway/internal/store"
 )
 
 // On PostgreSQL, end to end: a team with a Claude Code budget and a
@@ -61,7 +60,7 @@ func TestAIToolBudgetsPostgres(t *testing.T) {
 	alex, _ := l.user(`{"name":"Alex","role":"user","organization_id":"` + l.acme + `","team_ids":["` + team + `"]}`)
 	alexKey, alexToken := l.managedKey(team, "public")
 	samKey, samToken := l.managedKey(team, "public")
-	if _, err := l.db.WriteQuotaAttribution(ctx, store.QuotaAttribution{KeyID: alexKey, UserID: alex}, "ai-tool-attribution"); err != nil {
+	if _, err := l.db.SetManagedKeyOwner(ctx, alexKey, &config.KeyOwner{Kind: config.OwnerKindUser, ID: alex}, 0, nil, "ai-tool-attribution"); err != nil {
 		t.Fatal(err)
 	}
 	call := func(token, userAgent, requestID string) *httptest.ResponseRecorder {

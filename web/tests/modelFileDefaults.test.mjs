@@ -10,7 +10,8 @@ import {
   withFileDefaults,
 } from "../src/modelFileDefaults.ts";
 import { validFileInputsStatus } from "../src/fileInputs.ts";
-import { endpoints, endpointState } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState } from "../src/endpointReference.ts";
 
 const alias = { id: "docs", capabilities: ["generate_content"], targets: [] };
 

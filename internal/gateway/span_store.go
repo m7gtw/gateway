@@ -213,15 +213,16 @@ func (r *spanRecorder) ledgerDone(err error) {
 
 // spanRequestFacts is what the root handler knew when it answered.
 type spanRequestFacts struct {
-	traceID, spanID, parentID, requestID       string
-	startNS, endNS                             int64
-	method, route, operation, model, requested string
-	provider, team, keyID, principal, session  string
-	organization                               string
-	endUser, errorCode, timeoutKind, cacheKind string
-	serviceTier, autoRoute, guardrailBlocked   string
-	streamCut, origin, agentID, parentSession  string
-	feedbackKey                                string
+	traceID, spanID, parentID, requestID        string
+	startNS, endNS                              int64
+	method, route, operation, model, requested  string
+	provider, team, keyID, principal, session   string
+	organization                                string
+	projectID, keyCreatedBy, ownerKind, ownerID string
+	endUser, errorCode, timeoutKind, cacheKind  string
+	serviceTier, autoRoute, guardrailBlocked    string
+	streamCut, origin, agentID, parentSession   string
+	feedbackKey                                 string
 	// rateWouldLimit: the observe-mode rate policies the request went past.
 	rateWouldLimit string
 	// subscription and planUsage: the profile of the person's own plan
@@ -318,6 +319,10 @@ func spanNow(r *http.Request) time.Time {
 // "<method> provider.<capability>". paramsChanged marks an attempt the
 // request parameter policy changed.
 func spanAttempt(ctx context.Context, attempt telemetry.SpanContext, started time.Time, status int, err error, provider, providerModel, alias, wire, capability, method string, genaiName, paramsChanged bool) {
+	failed := err != nil || status >= 400
+	if len(attempt.RequestID) == 32 && strings.HasPrefix(attempt.RequestID, "mt") {
+		noteModelTestAttempt(ctx, attempt.RequestID, provider, providerModel, status, failed)
+	}
 	rec := spanRecorderOf(ctx)
 	if rec == nil {
 		return
@@ -327,7 +332,7 @@ func spanAttempt(ctx context.Context, attempt telemetry.SpanContext, started tim
 	n := rec.attempts
 	rec.mu.Unlock()
 	timeout := timeoutKindOf(ctx, err)
-	rec.add(spanStep{kind: stepAttempt, sent: true, failed: err != nil || status >= 400, transport: err != nil, cause: attemptCause(ctx, err, timeout), attempt: n, status: int32(status), startNS: started.UnixNano(), dur: time.Since(started), id: attempt.SpanID, // #nosec G115 -- an HTTP status
+	rec.add(spanStep{kind: stepAttempt, sent: true, failed: failed, transport: err != nil, cause: attemptCause(ctx, err, timeout), attempt: n, status: int32(status), startNS: started.UnixNano(), dur: time.Since(started), id: attempt.SpanID, // #nosec G115 -- an HTTP status
 		method: methodCode(method), genaiName: genaiName, paramsChanged: paramsChanged, a: provider, b: providerModel, c: alias, d: wire, e: timeout, f: capability})
 }
 
@@ -445,6 +450,7 @@ func (s *Server) sealSpans(r *http.Request, u *usageState, root telemetry.SpanCo
 	f.startNS, f.endNS, f.method, f.route, f.status = started.UnixNano(), time.Now().UnixNano(), method, route, status
 	f.operation, f.model, f.requested, f.provider, f.team, f.keyID, f.principal = u.operation, u.model, u.requestedModel, u.provider, u.team, u.keyID, u.principal
 	f.organization = u.organization
+	f.projectID, f.keyCreatedBy, f.ownerKind, f.ownerID = u.projectID, u.keyCreatedBy, u.ownerKind, u.ownerID
 	f.session, f.endUser, f.errorCode, f.timeoutKind, f.cacheKind, f.serviceTier, f.autoRoute = u.sessionID, u.endUser, outcomeErrorCode(rec, u), u.timeoutKind, u.cacheKind, u.serviceTier, u.autoRoute
 	f.feedbackKey = u.feedbackKey
 	f.rateWouldLimit = strings.Join(u.rateWouldLimit, ",")
@@ -956,6 +962,9 @@ func buildSpanRows(rec *spanRecorder, p config.SpanStorePolicy) []store.SpanRow 
 	reqRow.CostState = "unknown"
 	reqRow.FellBack, reqRow.DroppedSpans, reqRow.ParentSessionID, reqRow.AgentID = f.fellBack, int(rec.dropped), f.parentSession, f.agentID
 	attrs := map[string]any{"route": f.route, "status": f.status, "attempts": f.attempts, "fell_back": f.fellBack}
+	if f.projectID != "" || f.keyCreatedBy != "" || f.ownerID != "" {
+		attrs["request_identity"] = store.RequestIdentity{ProjectID: f.projectID, CreatedBy: f.keyCreatedBy, OwnerKind: f.ownerKind, OwnerID: f.ownerID}
+	}
 	setAttr(attrs, "operation", f.operation)
 	setAttr(attrs, "requested_model", f.requested)
 	setAttr(attrs, "cache_kind", f.cacheKind)

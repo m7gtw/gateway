@@ -19,12 +19,15 @@ import { providerNetworkDefinition } from "../src/providerNetwork.ts";
 import { readProviderPoolDefinition } from "../src/providerCredentials.ts";
 import { targetWhenDefinition } from "../src/targetWhen.ts";
 import { systemPromptDefinition } from "../src/modelSystemPrompt.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 import {
-  endpoints,
-  exampleFor,
-  endpointState,
-  keyRouteScopes,
-} from "../src/endpointCatalog.ts";
+  keyRouteCatalogFrom,
+  keyRouteScopes as scopesFromRoutes,
+} from "../src/keyRouteScopes.ts";
+
+const keyRoutes = keyRouteCatalogFrom(endpoints);
+const keyRouteScopes = (config) => scopesFromRoutes(config, keyRoutes);
 const metadata = () => trustedParameterCatalog(22),
   definition = () => passthroughDefinition(metadata()),
   policy = () => ({

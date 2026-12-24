@@ -1,0 +1,661 @@
+/* Desktop density and field polish
+   (web/AGENTS.md, "Desktop first" and "Simple by default").
+
+   The console read as zoomed in: 44 px fields, 36 px titles and roomy cards
+   made a list of ten providers or keys run off the screen. At desktop widths
+   fields and buttons are 36 px, titles and text a step smaller and rows
+   tighter; the phone layout keeps its 44 px touch targets. */
+
+/* Every select draws its own arrow with room around it, so the arrow never
+   touches the border and the chosen option never runs under it. The
+   browser's arrow cannot be spaced, and `appearance: none` alone left a
+   select looking like a text field. */
+:root select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.125rem;
+  text-overflow: ellipsis;
+}
+:root select:not([multiple]):not([size]):disabled {
+  color: var(--color-text-soft);
+  opacity: 1;
+}
+
+/* Filter rows: a select is as wide as what it shows, not a fixed slot that
+   cuts "Configured connection" short; the row wraps instead. */
+.filter-bar,
+.list-toolbar {
+  flex-wrap: wrap;
+}
+.filter-bar select,
+.list-toolbar select,
+.skill-toolbar select,
+.analysis-filter-grid select,
+.log-filter-grid select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+/* Sizes are relative to the root font size (rem), so they follow the
+   browser's zoom and the person's own font setting; only hairlines stay in
+   px. The tokens below are the scale every new rule uses. */
+:root {
+  --control-height: 2.25rem; /* 36 px at the browser's default font size */
+  --density-control: var(--control-height);
+  --size-control: var(--control-height);
+  --size-tap-target: var(--control-height);
+  --density-text: 0.8125rem; /* 13 px: body, fields, rows */
+  --density-small: 0.75rem; /* 12 px: secondary lines, table cells */
+  --density-caption: 0.6875rem; /* 11 px: column heads */
+  --density-row-y: 0.625rem; /* 10 px: list row padding */
+  --density-gap: 0.875rem; /* 14 px: between columns */
+  /* A page title scales with the window between 22 and 28 px. */
+  --density-title: clamp(1.375rem, 1.05rem + 0.6vw, 1.75rem);
+  --density-panel-title: 0.9375rem; /* 15 px */
+}
+
+/* The whole rem scale follows the window on desktop: 14 px at a 1200 px
+   laptop, 16 px from 1600 px, so a smaller screen shows more and a larger one
+   stays comfortable. It is set relative to the browser's own size (rem), so
+   zoom and the person's font setting still apply. The phone layout keeps the
+   browser's default. */
+@media (min-width: 851px) {
+  html {
+    font-size: clamp(0.875rem, 0.5rem + 0.5vw, 1rem);
+  }
+  :root {
+    /* Counter the desktop rem interpolation for hit targets. In the fluid
+       range, 4.5rem minus 2.25vw equals 2.25 browser-default rem. */
+    --control-height: min(2.571429rem, max(2.25rem, 4.5rem - 2.25vw));
+  }
+}
+
+@media (max-width: 850px) {
+  :root {
+    --control-height: 2.75rem; /* 44 px */
+  }
+}
+
+/* Single-line controls share a border-box height, including native controls
+   and menu triggers implemented with summary. Content cards and multiline
+   fields keep room for their contents. */
+:root:root
+  :is(
+    input:not(
+      :where([type="checkbox"], [type="radio"], [type="range"], [type="hidden"])
+    ),
+    select:not(:where([multiple], [size]:not([size="1"]))),
+    button:not(
+      :where(
+        .help-tip-button,
+        [role="switch"],
+        .ask-ai-launcher,
+        .traces-card,
+        .evals-chart-hit,
+        .dash-resize,
+        .navigation-backdrop,
+        .topics-map,
+        .topics-tile,
+        .endpoint-index > button,
+        :has(> strong ~ small, > strong ~ span + span, > :is(div, p, h2, h3))
+      )
+    ),
+    a:is(
+      .identity-button,
+      .primary,
+      .secondary,
+      .ghost,
+      .link-button,
+      [role="menuitem"]
+    ),
+    summary:is(
+      .identity-button,
+      .list-view-columns > summary,
+      .access-tools > summary,
+      .request-log-columns > summary
+    )
+  ) {
+  box-sizing: border-box;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding-block: 0;
+}
+/* Toolbar menu triggers and selects use the same trailing chevron. */
+:root
+  :is(
+    .row-menu-toggle,
+    .list-view-columns > summary,
+    .access-tools > summary,
+    .request-log-columns > summary
+  ) {
+  justify-content: flex-start;
+  padding-inline-end: 2.125rem;
+}
+:root select:not([multiple]):not([size]),
+:root
+  :is(
+    .row-menu-toggle,
+    .list-view-columns > summary,
+    .access-tools > summary,
+    .request-log-columns > summary
+  ) {
+  background-image:
+    linear-gradient(
+      45deg,
+      transparent 42%,
+      var(--color-control-chevron) 42% 58%,
+      transparent 58%
+    ),
+    linear-gradient(
+      135deg,
+      transparent 42%,
+      var(--color-control-chevron) 42% 58%,
+      transparent 58%
+    );
+  background-repeat: no-repeat;
+  background-position:
+    right 1.125rem center,
+    right 0.9375rem center;
+  background-size: 0.1875rem 0.25rem;
+}
+:root
+  :is(
+    textarea,
+    select[multiple],
+    select[size]:not([size="1"]),
+    .more-section > summary
+  ) {
+  min-height: var(--control-height);
+}
+:root
+  :is(.icon-button, .copy-icon-button, .playground-icon-button, .close-button) {
+  width: var(--control-height);
+  min-width: var(--control-height);
+  padding-inline: 0;
+}
+button > svg {
+  vertical-align: middle;
+}
+
+@media (min-width: 851px) {
+  :root {
+    --size-control-slab: 2.5rem;
+  }
+
+  /* Titles. */
+  .content .page-heading h1 {
+    font-size: var(--density-title);
+    margin: 0.25rem 0;
+  }
+  /* One height per row: the title, its help icon and the header actions
+     share one centre line. */
+  .content .page-heading {
+    margin-bottom: 1rem;
+    align-items: center;
+  }
+  .content .page-heading p {
+    font-size: var(--density-text);
+  }
+  .panel-head {
+    padding-top: 1rem;
+  }
+
+  /* Lists: tighter rows, the same columns. */
+  .identity-row {
+    padding-top: var(--density-row-y);
+    padding-bottom: var(--density-row-y);
+    font-size: var(--density-text);
+  }
+  .identity-list-head {
+    padding-top: 0.5625rem;
+    padding-bottom: 0.5625rem;
+  }
+  td {
+    padding-top: 0.5625rem;
+    padding-bottom: 0.5625rem;
+  }
+
+  /* The rail. */
+  .sidebar .nav-item {
+    min-height: 2.125rem;
+    font-size: var(--density-text);
+  }
+}
+
+@media screen and (min-width: 851px) {
+  /* The viewport-height shell already gives the scroller the space below
+     the top bar. Keep the page padding inside its minimum height. */
+  .page-scroll > .content {
+    min-height: 100%;
+    padding-block-end: 1.25rem;
+  }
+  .app-shell:has(> .ask-ai-launcher) .page-scroll > .content {
+    padding-block-end: calc(var(--size-launcher) + 1.5rem);
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+  }
+  .topbar .breadcrumbs,
+  .topbar .top-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .tab-strip .tab-strip-scroll,
+  .traces-lenses {
+    flex-wrap: wrap;
+  }
+  .tab-strip .tab-strip-scroll > button,
+  .traces-lenses button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* A long option needs room for its whole label. Let its field take up
+     more of the row so adjacent fields can move to the next line. */
+  .analysis-filter-grid,
+  .log-filter-grid:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .analysis-filter-grid > label,
+  .log-filter-grid > label {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+  .analysis-filter-grid > label:has(> select),
+  .log-filter-grid > label:has(> select) {
+    flex-basis: max-content;
+    min-width: min(12rem, 100%);
+    max-width: 100%;
+  }
+}
+
+/* The model catalog's filters: one wrapping row of selects as wide as their
+   text, the search on its own line; a fixed grid let a long option overlap
+   its neighbour. */
+.external-catalog .filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+.external-catalog .filter-bar select {
+  flex: 1 1 10rem;
+  min-width: min(10rem, 100%);
+}
+.external-catalog .filter-bar input {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--density-text);
+}
+
+/* A rail section names a group; it is not a link. It reads as a heading:
+   brighter, heavier, a hairline above it, and room before its first item. */
+.sidebar nav > .nav-section {
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.14em;
+  color: var(--color-console-primary);
+  cursor: default;
+  user-select: none;
+  margin-bottom: 0.375rem;
+}
+.sidebar nav > .nav-section:not(:first-child) {
+  margin-top: 1.125rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-line);
+}
+
+/* Inside the console the background's bright line stays a faint reflection:
+   a sharp, lit sheen across the screen pulled the eye away from the data.
+   The login keeps the full field. */
+.m7-field-shell .m7-ribbon > b.sheen {
+  opacity: calc(var(--opacity-ribbon-sheen) * 0.33);
+  filter: blur(calc(var(--blur-ribbon-sheen) * 2.5));
+}
+.m7-field-shell .m7-ribbon > b:not(.sheen) {
+  opacity: calc(var(--opacity-ribbon) * 0.7);
+}
+
+/* Sign out reads as an action, not as a caption. The rail is dark in both
+   themes, so it keeps one light red that holds its contrast there. */
+.sidebar .logout {
+  width: 100%;
+  min-height: var(--control-height);
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid
+    color-mix(in srgb, var(--color-console-sign-out) 45%, transparent);
+  border-radius: 0.625rem;
+  color: var(--color-console-sign-out);
+  font-weight: 600;
+}
+.sidebar .logout:is(:hover, :focus-visible) {
+  color: var(--color-console-status-error);
+  background: color-mix(
+    in srgb,
+    var(--color-console-sign-out) 14%,
+    transparent
+  );
+  border-color: var(--color-console-sign-out);
+}
+
+/* The rail footer: status, its detail and Sign out, each with room. */
+.sidebar .sidebar-bottom {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+.sidebar .system-card {
+  align-items: start;
+}
+.sidebar .system-card > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.sidebar .system-card .system-pulse {
+  margin-top: 0.3125rem;
+}
+
+/* A select is as wide as its chosen option, not its longest one: options
+   that load later (teams, models) no longer resize it, so the filter row
+   keeps one layout on every load. Forms that set a width keep it. */
+select {
+  field-sizing: content;
+  min-width: 7rem;
+}
+
+/* ---- Compact pass (console-wide) ----
+   Less padding and radius on panels, tighter table cells and gaps, smaller
+   section heads. The eyebrow above each title repeated the breadcrumb in the
+   top bar (and named groups differently on every page), so it is hidden. */
+@media (min-width: 901px) {
+  main:not(:has(.home-page, .key-list-table, #keys-root))
+    .page-heading
+    .eyebrow,
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .heading .eyebrow,
+  main > .page-scroll .eyebrow:first-child {
+    display: none;
+  }
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .panel {
+    padding: 0.875rem 1rem;
+    border-radius: 0.875rem;
+  }
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .panel h2,
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .panel h3 {
+    font-size: 0.9375rem;
+    margin-bottom: 0.25rem;
+  }
+  main:not(:has(.home-page, .key-list-table, #keys-root))
+    :is(.panel-head, .panel-title)
+    :is(h2, h3) {
+    font-size: var(--density-panel-title);
+    margin-block: 0;
+  }
+  main table th,
+  main table td {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .page-heading {
+    margin-bottom: 0.75rem;
+  }
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .notice,
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .callout,
+  main:not(:has(.home-page, .key-list-table, #keys-root)) .identity-message,
+  main [class$="-notice"] {
+    padding: 0.625rem 0.875rem;
+  }
+}
+
+/* Feature flags: one closed fold per group, each flag one compact line. */
+.feature-group {
+  border-top: 1px solid var(--color-line);
+}
+.feature-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: var(--size-tap-target);
+  padding: 0.5rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+.feature-group > summary::-webkit-details-marker {
+  display: none;
+}
+.feature-group > summary::before {
+  content: "›";
+  display: inline-block;
+  width: 0.75rem;
+  color: var(--color-text-faint);
+  transition: transform 120ms ease;
+}
+.feature-group[open] > summary::before {
+  transform: rotate(90deg);
+}
+.feature-group > summary small {
+  color: var(--color-text-faint);
+}
+.feature-group .settings-list .setting-row {
+  padding: 0.375rem 0 0.375rem 1.25rem;
+  min-height: 0;
+}
+.feature-group .setting-row small {
+  font-size: var(--density-small, 0.75rem);
+}
+
+/* Model catalog: configured aliases as compact rows. */
+.model-rows {
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.model-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.1fr) 6rem minmax(0, 2.2fr) minmax(0, 1fr)
+    6.5rem;
+  align-items: start;
+  gap: 0.875rem;
+  padding: 0.625rem 1rem;
+  border-top: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+}
+.model-rows:has(input[type="checkbox"]) .model-row {
+  grid-template-columns:
+    1.25rem minmax(0, 1.1fr) 6rem minmax(0, 2.2fr) minmax(0, 1fr)
+    6.5rem;
+}
+.model-row-head {
+  border-top: 0;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  color: var(--color-text-faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.model-row-name {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.model-row-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-row-name small,
+.model-row-routing {
+  color: var(--color-text-faint);
+  font-size: var(--density-small, 0.75rem);
+}
+.model-row .model-targets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin: 0;
+  font-size: var(--density-text, 0.8125rem);
+}
+.model-row .model-targets > div:not(.target-price) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 2fr);
+  align-items: center;
+  gap: 0.375rem;
+}
+.model-row .model-targets > div > :is(strong, span) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.model-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+.model-row .model-targets {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 900px) {
+  .model-rows .model-row,
+  .model-rows:has(input[type="checkbox"]) .model-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .model-row.model-row-head {
+    display: none;
+  }
+  .model-row-name,
+  .model-row .model-targets {
+    grid-column: 1 / -1;
+  }
+  .model-row-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* Model catalog: secondary tools as closed folds after the aliases. */
+.catalog-fold {
+  margin-top: 0.5rem;
+}
+.catalog-fold[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+/* Settings & sources: its many panels in a few closed groups after the flags. */
+.settings-group {
+  margin-top: 0.5rem;
+}
+.settings-group[open] > summary {
+  margin-bottom: 0.5rem;
+}
+.settings-group > .panel + .panel,
+.settings-group > section + section {
+  margin-top: 0.625rem;
+}
+
+/* The small eyebrow labels ("RESULTS", "GATEWAY / VIRTUAL KEYS", "MODEL
+   CONFIGURATION") repeat the breadcrumb or the heading under them: hidden
+   everywhere on desktop, so every page and drawer starts the same way. */
+@media (min-width: 901px) {
+  .eyebrow {
+    display: none;
+  }
+}
+
+/* Sibling-page tabs on the title row (PageTitleTabs): small, after the help. */
+.heading-with-help > .page-tabs {
+  margin: 0 0 0 0.75rem;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-heading,
+.page-heading > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .page-heading > .heading-with-help {
+    flex-basis: 100%;
+  }
+  .heading-with-help > .page-tabs {
+    flex: 0 0 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    margin-inline-start: 0;
+  }
+}
+
+/* Every page fold looks the same: a line, a chevron and the name, never a
+   card (a fold that is also a .panel drops the card), never a larger title. */
+details.feature-group.panel {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.feature-group > summary,
+.feature-group > summary strong,
+.feature-group > summary h2,
+.feature-group > summary h3 {
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin: 0;
+}
+.feature-group > summary small {
+  font-size: 0.75rem;
+}
+.feature-group > summary * {
+  font-size: inherit;
+}
+
+/* Copy is an icon (two sheets); after copying it turns into a check. The
+   name stays in aria-label and the tooltip. */
+.copy-icon-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  gap: 0;
+}
+
+/* Wider pages: the content fills the window beside the rail (no centered
+   cap) with a 1 rem side margin, and the top bar keeps the same edges, so
+   tables show more columns. */
+@media screen and (min-width: 851px) {
+  .page-scroll > .content {
+    max-width: none;
+    padding-inline: 1rem;
+  }
+  .topbar {
+    margin-inline: 1rem;
+  }
+}
+
+/* One height per row: a page title and its help icon centre on the title's
+   text, so the title's vertical margins live on the row that holds both. */
+.page-heading .heading-with-help > h1 {
+  margin-block: 0;
+}
+.page-heading .heading-with-help {
+  margin-block: 1rem 0.625rem;
+}
+@media (min-width: 851px) {
+  .content .page-heading .heading-with-help {
+    margin-block: 0.25rem;
+  }
+}

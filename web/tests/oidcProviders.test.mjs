@@ -13,11 +13,8 @@ import {
   oidcLimits,
 } from "./oidcProvidersFixtures.mjs";
 import { fixtures } from "./browser/fixtures.mjs";
-import {
-  endpoints,
-  exampleFor,
-  endpointState,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 test("public named login tuples preserve valid legacy entries while rejecting hostile paths and private fields", () => {
   const good = {
       id: "work",

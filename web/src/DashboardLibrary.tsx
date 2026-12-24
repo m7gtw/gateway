@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "./api";
@@ -84,12 +85,15 @@ export function DashboardLibrary({
         >
           <X size={16} />
         </button>
-        <h2>Widget library</h2>
-        <p className="drawer-intro">
-          A library widget is kept once and linked by dashboards: change it and
-          every dashboard that links it changes. To put a widget here, open it
-          in the builder and choose Save to library. {limits}
-        </p>
+        <h2 aria-label="Widget library">
+          Widget library
+          <Help>
+            A library widget is kept once and linked by dashboards: change it
+            and every dashboard that links it changes. To put a widget here,
+            open it in the builder and choose Save to library. {limits}
+          </Help>
+        </h2>
+
         {error && (
           <p className="dash-inline-error" role="alert">
             {error}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/realcall"
 )
 
@@ -26,12 +27,13 @@ func TestTrajectoryRealReplay(t *testing.T) {
 	c := &config.Config{Version: 1,
 		Features:  map[string]bool{"chat_completions": true, "anthropic_messages": true, "auto_routing": true, "tool_aware_routing": true, "stream_usage": true, "metrics_endpoint": true},
 		Providers: []config.Provider{{ID: "p", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKeyEnv: "OPENAI_API_KEY"}},
-		Keys:      []config.Key{{ID: "replay", Principal: "replay", Kind: "service_account", SHA256: sha256Hex(testToken), AllowedModels: []string{"agent", "small", "big"}, Scopes: []string{"route:*"}}},
+		Keys:      gatewaytest.BootstrapKeys(config.Key{ID: "replay", Principal: "replay", Kind: "service_account", SHA256: sha256Hex(testToken), AllowedModels: []string{"agent", "small", "big"}, Scopes: []string{"route:*"}}),
 		Models: []config.Model{
 			{ID: "small", Capabilities: surfaces, Targets: []config.Target{{Provider: "p", Model: models[0]}}},
 			{ID: "big", Capabilities: surfaces, Targets: []config.Target{{Provider: "p", Model: models[1]}}},
 			{ID: "agent", Capabilities: surfaces, AutoRoute: &config.AutoRoute{Strategy: "trajectory", Default: "small", Tiers: map[string]string{"simple": "small", "complex": "big"}}},
 		}}
+	gatewaytest.PriceModels(c)
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

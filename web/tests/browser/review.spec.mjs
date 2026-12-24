@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -519,20 +520,30 @@ for (const width of [1440, 390]) {
     await expect(list.locator(".review-label-chip")).toHaveCount(4);
     // The editor is for wide screens; reviewing works everywhere.
     if (width < 768) {
-      await expect(page.getByLabel("Queue form")).toBeHidden();
+      await expect(formDialog(page, /^(New queue|Edit .+)$/)).toBeHidden();
       await expect(
         page.getByText("Create and edit queues on a wider screen"),
       ).toBeVisible();
     } else {
-      await expect(page.getByLabel("Queue form")).toBeVisible();
+      await expect(formDialog(page, /^(New queue|Edit .+)$/)).toHaveCount(0);
+      await page
+        .getByRole("button", { name: "New queue", exact: true })
+        .click();
+      await expect(formDialog(page, /^(New queue|Edit .+)$/)).toBeVisible();
       await expect(page.getByLabel("Reviewers per item")).toBeVisible();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
     }
     expectNoOverflow(
       await overflow(page, [".identity-row", ".review-queue-meta", ".panel"]),
     );
     await shot(page, `queues-${width}`);
 
-    await page.getByRole("button", { name: "Review Support answers" }).click();
+    await page
+      .getByRole("button", { name: "Manage Support answers", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review Support answers", exact: true })
+      .click();
     const runner = page.getByRole("dialog", { name: "Review Support answers" });
     // Instructions first, then the item.
     await expect(runner.getByLabel("Before you start")).toContainText(
@@ -626,7 +637,10 @@ for (const width of [1440, 390]) {
   }) => {
     const { writes } = await mockReview(page, { width });
     await page
-      .getByRole("button", { name: "Items of Support answers" })
+      .getByRole("button", { name: "Manage Support answers", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Items of Support answers", exact: true })
       .click();
     const items = page.getByLabel("Queue items");
     await expect(
@@ -775,13 +789,14 @@ for (const width of [1440, 390]) {
       .poll(() => writes.some((w) => w.path === "/automations/auto_1/pause"))
       .toBe(true);
     if (width < 768) {
-      await expect(page.getByLabel("Automation form")).toBeHidden();
+      await expect(formDialog(page, /^(New|Edit) automation$/)).toBeHidden();
       await expect(
         page.getByText("Edit automations on a wider screen"),
       ).toBeVisible();
       return;
     }
-    const form = page.getByLabel("Automation form");
+    await page.getByRole("button", { name: "New automation" }).click();
+    const form = formDialog(page, /^(New|Edit) automation$/);
     await form.getByLabel("Automation team").selectOption(team.id);
     await form.getByLabel("Automation name").fill("Fallbacks");
     await form.getByLabel("Automation query").fill("fell_back:true");
@@ -827,7 +842,7 @@ test("review v2: a queue link opens its runner, and Automate this query opens th
         scope: "spans",
       });
   });
-  const form = page.getByLabel("Automation form");
+  const form = formDialog(page, /^(New|Edit) automation$/);
   await expect(form.getByLabel("Automation query")).toHaveValue(
     "status:error model:chat*",
   );
@@ -838,7 +853,7 @@ test("review v2: a reviewer with only reviews:annotate sees the queues to work a
   page,
 }) => {
   await mockReview(page, { permissions: ["evals:read", "reviews:annotate"] });
-  await expect(page.getByLabel("Queue form")).toHaveCount(0);
+  await expect(formDialog(page, /^(New queue|Edit .+)$/)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit Support answers" }),
   ).toHaveCount(0);
@@ -849,10 +864,21 @@ test("review v2: a reviewer with only reviews:annotate sees the queues to work a
   await expect(sections.getByRole("tab", { name: "Calibration" })).toHaveCount(
     0,
   );
+  await page
+    .getByRole("button", { name: "Manage Support answers", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Review Support answers" }),
+    page.getByRole("button", { name: "Review Support answers", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Items of Support answers" }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Support answers", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Delete Support answers", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Items of Support answers", exact: true })
+    .click();
   const items = page.getByLabel("Queue items");
   await expect(items.getByRole("button", { name: "Export CSV" })).toHaveCount(
     0,
@@ -868,8 +894,13 @@ test("review off: the annotation queue of before", async ({ page }) => {
     page.getByRole("tablist", { name: "Review sections" }),
   ).toHaveCount(0);
   await expect(page.getByLabel("Reviewers per item")).toHaveCount(0);
-  await page.getByRole("button", { name: "Review Support answers" }).click();
-  const annotate = page.getByLabel("Annotate");
+  await page
+    .getByRole("button", { name: "Manage Support answers", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Review Support answers", exact: true })
+    .click();
+  const annotate = formDialog(page, "Annotate");
   await expect(annotate).toContainText("hello");
   await annotate.getByLabel("Score helpful").selectOption("1");
   await annotate.getByRole("button", { name: "Save and next" }).click();

@@ -14,7 +14,7 @@ With [per-user OAuth](/docs/features/mcp-execution/#per-user-oauth), each user c
 | --- | --- |
 | What it does | With `mcp_credential_reuse` on, the gateway uses a user's consented per-user OAuth grant of one MCP server for another that declares `reuse_from` it, with the same pre-registered client, audience and issuer and a subset of its scopes; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the [consent](#consent) routes are served and a consented binding is used as described below |
 | When off | the consent routes answer `404 feature_disabled` |
 | Requires | `mcp_user_oauth` |

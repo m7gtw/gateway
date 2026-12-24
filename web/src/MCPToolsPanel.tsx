@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import {
   mcpOperation,
@@ -111,11 +112,20 @@ export function MCPToolsPanel({
       <div className="mcp-execution-heading">
         <div>
           <div className="eyebrow violet">TOOLS / EXPLICIT EXECUTION</div>
-          <h2>MCP tools</h2>
-          <p>
-            Legacy Streamable HTTP · 2025-11-25. Your inference key and operator
-            grants authorize each tool.
-          </p>
+          <h2 aria-label="MCP tools">
+            MCP tools
+            <Help>
+              <span className="help-paragraph">
+                Legacy Streamable HTTP · 2025-11-25. Your inference key and
+                operator grants authorize each tool.
+              </span>
+              <span className="help-paragraph">
+                Key kept only in this page’s memory. Listing tools makes an
+                upstream connection. Registry access alone does not grant
+                execution.
+              </span>
+            </Help>
+          </h2>
         </div>
         <button
           type="button"
@@ -166,10 +176,7 @@ export function MCPToolsPanel({
           />
         </label>
       </div>
-      <p className="mcp-execution-note">
-        Key kept only in this page’s memory. Listing tools makes an upstream
-        connection. Registry access alone does not grant execution.
-      </p>
+
       <div className="identity-actions">
         <button
           type="button"

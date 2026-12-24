@@ -1,5 +1,7 @@
+import { openFold } from "./fixtures.mjs";
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { chooseRowAction, fixtures } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 
 // The follow-up: the Cost view's cost per request, most expensive
@@ -286,10 +288,19 @@ for (const width of [1440, 390])
     await expect(row.getByTestId("headers-receiver")).toHaveText(
       "Headers: X-Tenant, Authorization (env RECEIVER_TOKEN, unset)",
     );
-    await row.getByRole("button", { name: "Edit" }).click();
-    const form = page.getByLabel("Alert channel form");
+    await row.getByRole("button", { name: "Manage Receiver" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = formDialog(page, /^(New alert channel|Edit .+)$/);
+    await openFold(form, "Signing, headers and channel state");
     const headers = form.getByTestId("webhook-headers");
-    await expect(headers).toContainText("Always sent: Content-Type");
+    await headers
+      .getByRole("button", { name: "About webhook headers" })
+      .click();
+    await expect(headers.getByRole("tooltip")).toContainText(
+      "Always sent: Content-Type",
+    );
+    await page.keyboard.press("Escape");
+    await expect(form).toBeVisible();
     await expect(headers).toContainText(
       "Variables this console may name: RECEIVER_TOKEN",
     );
@@ -414,7 +425,7 @@ for (const width of [1440, 390])
     );
     expectNoOverflow(await overflow(page, [".rate-policy-card"]));
     await shot(page, "rate-observe", width, card);
-    await card.getByRole("button", { name: /Edit/ }).click();
+    await chooseRowAction(page, card, "Edit");
     const mode = page.getByLabel("Rate policy mode");
     await expect(mode).toHaveValue("observe");
     await mode.selectOption("enforce");

@@ -1,3 +1,4 @@
+import { PageTitle } from "./PageTitle";
 import { useEffect, useState } from "react";
 import { Clock3, Download, RefreshCw, Search } from "lucide-react";
 import { FilterPanel } from "./FilterPanel";
@@ -87,11 +88,10 @@ export function AuditExplorerPage({ canExport }: { canExport: boolean }) {
       <div className="page-heading">
         <div>
           <div className="eyebrow violet">GOVERNANCE / HISTORY</div>
-          <h1>Administrative audit</h1>
-          <p>
+          <PageTitle title="Administrative audit">
             Trace committed changes to keys, teams, users and routing by request
             ID.
-          </p>
+          </PageTitle>
         </div>
         <div className="log-header-actions">
           {canExport && (
@@ -217,8 +217,12 @@ export function AuditExplorerPage({ canExport }: { canExport: boolean }) {
           {error}
         </div>
       )}
-      {exportNotice && <p className="form-hint">{exportNotice}</p>}
-      <div className="panel activity-panel">
+      {exportNotice && (
+        <p className="form-hint" role="status">
+          {exportNotice}
+        </p>
+      )}
+      <div className="panel activity-panel" data-records>
         <div className="panel-head">
           <div>
             <div className="eyebrow">RESULTS</div>

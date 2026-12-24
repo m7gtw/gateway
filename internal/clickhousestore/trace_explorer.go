@@ -249,7 +249,7 @@ const chMicros = `fromUnixTimestamp64Micro(?, 'UTC')`
 // database merges them (store.mergeCostState): rows with no priced span
 // say nothing, all known is known, all unknown is unknown, a mix is
 // partial.
-const chCostState = `multiIf(countIf(cost_state NOT IN ('none', '')) = 0, 'none', countIf(cost_state NOT IN ('none', '')) = countIf(cost_state = 'known'), 'known', countIf(cost_state NOT IN ('none', '')) = countIf(cost_state = 'unknown'), 'unknown', 'partial')`
+const chCostState = `multiIf(countIf(cost_state NOT IN ('none', '')) = 0, 'none', countIf(cost_state NOT IN ('none', '')) = countIf(cost_state = 'known'), 'known', countIf(cost_state NOT IN ('none', '')) = countIf(cost_state IN ('known', 'estimated')), 'estimated', countIf(cost_state NOT IN ('none', '')) = countIf(cost_state = 'unknown'), 'unknown', 'partial')`
 
 func nothing(q store.TraceQuery) bool {
 	return q.Teams != nil && len(q.Teams) == 0 || q.TraceIDs != nil && len(q.TraceIDs) == 0

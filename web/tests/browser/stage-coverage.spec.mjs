@@ -40,7 +40,7 @@ async function mock(page, { enabled = true, role = "admin" } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Usage", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Usage");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Usage");
   return { reads };
 }
 
@@ -49,6 +49,10 @@ for (const width of [1440, 390])
     await mock(page);
     // Opened from the desktop menu, then read at the tested width.
     await page.setViewportSize({ width, height: 1000 });
+    await page
+      .locator("summary")
+      .getByText("Analytics storage and coverage", { exact: true })
+      .click();
     const panel = page.getByRole("region", { name: "Stage coverage" });
     await expect(panel).toContainText("flushed every 15 s");
     for (const [label, count, share] of [

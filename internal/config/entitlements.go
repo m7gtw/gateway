@@ -15,6 +15,10 @@ import (
 const MaxEntitlementPlans = 100
 const MaxEntitlementBindings = 5000
 
+// OrganizationPlanEntitlementsFlag is also the identifier stored in legacy
+// entitlement approvals before they recorded the effective ceiling policy.
+const OrganizationPlanEntitlementsFlag = "organization_plan_entitlements"
+
 var entitlementID = lazyregexp.New(`^[a-z][a-z0-9_-]{0,63}$`)
 var entitlementTeamID = lazyregexp.New(`^[A-Za-z0-9_-]{1,128}$`)
 
@@ -38,7 +42,8 @@ type OrganizationPlanBinding struct {
 
 type PlanEntitlementsConfig struct {
 	OrganizationBindings []OrganizationPlanBinding `yaml:"organization_bindings,omitempty" json:"organization_bindings,omitempty"`
-	// OrganizationCeilings is request policy, never persisted or fingerprinted.
+	// The request policy fields are never persisted or fingerprinted.
+	UnboundPlansInert    bool              `yaml:"-" json:"-"`
 	FeatureCeilings      bool              `yaml:"-" json:"-"`
 	OrganizationCeilings bool              `yaml:"-" json:"-"`
 	Plans                []EntitlementPlan `yaml:"plans" json:"plans"`
@@ -97,8 +102,9 @@ func (b OrganizationPlanBinding) Validate() error {
 // EntitlementPolicy captures the operational switch without changing the base.
 func (c *Config) EntitlementPolicy() PlanEntitlementsConfig {
 	out := c.PlanEntitlements
+	out.UnboundPlansInert = c.Features["plan_entitlements"]
 	out.FeatureCeilings = c.Features["feature_plan_entitlements"]
-	out.OrganizationCeilings = c.Features["organization_plan_entitlements"]
+	out.OrganizationCeilings = c.Features[OrganizationPlanEntitlementsFlag]
 	return out
 }
 

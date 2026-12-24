@@ -51,7 +51,10 @@ type controlSnapshotStep func(ctx context.Context, tx pgx.Tx, snap *ControlSnaps
 // returned.
 var controlSnapshotSteps = []controlSnapshotStep{
 	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) error {
-		return tx.QueryRow(ctx, `SELECT version FROM gateway_control_state WHERE id=1`).Scan(&snap.Version)
+		if err := tx.QueryRow(ctx, `SELECT version FROM gateway_control_state WHERE id=1`).Scan(&snap.Version); err != nil {
+			return err
+		}
+		return nil
 	},
 	func(ctx context.Context, tx pgx.Tx, snap *ControlSnapshot) (err error) {
 		snap.Models, err = modelOverrides(ctx, tx)

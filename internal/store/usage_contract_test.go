@@ -90,7 +90,7 @@ func TestUsageWriteWideProducerAndNonfinitePostgres(t *testing.T) {
 	if err := s.RecordValuedUsage(ctx, strings.Repeat("b", 32), event, invalid); !errors.Is(err, ErrConflict) {
 		t.Fatal("invalid numeric accepted")
 	}
-	if err := s.BeginDurableUsage(ctx, strings.Repeat("c", 32), event); err != nil {
+	if err := s.BeginDurableUsage(ctx, strings.Repeat("c", 32), event, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.FinalizeDurableUsage(ctx, strings.Repeat("c", 32), event, &invalid, false); !errors.Is(err, ErrConflict) {

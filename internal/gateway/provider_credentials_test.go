@@ -301,6 +301,7 @@ func TestProviderCredentialNotSentFallbackKeepsAccounting(t *testing.T) {
 	c.Features["inference_fallback"] = true
 	c.Providers = append(c.Providers, config.Provider{ID: "b", Protocol: "openai", BaseURL: second.URL, APIKey: "scalar-second"})
 	c.Models[0].Targets = append(c.Models[0].Targets, config.Target{Provider: "b", Model: "other"})
+	addTestTextPrices(c, "b", "other")
 	// Rebind pointer after append may have moved the provider slice.
 	p = &c.Providers[0]
 	for i := 0; i < 2; i++ {

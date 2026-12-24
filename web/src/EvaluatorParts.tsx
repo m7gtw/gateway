@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Modal } from "./Modal";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import {
   evaluatorType,
@@ -74,30 +75,10 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   return (
-    <div className="modal-backdrop evaluator-backdrop" onClick={onClose}>
-      <div
-        ref={box}
-        className="evaluator-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3>{label}</h3>
-        {children}
-      </div>
-    </div>
+    <Modal title={label} onClose={onClose}>
+      {children}
+    </Modal>
   );
 }
 

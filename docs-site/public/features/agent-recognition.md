@@ -16,6 +16,8 @@ What a run keeps is labels and counts: the agent's name, IDs, times, counters an
 
 ## Turn it on
 
+Agent recognition is enabled in the shipped profile. Use these settings to enable it in a custom profile.
+
 ```yaml
 features:
   ui: true
@@ -24,7 +26,7 @@ features:
   session_tracking: true
   agent_sessions: true
   span_store: true          # the steps of a run are stored spans
-  agent_recognition: true   # default false; a tenant read
+  agent_recognition: true   # a tenant read
   agent_transcript_ingest: false   # default false; operator control; see "Transcript ingest"
 # agent_recognition:        # every field is optional; the defaults suit most installations
 #   task_capture: "off"
@@ -34,7 +36,7 @@ Both flags can also be switched in **Settings & sources → Feature flags** or w
 
 | Flag | Default | Class | Requires | What it turns on |
 | --- | --- | --- | --- | --- |
-| `agent_recognition` | `false` | tenant read | `agent_sessions` (which needs `session_tracking` and `request_logs`) and `span_store` (which needs `usage_analytics`) | Recognition on every inference request, the run registry, the **Agent runs** screen and the runs API |
+| `agent_recognition` | `true` shipped, `false` when omitted | tenant read | `agent_sessions` (which needs `session_tracking` and `request_logs`) and `span_store` (which needs `usage_analytics`) | Recognition on every inference request, the run registry, the **Agent runs** screen and the runs API |
 | `agent_transcript_ingest` | `false` | operator control | `agent_recognition` | `POST /v1/traces`, the [transcript ingest](#transcript-ingest) |
 
 With `feature_plan_entitlements`, a team reads runs and uploads transcripts only when its plan includes both `agent_sessions` and `agent_recognition` ([entitlements](/docs/features/entitlements/)).
@@ -45,7 +47,7 @@ With `feature_plan_entitlements`, a team reads runs and uploads transcripts only
 | --- | --- |
 | What it does | Recognizes coding-agent runs from traffic alone: names the agent, groups the model calls of one run, counts turns, records tool steps, subagents and compactions |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Recognition on every inference request (one indexed read bounded to 150 ms for derived runs only), the run registry, the **Agent runs** screen and the runs API; it never changes or refuses a request |
 | When off | No request is recognized; the **Agent runs** screen and the runs API are off |
 | Requires | `agent_sessions` (which needs `session_tracking` and `request_logs`) and `span_store` (which needs `usage_analytics`). Tenant read: with plan entitlements, the plan must include `agent_sessions` and `agent_recognition` |
@@ -57,9 +59,9 @@ With `feature_plan_entitlements`, a team reads runs and uploads transcripts only
 | --- | --- |
 | What it does | `POST /v1/traces` accepts a coding agent's own transcript as OTLP/HTTP JSON spans in the GenAI conventions, with a key that holds `traces:write` ([transcript ingest](#transcript-ingest)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Uploaded spans join the run named by `gen_ai.conversation.id` in the key's team and organization; each upload counts in the key's requests-per-minute policies |
-| When off | `POST /v1/traces` answers `404 feature_disabled` to a key that holds `traces:write` |
+| When off | Transcript uploads to `POST /v1/traces` return `404 feature_disabled` even to keys with `traces:write` |
 | Requires | `agent_recognition`; operator control |
 | Change it | YAML; at run time from the console (**Settings & sources → Feature flags**) or `PUT /api/v1/admin/features/agent_transcript_ingest` when `feature_management` is on; no restart |
 
@@ -777,7 +779,7 @@ Also `503 rate_limit_unavailable` when the rate counters cannot be read, and `50
 
 ## Turning the flags on and off
 
-Both flags are off by default, and with them off nothing changes: no request is read, the run list, the thread and `POST /v1/traces` answer `404 feature_disabled`, and the `traces:write` scope does nothing. Turning `agent_recognition` off again stops recognition at the next request; the stored runs are kept until their retention.
+Turning `agent_recognition` off stops recognition at the next request. The run list and thread return `404 feature_disabled`, and stored runs are kept until their retention expires.
 
 ## See also
 

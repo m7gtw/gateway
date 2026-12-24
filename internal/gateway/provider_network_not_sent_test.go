@@ -58,6 +58,8 @@ func TestProviderNetworkGeminiNoSentAndFallbackValuation(t *testing.T) {
 			c.Models[0].Targets[0].Provider = "first"
 			c.Providers = append(c.Providers, config.Provider{ID: "second", Protocol: "gemini", BaseURL: origin.URL + "/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
 			c.Models[0].Targets = append(c.Models[0].Targets, config.Target{Provider: "second", Model: "upstream-model"})
+			addTestTextPrices(c, "first", "upstream-model")
+			addTestTextPrices(c, "second", "upstream-model")
 			next, err := cloneConfig(c)
 			if err != nil {
 				t.Fatal(err)
@@ -158,6 +160,10 @@ type providerNetworkVideoRepository struct {
 	claims, updates int
 }
 
+func (f *providerNetworkVideoRepository) QuotaSubjectExists(_ context.Context, subject, id string) (bool, error) {
+	return subject == "team" && id == "platform", nil
+}
+
 func (f *providerNetworkVideoRepository) QuotaVideoJob(context.Context, string, string, string) (quotarepo.QuotaVideoJob, error) {
 	return f.job, nil
 }
@@ -204,7 +210,7 @@ func TestProviderNetworkVideoObservationPreservesPinnedProof(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		repository := &providerNetworkVideoRepository{job: quotarepo.QuotaVideoJob{ID: strings.Repeat("a", 32), KeyID: "test", Model: "public", ProviderID: "a", ProviderJobID: "task-fixture", UpstreamModel: "gen4.5", Connection: config.QuotaConnection(next.Providers[0]), State: "succeeded", TerminalProof: strings.Repeat("b", 64), ReservationID: "prior-reservation", Version: 7}}
+		repository := &providerNetworkVideoRepository{job: quotarepo.QuotaVideoJob{ID: strings.Repeat("a", 32), KeyID: "test", TeamID: "platform", Model: "public", ProviderID: "a", ProviderJobID: "task-fixture", UpstreamModel: "gen4.5", Connection: config.QuotaConnection(next.Providers[0]), State: "succeeded", TerminalProof: strings.Repeat("b", 64), ReservationID: "prior-reservation", Version: 7}}
 		s.quota = repository
 		if late {
 			s.client.Transport = &providerNetworkLateTransport{failAll: true}

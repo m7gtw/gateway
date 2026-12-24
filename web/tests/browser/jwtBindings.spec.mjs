@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 
 async function openBindings(
   page,
@@ -120,6 +120,7 @@ async function openBindings(
           .evaluate((element) => element.getBoundingClientRect().right),
       )
       .toBeLessThanOrEqual(0);
+  await openFold(page.locator(".keys-settings"), "Key settings");
   return {
     panel: page.getByRole("region", { name: "Inference JWT bindings" }),
     writes,

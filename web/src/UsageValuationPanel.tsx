@@ -1,3 +1,4 @@
+import { Help, More } from "./Help";
 import { setOriginQuery, spendRows } from "./requestOrigin";
 import { analyticsOrigins } from "./analyticsQuery";
 import { mediaUnitLabel } from "./catalogPricing";
@@ -64,6 +65,9 @@ function textRateMedia(rate: Rate): string {
 type Coverage = {
   events: number;
   known: number;
+  estimated?: number;
+  estimated_amount_usd?: string | null;
+  estimated_share?: string | null;
   partial: number;
   unknown: number;
   unvalued: number;
@@ -95,13 +99,7 @@ export type ValuationReport = {
   bucket_seconds?: number;
   dimension_limit?: number;
   truncated_dimensions?: string[];
-  coverage: {
-    events: number;
-    known: number;
-    partial: number;
-    unknown: number;
-    unvalued: number;
-  };
+  coverage: Coverage;
   known_amount_usd: string | null;
   items: {
     event_id: string;
@@ -110,8 +108,10 @@ export type ValuationReport = {
     team: string;
     state: string;
     reason: string;
+    basis?: string[];
     amount_usd: string | null;
     rate?: Rate;
+    revaluation?: { revalued_at: string; revalued_by: string; source: string };
     // The service tier the provider reported.
     service_tier?: string;
     // One line per provider send of a retried or fallen-back request
@@ -139,6 +139,7 @@ type ChargeLine = {
   final: boolean;
   state: string;
   reason: string;
+  basis?: string[];
   amount_usd: string | null;
 };
 
@@ -167,6 +168,8 @@ export function UsageValuationPanel({
   traces = false,
   customers = false,
   pricingCoverage = false,
+  revalue = false,
+  csrf = "",
 }: {
   report: Report | null;
   principal: string;
@@ -189,9 +192,12 @@ export function UsageValuationPanel({
   customers?: boolean;
   // pricingCoverage adds the calls by pricing status (pricing_coverage).
   pricingCoverage?: boolean;
+  revalue?: boolean;
+  csrf?: string;
 }) {
   const [data, setData] = useState<ValuationReport | null>(null);
   const [offset, setOffset] = useState(0);
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [consistencyQuery, setConsistencyQuery] = useState("");
@@ -260,7 +266,7 @@ export function UsageValuationPanel({
         if (!abort.signal.aborted) setBusy(false);
       });
     return () => abort.abort();
-  }, [report, filterKey, offset]);
+  }, [report, filterKey, offset, reload]);
   const coverage = data?.coverage;
   return (
     <section
@@ -270,16 +276,33 @@ export function UsageValuationPanel({
       <div className="panel-head">
         <div>
           <div className="eyebrow">PERSISTED USAGE / PRICE SNAPSHOTS</div>
-          <h3>Estimated cost</h3>
+          <h3 aria-label="Estimated cost">
+            Estimated cost
+            <Help>
+              Spend includes exact and estimated valuations. Estimates show the
+              available price and usage evidence for each request. Older events
+              without a valuation remain visible in coverage.
+            </Help>
+          </h3>
         </div>
-        <span className="count-badge">USD · known events only</span>
+        <span className="count-badge">USD</span>
       </div>
-      <p className="valuation-description">
-        An estimate from reported text tokens and the rate captured for each
-        request. Unknown, partial and older unvalued events are excluded from
-        the amount. Storage can be incomplete; this is not an invoice or a
-        budget.
-      </p>
+
+      {revalue && report && (
+        <RecalculateCosts
+          key={`${filterKey}\u0000${csrf}`}
+          report={report}
+          team={team}
+          initialProvider={provider}
+          initialModel={model}
+          csrf={csrf}
+          onApplied={() => {
+            setOffset(0);
+            setReload((value) => value + 1);
+          }}
+        />
+      )}
+
       {error ? (
         <p role="alert">{error}</p>
       ) : busy ? (
@@ -288,8 +311,15 @@ export function UsageValuationPanel({
         <>
           <div className="valuation-summary">
             <div>
-              <span className="eyebrow">KNOWN AMOUNT · USD</span>
+              <span className="eyebrow">TOTAL · USD</span>
               <strong>{amountLabel(data.known_amount_usd)}</strong>
+              {coverage?.estimated_share != null &&
+                (coverage.estimated ?? 0) > 0 && (
+                  <span className="muted">
+                    {(Number(coverage.estimated_share) * 100).toFixed(1)}% of
+                    spend estimated
+                  </span>
+                )}
               {displayLine(
                 data.known_amount_display,
                 data.display_currency,
@@ -387,12 +417,14 @@ export function UsageValuationPanel({
           {!!data.by_origin?.length && (
             <section className="valuation-origin" aria-label="Spend by origin">
               <div className="analysis-section-head">
-                <h3>Spend by origin</h3>
-                <span className="muted">
-                  Evaluation, experiment, playground and helper spend are not
-                  the application's; each helper feature is billed to the team
-                  that caused it
-                </span>
+                <h3 aria-label="Spend by origin">
+                  Spend by origin
+                  <Help>
+                    Evaluation, experiment, playground and helper spend are not
+                    the application's; each helper feature is billed to the team
+                    that caused it
+                  </Help>
+                </h3>
               </div>
               <div className="analysis-status-grid">
                 {spendRows(data).map((item) => (
@@ -451,7 +483,21 @@ export function UsageValuationPanel({
                         )}
                       </td>
                       <td>
-                        <span className="tag">{item.state}</span>
+                        <span className="tag" title={item.basis?.join("\n")}>
+                          {item.state}
+                        </span>
+                        {item.revaluation && (
+                          <div className="muted">
+                            Recalculated{" "}
+                            {new Date(
+                              item.revaluation.revalued_at,
+                            ).toLocaleString()}
+                            <Help>
+                              {item.revaluation.source.replaceAll("_", " ")} ·{" "}
+                              {item.revaluation.revalued_by}
+                            </Help>
+                          </div>
+                        )}
                         <div className="muted">
                           {item.reason === "provisioned_estimated"
                             ? "estimate: provisioned throughput at the standard price"
@@ -478,11 +524,14 @@ export function UsageValuationPanel({
                                     : `Send ${line.attempt}`}
                                   : {line.provider} / {line.model}
                                 </span>
-                                <span className="muted">
+                                <span
+                                  className="muted"
+                                  title={line.basis?.join("\n")}
+                                >
                                   {line.outcome.replaceAll("_", " ")}
                                   {line.status ? ` ${line.status}` : ""} ·{" "}
-                                  {line.state === "known"
-                                    ? amountLabel(line.amount_usd)
+                                  {line.amount_usd !== null
+                                    ? `${amountLabel(line.amount_usd)}${line.state === "estimated" ? " estimated" : ""}`
                                     : `unknown (${line.reason.replaceAll("_", " ")})`}
                                 </span>
                               </li>
@@ -566,6 +615,175 @@ export function UsageValuationPanel({
         <p>Select an analytics range to inspect estimates.</p>
       )}
     </section>
+  );
+}
+
+type RevalueResult = {
+  count: number;
+  total_usd: string | null;
+  added: number;
+  changed: number;
+  skipped: number;
+  fingerprint: string;
+};
+
+function utcDateTime(value: string) {
+  return new Date(value).toISOString().slice(0, -1);
+}
+
+function RecalculateCosts({
+  report,
+  team,
+  initialProvider,
+  initialModel,
+  csrf,
+  onApplied,
+}: {
+  report: Report;
+  team: string;
+  initialProvider: string;
+  initialModel: string;
+  csrf: string;
+  onApplied: () => void;
+}) {
+  const [from, setFrom] = useState(() => utcDateTime(report.from));
+  const [to, setTo] = useState(() => utcDateTime(report.to));
+  const [provider, setProvider] = useState(initialProvider);
+  const [model, setModel] = useState(initialModel);
+  const [preview, setPreview] = useState<RevalueResult | null>(null);
+  const [applied, setApplied] = useState<RevalueResult | null>(null);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function recalculate(apply: boolean) {
+    if (
+      apply &&
+      (!preview?.count ||
+        !window.confirm(`Apply the preview to ${preview.count} usage events?`))
+    ) {
+      return;
+    }
+    setError("");
+    setApplied(null);
+    setPending(true);
+    try {
+      const result = await api<RevalueResult>(
+        apply ? "/valuation/revalue" : "/valuation/revalue/preview",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            from: new Date(from + "Z").toISOString(),
+            to: new Date(to + "Z").toISOString(),
+            team,
+            provider,
+            model,
+            ...(apply ? { fingerprint: preview?.fingerprint } : {}),
+          }),
+        },
+        csrf,
+      );
+      if (apply) {
+        setApplied(result);
+        setPreview(null);
+        onApplied();
+      } else {
+        setPreview(result);
+      }
+    } catch (cause) {
+      setError((cause as Error).message);
+      setPreview(null);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <More summary="Recalculate costs">
+      <form
+        onChange={() => {
+          setPreview(null);
+          setApplied(null);
+          setError("");
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void recalculate(false);
+        }}
+      >
+        <fieldset disabled={pending} className="valuation-recalculate">
+          <div className="analysis-filter-grid">
+            <label>
+              From (UTC)
+              <input
+                type="datetime-local"
+                step="0.001"
+                required
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+              />
+            </label>
+            <label>
+              To (UTC)
+              <input
+                type="datetime-local"
+                step="0.001"
+                required
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              />
+            </label>
+            <label>
+              Provider
+              <input
+                value={provider}
+                maxLength={256}
+                onChange={(event) => setProvider(event.target.value)}
+                placeholder="Any provider"
+              />
+            </label>
+            <label>
+              Model
+              <input
+                value={model}
+                maxLength={256}
+                onChange={(event) => setModel(event.target.value)}
+                placeholder="Any model"
+              />
+            </label>
+          </div>
+          <div className="analysis-filter-actions">
+            <Help>
+              Uses the team selection, these dates and the exact provider and
+              model filters here. Only requests with recorded usage proof and an
+              applicable rate can be priced. Budgets and quotas keep their
+              request-time settlement.
+            </Help>
+            <button type="submit">Preview</button>
+            {preview !== null && preview.count > 0 && (
+              <button type="button" onClick={() => void recalculate(true)}>
+                Apply
+              </button>
+            )}
+          </div>
+        </fieldset>
+      </form>
+      {pending && <p role="status">Checking usage…</p>}
+      {error && <p role="alert">{error}</p>}
+      {preview && (
+        <p role="status">
+          {preview.count} events can be valued
+          {preview.total_usd !== null &&
+            ` · USD ${amountLabel(preview.total_usd)}`}
+          {` · ${preview.skipped} skipped`}
+        </p>
+      )}
+      {applied && (
+        <p role="status">
+          {applied.added} added · {applied.changed} changed · {applied.skipped}{" "}
+          skipped
+        </p>
+      )}
+    </More>
   );
 }
 

@@ -84,6 +84,22 @@ func TestQuotaRateAudioPrices(t *testing.T) {
 	if cost, err = QuotaRealtimeReserveCost(base, 100, 100); err != nil || cost != 100*4_000_000+100*16_000_000 {
 		t.Fatal(cost, err)
 	}
+	long := withAudio
+	long.LongContext = &QuotaLongContext{ThresholdTokens: 100, InputUSDPerMillion: "10", OutputUSDPerMillion: "80"}
+	if cost, err = QuotaRealtimeCost(long, QuotaRealtimeTokens{TextInput: 100, TextOutput: 5}); err != nil || cost != 480_000_000 {
+		t.Fatal("at the threshold", cost, err)
+	}
+	if cost, err = QuotaRealtimeCost(long, QuotaRealtimeTokens{TextInput: 101, TextOutput: 5}); err != nil || cost != 1_410_000_000 {
+		t.Fatal("long-context text", cost, err)
+	}
+	for _, usage := range []QuotaRealtimeTokens{{TextInput: 100, AudioInput: 1}, {TextInput: 101, AudioOutput: 1}} {
+		if _, err = QuotaRealtimeCost(long, usage); err == nil {
+			t.Fatal("long-context audio priced without an approved long-context audio rate")
+		}
+	}
+	if cost, err = QuotaRealtimeReserveCost(long, 101, 5); err != nil || cost != 3_632_000_000 {
+		t.Fatal("reservation must include both context tiers and audio", cost, err)
+	}
 }
 
 func TestApplicationRealtimeGetterFallbackIsNotValidation(t *testing.T) {

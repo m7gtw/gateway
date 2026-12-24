@@ -1,3 +1,5 @@
+import { playgroundTraceparent } from "./playgroundProtocol.ts";
+import { inferenceTarget } from "./playgroundAuth.ts";
 import { validInferenceCredential } from "./inferenceCredential.ts";
 export type MCPTool = {
   name: string;
@@ -16,7 +18,9 @@ export async function mcpOperation(
   fetcher: typeof fetch = fetch,
 ): Promise<{ tools?: MCPTool[]; result?: unknown; requestID: string }> {
   if (
-    !/^[a-z][a-z0-9_-]{0,63}$/.test(input.serverID) ||
+    !/^[A-Za-z0-9_.-]{1,128}$/.test(input.serverID) ||
+    input.serverID === "." ||
+    input.serverID === ".." ||
     !validInferenceCredential(input.key)
   )
     throw new MCPExecutionError("Review the server and gateway inference key.");
@@ -38,23 +42,25 @@ export async function mcpOperation(
     body = JSON.stringify({ name: input.tool, arguments: args });
   }
   input.signal.throwIfAborted();
-  const response = await fetcher(
+  const target = inferenceTarget(
     `/v1/mcp/servers/${encodeURIComponent(input.serverID)}/tools${body ? "/call" : ""}`,
-    {
-      method: body ? "POST" : "GET",
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: input.signal,
-      headers: {
-        Authorization: `Bearer ${input.key}`,
-        "Content-Type": "application/json",
-        "X-Request-Id": crypto.randomUUID(),
-      },
-      body,
-    },
+    input.key,
   );
+  const response = await fetcher(target.url, {
+    method: body ? "POST" : "GET",
+    credentials: target.credentials,
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: input.signal,
+    headers: {
+      ...target.headers,
+      "Content-Type": "application/json",
+      "X-Request-Id": crypto.randomUUID(),
+      traceparent: playgroundTraceparent(),
+    },
+    body,
+  });
   if (!response.ok) {
     await response.body?.cancel();
     throw new MCPExecutionError(

@@ -1,6 +1,6 @@
 ---
 title: "One executable on every release"
-description: "Each m7gtw release attaches the gateway for Linux, macOS and Windows, scanned, signed and listed with its checksums, next to the container image."
+description: "Each m7gtw release attaches the gateway for Linux, macOS and Windows, signed and listed with its checksums, next to the container image."
 date: 2026-12-07
 author: team
 category: article
@@ -25,21 +25,23 @@ The executable is the same build as the image: same version, same features, same
 
 ## Built once, checked in every job
 
-The release workflow cross-compiles the six targets with the build settings of the image, then packs them with no clock, user or file order in the bytes. Two builds of one commit from empty caches gave byte-identical archives on our validation machine.
+CI builds all six targets during the pull request. After the merge, Deliver locates the candidate for the merged tree and version and packages the executables it already built.
 
-Each later job checks what it downloads against a digest the job that made it stated, never against the copy it downloaded: the archives against the build job's, the SBOM against the scan job's, and the signed set against the publish job's before the page is written. The scan jobs read the executables out of the archives, confirm each was built for its target by the Go toolchain the source declares, and scan them offline with the same advisory data as the image. A finding stops the release, and so does an executable a scanner could not read.
+Deliver verifies the artifact digests and the candidate jobs' checksums. It packages the source SBOM with the executables and checks the final release files before publishing the page.
 
 ## Signed like the image
 
-The job that publishes waits for a maintainer's approval. It signs each archive and the checksum file keyless, with the workflow's identity at that tag, and attests the build provenance of every file. The release page lists each file with its SHA-256 and the commands that verify a download:
+The delivery workflow signs each archive and the checksum file keyless and attests each file's build provenance. The release page lists each file's SHA-256 and verification commands. Use this identity for v0.1.10 and later.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity "https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-identity "https://github.com/m7gtw/gateway/.github/workflows/deliver.yml@refs/heads/main" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   SHA256SUMS
 ```
+
+`RELEASED.md` gives the exact verification command for releases v0.1.9 and earlier, which `release.yml` signed at their release tag.
 
 The checksum proves the archive is the file the release lists. The signature proves the release workflow wrote that list.
 
@@ -48,7 +50,7 @@ The checksum proves the archive is the file the release lists. The signature pro
 The executable makes its own tokens: `gateway keygen` prints a token and its SHA-256, and the gateway keeps only the hash. With seven variables set, the first start on a fresh database took 4 seconds on our validation machine, schema migrations included.
 
 :::reproduce
-`scripts/rehearse-release-binaries.sh` builds the six archives on your machine, checks each executable's format and build settings, signs them with a throw-away key and proves that a changed file does not verify. It takes about two and a half minutes. The steps for a real download are in [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
+`scripts/rehearse-release-binaries.sh` builds the six archives in an isolated rehearsal, checks each executable's format and build settings, signs them with a throw-away key and proves that a changed file does not verify. It takes about two and a half minutes. The steps for a real download are in [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 :::
 
 Shipped in [m7gtw 0.1.0](https://github.com/m7gtw/gateway/releases/tag/v0.1.0).

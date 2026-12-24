@@ -48,6 +48,7 @@ func leakFixture(t *testing.T) (*Server, *atomic.Value) {
 		c.Models[0].Capabilities = []string{"chat", "responses"}
 		c.Providers = append(c.Providers, config.Provider{ID: "anth", Protocol: "anthropic", BaseURL: up.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 		c.Models = append(c.Models, config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "anth", Model: "upstream-model"}}})
+		addTestTextPrices(c, "anth", "upstream-model")
 		c.Keys[0].AllowedModels = []string{"public", "claude"}
 		c.Guardrails = []config.Guardrail{{ID: "leak", Name: "Leak", Mode: "block", Detectors: []string{config.PromptLeakDetector}, Stages: []string{"output"}, Refusal: "Withheld by policy."}}
 	})

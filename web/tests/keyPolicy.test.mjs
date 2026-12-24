@@ -74,7 +74,8 @@ import { targetWhenDefinition } from "../src/targetWhen.ts";
 import { systemPromptDefinition } from "../src/modelSystemPrompt.ts";
 import { passthroughDefinition } from "../src/modelPassthrough.ts";
 import { activeResilienceDefinitions } from "../src/activeResilience.ts";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 import {
   keyCatalog,
   keySettings,

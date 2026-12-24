@@ -15,7 +15,7 @@ The gateway serves `POST /v1/moderations` in the OpenAI Moderation API format: s
 | --- | --- |
 | What it does | Moderation inference passthrough at `POST /v1/moderations` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the route serves aliases with the `moderations` capability |
 | When off | the route answers `404 feature_disabled` |
 | Requires | nothing else; with `budget_limits` or `tpm_limits` on, see [Budgets and TPM](#budgets-and-tpm) |

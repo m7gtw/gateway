@@ -128,7 +128,7 @@ for (const lateFailure of [false, true])
         .locator(".sidebar nav")
         .getByRole("button", { name: "Prompt registry", exact: true })
         .click();
-      await page.locator(".prompt-select").click();
+      await page.locator(".prompt-rows .identity-row > div > button").click();
       const preview = page.getByRole("region", {
         name: "Local prompt preview",
         exact: true,

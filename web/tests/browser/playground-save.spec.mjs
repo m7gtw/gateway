@@ -45,7 +45,7 @@ const admin = ({ path, req }) => {
 };
 
 async function converse(page) {
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("System prompt").fill("Be kind.");
   await page.getByLabel("Message", { exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send message" }).click();

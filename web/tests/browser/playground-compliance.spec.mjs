@@ -1,4 +1,8 @@
 import { test, expect } from "./audited.mjs";
+import {
+  choosePlaygroundWorkspace,
+  playgroundCatalogFixture,
+} from "./playground-helpers.mjs";
 import { readFileSync } from "node:fs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -90,6 +94,8 @@ async function open(page, { manage = true, flag = true } = {}) {
         },
       });
     }
+    if (path === "/playground/catalog")
+      return route.fulfill({ json: playgroundCatalogFixture(config) });
     const data =
       path === "/session"
         ? { csrf_token: "synthetic-csrf" }
@@ -112,7 +118,7 @@ async function open(page, { manage = true, flag = true } = {}) {
 
 test("a dataset run counts agreements and disagreements", async ({ page }) => {
   const tests = await open(page);
-  await page.getByRole("tab", { name: "Compliance" }).click();
+  await choosePlaygroundWorkspace(page, "Compliance");
   const checks = page.getByRole("group", { name: "Guardrails" });
   await expect(checks.getByRole("checkbox")).toHaveCount(2);
   const datasets = page.getByRole("group", { name: "Datasets" });
@@ -158,7 +164,7 @@ test("a dataset run counts agreements and disagreements", async ({ page }) => {
 
 test("CSV prompts and the quick test", async ({ page }) => {
   await open(page);
-  await page.getByRole("tab", { name: "Compliance" }).click();
+  await choosePlaygroundWorkspace(page, "Compliance");
   await page.getByLabel("Add prompts from CSV").setInputFiles({
     name: "mine.csv",
     mimeType: "text/csv",
@@ -182,11 +188,15 @@ test("CSV prompts and the quick test", async ({ page }) => {
 
 test("no tab without guardrails:manage or the flag", async ({ page }) => {
   await open(page, { manage: false });
-  await expect(page.getByRole("tab", { name: "Compliance" })).toHaveCount(0);
+  await expect(
+    page.getByRole("tab", { name: "Compliance", exact: true }),
+  ).toHaveCount(0);
   await page.close();
 });
 
 test("no tab with the flag off", async ({ page }) => {
   await open(page, { flag: false });
-  await expect(page.getByRole("tab", { name: "Compliance" })).toHaveCount(0);
+  await expect(
+    page.getByRole("tab", { name: "Compliance", exact: true }),
+  ).toHaveCount(0);
 });

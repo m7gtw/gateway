@@ -151,6 +151,7 @@ func newWorkLab(t *testing.T, hold bool) *workLab {
 	c.Models = append(c.Models,
 		config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}},
 		config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}})
+	addTestTextPrices(c, "a", "good-model", "judge-model")
 	var team store.Team
 	json.Unmarshal(lab.write("POST", "/api/admin/teams", `{"name":"Work"}`).Body.Bytes(), &team)
 	lab.team = team.ID

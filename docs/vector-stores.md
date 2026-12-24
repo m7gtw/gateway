@@ -11,7 +11,7 @@ Vector stores let a client store documents and search them by similarity for RAG
 | --- | --- |
 | What it does | Serves team vector stores: text ingestion and similarity search through the gateway's own embeddings route |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the routes under [API](#api-compatible-with-the-openai-sdk) and the **Vector stores** screen are served; every ingestion and query is an embeddings call charged to the caller's key |
 | When off | the vector store routes answer `404 feature_disabled` |
 | Requires | `embeddings` and PostgreSQL; files need `batches`, and PDF and images need `vector_stores.ocr_model` |

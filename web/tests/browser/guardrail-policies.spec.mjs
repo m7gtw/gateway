@@ -1,5 +1,6 @@
+import { openFormDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // Policies list, template apply, policy editor and simulator.
 const templates = [
@@ -118,7 +119,7 @@ async function open(page, { manage = true } = {}) {
   await page.goto("/ui/");
   await page.locator(".app-shell").waitFor();
   await page.getByRole("button", { name: "Guardrails", exact: true }).click();
-  await page.getByRole("tab", { name: "Policies" }).click();
+  await openFold(page.locator(".content"), "Policies");
   return writes;
 }
 
@@ -134,23 +135,29 @@ test("policies, templates, editor and simulator", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Apply Content safety" }),
   ).toHaveCount(0);
-  await page.getByLabel("Attach to teams").first().fill("blue, green");
-  await page.getByRole("button", { name: "Apply LGPD personal data" }).click();
+  const lgpd = cards.locator("article", { hasText: "LGPD personal data" });
+  await lgpd.getByLabel("Attach to teams", { exact: true }).fill("blue, green");
+  await lgpd.getByRole("button", { name: "Apply LGPD personal data" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "applied" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "New policy" }).click();
-  const editor = page.getByRole("form", { name: "Policy editor" });
-  await editor.getByLabel("ID").fill("strict");
-  await editor.getByLabel("Name").fill("Strict");
+  const editor = await openFormDialog(
+    page,
+    policies.getByRole("button", { name: "New policy", exact: true }),
+    "New policy",
+  );
+  await editor.getByLabel("ID", { exact: true }).fill("strict");
+  await editor.getByLabel("Name", { exact: true }).fill("Strict");
   await editor.getByLabel("Inherits").selectOption("base");
   await editor.getByRole("group", { name: "Adds" }).getByLabel("PII").check();
-  await editor.getByLabel(/Attach to keys/).fill("key-1, *");
+  await editor.getByLabel(/Attach to keys/).pressSequentially("key-1, *");
   await editor.getByRole("button", { name: "Save policy" }).click();
-  await page.getByLabel("Team", { exact: true }).fill("blue");
-  await page.getByLabel("Model", { exact: true }).fill("public");
-  await page.getByRole("button", { name: "Simulate" }).click();
-  const result = page.getByLabel("Simulation result");
+  await expect(editor).toHaveCount(0);
+  const simulator = page.getByRole("region", { name: "Simulate", exact: true });
+  await simulator.getByLabel("Team", { exact: true }).fill("blue");
+  await simulator.getByLabel("Model", { exact: true }).fill("public");
+  await simulator.getByRole("button", { name: "Simulate" }).click();
+  const result = simulator.getByLabel("Simulation result");
   await expect(result).toContainText("Secrets: runs · added by policy (base)");
   await expect(result).toContainText("PII: skipped · removed by policy (base)");
   await expect(result).toContainText("Verdict: blocked by secrets");

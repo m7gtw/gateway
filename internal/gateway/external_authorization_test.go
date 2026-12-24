@@ -202,7 +202,6 @@ func TestExternalAuthorizationOnlyNarrows(t *testing.T) {
 // sidecar, a bounded timeout, and the flag cannot change at run time.
 func TestExternalAuthorizationValidation(t *testing.T) {
 	for name, block := range map[string]config.ExternalAuthorization{
-		"no endpoint":              {},
 		"http across a network":    {Endpoint: "http://opa.internal:8181/v1/data/m7gtw/authz/allow"},
 		"credentials in the URL":   {Endpoint: "https://user:secret@opa.internal/v1/data/x"},
 		"a fragment":               {Endpoint: "https://opa.internal/v1/data/x#y"},
@@ -221,6 +220,10 @@ func TestExternalAuthorizationValidation(t *testing.T) {
 	}
 	s, _, _ := externalAuthorizationFixture(t)
 	c := s.config.Load()
+	c.ExternalAuthorization = config.ExternalAuthorization{}
+	if err := c.Validate(); err != nil || c.FeatureOn("external_authorization") || c.FeatureRequirements()["external_authorization"].Detail == "" {
+		t.Fatalf("unconfigured external authorization must be inactive with a requirement: %v", err)
+	}
 	for _, endpoint := range []string{"https://opa.internal:8181/v1/data/m7gtw/authz/allow", "http://localhost:8181/v1/data/m7gtw/authz", "http://127.0.0.1:8181/v1/data/x", "http://[::1]:8181/v1/data/x"} {
 		c.ExternalAuthorization = config.ExternalAuthorization{Endpoint: endpoint, Timeout: "50ms", BearerTokenEnv: "OPA_TOKEN"}
 		if err := c.Validate(); err != nil {

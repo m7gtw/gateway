@@ -1,7 +1,12 @@
+import { Modal } from "./Modal";
+import { useAccessColumns } from "./AccessListTools";
+import { PageTitle } from "./PageTitle";
 import { useEffect, useRef, useState } from "react";
-import { Layers, Plus, X } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
 import { api, getConfig, can, type Config } from "./api";
-import { Empty } from "./components";
+import { Help, More } from "./Help";
+import { RowMenu } from "./RowMenu";
+import "./accessControl.css";
 
 type AccessGroup = {
   id: string;
@@ -147,26 +152,23 @@ export function AccessGroupsPage({
     }
   }
   const validID = draft && /^[a-z][a-z0-9_-]{1,63}$/.test(draft.id);
+  const columns = useAccessColumns(config.admin_user_id || "", "groups", [
+    "Models",
+    "References",
+  ]);
   return (
-    <>
+    <div className="access-control-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">GOVERNANCE / ACCESS</div>
-          <h1>Access groups</h1>
-          <p>
-            Reusable model sets. Keys and team policies list{" "}
-            <code>group:&lt;id&gt;</code> instead of repeating aliases; editing
-            a group updates them all on the next request. Team policies, plan
-            rights and flags still apply.
-          </p>
-        </div>
-        <span className="count-pill">{access_groups.length} groups</span>
-      </div>
-      {message && <div className="identity-message">{message}</div>}
-      {canManage && !draft && (
-        <div className="identity-actions">
+        <PageTitle title="Access groups">
+          Reusable model sets. Keys and team policies list{" "}
+          <code>group:&lt;id&gt;</code> instead of repeating aliases; editing a
+          group updates them all on the next request. Team policies, plan rights
+          and flags still apply.
+        </PageTitle>
+        {canManage && (
           <button
             className="identity-button primary"
+            disabled={busy || !!draft}
             onClick={() => {
               setIsNew(true);
               setDraft({
@@ -182,157 +184,186 @@ export function AccessGroupsPage({
           >
             <Plus size={16} /> Create group
           </button>
-        </div>
-      )}
+        )}
+      </div>
+      {message && <div className="identity-message">{message}</div>}
       {draft && (
-        <div className="panel identity-form" aria-label="Access group form">
-          <div className="panel-head">
-            <h3>{isNew ? "New access group" : `Edit ${draft.id}`}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close group form"
-              onClick={() => setDraft(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            <label>
-              ID
-              <input
-                value={draft.id}
-                disabled={!isNew}
-                maxLength={64}
-                placeholder="chat-models"
-                onChange={(e) => setDraft({ ...draft, id: e.target.value })}
-              />
-            </label>
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={128}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label className="identity-wide">
-              Description
-              <input
-                value={draft.description}
-                maxLength={512}
-                onChange={(e) =>
-                  setDraft({ ...draft, description: e.target.value })
-                }
-              />
-            </label>
-            <label className="identity-check-inline">
-              <input
-                type="checkbox"
-                checked={draft.disabled}
-                onChange={(e) =>
-                  setDraft({ ...draft, disabled: e.target.checked })
-                }
-              />
-              Disabled (grants nothing)
-            </label>
-          </div>
-          <div className="identity-field-title">Models</div>
-          <div className="identity-checks">
-            {models.map((m) => (
-              <label key={m}>
+        <Modal
+          title={isNew ? "New access group" : `Edit ${draft.id}`}
+          onClose={() => setDraft(null)}
+          busy={busy}
+        >
+          {message && (
+            <p role="alert" className="identity-message">
+              {message}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <label>
+                ID
                 <input
-                  type="checkbox"
-                  checked={draft.models.includes(m)}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      models: e.target.checked
-                        ? [...draft.models, m]
-                        : draft.models.filter((x) => x !== m),
-                    })
-                  }
+                  value={draft.id}
+                  disabled={!isNew}
+                  maxLength={64}
+                  placeholder="chat-models"
+                  onChange={(e) => setDraft({ ...draft, id: e.target.value })}
                 />
-                {m}
               </label>
-            ))}
-          </div>
-          {(config.mcp_servers || []).length > 0 && (
-            <>
-              <div className="identity-field-title">
-                MCP servers (each must also require group:{draft.id || "<id>"}{" "}
-                in its scopes)
-              </div>
-              <div className="identity-checks">
-                {config.mcp_servers.map((m) => (
-                  <label key={m.id}>
-                    <input
-                      type="checkbox"
-                      checked={draft.mcp_servers.includes(m.id)}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          mcp_servers: e.target.checked
-                            ? [...draft.mcp_servers, m.id]
-                            : draft.mcp_servers.filter((x) => x !== m.id),
-                        })
-                      }
-                    />
-                    {m.id}
-                  </label>
-                ))}
-              </div>
-            </>
-          )}
-          {draft.mcp_servers.length > 0 && (
-            <label className="guardrail-text">
-              MCP toolset (optional server/tool, comma separated; empty = every
-              granted tool)
-              <input
-                value={draft.mcp_tools}
-                placeholder={`${draft.mcp_servers[0]}/search`}
-                onChange={(e) =>
-                  setDraft({ ...draft, mcp_tools: e.target.value })
-                }
-              />
-            </label>
-          )}
-          <div className="identity-form-foot">
-            <span>Reference as group:{draft.id || "<id>"}</span>
-            <button
-              className="identity-button primary"
-              disabled={
-                busy ||
-                !validID ||
-                draft.name.trim().length < 2 ||
-                !(draft.models.length + draft.mcp_servers.length)
+              <label>
+                Name
+                <input
+                  value={draft.name}
+                  maxLength={128}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+            </div>
+            <div className="identity-field-title">Models</div>
+            <div className="identity-checks">
+              {models.map((m) => (
+                <label key={m}>
+                  <input
+                    type="checkbox"
+                    checked={draft.models.includes(m)}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        models: e.target.checked
+                          ? [...draft.models, m]
+                          : draft.models.filter((x) => x !== m),
+                      })
+                    }
+                  />
+                  {m}
+                </label>
+              ))}
+            </div>
+            {(config.mcp_servers || []).length > 0 && (
+              <>
+                <div className="identity-field-title">
+                  MCP servers
+                  <Help label="About MCP servers">
+                    Each server must also require group:{draft.id || "<id>"} in
+                    its scopes.
+                  </Help>
+                </div>
+                <div className="identity-checks">
+                  {config.mcp_servers.map((m) => (
+                    <label key={m.id}>
+                      <input
+                        type="checkbox"
+                        checked={draft.mcp_servers.includes(m.id)}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            mcp_servers: e.target.checked
+                              ? [...draft.mcp_servers, m.id]
+                              : draft.mcp_servers.filter((x) => x !== m.id),
+                          })
+                        }
+                      />
+                      {m.id}
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+            <More
+              summary={
+                draft.mcp_servers.length
+                  ? "Description, status and toolset"
+                  : "Description and status"
               }
-              onClick={() => void save()}
             >
-              <Layers size={15} /> Save group
-            </button>
+              <div className="identity-grid">
+                <label className="identity-wide">
+                  Description
+                  <input
+                    value={draft.description}
+                    maxLength={512}
+                    onChange={(e) =>
+                      setDraft({ ...draft, description: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={draft.disabled}
+                    onChange={(e) =>
+                      setDraft({ ...draft, disabled: e.target.checked })
+                    }
+                  />
+                  Disabled (grants nothing)
+                </label>
+              </div>
+              {draft.mcp_servers.length > 0 && (
+                <label className="guardrail-text">
+                  <span className="heading-with-help">
+                    MCP toolset
+                    <Help>
+                      Enter comma-separated server/tool pairs, or leave blank to
+                      grant every tool.
+                    </Help>
+                  </span>
+                  <input
+                    aria-label="MCP toolset"
+                    value={draft.mcp_tools}
+                    placeholder={`${draft.mcp_servers[0]}/search`}
+                    onChange={(e) =>
+                      setDraft({ ...draft, mcp_tools: e.target.value })
+                    }
+                  />
+                </label>
+              )}
+            </More>
+            <div className="identity-form-foot">
+              <button
+                className="identity-button primary"
+                disabled={
+                  busy ||
+                  !validID ||
+                  draft.name.trim().length < 2 ||
+                  !(draft.models.length + draft.mcp_servers.length)
+                }
+                onClick={() => void save()}
+              >
+                <Layers size={15} /> Save group
+              </button>
+            </div>
           </div>
-        </div>
+        </Modal>
+      )}
+      {access_groups.length > 0 && (
+        <div className="access-list-tools">{columns.menu}</div>
       )}
       {!access_groups.length ? (
-        <Empty label="No access groups" />
+        <p className="access-empty" data-records>
+          No access groups.
+        </p>
       ) : (
-        <div className="panel identity-list" aria-label="Access group results">
+        <div
+          className="panel identity-list access-list"
+          aria-label="Access group results"
+          data-records
+        >
           <div className="identity-list-head">
             <span>GROUP</span>
-            <span>MODELS</span>
-            <span>REFERENCES</span>
+            <span hidden={columns.hide(0)}>MODELS</span>
+            <span hidden={columns.hide(1)}>REFERENCES</span>
             <span>STATUS</span>
-            <span></span>
+            <span />
           </div>
           {access_groups.map((g) => (
             <div className="identity-row" key={g.id}>
               <div>
-                <strong>{g.name}</strong>
+                <strong title={`group:${g.id}`}>{g.name}</strong>
                 <small>
-                  group:{g.id} · {g.source === "yaml" ? "YAML" : "console"}
+                  {g.description || (g.source === "yaml" ? "YAML" : "Console")}
                 </small>
               </div>
-              <span className="identity-scopes">
+              <span className="identity-scopes" hidden={columns.hide(0)}>
                 {g.models.join(", ") || "No models"}
                 {g.mcp_servers?.length ? (
                   <small>
@@ -343,7 +374,7 @@ export function AccessGroupsPage({
                   </small>
                 ) : null}
               </span>
-              <span className="identity-scopes">
+              <span className="identity-scopes" hidden={columns.hide(1)}>
                 {g.managed_key_references} managed key(s)
                 <small>
                   {g.yaml_key_references} YAML key(s) ·{" "}
@@ -353,41 +384,43 @@ export function AccessGroupsPage({
               <span className={g.disabled ? "status-off" : "status-on"}>
                 {g.disabled ? "Disabled" : "Active"}
               </span>
-              <span>
-                {canManage && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    onClick={() => {
-                      setIsNew(false);
-                      setDraft({
-                        id: g.id,
-                        name: g.name,
-                        description: g.description || "",
-                        models: [...g.models],
-                        mcp_servers: [...(g.mcp_servers || [])],
-                        mcp_tools: (g.mcp_tools || []).join(", "),
-                        disabled: !!g.disabled,
-                      });
-                    }}
-                  >
-                    Edit
-                  </button>
-                )}
-                {canManage && (g.source === "console" || !g.declared) && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    onClick={() => void remove(g)}
-                  >
-                    {g.declared ? "Revert" : "Remove"}
-                  </button>
-                )}
-              </span>
+              <div className="access-row-actions">
+                <RowMenu label={`Manage ${g.name}`}>
+                  {canManage && (
+                    <button
+                      className="identity-link"
+                      disabled={busy}
+                      onClick={() => {
+                        setIsNew(false);
+                        setDraft({
+                          id: g.id,
+                          name: g.name,
+                          description: g.description || "",
+                          models: [...g.models],
+                          mcp_servers: [...(g.mcp_servers || [])],
+                          mcp_tools: (g.mcp_tools || []).join(", "),
+                          disabled: !!g.disabled,
+                        });
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                  {canManage && (g.source === "console" || !g.declared) && (
+                    <button
+                      className="identity-link"
+                      disabled={busy}
+                      onClick={() => void remove(g)}
+                    >
+                      {g.declared ? "Revert" : "Remove"}
+                    </button>
+                  )}
+                </RowMenu>
+              </div>
             </div>
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

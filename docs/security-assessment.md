@@ -6,7 +6,7 @@ The penetration tests done on m7gtw, what they found and what changed. **This is
 
 ## Recurring scan
 
-Since 2026-12-06 the active scan below is no longer a one-off. `scripts/dast-scan.py` runs the pinned OWASP ZAP API scan against the gateway built from the tree in every full and release gate, in two profiles, and any alert of risk Low or higher that is not accepted with a reason fails the gate ([secure development](secure-development.md#dynamic-scan)).
+`scripts/dast-scan.py` runs the pinned OWASP ZAP API scan in two profiles against a gateway built from the tree. Findings of low risk or higher fail unless accepted with a reason. This extended check is separate from the pull request pipeline. [Dynamic scan](secure-development.md#dynamic-scan)
 
 ### Recurring runs, 2026-12-06 and 2026-12-07
 

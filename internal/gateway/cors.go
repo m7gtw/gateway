@@ -11,7 +11,7 @@ import (
 // corsExposed are the response headers a browser application may read:
 // request correlation, back-off advice and the gateway's own
 // response details. They are sent whether or not they are exposed.
-var corsExposed = strings.Join(append(append([]string{"X-Request-Id", "Traceparent", "Retry-After", "X-Gateway-Provider", "X-Gateway-Fallback", "X-Gateway-Fallback-Refused", budgetFallbackHeader, "X-Gateway-Cache", "X-Gateway-Guardrails", "X-Gateway-Translation", "X-Gateway-Prompt-Compression", "X-Gateway-Context-Overflow", promptRenderHeader, "X-Gateway-Prompt-Render-Expires", promptTrackingHeader, translationLossyHeader, attemptsHeader, servedModelHeader, costHeader, streamCostHeader, bodyCostHeader}, config.ProviderRateLimitHeaders...), quotaRemainingHeaders[:]...), ", ")
+var corsExposed = strings.Join(append(append([]string{"X-Request-Id", "Traceparent", "Retry-After", "X-Gateway-Provider", "X-Gateway-Fallback", "X-Gateway-Fallback-Refused", budgetFallbackHeader, "X-Gateway-Cache", "X-Gateway-Guardrails", "X-Gateway-Translation", "X-Gateway-Prompt-Compression", "X-Gateway-Context-Overflow", promptRenderHeader, "X-Gateway-Prompt-Render-Expires", promptTrackingHeader, translationLossyHeader, attemptsHeader, servedModelHeader, costHeader, costStateHeader, streamCostHeader, bodyCostHeader}, config.ProviderRateLimitHeaders...), quotaRemainingHeaders[:]...), ", ")
 
 var corsMethods = strings.Join(config.CORSMethods, ", ")
 

@@ -41,6 +41,45 @@ const (
 	pbBatchInput, pbBatchOutput = "1", "2"
 )
 
+func TestProviderBatchTotalsUseBatchContextPrices(t *testing.T) {
+	raw := json.RawMessage(`{"input_cost_per_token_batches":5e-8,"output_cost_per_token_batches":2.5e-7,
+		"input_cost_per_token_above_100k_tokens_batches":2.5e-7,"output_cost_per_token_above_100k_tokens_batches":1.25e-6}`)
+	tiers, _ := costMapServiceTiers(raw)
+	rate := &store.RateSnapshot{Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "0.1", OutputPerMillion: "0.5", ServiceTiers: tiers}
+	input, output := int64(100_001), int64(0)
+	u := &usageState{operation: "embeddings", providerBatch: true, inputTokens: &input, outputTokens: &output, valuation: &valuationAttempt{rate: rate, batch: true}}
+	for _, tc := range []struct {
+		name, amount, reason string
+		input                int64
+	}{
+		{"at", "0.005", "text_token_estimate", 100_000},
+		{"above", "0.02500025", "text_token_estimate", 100_001},
+		{"unpriced batch", "0.0100001", "nearest_field_estimate", 100_001},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input = tc.input
+			if tc.name == "unpriced batch" {
+				rate.ServiceTiers = nil
+			}
+			selected, reason, split := u.valuationInputs()
+			event := store.UsageEvent{Status: 200, InputTokens: &input, OutputTokens: &output, ServiceTier: config.BatchServiceTier, Tokens: split}
+			v := u.requestValuation(event, selected, reason)
+			if amount, _ := costAmount(v); amount != tc.amount || v.Reason != tc.reason {
+				t.Fatalf("amount %q, valuation %+v", amount, v)
+			}
+			if tc.name == "unpriced batch" && (v.State != "estimated" || len(v.Basis) == 0) {
+				t.Fatalf("standard price fallback has no estimate evidence: %+v", v)
+			}
+			for _, reported := range []string{"", config.BatchServiceTier} {
+				send := u.valuation.evaluate(countsEvent(200, streamCounts{input: &input, output: &output, tier: reported}, nil, nil, split), selected, reason)
+				if amount, _ := costAmount(send); amount != tc.amount || send.Reason != v.Reason {
+					t.Fatalf("reported tier %q, send amount %q, valuation %+v", reported, amount, send)
+				}
+			}
+		})
+	}
+}
+
 func providerBatchServer(t *testing.T, stand *batchStandIn, db *store.Store, url string) *Server {
 	return providerBatchServerBudget(t, stand, db, url, "100")
 }

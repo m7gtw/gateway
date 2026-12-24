@@ -91,6 +91,7 @@ func anthropicChatServer(t *testing.T, base string) *Server {
 	c := s.config.Load()
 	c.Providers[0].Protocol = "anthropic"
 	c.Models[0].Targets[0].Model = "claude-haiku-4-5"
+	addTestTextPrices(c, c.Providers[0].ID, c.Models[0].Targets[0].Model)
 	c.Models[0].Capabilities = []string{"chat"}
 	return s
 }

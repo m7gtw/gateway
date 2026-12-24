@@ -1,17 +1,17 @@
 .jwt-bindings-panel {
-  margin: 24px 0;
-  padding: 22px;
+  margin: 1.5rem 0;
+  padding: 1.375rem;
 }
 .jwt-bindings-panel > header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 }
 .jwt-bindings-panel > p,
 .jwt-binding-form p {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.65;
   color: var(--color-text-soft);
   overflow-wrap: anywhere;
@@ -19,18 +19,18 @@
 .jwt-bindings-panel .table-scroll {
   width: 100%;
   overflow-x: auto;
-  margin-top: 20px;
+  margin-top: 1.25rem;
 }
 .jwt-bindings-panel td {
-  max-width: 280px;
+  max-width: 17.5rem;
   overflow-wrap: anywhere;
 }
 .jwt-binding-trust {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 16px;
-  margin-top: 18px;
-  padding: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(13.75rem, 100%), 1fr));
+  gap: 1rem;
+  margin-top: 1.125rem;
+  padding: 1.125rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 10px;
 }
@@ -39,21 +39,21 @@
 }
 .jwt-binding-trust span {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--color-text-soft);
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 .jwt-binding-trust code {
-  font-size: 11px;
+  font-size: 0.6875rem;
   overflow-wrap: anywhere;
 }
 .jwt-binding-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(13.75rem, 100%), 1fr));
+  gap: 1rem;
   border-top: 1px solid var(--color-line-strong);
-  padding-top: 20px;
-  margin-top: 20px;
+  padding-top: 1.25rem;
+  margin-top: 1.25rem;
 }
 .jwt-binding-form h4,
 .jwt-binding-form p,
@@ -64,16 +64,16 @@
 .jwt-binding-form label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .jwt-binding-form label input:not([type="checkbox"]),
 .jwt-binding-form select {
   width: 100%;
   min-width: 0;
-  padding: 10px;
+  padding: 0.625rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
   background: var(--color-surface);
@@ -88,7 +88,7 @@
 .jwt-binding-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 @media (max-width: 600px) {
   .jwt-bindings-panel .table-scroll {
@@ -113,11 +113,11 @@
   .jwt-bindings-panel tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    padding: 16px;
+    gap: 0.75rem;
+    padding: 1rem;
     border: 1px solid var(--color-line-strong);
     border-radius: 10px;
-    margin-bottom: 12px;
+    margin-bottom: 0.75rem;
   }
   .jwt-bindings-panel tbody td {
     display: block;
@@ -130,16 +130,16 @@
     content: attr(data-label);
     display: block;
     color: var(--color-text-soft);
-    font-size: 10px;
-    margin-bottom: 6px;
+    font-size: 0.625rem;
+    margin-bottom: 0.375rem;
   }
 }
 .jwt-binding-actions .primary-button {
-  min-height: 38px;
+  min-height: 2.375rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 14px;
+  padding: 0.625rem 0.875rem;
   border: 0;
   border-radius: var(--radius-pill);
   background: linear-gradient(
@@ -150,7 +150,7 @@
   box-shadow: var(--shadow-button-primary);
   color: var(--color-on-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
 }

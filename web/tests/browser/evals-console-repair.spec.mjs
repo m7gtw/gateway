@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -377,7 +378,7 @@ async function mockEvals(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Evals", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
   return writes;
 }
 
@@ -468,7 +469,12 @@ test("the run detail has body-size text, each item's request and its cost", asyn
   page,
 }) => {
   await mockEvals(page);
-  await page.getByRole("button", { name: "Open run exp-chat-default" }).click();
+  await page
+    .getByRole("button", { name: "Manage exp-chat-default", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open run exp-chat-default", exact: true })
+    .click();
   const detail = page.getByLabel("Run detail");
   const empty = detail.getByText("No score on the run itself yet.");
   const item = detail.getByLabel("Run item br");
@@ -665,8 +671,14 @@ test("the dataset item form has full-width fields, a compact button and metadata
 }) => {
   const writes = await mockEvals(page);
   await page.getByRole("tab", { name: /^Datasets/ }).click();
-  await page.getByRole("button", { name: "Open dataset capitals" }).click();
-  const form = page.getByLabel("Item form");
+  await page
+    .getByRole("button", { name: "Manage capitals", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open dataset capitals", exact: true })
+    .click();
+  await page.getByRole("button", { name: "New item", exact: true }).click();
+  const form = formDialog(page, "New dataset item");
   const id = await form.getByLabel("Item ID").boundingBox();
   const input = await form.getByLabel(/^Input/).boundingBox();
   expect(Math.abs(id.width - input.width)).toBeLessThanOrEqual(1);
@@ -685,8 +697,7 @@ test("the dataset item form has full-width fields, a compact button and metadata
     });
   const card = page.locator(".evals-item").first();
   await expect(card).toContainText('Metadata {"difficulty":"hard"}');
-  const gap = (await card.boundingBox()).y - (button.y + button.height);
-  expect(gap).toBeGreaterThanOrEqual(12);
+  await expect(form).toHaveCount(0);
   await shot(page, "dataset-detail-1440");
 });
 
@@ -698,7 +709,8 @@ test("the queue form's fields share one style", async ({ page }) => {
       return { weight: s.fontWeight, size: s.fontSize, family: s.fontFamily };
     });
   await page.getByRole("tab", { name: /^Annotation/ }).click();
-  const queue = page.getByLabel("Queue form");
+  await page.getByRole("button", { name: "New queue", exact: true }).click();
+  const queue = formDialog(page, /^(New queue|Edit .+)$/);
   const description = queue.getByPlaceholder("What reviewers should look for");
   expect((await style(description)).family).toBe(
     (await style(queue.getByLabel("Queue name"))).family,
@@ -711,8 +723,13 @@ test("review shows the input as a chat, the target links to its request", async 
 }) => {
   await mockEvals(page);
   await page.getByRole("tab", { name: /^Annotation/ }).click();
-  await page.getByRole("button", { name: "Review support review" }).click();
-  const panel = page.getByLabel("Annotate");
+  await page
+    .getByRole("button", { name: "Manage support review", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Review support review", exact: true })
+    .click();
+  const panel = formDialog(page, "Annotate");
   const description = panel.locator(".evals-queue-description");
   expect(
     await description.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
@@ -742,7 +759,7 @@ test("the score trend has axes, a tooltip, and one day as a labelled point", asy
     const section = page.locator('[aria-label="Score analytics"]');
     await section.getByLabel("Analytics team").selectOption(team.id);
     await section.getByLabel("Analytics score").selectOption("helpfulness");
-    await section.getByRole("button", { name: "Analyze" }).click();
+    await page.getByRole("button", { name: "Analyze", exact: true }).click();
     const chart = section.getByRole("img", { name: "Scores per day" });
     await expect(chart).toBeVisible();
     expect(
@@ -807,7 +824,9 @@ test("a single team's saved capture policy is shown, and saving waits for it", a
 }) => {
   const writes = await mockEvals(page, { oneTeam: true, slowPolicies: 600 });
   await page.getByRole("tab", { name: /^Captures/ }).click();
-  const form = page.locator('[aria-label="Capture policy form"]');
+  await page.getByText("Capture policies", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit capture policy" }).click();
+  const form = formDialog(page, "Capture policy");
   await expect(form.getByLabel("Team")).toHaveValue(team.id);
   const save = form.getByRole("button", { name: "Save policy" });
   await expect(form.getByLabel(/^Sample rate/)).toHaveValue("0.5");
@@ -830,7 +849,9 @@ test("saving is disabled until the saved policy has loaded", async ({
 }) => {
   await mockEvals(page, { oneTeam: true, slowPolicies: 3000 });
   await page.getByRole("tab", { name: /^Captures/ }).click();
-  const form = page.locator('[aria-label="Capture policy form"]');
+  await page.getByText("Capture policies", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit capture policy" }).click();
+  const form = formDialog(page, "Capture policy");
   await expect(form.getByLabel("Team")).toHaveValue(team.id);
   await expect(
     form.getByRole("button", { name: "Save policy" }),
@@ -1039,6 +1060,11 @@ test("the default request columns fit at 1440px with IDs on one line", async ({
 }) => {
   await mockLogs(page, 1440);
   const box = page.getByRole("region", { name: "Request rows" });
+  await expect(
+    box.getByRole("columnheader", { name: "Organization", exact: true }),
+  ).toBeVisible();
+  const requestID = box.locator(`.identifier-text[title="${longJudge}"]`);
+  await expect(requestID).toHaveText(/…/);
   const fit = await box.evaluate((el) => [el.scrollWidth, el.clientWidth]);
   expect(fit[0]).toBeLessThanOrEqual(fit[1] + 1);
   const ids = await box
@@ -1051,9 +1077,6 @@ test("the default request columns fit at 1440px with IDs on one line", async ({
       ),
     );
   for (const h of ids) expect(h).toBeLessThan(2.2);
-  await expect(
-    box.locator(`.identifier-text[title="${longJudge}"]`),
-  ).toHaveText(/…/);
   await shot(page, "logs-1440");
 });
 
@@ -1103,7 +1126,9 @@ for (const width of [1440, 390])
     const journeyBox = page.getByRole("region", { name: "Request journey" });
     await expect(journeyBox).toBeVisible();
     await expect(journeyBox).not.toContainText("USD 0.0000018600");
-    await expect(journeyBox).toContainText("US$0.00000186");
+    await expect(journeyBox.locator('[title="US$0.00000186"]')).toHaveText(
+      "US$0.0000019",
+    );
     const at = journeyBox.locator("dd time").first();
     await expect(at).not.toHaveText(/T19:13|Z$/);
     await expect(at).toHaveAttribute(
@@ -1115,13 +1140,16 @@ for (const width of [1440, 390])
       .locator(".journey-facts")
       .nth(2)
       .boundingBox();
-    const sends = await journeyBox
-      .getByRole("list", { name: "Provider sends" })
-      .boundingBox();
-    expect(sends.x).toBeGreaterThanOrEqual(facts.x - 1);
+    const attempts = journeyBox.getByRole("region", {
+      name: "Upstream attempts",
+    });
+    const sends = await attempts.getByRole("list").boundingBox();
+    const attemptBounds = await attempts.boundingBox();
+    expect(sends.x).toBeGreaterThanOrEqual(attemptBounds.x - 1);
     expect(sends.x + sends.width).toBeLessThanOrEqual(
-      facts.x + facts.width + 1,
+      attemptBounds.x + attemptBounds.width + 1,
     );
+    expect(facts.width).toBeGreaterThan(0);
     // Labels wrap only between words; the principal stays on one line.
     const label = journeyBox.locator("dt", {
       hasText: "End user (client-declared)",
@@ -1204,7 +1232,7 @@ for (const width of [390, 700])
                 : { data: [], items: [] },
       });
     });
-    await page.goto("/ui/");
+    await page.goto("/ui/#/analytics");
     const region = page.getByRole("region", { name: "Groups" });
     await expect(region).toBeVisible();
     if (width < 600) {
@@ -1219,18 +1247,29 @@ for (const width of [390, 700])
         region.locator('td[data-label="Error rate"]').first(),
       ).toBeVisible();
     } else {
-      expect(
-        await region.evaluate((el) => el.scrollWidth > el.clientWidth),
-      ).toBe(true);
+      const table = region.getByRole("table");
+      const parent = region.locator("xpath=..");
+      const hint = parent.locator(".scroll-table-hint");
+      const overflows = () =>
+        region.evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(await overflows()).toBe(false);
+      await expect(hint).toHaveCount(0);
       await expect(
-        region.locator("xpath=..").locator(".scroll-table-hint"),
+        table.getByRole("columnheader", { name: "Error rate" }),
       ).toBeVisible();
+
+      // Exercise the wide-table path separately from the fitted Groups view.
+      await table.evaluate((el) => el.style.setProperty("min-width", "60rem"));
+      expect(await overflows()).toBe(true);
+      await expect(hint).toBeVisible();
       expect(
-        await region
-          .locator("td")
+        await table
+          .getByRole("cell")
           .first()
-          .evaluate((e) => getComputedStyle(e).position),
+          .evaluate((cell) => getComputedStyle(cell).position),
       ).toBe("sticky");
+      await table.evaluate((el) => el.style.removeProperty("min-width"));
+      await expect(hint).toHaveCount(0);
     }
     await region.scrollIntoViewIfNeeded();
     await shot(page, `usage-${width}`);

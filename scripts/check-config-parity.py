@@ -102,6 +102,17 @@ REDACTION_SERVICE_STATEMENT = ("connection trust of the detection service that r
                                "endpoint, so the operator's YAML declares it and the API and console set only the "
                                "per-team redaction block")
 EXCEPTIONS = [
+    ("console", ["event_webhooks.endpoints[].delete"],
+     "YAML uses a versioned deletion declaration at startup. Settings → Webhooks retires the stored endpoint "
+     "with the versioned Delete action, as documented in docs/alerting.md, 'Event webhook API'."),
+    ("api", ["event_webhooks.endpoints[].delete"],
+     "YAML declares a deletion as a versioned flag at startup; the admin API deletes with the method "
+     "DELETE /api/v1/admin/event-webhooks/{id} and its version, not with a field, as documented in docs/alerting.md, "
+     "'Event webhook API'."),
+    ("api", ["event_webhooks.endpoints[].signing_secret_env"],
+     "The name of the operator's environment variable that holds a declared endpoint's signing secret: a "
+     "boot-trust reference the admin API never reads or sets. A console endpoint gets a generated secret, "
+     "returned once by PUT and rotated by POST .../rotate, as documented in docs/alerting.md, 'Event webhook API'."),
     ("api", [
         "admin.jit.allowed_email_domains",
         "admin.jit.allowed_groups",
@@ -514,6 +525,10 @@ SCHEMA_FAMILIES = {
     # A named OIDC provider is served as NamedOIDCPolicy (declared,
     # effective, override) and NamedOIDCTrust (its trust).
     "NamedOIDCProvider": ("NamedOIDCPolicy", "NamedOIDCTrust"),
+    # Boot projects use the same fields as the team-scoped admin project schemas.
+    "Project": ("TeamProject", "TeamProjectWrite"),
+    # A declared event webhook endpoint is served as EventWebhookEndpoint.
+    "EventWebhookDeclaration": ("EventWebhookEndpoint",),
 }
 
 
@@ -542,7 +557,7 @@ def owner_properties(doc, schemas, owner):
 
 # Console files that declare shapes or show examples rather than use a field:
 # the API types, the endpoint explorer's examples and type-only modules.
-CONSOLE_DECLARATIONS = re.compile(r"(^|/)(api|endpointCatalog)\.ts$|Types?\.ts$|(^|/)types\.ts$")
+CONSOLE_DECLARATIONS = re.compile(r"(^|/)(api|endpointCatalog|endpointExampleTemplates|endpointReference)\.ts$|Types?\.ts$|(^|/)types\.ts$")
 def console_uses(text):
     """(field names a console module reads or writes, identifiers of its
     running code): scripts/console_fields.py, which leaves out comments,

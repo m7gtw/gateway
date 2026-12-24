@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a declarative opt-in local quota profile from the portable base."""
+"""Render a local quota profile from the portable base."""
 from pathlib import Path
 import argparse
 import os
@@ -66,9 +66,9 @@ def development_config(base: str) -> str:
     for flag in FLAGS:
         if len(re.findall(rf"(?m)^  {flag}\s*:", base)) != 1:
             raise ValueError(f"Default config must declare {flag} exactly once")
-        base, count = re.subn(rf"(?m)^(  {flag}: )false(?=[\t ]*(?:#[^\r\n]*)?$)", r"\g<1>true", base)
+        base, count = re.subn(rf"(?m)^(  {flag}: )(?:false|true)(?=[\t ]*(?:#[^\r\n]*)?$)", r"\g<1>true", base)
         if count != 1:
-            raise ValueError(f"Default config must explicitly disable {flag}")
+            raise ValueError(f"Default config must set {flag} to a boolean")
     return base
 
 

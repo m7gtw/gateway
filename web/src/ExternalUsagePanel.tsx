@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { isoDay } from "./QuotaBillingConnectors";
@@ -114,83 +115,91 @@ export function ExternalUsagePanel({
     }
   }
   return (
-    <section className="panel" aria-label="External usage">
-      <h2>External usage</h2>
-      <p>
-        Usage reported by the provider after the fact, including traffic that
-        did not pass through this gateway. Reporting only: it never admits or
-        refuses a request. Days with gateway traffic to the same provider are
-        marked possible overlap and never added together.
-      </p>
-      {items.map((c) => (
-        <div key={c.id}>
-          <h3>
-            {c.id} · {c.source} · account {c.account_id}
-            {c.provider_id && ` · provider ${c.provider_id}`}
-          </h3>
-          <p>
-            Credential {c.admin_key_env}:{" "}
-            {c.credential_configured ? "set" : "not set"} · final after{" "}
-            {c.finalization_hours} h
-            {c.runs[0] &&
-              ` · last run ${c.runs[0].records} records (${c.runs[0].new_records} new, ${c.runs[0].corrected_records} corrected, ${c.runs[0].withdrawn_records} withdrawn)`}
-          </p>
-          {manage && (
-            <button
-              className="identity-button"
-              disabled={busy || !c.credential_configured}
-              onClick={() => void sync(c.id)}
-            >
-              Sync {c.id} (last 30 days)
-            </button>
-          )}
-        </div>
-      ))}
-      {deferred.length > 0 && <p>Not yet available: {deferred.join(", ")}.</p>}
-      {days.length === 0 ? (
-        <p>No external usage in the last 30 days.</p>
-      ) : (
-        <div className="table-scroll">
-          <table aria-label="External usage by day">
-            <thead>
-              <tr>
-                <th>Day</th>
-                <th>Tool</th>
-                <th>Model</th>
-                <th>Requests / sessions</th>
-                <th>Tokens in/out</th>
-                <th>Provider estimate</th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((d) => (
-                <tr key={`${d.day}/${d.connector_id}/${d.tool}/${d.model}`}>
-                  <td>{d.day.slice(0, 10)}</td>
-                  <td>{d.tool}</td>
-                  <td>{d.model}</td>
-                  <td>
-                    {d.requests} / {d.sessions}
-                  </td>
-                  <td>
-                    {d.input_tokens} / {d.output_tokens}
-                  </td>
-                  <td>{d.provider_estimated_usd ?? "—"}</td>
-                  <td>
-                    {d.state}
-                    {d.possible_overlap ? " · possible overlap" : ""}
-                  </td>
+    <details className="feature-group">
+      <summary>External usage</summary>
+      <section className="panel" aria-label="External usage">
+        <h2 aria-label="External usage">
+          External usage
+          <Help>
+            Usage reported by the provider after the fact, including traffic
+            that did not pass through this gateway. Reporting only: it never
+            admits or refuses a request. Days with gateway traffic to the same
+            provider are marked possible overlap and never added together.
+          </Help>
+        </h2>
+
+        {items.map((c) => (
+          <div key={c.id}>
+            <h3>
+              {c.id} · {c.source} · account {c.account_id}
+              {c.provider_id && ` · provider ${c.provider_id}`}
+            </h3>
+            <p>
+              Credential {c.admin_key_env}:{" "}
+              {c.credential_configured ? "set" : "not set"} · final after{" "}
+              {c.finalization_hours} h
+              {c.runs[0] &&
+                ` · last run ${c.runs[0].records} records (${c.runs[0].new_records} new, ${c.runs[0].corrected_records} corrected, ${c.runs[0].withdrawn_records} withdrawn)`}
+            </p>
+            {manage && (
+              <button
+                className="identity-button"
+                disabled={busy || !c.credential_configured}
+                onClick={() => void sync(c.id)}
+              >
+                Sync {c.id} (last 30 days)
+              </button>
+            )}
+          </div>
+        ))}
+        {deferred.length > 0 && (
+          <p>Not yet available: {deferred.join(", ")}.</p>
+        )}
+        {days.length === 0 ? (
+          <p>No external usage in the last 30 days.</p>
+        ) : (
+          <div className="table-scroll">
+            <table aria-label="External usage by day">
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Tool</th>
+                  <th>Model</th>
+                  <th>Requests / sessions</th>
+                  <th>Tokens in/out</th>
+                  <th>Provider estimate</th>
+                  <th>State</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="insight-error">
-          External usage unavailable: {error}
-        </p>
-      )}
-    </section>
+              </thead>
+              <tbody>
+                {days.map((d) => (
+                  <tr key={`${d.day}/${d.connector_id}/${d.tool}/${d.model}`}>
+                    <td>{d.day.slice(0, 10)}</td>
+                    <td>{d.tool}</td>
+                    <td>{d.model}</td>
+                    <td>
+                      {d.requests} / {d.sessions}
+                    </td>
+                    <td>
+                      {d.input_tokens} / {d.output_tokens}
+                    </td>
+                    <td>{d.provider_estimated_usd ?? "—"}</td>
+                    <td>
+                      {d.state}
+                      {d.possible_overlap ? " · possible overlap" : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="insight-error">
+            External usage unavailable: {error}
+          </p>
+        )}
+      </section>
+    </details>
   );
 }

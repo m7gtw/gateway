@@ -1,6 +1,7 @@
 import "./latencyRouting.css";
 import type { Model } from "./api";
 import { goDurationSeconds } from "./ModelAdaptiveFields";
+import { Help } from "./Help";
 
 const forbiddenHeaders = new Set([
   "authorization",
@@ -76,18 +77,20 @@ export function ModelAffinityFields({
       className="target-routing latency-policy"
       aria-label="Routing affinity policy"
     >
-      <legend>Routing affinity</legend>
-      <p>
-        Keep the requests of one session or one key on the target that last
-        answered them, while it stays eligible, healthy and under capacity. The
-        weights or the routing strategy choose for a new session; budgets,
-        ceilings and fallback are unchanged.
-      </p>
-      <small>
-        {enabled
-          ? "Global routing affinity enabled"
-          : "Global routing affinity disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Routing affinity
+        <Help>
+          Keep the requests of one session or one key on the target that last
+          answered them, while it stays eligible, healthy and under capacity.
+          The weights or the routing strategy choose for a new session; budgets,
+          ceilings and fallback are unchanged.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Global routing affinity disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -159,11 +162,11 @@ export function ModelAffinityFields({
               }
             />
           </label>
-          <small>
+          <Help>
             Lifetime 1m–24h (default 1h); 100–100000 pins (default 10000), least
             recently used evicted. Pins are scoped by organization, team and
             key: a session value never steers another tenant.
-          </small>
+          </Help>
           {error && <p role="alert">{error}</p>}
         </>
       )}

@@ -77,7 +77,8 @@ func providerNetworkServer(t *testing.T, url string, policy *config.ProviderNetw
 	t.Helper()
 	t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 	hash := sha256.Sum256([]byte(testToken))
-	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "provider_network": true}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: url, APIKeyEnv: "TEST_PROVIDER_KEY", Network: policy}}, Models: []config.Model{{ID: "public", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}}}}
+	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "provider_network": true}, Keys: []config.Key{{ID: "test", Team: "platform", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: url, APIKeyEnv: "TEST_PROVIDER_KEY", Network: policy}}, Models: []config.Model{{ID: "public", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}}}}
+	addTestTextPrices(c, "a", "upstream-model")
 	if len(network) > 0 {
 		c.Network = network[0]
 	}

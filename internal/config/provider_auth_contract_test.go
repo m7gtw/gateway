@@ -62,27 +62,42 @@ func TestProviderProtocolCatalogParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type operation struct {
+		RequestBody struct {
+			Ref string `yaml:"$ref"`
+		} `yaml:"requestBody"`
+	}
 	var doc struct {
 		Paths map[string]struct {
-			Put struct {
-				RequestBody struct {
-					Content map[string]struct {
-						Schema struct {
-							Properties map[string]struct {
-								Properties map[string]struct {
-									Enum []string `yaml:"enum"`
-								} `yaml:"properties"`
-							} `yaml:"properties"`
-						} `yaml:"schema"`
-					} `yaml:"content"`
-				} `yaml:"requestBody"`
-			} `yaml:"put"`
+			Put  operation `yaml:"put"`
+			Post operation `yaml:"post"`
 		} `yaml:"paths"`
+		Components struct {
+			RequestBodies map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Properties map[string]struct {
+							Properties map[string]struct {
+								Enum []string `yaml:"enum"`
+							} `yaml:"properties"`
+						} `yaml:"properties"`
+					} `yaml:"schema"`
+				} `yaml:"content"`
+			} `yaml:"requestBodies"`
+		} `yaml:"components"`
 	}
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	got := doc.Paths["/api/v1/admin/providers/{id}"].Put.RequestBody.Content["application/json"].Schema.Properties["provider"].Properties["protocol"].Enum
+	const requestBody = "ProviderWriteInput"
+	const ref = "#/components/requestBodies/" + requestBody
+	if got := doc.Paths["/api/v1/admin/providers/{id}"].Put.RequestBody.Ref; got != ref {
+		t.Fatalf("provider write request body = %q, want %q", got, ref)
+	}
+	if got := doc.Paths["/api/v1/admin/catalog/models"].Post.RequestBody.Ref; got != ref {
+		t.Fatalf("draft provider discovery request body = %q, want %q", got, ref)
+	}
+	got := doc.Components.RequestBodies[requestBody].Content["application/json"].Schema.Properties["provider"].Properties["protocol"].Enum
 	if !reflect.DeepEqual(got, SupportedProviderProtocols()) {
 		t.Fatalf("OpenAPI/catalog mismatch %v", got)
 	}

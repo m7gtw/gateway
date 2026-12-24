@@ -62,15 +62,15 @@ func TestBudgetChargeBesideTheEstimatePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := report.Totals
-	if got.Events != 4 || got.Linked != 4 || got.Consistent != 1 || got.Rate != 1 || got.Margin != 1 || got.OnlyBudgetKnown != 1 || got.OnlyEstimateKnown != 0 || got.Unlinked != 0 {
+	if got.Events != 4 || got.Linked != 4 || got.Consistent != 2 || got.Rate != 1 || got.Margin != 1 || got.OnlyBudgetKnown != 0 || got.OnlyEstimateKnown != 0 || got.Unlinked != 0 {
 		t.Fatalf("totals %+v", got)
 	}
-	// Both sides known on three requests: budget 3 x $0.00002; estimate
-	// $0.00002 + $0.00004 + $0.000022.
-	if got.BudgetChargedUSD != "0.00006" || got.EstimatedUSD != "0.000082" {
+	// The fourth request's valuation uses the approved reservation rate.
+	// The four valuations add up to $0.00002 + $0.00004 + $0.000022 + $0.00002.
+	if got.BudgetChargedUSD != "0.00008" || got.EstimatedUSD != "0.000102" {
 		t.Fatalf("sums %s budget, %s estimate", got.BudgetChargedUSD, got.EstimatedUSD)
 	}
-	if len(report.Windows) != 1 || report.Windows[0].Events != 4 || len(report.EstimateUnknownReasons) != 1 || report.EstimateUnknownReasons[0].Reason != "rate_unavailable" {
+	if len(report.Windows) != 1 || report.Windows[0].Events != 4 || len(report.EstimateUnknownReasons) != 0 {
 		t.Fatalf("windows %+v, reasons %+v", report.Windows, report.EstimateUnknownReasons)
 	}
 

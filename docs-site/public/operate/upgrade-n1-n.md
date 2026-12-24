@@ -64,6 +64,7 @@ The test owns its database (`upgrade_<random>`) and drops it at the end; the moc
 ## What it means for your rollout
 
 - Keep N-1 replicas running while N migrates: they keep serving with the schema they know.
+- Exception: the upgrade to v0.1.10 is not rolling. It drops the legacy quota account tables that v0.1.9 reads for budgeted requests, so stop every v0.1.9 replica before v0.1.10 migrates.
 - Do not restart an N-1 replica after N migrated: it refuses to start. Roll back by restoring the database backup taken before the upgrade, or by running N again.
 - Per-release rollback steps (flags and fields an older binary refuses) are in `RELEASED.md` in the source tree; turn off the new flags and remove the new fields before rolling back.
 

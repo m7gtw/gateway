@@ -11,6 +11,7 @@ import {
   withFileDefaults,
   type ModelFileDefaults,
 } from "./modelFileDefaults.ts";
+import { Help } from "./Help";
 
 const layerLabels: Record<string, string> = {
   page_image: "Page image",
@@ -57,17 +58,19 @@ export function ModelFileDefaultsField({
   );
   return (
     <fieldset className="target-routing" aria-label="File defaults">
-      <legend>File defaults</legend>
-      <p>
-        On Gemini targets, the slice and media resolution a file part gets when
-        the request names none. The provider tokenizes and bills only the slice.
-        A value the request names always wins.
-      </p>
-      <small>
-        {enabled
-          ? "File defaults enabled"
-          : "File defaults disabled; the values are stored but not applied"}
-      </small>
+      <legend>
+        File defaults
+        <Help>
+          On Gemini targets, the slice and media resolution a file part gets
+          when the request names none. The provider tokenizes and bills only the
+          slice. A value the request names always wins.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"File defaults disabled; the values are stored but not applied"}
+        </small>
+      )}
       <label>
         Resolution
         <select

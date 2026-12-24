@@ -20,7 +20,7 @@ The capability on the alias and the scope on the key are separate: a key with `r
 | --- | --- |
 | What it does | One operational switch for both image routes (passthrough to the provider) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | both routes serve aliases that declare the capability, to keys with the scope |
 | When off | both routes answer `404 feature_disabled` |
 | Requires | nothing else; per-token pricing needs `image_token_pricing`, and budgets need `quota_image_tokens` ([Not covered](#not-covered)) |

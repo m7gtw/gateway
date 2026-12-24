@@ -109,10 +109,14 @@ func alertSecretLabel(id string) string { return "alert-channel:" + id + ":secre
 func (s *Server) StartAlertDispatcher(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	ops := s.startOperationalAlerts(ctx)
+	webhooks := s.startEventWebhookDispatcher(ctx)
 	go func() {
 		defer corekit.RecoverWorker(s.log, "StartAlertDispatcher")
 		defer close(done)
-		defer func() { <-ops }()
+		defer func() {
+			<-ops
+			<-webhooks
+		}()
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -633,15 +637,19 @@ func (s *Server) sendAlert(ctx context.Context, c *config.Config, ch config.Aler
 		}
 		return finish(alertResult{ErrorClass: "network"})
 	}
+	return finish(alertHTTPResult(resp))
+}
+
+func alertHTTPResult(resp *http.Response) alertResult {
 	_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
 	resp.Body.Close()
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return finish(alertResult{Delivered: true, HTTPStatus: resp.StatusCode})
+		return alertResult{Delivered: true, HTTPStatus: resp.StatusCode}
 	case resp.StatusCode == 408 || resp.StatusCode == 429 || resp.StatusCode >= 500:
-		return finish(alertResult{HTTPStatus: resp.StatusCode, ErrorClass: "upstream_retryable"})
+		return alertResult{HTTPStatus: resp.StatusCode, ErrorClass: "upstream_retryable"}
 	}
-	return finish(alertResult{HTTPStatus: resp.StatusCode, ErrorClass: "upstream_rejected", Permanent: true})
+	return alertResult{HTTPStatus: resp.StatusCode, ErrorClass: "upstream_rejected", Permanent: true}
 }
 
 // recordAlertEvent stores an operational event for subscribed channels. It is

@@ -72,16 +72,20 @@ type IdentityDetailSnapshot struct {
 }
 
 type InventoryFilter struct {
-	Limit  int
-	Offset int
-	Search string
-	TeamID string
-	Status string
-	Kind   string
-	Source string
-	Role   string
-	Sort   string
-	Order  string
+	OrganizationID string
+	ProjectID      string
+	OwnerID        string
+	CreatedBy      string
+	Limit          int
+	Offset         int
+	Search         string
+	TeamID         string
+	Status         string
+	Kind           string
+	Source         string
+	Role           string
+	Sort           string
+	Order          string
 }
 
 type InventoryPage[T any] struct {
@@ -338,6 +342,15 @@ type TeamPolicyView struct {
 }
 
 type ManagedKey struct {
+	OrganizationID     string            `json:"organization_id,omitempty"`
+	OrganizationName   string            `json:"organization_name,omitempty"`
+	TeamName           string            `json:"team_name,omitempty"`
+	ProjectID          string            `json:"project_id,omitempty"`
+	ProjectName        string            `json:"project_name,omitempty"`
+	OwnerName          string            `json:"owner_name,omitempty"`
+	CreatedBy          string            `json:"created_by,omitempty"`
+	CreatedByName      string            `json:"created_by_name,omitempty"`
+	Reason             string            `json:"reason,omitempty"`
 	Tags               map[string]string `json:"tags"`
 	TagsVersion        int64             `json:"tags_version"`
 	AllowedSourceCIDRs []string          `json:"allowed_source_cidrs"`
@@ -351,6 +364,7 @@ type ManagedKey struct {
 	Scopes             []string          `json:"scopes"`
 	Source             string            `json:"source"`
 	CreatedAt          time.Time         `json:"created_at"`
+	UpdatedAt          *time.Time        `json:"updated_at"`
 	ExpiresAt          *time.Time        `json:"expires_at,omitempty"`
 	RevokedAt          *time.Time        `json:"revoked_at,omitempty"`
 	// DisabledAt is set while the key is disabled; enabling it again

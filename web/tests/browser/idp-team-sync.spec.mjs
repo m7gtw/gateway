@@ -76,7 +76,7 @@ test("the users list shows where each membership comes from", async ({
 }) => {
   await mockAdmin(page);
   const row = page.locator(".identity-row", { hasText: "Synced Ana" });
-  await expect(row).toContainText(`${team.id} (IdP group cn=eng)`);
+  await expect(row).toContainText(`${team.name} (IdP group cn=eng)`);
   await expect(row).toContainText("team_manual");
   await expect(row).not.toContainText("team_manual (");
 });
@@ -86,11 +86,13 @@ test("the user editor never freezes synced teams as manual ones", async ({
 }) => {
   const { writes } = await mockAdmin(page);
   page.on("dialog", (d) => d.accept());
-  const row = page.locator(".identity-row", { hasText: "Synced Ana" });
-  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Manage Synced Ana", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   const note = page.getByTestId("synced-teams");
   await expect(note).toContainText("kept as they are");
-  await expect(note).toContainText(`${team.id} (IdP group cn=eng)`);
+  await expect(note).toContainText(`${team.name} (IdP group cn=eng)`);
   // Kept while the sync manages the user.
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect.poll(() => writes.length).toBe(1);
@@ -99,7 +101,10 @@ test("the user editor never freezes synced teams as manual ones", async ({
   );
   // Promoted to team administrator: the synced team is dropped, never
   // rewritten as a manual administrator membership.
-  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Manage Synced Ana", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Access role").last().selectOption("team_admin");
   await expect(note).toContainText("removed by this edit");
   await page.getByRole("button", { name: "Save changes" }).click();
@@ -111,6 +116,7 @@ test("the mapping editor saves exact groups and existing teams only", async ({
   page,
 }) => {
   const { writes } = await mockAdmin(page);
+  await page.locator("summary").filter({ hasText: "IdP team sync" }).click();
   const panel = page.getByLabel("IdP team sync");
   await expect(panel).toContainText("From the console");
   await expect(panel).toContainText("no role or team is ever created");
@@ -149,6 +155,7 @@ for (const [width, height] of [
   test(`IdP team sync panel fits at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await mockAdmin(page);
+    await page.locator("summary").filter({ hasText: "IdP team sync" }).click();
     await expect(page.getByLabel("IdP team sync")).toBeVisible();
     expect(
       await page.evaluate(

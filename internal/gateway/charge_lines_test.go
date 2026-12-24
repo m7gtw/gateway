@@ -32,8 +32,8 @@ func (c *valuationCapture) last(t *testing.T) (ur.UsageEvent, ur.UsageValuation)
 	t.Helper()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.values) != 1 {
-		t.Fatalf("%d requests recorded, want 1", len(c.values))
+	if len(c.events) != 1 || len(c.values) != 1 {
+		t.Fatalf("recorded %d events and %d valuations, want one of each", len(c.events), len(c.values))
 	}
 	return c.events[0], c.values[0]
 }
@@ -50,9 +50,6 @@ func chargeLineServer(t *testing.T, lines bool, urls ...string) (*Server, *valua
 		c.Features[flag] = true
 	}
 	c.Features["attempt_charge_lines"] = lines
-	for i := range urls {
-		c.PriceBook = append(c.PriceBook, config.ManualPrice{ProviderID: string(rune('a' + i)), ModelID: "upstream-model", InputPerMillion: "1", OutputPerMillion: "2", EffectiveFrom: "2026-01-01T00:00:00Z"})
-	}
 	capture := &valuationCapture{}
 	s.SetUsageRepository(capture)
 	return s, capture
@@ -66,8 +63,8 @@ func chargeLineCall(t *testing.T, s *Server) {
 }
 
 // Each send of a retried or fallen-back request is its own
-// charge line, and the request is the sum of its lines; with the flag off
-// the request stays unknown as a whole, as before.
+// charge line, and the request is the sum of its lines even when their
+// details are hidden.
 func TestChargeLinesPerProviderAttempt(t *testing.T) {
 	var calls atomic.Int32
 	failFirst := func(fail func(w http.ResponseWriter)) *httptest.Server {
@@ -118,12 +115,11 @@ func TestChargeLinesPerProviderAttempt(t *testing.T) {
 				_ = conn.Close()
 			}
 		})
-		// The first send got no answer: the provider may have billed it,
-		// so it is unknown on its own, and the request only partly known.
-		if v.State != "partial" || v.Reason != "attempt_unknown" || v.AmountUSD != nil || len(v.Lines) != 2 {
+		// The first send may have been billed. Its input contributes an estimate.
+		if v.State != "estimated" || v.Reason != "attempt_cost_estimate" || v.AmountUSD == nil || len(v.Lines) != 2 {
 			t.Fatalf("request %+v", v)
 		}
-		if l := v.Lines[0]; l.Outcome != ur.LineTransportFailure || l.State != "unknown" || l.Reason != "attempt_outcome_unknown" || l.AmountUSD != nil || l.Status != nil {
+		if l := v.Lines[0]; l.Outcome != ur.LineTransportFailure || l.State != "estimated" || l.Reason != "token_count_estimate" || l.AmountUSD == nil || l.Status != nil {
 			t.Fatalf("timed-out line %+v", l)
 		}
 		if l := v.Lines[1]; l.State != "known" || *l.AmountUSD != "1.000000000000000000000000" {
@@ -146,9 +142,8 @@ func TestChargeLinesPerProviderAttempt(t *testing.T) {
 		s, capture := chargeLineServer(t, true, first.URL, second.URL)
 		chargeLineCall(t, s)
 		e, v := capture.last(t)
-		// A 500 may come after the model generated: the first send is
-		// unknown on its own, the answer known, the request partial.
-		if e.Provider != "b" || v.State != "partial" || len(v.Lines) != 2 || v.Lines[0].Provider != "a" || v.Lines[0].Outcome != ur.LineProviderError || v.Lines[0].State != "unknown" || v.Lines[0].Reason != "provider_error_unproven" || v.Lines[1].Provider != "b" || !v.Lines[1].Final || v.Lines[1].State != "known" {
+		// Estimate the first send and keep the final send's measurement.
+		if e.Provider != "b" || v.State != "estimated" || len(v.Lines) != 2 || v.Lines[0].Provider != "a" || v.Lines[0].Outcome != ur.LineProviderError || v.Lines[0].State != "estimated" || v.Lines[0].AmountUSD == nil || v.Lines[1].Provider != "b" || !v.Lines[1].Final || v.Lines[1].State != "known" {
 			t.Fatalf("event %s, valuation %+v", e.Provider, v)
 		}
 		// The request counts once: one event, whatever its lines.
@@ -157,9 +152,9 @@ func TestChargeLinesPerProviderAttempt(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off keeps the request unknown", func(t *testing.T) {
+	t.Run("flag off hides line details", func(t *testing.T) {
 		_, v := retry(false, unavailable)
-		if v.State != "unknown" || v.Reason != "multiple_upstream_attempts" || v.Lines != nil {
+		if v.State != "known" || v.AmountUSD == nil || *v.AmountUSD != "1.000000000000000000000000" || v.Lines != nil {
 			t.Fatalf("request %+v", v)
 		}
 	})

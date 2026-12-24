@@ -1,5 +1,8 @@
+import { RowMenu } from "./RowMenu";
+import { useTeamNames } from "./teamNames";
+import { Help } from "./Help";
 import { useState } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { compact, number, type Breakdown, type Report } from "./api";
 import {
   measured,
@@ -37,12 +40,14 @@ const labels: Record<Dimension, string> = {
 };
 export function AnalyticsBreakdown({
   report,
+  keyNames,
   consumers = false,
   onFilter,
   onLogs,
   onTraces,
 }: {
   report: Report;
+  keyNames: ReadonlyMap<string, string>;
   consumers?: boolean;
   onFilter: (field: keyof AnalyticsFilters, value: string) => void;
   onLogs?: (field: keyof AnalyticsFilters, value: string) => void;
@@ -59,10 +64,23 @@ export function AnalyticsBreakdown({
   );
   const [query, setQuery] = useState(""),
     [sort, setSort] = useState("requests");
+  const teamNames = useTeamNames();
+  const labelFor = (id: string) =>
+    (dimension === "team"
+      ? teamNames[id]
+      : dimension === "key"
+        ? keyNames.get(id)
+        : id) ||
+    id ||
+    "Unattributed";
   const items = (report[groups[dimension]] || []) as Breakdown[];
   const rows = items
-    .filter((x) =>
-      x.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+    .filter(
+      (x) =>
+        x.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) ||
+        labelFor(x.name)
+          .toLocaleLowerCase()
+          .includes(query.toLocaleLowerCase()),
     )
     .sort((a, b) => {
       const v = (x: Breakdown) =>
@@ -82,18 +100,16 @@ export function AnalyticsBreakdown({
       aria-label={consumers ? "Consumer attribution" : "Model comparison"}
     >
       <div className="analysis-section-head">
-        <div>
-          <div className="eyebrow">
-            {consumers ? "ATTRIBUTION" : "COMPARE & INVESTIGATE"}
-          </div>
-          <h2>
-            {consumers
-              ? "Who is driving usage?"
-              : "Which models need attention?"}
-          </h2>
-        </div>
+        <h2>
+          {consumers ? "Consumer attribution" : "Model comparison"}
+          <Help>
+            The report returns up to 20 groups by request count. Search and
+            sorting apply to the returned groups.
+          </Help>
+        </h2>
+      </div>
+      <div className="analysis-table-toolbar">
         <label className="analysis-inline-label">
-          Group by
           <select
             aria-label="Group by"
             value={dimension}
@@ -117,8 +133,6 @@ export function AnalyticsBreakdown({
             ))}
           </select>
         </label>
-      </div>
-      <div className="analysis-table-toolbar">
         <label className="analysis-search">
           <Search size={16} />
           <input
@@ -139,17 +153,11 @@ export function AnalyticsBreakdown({
           <option value="latency">Highest P95 latency</option>
         </select>
       </div>
-      <p className="analysis-table-note">
-        Top 20 groups by request count in this selection.{" "}
-        {report.truncated_dimensions?.includes(groups[dimension])
-          ? "Additional groups are omitted. "
-          : ""}
-        Search and sorting apply to these returned groups; they do not rank the
-        full inventory.
-      </p>
-      {/* The group column stays in place while the metrics scroll; on a
-          phone each group is a card (a 959 px table in a 320 px
-          box with no hint). */}
+      {report.truncated_dimensions?.includes(groups[dimension]) && (
+        <p className="analysis-table-note">
+          Showing the top 20 groups by request count.
+        </p>
+      )}
       <ScrollTable label="Groups" sticky stack="sm">
         <table className="data-table analysis-table">
           <thead>
@@ -160,7 +168,9 @@ export function AnalyticsBreakdown({
               <th>Usage coverage</th>
               <th>Avg / P95</th>
               <th>Error rate</th>
-              <th>Investigate</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -170,16 +180,9 @@ export function AnalyticsBreakdown({
               return (
                 <tr key={item.name}>
                   <td data-label={labels[dimension]}>
-                    <strong>{item.name || "Unattributed"}</strong>
-                    {item.name && (
-                      <button
-                        className="analysis-filter-link"
-                        onClick={() => onFilter(field, item.name)}
-                        aria-label={"Filter " + field + " " + item.name}
-                      >
-                        Focus this group <ArrowRight size={12} />
-                      </button>
-                    )}
+                    <strong title={item.name || undefined}>
+                      {labelFor(item.name)}
+                    </strong>
                   </td>
                   <td data-label="Requests / share">
                     <strong>{number(item.requests)}</strong>
@@ -236,40 +239,49 @@ export function AnalyticsBreakdown({
                     >
                       {error === null ? "—" : error.toFixed(1) + "%"}
                     </span>
-                    {onTraces && item.name && item.errors > 0 ? (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => onTraces(field, item.name, true)}
-                        aria-label={"View traces in error for " + item.name}
-                      >
-                        {number(item.errors)} errors
-                      </button>
-                    ) : (
-                      <small>{number(item.errors)} errors</small>
-                    )}
+                    <small>{number(item.errors)} errors</small>
                   </td>
-                  <td data-label="Investigate">
-                    {onLogs && item.name && (
-                      <button
-                        className="identity-button"
-                        onClick={() => onLogs(field, item.name)}
-                        aria-label={
-                          "Inspect requests for " +
-                          (item.name || "unattributed")
-                        }
-                      >
-                        Inspect requests <ArrowRight size={13} />
-                      </button>
-                    )}
-                    {onTraces && item.name && (
-                      <button
-                        className="identity-button"
-                        onClick={() => onTraces(field, item.name)}
-                        aria-label={"View traces for " + item.name}
-                      >
-                        View traces <ArrowRight size={13} />
-                      </button>
+                  <td data-label="Manage">
+                    {item.name && (
+                      <RowMenu label={`Manage ${labelFor(item.name)}`}>
+                        <button
+                          className="identity-button"
+                          onClick={() => onFilter(field, item.name)}
+                          aria-label={"Filter " + field + " " + item.name}
+                        >
+                          Focus this group
+                        </button>
+                        {onTraces && item.errors > 0 && (
+                          <button
+                            className="identity-button"
+                            onClick={() => onTraces(field, item.name, true)}
+                            aria-label={"View traces in error for " + item.name}
+                          >
+                            View error traces
+                          </button>
+                        )}
+                        {onLogs && item.name && (
+                          <button
+                            className="identity-button"
+                            onClick={() => onLogs(field, item.name)}
+                            aria-label={
+                              "Inspect requests for " +
+                              (item.name || "unattributed")
+                            }
+                          >
+                            Inspect requests
+                          </button>
+                        )}
+                        {onTraces && item.name && (
+                          <button
+                            className="identity-button"
+                            onClick={() => onTraces(field, item.name)}
+                            aria-label={"View traces for " + item.name}
+                          >
+                            View traces
+                          </button>
+                        )}
+                      </RowMenu>
                     )}
                   </td>
                 </tr>

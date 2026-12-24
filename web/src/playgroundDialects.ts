@@ -1,3 +1,4 @@
+import { testCallMarker } from "./testCallHint.ts";
 import { inferenceTarget } from "./playgroundAuth.ts";
 import { optionHeaders } from "./playgroundOptionsWire.ts";
 import {
@@ -12,6 +13,8 @@ import {
   PlaygroundError,
   playgroundLimits,
   reportedCount,
+  playgroundFailures,
+  unsupportedPlaygroundResponse,
 } from "./playgroundProtocol.ts";
 import { readSSE } from "./playgroundSSE.ts";
 import {
@@ -173,7 +176,7 @@ export function dialectBody(
     model: string;
     system?: string;
     messages: PlaygroundMessage[];
-    maxTokens: number;
+    maxTokens?: number;
     temperature?: number | null;
     parameters?: Record<string, unknown>;
     tools?: ToolSpec[];
@@ -577,13 +580,10 @@ async function streamMessages(
 }
 
 const failures: Record<number, string> = {
-  401: "The gateway key is invalid, expired or revoked.",
+  ...playgroundFailures,
   403: "This key or its team policy does not allow the selected model and route.",
   404: "The model alias or route is unavailable. The alias must declare this API's capability.",
-  413: "The request exceeds the gateway input limit.",
   422: "The gateway refused a parameter or option this alias does not support, before any provider call.",
-  429: "A request limit was reached. Wait before trying again.",
-  503: "The gateway or configured provider is temporarily unavailable.",
 };
 
 // sendPlaygroundDialect sends one turn in the Responses or Messages dialect
@@ -594,7 +594,7 @@ export async function sendPlaygroundDialect(
     key: string;
     model: string;
     messages: PlaygroundMessage[];
-    maxTokens: number;
+    maxTokens?: number;
     requestID: string;
     signal: AbortSignal;
     stream?: boolean;
@@ -617,6 +617,8 @@ export async function sendPlaygroundDialect(
   input.signal.throwIfAborted();
   const path = dialects.find((d) => d.id === dialect)!.path;
   const target = inferenceTarget(path, input.key);
+  const mark = testCallMarker();
+  mark(input.requestID);
   const response = await fetcher(target.url, {
     method: "POST",
     credentials: target.credentials,
@@ -637,6 +639,8 @@ export async function sendPlaygroundDialect(
       dialectBody(dialect, { ...input, stream: input.stream === true }),
     ),
   });
+  const returnedID = response.headers.get("X-Request-Id");
+  if (!input.signal.aborted && returnedID) mark(returnedID, input.requestID);
   if (!response.ok) {
     await response.body?.cancel();
     throw new PlaygroundError(
@@ -662,9 +666,7 @@ export async function sendPlaygroundDialect(
         .includes("application/json")
     ) {
       await response.body?.cancel();
-      throw new PlaygroundError(
-        "The provider returned an unsupported response format.",
-      );
+      throw new PlaygroundError(unsupportedPlaygroundResponse);
     }
     const raw = await readBounded(response, playgroundLimits.responseBytes);
     let value: unknown;
@@ -697,6 +699,7 @@ export async function sendPlaygroundDialect(
         ? {}
         : { completed: false, finishReason: parsed.finishReason }),
     costHeader: costFromHeader(response.headers.get("X-Gateway-Cost-USD")),
+    costState: response.headers.get("X-Gateway-Cost-State") ?? undefined,
     ...(parsed.costInBand &&
     response.headers.get("X-Gateway-Stream-Cost") === "gateway_cost_usd"
       ? { costInBand: parsed.costInBand }

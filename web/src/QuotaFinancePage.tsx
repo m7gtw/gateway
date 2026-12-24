@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { formatSignedUSD, formatUSD } from "./format";
 import { api, can, type Config } from "./api";
@@ -234,16 +235,17 @@ export function QuotaFinancePage({
     );
   return (
     <div className="quota-finance-page">
-      <section className="quota-finance-intro">
+      <section className="quota-finance-intro page-heading">
         <div>
-          <p className="eyebrow">GOVERNANCE / FINANCE</p>
-          <h1>Provider billing & reconciliation</h1>
-          <p>
-            Keep provider charges, estimated admission accounting and evidence
-            separate. Statements are operator-attested exports; their
-            completeness and authenticity are not verified against a provider
-            account.
-          </p>
+          <div className="heading-with-help">
+            <h2>Provider billing &amp; reconciliation</h2>
+            <Help>
+              Keep provider charges, estimated admission accounting and evidence
+              separate. Statements are operator-attested exports; their
+              completeness and authenticity are not verified against a provider
+              account.
+            </Help>
+          </div>
         </div>
         <button
           className="secondary"
@@ -265,6 +267,7 @@ export function QuotaFinancePage({
       )}
       <form
         className="quota-finance-filter"
+        data-records-filter
         onSubmit={(e) => {
           e.preventDefault();
           setOffset(0);
@@ -286,33 +289,7 @@ export function QuotaFinancePage({
       </form>
       {visible && (
         <>
-          <section
-            className="quota-finance-metrics"
-            aria-label="Imported billing totals"
-          >
-            {[
-              ["Provider net", visible.net_usd],
-              ["Charges", visible.charges_usd],
-              ["Credits", visible.credits_usd],
-              ["Taxes", visible.taxes_usd],
-              ["Adjustments", visible.adjustments_usd],
-              ["Linked gateway estimates", visible.linked_estimated_usd],
-            ].map(([label, value]) => (
-              <article className="panel" key={label}>
-                <span>{label}</span>
-                <strong>{formatSignedUSD(value)}</strong>
-                <small>
-                  {label === "Linked gateway estimates"
-                    ? visible.linked_estimate_lines === undefined ||
-                      visible.linked_unestimated_lines === undefined
-                      ? "Estimate coverage unavailable"
-                      : `${visible.linked_estimate_lines} estimated · ${visible.linked_unestimated_lines} unknown · linked lines only`
-                    : "USD · imported dataset"}
-                </small>
-              </article>
-            ))}
-          </section>
-          <section className="panel quota-finance-section">
+          <section className="panel quota-finance-section" data-records>
             <h2>Coverage & provenance</h2>
             <p>
               {visible.total_lines} persisted lines · {visible.matched_lines}{" "}
@@ -416,38 +393,73 @@ export function QuotaFinancePage({
               </button>
             </div>
           </section>
+          <details className="feature-group">
+            <summary>Imported billing totals</summary>
+            <section
+              className="quota-finance-metrics"
+              aria-label="Imported billing totals"
+            >
+              {[
+                ["Provider net", visible.net_usd],
+                ["Charges", visible.charges_usd],
+                ["Credits", visible.credits_usd],
+                ["Taxes", visible.taxes_usd],
+                ["Adjustments", visible.adjustments_usd],
+                ["Linked gateway estimates", visible.linked_estimated_usd],
+              ].map(([label, value]) => (
+                <article className="panel" key={label}>
+                  <span>{label}</span>
+                  <strong>{formatSignedUSD(value)}</strong>
+                  <small>
+                    {label === "Linked gateway estimates"
+                      ? visible.linked_estimate_lines === undefined ||
+                        visible.linked_unestimated_lines === undefined
+                        ? "Estimate coverage unavailable"
+                        : `${visible.linked_estimate_lines} estimated · ${visible.linked_unestimated_lines} unknown · linked lines only`
+                      : "USD · imported dataset"}
+                  </small>
+                </article>
+              ))}
+            </section>
+          </details>
         </>
       )}
       {manage && visible && (
         <section className="panel quota-finance-section">
-          <h2>Import provider statement</h2>
-          <p>
-            Paste a normalized export with exact connection/model IDs, UTC
-            billing interval, source file SHA256, USD currency and line kinds.
-            External line IDs must remain unique for this provider account
-            across overlapping exports. This imports metadata only; it never
-            calls the provider or automatically releases quota.
-          </p>
-          <label>
-            Statement JSON
-            <textarea
-              aria-label="Billing statement JSON"
-              rows={12}
-              maxLength={512 * 1024}
-              value={raw}
-              onChange={(e) => {
-                if (draftVersion === null) setDraftVersion(visible.version);
-                setRaw(e.target.value);
-              }}
-              spellCheck={false}
-              placeholder='{"id":"statement_...","source":"openai_costs","source_url":"https://...","source_sha256":"...","account_id":"...","period_start":"...Z","period_end":"...Z","currency":"USD","coverage":"partial","lines":[...]}'
-            />
-          </label>
-          <p>
-            Captured finance version: {draftVersion ?? visible.version}. A
-            concurrent mutation requires a reload; the draft is never silently
-            rebased.
-          </p>
+          <h2 aria-label="Import provider statement">
+            Import provider statement
+            <Help>
+              Paste a normalized export with exact connection/model IDs, UTC
+              billing interval, source file SHA256, USD currency and line kinds.
+              External line IDs must remain unique for this provider account
+              across overlapping exports. This imports metadata only; it never
+              calls the provider or automatically releases quota.
+            </Help>
+          </h2>
+
+          <div className="field-with-help">
+            <label>
+              Statement JSON
+              <textarea
+                aria-label="Billing statement JSON"
+                rows={12}
+                maxLength={512 * 1024}
+                value={raw}
+                onChange={(e) => {
+                  if (draftVersion === null) setDraftVersion(visible.version);
+                  setRaw(e.target.value);
+                }}
+                spellCheck={false}
+                placeholder='{"id":"statement_...","source":"openai_costs","source_url":"https://...","source_sha256":"...","account_id":"...","period_start":"...Z","period_end":"...Z","currency":"USD","coverage":"partial","lines":[...]}'
+              />
+            </label>
+            <Help>
+              Captured finance version: {draftVersion ?? visible.version}. A
+              concurrent mutation requires a reload; the draft is never silently
+              rebased.
+            </Help>
+          </div>
+
           <button
             className="primary"
             disabled={busy || !raw.trim()}
@@ -469,13 +481,15 @@ export function QuotaFinancePage({
       )}
       {manage && visible && (
         <section className="panel quota-finance-section">
-          <h2>Recover a reservation from server evidence</h2>
-          <p>
-            A server-validated immutable quota measurement must match the
-            internal inference ID, exact connection/model and original
-            reservation. A client Request ID, generic usage receipt, zero bill
-            or expired window does not prove usage.
-          </p>
+          <h2 aria-label="Recover a reservation from server evidence">
+            Recover a reservation from server evidence
+            <Help>
+              A server-validated immutable quota measurement must match the
+              internal inference ID, exact connection/model and original
+              reservation. A client Request ID, generic usage receipt, zero bill
+              or expired window does not prove usage.
+            </Help>
+          </h2>
           <form
             onChangeCapture={() => {
               if (proofVersion === null) setProofVersion(visible.version);
@@ -548,15 +562,18 @@ export function QuotaFinancePage({
       )}
       {manage && visible && (
         <section className="panel quota-finance-section">
-          <h2>Attest a provider charge · USD only</h2>
-          <p>
-            For a single positive charge linked to a server-observed native
-            provider request ID. Your administrative attestation trusts the
-            imported source file; the gateway does not verify a provider
-            signature. Only the original USD windows change. Unknown TPM stays
-            reserved until validated token evidence exists. Aggregate,
-            ambiguous, zero, credit and tax lines cannot release quota.
-          </p>
+          <h2 aria-label="Attest a provider charge · USD only">
+            Attest a provider charge · USD only
+            <Help>
+              For a single positive charge linked to a server-observed native
+              provider request ID. Your administrative attestation trusts the
+              imported source file; the gateway does not verify a provider
+              signature. Only the original USD windows change. Unknown TPM stays
+              reserved until validated token evidence exists. Aggregate,
+              ambiguous, zero, credit and tax lines cannot release quota.
+            </Help>
+          </h2>
+
           <form
             onChangeCapture={() => {
               if (chargeVersion === null) setChargeVersion(visible.version);
@@ -633,14 +650,16 @@ export function QuotaFinancePage({
         </section>
       )}
       <section className="panel quota-finance-section">
-        <h2>Ledger lifecycle</h2>
-        <p>
-          Move settled/released entries out of the hot ledger after at least 32
-          days. Financial history is preserved in an immutable archive.
-          Unknown/reserved entries, counters, evidence, imported actuals and
-          audit records are never deleted by this action. This is archival, not
-          a backup or total storage retention guarantee.
-        </p>
+        <h2 aria-label="Ledger lifecycle">
+          Ledger lifecycle
+          <Help>
+            Move settled/released entries out of the hot ledger after at least
+            32 days. Financial history is preserved in an immutable archive.
+            Unknown/reserved entries, counters, evidence, imported actuals and
+            audit records are never deleted by this action. This is archival,
+            not a backup or total storage retention guarantee.
+          </Help>
+        </h2>
         <div className="quota-finance-filter">
           <label>
             Hot ledger retention days

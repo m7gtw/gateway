@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 const list = {
   version: 7,
@@ -97,7 +98,7 @@ async function mock(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Guardrails", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Guardrails");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Guardrails");
   if (await toggle.isVisible())
     await expect
       .poll(() =>
@@ -112,7 +113,7 @@ async function mock(
 test("simulate then save a guardrail with exact fields", async ({ page }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("pii-mask");
   await form.getByLabel("Name", { exact: true }).fill("PII mask");
   await form.getByLabel(/Custom patterns/).fill("Bad=x");
@@ -121,6 +122,7 @@ test("simulate then save a guardrail with exact fields", async ({ page }) => {
     form.getByRole("button", { name: "Save guardrail" }),
   ).toBeDisabled();
   await form.getByLabel(/Custom patterns/).fill("ticket=TCK-\\d+");
+  await form.getByText("Model scope and simulator", { exact: true }).click();
   await form.getByLabel(/Simulator sample/).fill("ana@example.com TCK-1");
   await form.getByRole("button", { name: "Simulate" }).click();
   await expect(form.getByRole("status")).toContainText("Would be masked");
@@ -153,9 +155,10 @@ test("simulate then save a guardrail with exact fields", async ({ page }) => {
 test("a guardrail names an agent and an MCP server", async ({ page }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("pii-agents");
   await form.getByLabel("Name", { exact: true }).fill("PII to agents");
+  await openFold(form, "Model scope and simulator");
   await expect(form).toContainText("Agents and MCP servers");
   await form.getByLabel("agent:support", { exact: true }).check();
   await form.getByLabel("mcp:crm", { exact: true }).check();
@@ -173,7 +176,7 @@ for (const width of [1440, 390])
   }) => {
     const calls = await mock(page, { width });
     await page.getByRole("button", { name: "Create guardrail" }).click();
-    const form = page.getByLabel("Guardrail form", { exact: true });
+    const form = formDialog(page, /^(New guardrail|Edit .+)$/);
     await form.getByLabel("ID", { exact: true }).fill("pii-watch");
     await form.getByLabel("Name", { exact: true }).fill("PII watch");
     await expect(form.getByLabel("Sample percent")).toHaveCount(0);
@@ -213,7 +216,7 @@ for (const width of [1440, 390])
   }) => {
     const calls = await mock(page, { width });
     await page.getByRole("button", { name: "Create guardrail" }).click();
-    const form = page.getByLabel("Guardrail form", { exact: true });
+    const form = formDialog(page, /^(New guardrail|Edit .+)$/);
     await form.getByLabel("ID", { exact: true }).fill("pii-reversible");
     await form.getByLabel("Name", { exact: true }).fill("PII reversible");
     const reversible = form.getByLabel(
@@ -228,7 +231,13 @@ for (const width of [1440, 390])
     await reversible.check();
     // A reversible mask always reads the tool calls: the choice goes away.
     await expect(toolCalls).toHaveCount(0);
-    const hint = form.locator(".guardrail-hint");
+    const hint = form.getByText(/Needs the guardrail_reversible_masking flag/);
+    await hint
+      .locator(
+        "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' help-tip ')]",
+      )
+      .locator(".help-tip-button")
+      .click();
     await expect(hint).toContainText("guardrail_reversible_masking");
     expect(
       await page.evaluate(
@@ -241,9 +250,7 @@ for (const width of [1440, 390])
         (el) =>
           el.scrollWidth <= el.clientWidth &&
           el.getBoundingClientRect().right <=
-            el
-              .closest("form, [aria-label='Guardrail form']")
-              .getBoundingClientRect().right,
+            el.closest("dialog").getBoundingClientRect().right,
       ),
     ).toBe(true);
     await page.screenshot({
@@ -268,7 +275,7 @@ test("a provider monitor stays a monitor that would block, at full sample", asyn
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("mod-watch");
   await form.getByLabel("Name", { exact: true }).fill("Moderation watch");
   await form.getByRole("combobox", { name: /^Mode/ }).selectOption("monitor");
@@ -306,10 +313,11 @@ test("the simulator says a monitor would act and changes nothing", async ({
     }),
   );
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("pii-watch");
   await form.getByLabel("Name", { exact: true }).fill("PII watch");
   await form.getByRole("combobox", { name: /^Mode/ }).selectOption("monitor");
+  await form.getByText("Model scope and simulator", { exact: true }).click();
   await form.getByLabel(/Simulator sample/).fill("ana@example.com");
   await form.getByRole("button", { name: "Simulate" }).click();
   await expect(form.getByRole("status")).toContainText(
@@ -323,7 +331,7 @@ test("an Azure AI Content Safety guardrail saves as block on input", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("safety");
   await form.getByLabel("Name", { exact: true }).fill("Content safety");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -362,7 +370,7 @@ test("a Presidio guardrail saves entities, language and score", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("presidio");
   await form.getByLabel("Name", { exact: true }).fill("Presidio PII");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -392,7 +400,7 @@ test("a moderation guardrail saves its alias, categories, score and scope", asyn
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("moderation");
   await form.getByLabel("Name", { exact: true }).fill("Moderation");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -407,6 +415,7 @@ test("a moderation guardrail saves its alias, categories, score and scope", asyn
     .fill("Violence, self-harm/intent");
   await service.getByLabel("Block at score (0 = provider flags)").fill("0.4");
   // An external check limited to some aliases keeps that scope.
+  await openFold(form, "Model scope and simulator");
   await form.getByLabel("chat-default", { exact: true }).check();
   await form.getByRole("button", { name: "Save guardrail" }).click();
   await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
@@ -427,7 +436,7 @@ test("a moderation guardrail checks answers with its own refusal", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("moderation-out");
   await form.getByLabel("Name", { exact: true }).fill("Answer moderation");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -491,7 +500,7 @@ test("the streaming summary says native Responses streams are masked in place", 
     },
   });
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByRole("checkbox", { name: "Answer (output)" }).check();
   await expect(form).toContainText(
     "Native Responses streams are masked in place (guardrail_stream_responses_mask).",
@@ -519,7 +528,7 @@ test("an output guardrail shows and saves its streamed-answer setting", async ({
     },
   });
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("stream-pii");
   await form.getByLabel("Name", { exact: true }).fill("Stream PII");
   // The setting belongs to the output stage only.
@@ -574,7 +583,7 @@ test("the streamed-answer note says when inspection is off", async ({
     },
   });
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByRole("checkbox", { name: "Answer (output)" }).check();
   await expect(form).toContainText("Streaming inspection is off");
 });
@@ -584,7 +593,7 @@ test("a Bedrock guardrail saves connection, id and version", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("bedrock");
   await form.getByLabel("Name", { exact: true }).fill("Bedrock");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -619,7 +628,7 @@ test("a generic guardrail API saves endpoint, key variable and params", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("generic");
   await form.getByLabel("Name", { exact: true }).fill("Generic");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -653,7 +662,7 @@ test("a generic guardrail API applies redactions with its own timeout", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("tickets");
   await form.getByLabel("Name", { exact: true }).fill("Tickets");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -695,7 +704,7 @@ test("a Lakera Guard guardrail saves key variable and project", async ({
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("lakera");
   await form.getByLabel("Name", { exact: true }).fill("Lakera");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -725,7 +734,7 @@ test("an extension guardrail names its plugin and sends no endpoint, key or time
 }) => {
   const calls = await mock(page, { extensionGuardrails: true });
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("plugin");
   await form.getByLabel("Name", { exact: true }).fill("Plugin");
   await form.getByLabel("Check with an external service (blocks)").check();
@@ -752,7 +761,7 @@ test("without extension_guardrails the service list has no extension plugin", as
 }) => {
   await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("Check with an external service (blocks)").check();
   await expect(
     form.getByRole("option", { name: "Extension plugin" }),
@@ -765,7 +774,7 @@ test("viewer reads guardrails without actions", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Create guardrail" }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Manage / })).toHaveCount(0);
 });
 
 test("editor fits at mobile width", async ({ page }) => {
@@ -775,13 +784,14 @@ test("editor fits at mobile width", async ({ page }) => {
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   const name = await form.getByLabel("Name", { exact: true }).boundingBox();
+  await form.getByText("Model scope and simulator", { exact: true }).click();
   const sample = await form.getByLabel(/Simulator sample/).boundingBox();
   expect(Math.abs(name.x - sample.x)).toBeLessThanOrEqual(1);
-  await page
-    .getByLabel("Guardrail form", { exact: true })
-    .screenshot({ path: "test-results/screenshots/guardrails-390.png" });
+  await formDialog(page, /^(New guardrail|Edit .+)$/).screenshot({
+    path: "test-results/screenshots/guardrails-390.png",
+  });
 });
 
 test("F03 guardrail names use runes and score controls allow continuous values", async ({
@@ -789,7 +799,7 @@ test("F03 guardrail names use runes and score controls allow continuous values",
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("rune-policy");
   const name = "😀".repeat(80);
   await form.getByLabel("Name", { exact: true }).fill(name);
@@ -831,25 +841,24 @@ test("F04 late guardrail simulation cannot restore a departed authority draft", 
     });
   });
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  let form = page.getByLabel("Guardrail form", { exact: true });
+  let form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("held");
   await form.getByLabel("Name", { exact: true }).fill("Held");
+  await form.getByText("Model scope and simulator", { exact: true }).click();
   await form.getByLabel(/Simulator sample/).fill("private synthetic sample");
   await form.getByRole("button", { name: "Simulate", exact: true }).click();
   await expect.poll(() => arrived).toBe(true);
-  await page
-    .locator(".sidebar nav")
-    .getByRole("button", { name: "Settings & sources", exact: true })
-    .click();
-  await expect(page.getByLabel("Guardrail form", { exact: true })).toHaveCount(
-    0,
-  );
+  // A direct link can leave the page while its navigation is inert.
+  await page.evaluate(() => {
+    location.hash = "#/configuration";
+  });
+  await expect(formDialog(page, /^(New guardrail|Edit .+)$/)).toHaveCount(0);
   await page
     .locator(".sidebar nav")
     .getByRole("button", { name: "Guardrails", exact: true })
     .click();
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  form = page.getByLabel("Guardrail form", { exact: true });
+  form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await expect(form.getByLabel("ID", { exact: true })).toHaveValue("");
   const response = page.waitForResponse((r) =>
     r.url().endsWith("/guardrails/simulate"),
@@ -869,7 +878,7 @@ for (const width of [1440, 390])
   }) => {
     const calls = await mock(page, { width, requestGuardrails: true });
     await page.getByRole("button", { name: "Create guardrail" }).click();
-    const form = page.getByLabel("Guardrail form", { exact: true });
+    const form = formDialog(page, /^(New guardrail|Edit .+)$/);
     await form.getByLabel("ID", { exact: true }).fill("pii-opt");
     await form.getByLabel("Name", { exact: true }).fill("PII opt-in");
     await form.getByLabel(/Off by default/).check();
@@ -891,6 +900,6 @@ test("without request_guardrails the editor has no selectable teams", async ({
 }) => {
   await mock(page);
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await expect(form.getByLabel(/Selectable by teams/)).toHaveCount(0);
 });

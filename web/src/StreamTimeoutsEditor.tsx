@@ -1,3 +1,4 @@
+import { Modal } from "./Modal";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { matchingParameterCatalog } from "./parameterCatalog.ts";
 import { managedRange, validManagedDuration } from "./managedPolicy.ts";
@@ -191,13 +192,13 @@ export function StreamTimeoutsEditor({
     <InsightPanel
       title="Stream timeouts"
       description="The clocks every streamed answer runs under. A change applies to streams that start after it; streams already open keep the clocks they started with. Models can override each clock in the model catalog."
-      action="Reload stream timeouts"
+      action={draft ? undefined : "Reload stream timeouts"}
       loading={busy}
       onRefresh={() => setReload((v) => v + 1)}
     >
       <div className="resiliency-policy">
         {!catalogValid && <p role="alert">Policy metadata unavailable</p>}
-        {error && <p role="alert">{error}</p>}
+        {!draft && error && <p role="alert">{error}</p>}
         {data && (
           <p className="feature-help">
             {clocks
@@ -246,48 +247,67 @@ export function StreamTimeoutsEditor({
           </div>
         )}
         {draft && (
-          <form
-            className="resiliency-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(false);
-            }}
+          <Modal
+            title="Edit stream timeouts"
+            onClose={() => setDraft(null)}
+            busy={busy}
           >
-            {clocks.map(([clock, label, range]) => (
-              <label key={clock}>
-                {label}
-                <input
-                  aria-label={label}
-                  maxLength={16}
-                  placeholder={`${data?.effective[clock] ?? ""} (${range})`}
+            {error && <p role="alert">{error}</p>}
+            <form
+              className="resiliency-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save(false);
+              }}
+            >
+              {clocks.map(([clock, label, range]) => (
+                <label key={clock}>
+                  {label}
+                  <input
+                    aria-label={label}
+                    maxLength={16}
+                    placeholder={`${data?.effective[clock] ?? ""} (${range})`}
+                    disabled={busy}
+                    value={draft[clock] ?? ""}
+                    onChange={(e) =>
+                      setDraft({ ...draft, [clock]: e.target.value })
+                    }
+                  />
+                </label>
+              ))}
+              <p className="feature-help">
+                Empty inherits the YAML value; set at least one clock to save.
+                To inherit every clock, cancel and revert to YAML. This draft
+                keeps configuration version {draft.version}; reload does not
+                silently advance it.
+              </p>
+              <div className="resiliency-actions">
+                <button
+                  type="submit"
+                  className="identity-button"
                   disabled={busy}
-                  value={draft[clock] ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, [clock]: e.target.value })
-                  }
-                />
-              </label>
-            ))}
-            <p className="feature-help">
-              Empty inherits the YAML value; set at least one clock to save. To
-              inherit every clock, cancel and revert to YAML. This draft keeps
-              configuration version {draft.version}; reload does not silently
-              advance it.
-            </p>
-            <div className="resiliency-actions">
-              <button type="submit" className="identity-button" disabled={busy}>
-                Save stream timeouts
-              </button>
-              <button
-                type="button"
-                className="identity-button"
-                disabled={busy}
-                onClick={() => setDraft(null)}
-              >
-                Cancel stream timeouts
-              </button>
-            </div>
-          </form>
+                >
+                  Save stream timeouts
+                </button>
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={busy}
+                  onClick={() => setDraft(null)}
+                >
+                  Cancel stream timeouts
+                </button>
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={busy}
+                  onClick={() => setReload((v) => v + 1)}
+                >
+                  Reload stream timeouts
+                </button>
+              </div>
+            </form>
+          </Modal>
         )}
       </div>
     </InsightPanel>

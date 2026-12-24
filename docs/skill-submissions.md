@@ -12,7 +12,7 @@ Team members can propose skills for the [skill registry](skill-registry.md) with
 | --- | --- |
 | What it does | Opens submissions, the review queue and a passing scan as a condition of every publication |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | members submit and global admins review as described below; the scan also gates [other publication paths](#effect-on-other-publication-paths) |
 | When off | the submission routes answer `404 feature_disabled`, and publication does not require the scan |
 | Requires | `skill_registry` and `skill_management` |

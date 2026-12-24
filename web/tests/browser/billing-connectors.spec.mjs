@@ -1,3 +1,4 @@
+import { openFold } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
 import { setupQuotas } from "./quota-fixture.mjs";
 
@@ -128,6 +129,7 @@ async function setup(page, { role = "admin" } = {}) {
   await page
     .getByRole("tab", { name: "Finance & reconciliation", exact: true })
     .click();
+  await openFold(page, "Provider cost connectors");
   await expect(
     page.getByRole("heading", { name: "Provider cost connectors" }),
   ).toBeVisible();

@@ -1,10 +1,10 @@
 # Valuation: the cost of each call
 
-Each recorded request gets an estimated cost in dollars, calculated with the price at that moment and the tokens the provider reported. The price is frozen in the event: if the price changes tomorrow, today's cost does not change.
+The gateway records a USD cost for inference using the price and usage evidence available for the request. It freezes the rate with the event. A valuation that needs a fallback is marked estimated and carries the supporting evidence.
 
 - The result appears in **Analytics → Estimated cost**, by model, team and provider, over time.
 - The price comes from the manual price book first, then from automatic pricing.
-- The total sums only `known` events; it is an estimate, not an invoice.
+- The total includes exact and estimated amounts. Coverage shows the estimated share of spend.
 
 ## How to turn it on
 
@@ -25,10 +25,10 @@ A flag whose dependency is off makes the configuration invalid; the gateway refu
 | --- | --- |
 | What it does | Estimates the text-token cost of each recorded request, with an immutable rate snapshot and an explicit, persisted coverage state |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted without a database (compiled default); `true` when omitted and a PostgreSQL database is configured, its data-integrity value; the shipped `config/gateway.yaml` sets `true` |
-| When on | Each usage event gets a valuation (`known`, `partial`, `unknown`); **Analytics → Estimated cost** and `GET /api/v1/admin/valuation` show it; with automatic pricing, a background process keeps the sources of active targets warm |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Each usage event gets a valuation (`known` or `estimated` for inference); **Analytics → Estimated cost** and `GET /api/v1/admin/valuation` show it; with automatic pricing, a background process keeps the sources of active targets warm |
 | When off | New events are not valued and the panel is hidden; `GET /api/v1/admin/valuation` answers `404 feature_disabled` ("Usage valuation is disabled"); what was already recorded stays |
-| Requires | [`usage_analytics`](/docs/features/analytics-experience/#usage_analytics-flag) (otherwise `usage_valuation requires usage_analytics`); a price from the [manual price book](/docs/features/pricing/) or [automatic pricing](/docs/features/automatic-pricing/#automatic_price_catalog-flag) |
+| Requires | [`usage_analytics`](/docs/features/analytics-experience/#usage_analytics-flag) (otherwise `usage_valuation requires usage_analytics`) |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/usage_valuation` when `feature_management` is on |
 
 :::caution[Data integrity]
@@ -47,7 +47,7 @@ features:
 | --- | --- |
 | What it does | Applies provider discounts and margins (a percentage, or a fixed fee per request) to valued usage, captured in each event's rate snapshot |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The [`cost_adjustments` block](#discounts-and-margins) goes into each new event's frozen price (discount first, then margin); `GET /api/v1/admin/pricing` also returns the adjustments; past events are not rewritten |
 | When off | Valuations use the unadjusted price; `GET`, `PUT` and `DELETE /api/v1/admin/cost-adjustments` answer `404 feature_disabled` ("Cost adjustments are disabled") |
 | Requires | `usage_valuation` when the block has an entry (otherwise `cost_adjustments requires usage_valuation`); console and API changes need `prices:manage` and PostgreSQL |
@@ -66,12 +66,14 @@ Each event has a state:
 | State | Meaning | Counts in the total? |
 | --- | --- | --- |
 | `known` | The provider reported both token counters, a usable price exists and the call type is supported | Yes |
-| `partial` | Only one counter came; that component appears, but the event total is `null` | No |
-| `unknown` | The price is missing or the call has something the gateway cannot price safely | No |
+| `estimated` | One or more rate or usage fields use the [conservative pricing ladder](/docs/features/automatic-pricing/#price-and-token-estimates). The reason names the fallback and `basis` records the evidence. | Yes |
+| `partial` or `unknown` | Historical or unresolved records without a complete valuation | No |
 | `unvalued` | Event recorded before the flag was turned on | No |
 | `covered` | A person's own provider plan paid for the request ([subscription passthrough](/docs/features/subscription-passthrough/)): tokens are recorded and there is no amount | No |
 
-**The total sums only `known` events.** With no known event, the total is `null`, never zero. A zero cost only appears when the counters and the rate prove zero. The coverage (how many events in each state) comes along, so you know how much of the traffic the number represents.
+**The total sums exact and estimated events.** The API retains the field name `known_amount_usd`. Use `coverage.estimated`, `estimated_amount_usd` and `estimated_share` to read the count, dollars and fraction of spend estimated. Analytics queries and summary CSV exports also include estimated spend and its share. Coverage keeps historical rows without an amount visible.
+
+The valuation API returns `"0"` in `known_amount_usd` when no events match the period and filters. If events match and none have a USD valuation, the field is `null`. Home shows US$0.00 for empty periods and leaves unit cost undefined without requests.
 
 ### Requests covered by a subscription
 
@@ -94,7 +96,7 @@ A `covered` event has the reason `covered_by_subscription`. It is neither a know
 | Rerank | Not valued yet |
 | MCP tool calls and listings | Not valued: they call no model provider, so their request log rows have no valuation (`not_valued` in reports), zero model tokens and no provider |
 
-**Streams** are valued from the counters the provider reports at the end, only when the [stream usage](/docs/features/stream-usage/) observer proves a complete answer: every event must fit the supported profile, with a matching model, complete usage and usable prices for the categories reported. A stream cut before its end has no counters and stays `unknown`. A Chat Completions stream whose client did not ask for the usage has no counters either, unless its alias sets [`stream_usage: inject`](/docs/features/stream-usage/#ask-for-the-usage-on-the-clients-behalf).
+**Streams** are valued from the counters the provider reports at the end, only when the [stream usage](/docs/features/stream-usage/) observer proves a complete answer: every event must fit the supported profile, with a matching model, complete usage and usable prices for the categories reported. A stream without final counters uses the available output-size evidence and the request limit. A Chat Completions stream whose client did not ask for the usage has no counters either, unless its alias sets [`stream_usage: inject`](/docs/features/stream-usage/#ask-for-the-usage-on-the-clients-behalf).
 
 A Responses answer can echo the request's `tools` and `reasoning` settings in the answer or stream events; with function tools only, that echo is configuration, not a billed category, and the model nested under `response` is checked against the rate like any other.
 
@@ -136,9 +138,9 @@ It applies to every provider of protocol `anthropic`: the price you approve for 
 
 ### Long context, tiers, translations and tools
 
-**Long context:** when the source publishes a higher tier (the cost map's `*_above_<N>k_tokens` prices, models.dev's `context_over_<N>k`), a request whose input (cache included) exceeds the threshold is valued entirely at the tier.
+**Long context:** when the source publishes a higher tier (the cost map's `*_above_<N>k_tokens` prices, models.dev's `context_over_<N>k`), a request whose input (cache included) exceeds the threshold uses the tier for all input and output tokens, including when the provider reports only token totals. At the threshold the standard context price applies. A missing long-context rate uses the model's corresponding base rate.
 
-**Service tiers:** the tier the provider reports in the answer (`service_tier` of a Chat Completions answer or chunk, the terminal Responses object) selects the price: `default` or `auto` the standard rate, `priority` or `flex` that tier's published price; the frozen rate then holds the tier's prices and source. A tier no source prices stays `unknown` (`service_tier_unpriced`), a non-standard tier asked for and not reported too (`service_tier_unreported`). Gemini names its tier inside `usageMetadata` (`serviceTier`, `trafficType`); see [Gemini tiers, media and totals](#gemini-tiers-media-and-totals). See [service-tier pricing](/docs/features/service-tier-pricing/).
+**Service tiers:** the tier the provider reports in the answer (`service_tier` of a Chat Completions answer or chunk, the terminal Responses object) selects the price: `default` or `auto` the standard rate, `priority` or `flex` that tier's published price; the frozen rate then holds the tier's prices and source. A missing tier price uses the model's corresponding standard rate. If the provider omits a requested nonstandard tier, the requested tier supplies fallback evidence. Gemini names its tier inside `usageMetadata` (`serviceTier`, `trafficType`); see [Gemini tiers, media and totals](#gemini-tiers-media-and-totals). See [service-tier pricing](/docs/features/service-tier-pricing/).
 
 **Translated answers** (Bedrock, Anthropic, Gemini, Cohere or a Responses-API target behind another route) are valued from the provider's own usage, which the adapter reads and proves before translating, with the provider's billed model checked against the priced one.
 
@@ -167,25 +169,14 @@ The request log row lists each part in `tool_model_parts`, and the valuation in 
 
 Only images the gateway can inspect count (bytes that match their type, https URLs in image fields), and the source must not publish an image price of its own.
 
-### What stays unknown
+### When valuation uses a fallback
 
-These stay `unknown`, with the reason:
+Missing rates, unpublished tiers, unpriced modalities and invalid or incomplete counters use the [conservative pricing ladder](/docs/features/automatic-pricing/#price-and-token-estimates). A positive USD estimate is separate from the provider's original counters. A proven pre-work refusal or cache hit can have an exact zero. When an inference attempt may have done work and an earlier send is recorded, the attempt's cost contributes to the request valuation.
 
-- prices the source does not publish, and tiers it cannot resolve:
-  - prompt-cache reads or writes when the price source publishes no cache price for them (`cache_price_unavailable`);
-  - audio, which has its own price;
-  - a service tier no source prices (`service_tier_unpriced`), a tier that is not a name (`billing_tier_unresolved`), two tiers in one stream (`service_tier_conflict`) and Messages or Bedrock tiers other than standard;
-  - Gemini media tokens without a published per-token price (`media_token_unpriced`) or that the usage does not count (`media_usage_unreported`);
-  - image input where the provider does not bill it as input tokens or the source prices images apart (`image_price_unresolved`);
-  - reasoning too, unless the provider proves it is part of the output (`completion_tokens_details.reasoning_tokens` within `completion_tokens` and `total_tokens` equal to input plus output), in which case it is valued as output;
-- hosted tools (web search, code execution, server tools other than the [tools that name a model](#tools-that-name-a-model)), detected from the declared tools, the hosted-tool counters and any hosted call or server tool result in the answer, a Responses stored prompt (`prompt`, which may carry hosted tools), conversation context and error responses;
-- answers the gateway translates from another provider's format whose own usage the adapter could not prove (`provider_usage_unproven`), or whose billed model differs from the priced one (`response_model_mismatch`);
-- a long-context tier the price source publishes in a shape the gateway cannot read, or more than one tier for the same model (`tiered_rate_unresolved`); the cost map's one-hour cache write price (`cache_creation_input_token_cost_above_1hr`) is a cache price, not a tier;
-- **more than one attempt** sent to the provider (`multiple_upstream_attempts`): the last response does not state the cost of the earlier ones. With `attempt_charge_lines` each send is valued on its own instead; see [charge lines per provider send](#charge-lines-per-provider-send);
-- **model swapped** in the response (`response_model_mismatch`): the requested model's price is not applied to another. A dated snapshot of the requested model (OpenAI answers `gpt-4o-mini` as `gpt-4o-mini-2024-07-18`, Anthropic `claude-haiku-4-5` as `claude-haiku-4-5-20251001`) is valued at the snapshot's own published price when the source lists it, never at the alias's; another suffix, or a snapshot the source does not price, stays unknown;
-- prompt cache without explicit counters (`cache_usage_unreported`), when the source publishes a cache price. A cache-write price published as zero needs no write counter: it means the provider bills no separate write (both catalogs list one for every Z.ai GLM model, whose answers report only cached reads). Gemini omits zero-valued counters, so a Gemini usage that counts the prompt reports a cache read of zero by leaving `cachedContentTokenCount` out.
+The background worker backfills retained rows in small, resumable batches. It uses retained provider counters, captured rates or the current [published-price rules](/docs/features/automatic-pricing/#price-and-token-estimates). A linked reservation can supply the amount for recovery when the request and response text are no longer available. The worker records the original valuation and an audit entry per organization and updates analytics copies. A row with no usable price or measurement evidence stays pending for a later pass. The worker skips ordinary usage with a response model mismatch, partial usage or unpriced cache or media counters.
 
-There is no token estimate with a local tokenizer: the number comes from the provider.
+A protected request priced while waiting for an approved rate carries the `awaiting_approval` basis. The worker revalues it when a matching approved rate and retained counters are available. An ended monetary reservation without usable billing measurements settles at the larger of the held amount and the captured-rate estimate. Provider-reported measurements retain their own proof.
+
 
 ### Savings of a cache hit
 
@@ -359,7 +350,7 @@ Lines add to spend: every report that sums valuations (cost estimates, attributi
 | --- | --- |
 | What it does | Records one charge line per provider send of a retried or fallen-back request, each with its target, outcome and valuation; the request is valued as the sum of its lines instead of `unknown` as a whole |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Lines are written in the same transaction as the usage event and returned as `charge_lines` by `GET /api/v1/admin/valuation` and the request's valuation; reports that sum valuations include them |
 | When off | A request with more than one send is `unknown` (`multiple_upstream_attempts`); no line is recorded or returned, and stored lines are hidden |
 | Requires | `usage_valuation` (otherwise `edition flag attempt_charge_lines requires usage_valuation`) |
@@ -418,7 +409,7 @@ With the flag off, the reports, exports and the copy carry no budget side, and t
 | --- | --- |
 | What it does | Shows the budget charge (settled at the approved rate, or reconciled to the invoice) beside the valuation estimate, with a per-window consistency check that names the cause of each difference |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Cost estimates, attribution groups, the customer portal and the analytics store copy add the budget side; `GET /api/v1/admin/valuation/consistency` answers |
 | When off | Reports, exports and the copy carry no budget side; `GET /api/v1/admin/valuation/consistency` answers `404 feature_disabled` ("Budget charge reports are disabled") |
 | Requires | `usage_valuation` and [`budget_limits`](/docs/features/budgets-and-tpm/#budget_limits-flag) (otherwise `edition flag budget_charge_reports requires ...`); [single charge](/docs/features/durable-usage/#single-charge) to link events to reservations |
@@ -455,14 +446,66 @@ A key that is neither `global` nor a configured provider, or a value outside its
 
 ## What the frozen price stores
 
-Connection (as a hash of protocol, URL and version), provider, exact model ID, currency, unit, rates, source and date. It does not store secrets, private URLs, prompts or responses. Changing the configuration or the price later does not recalculate old events.
+Connection (as a hash of protocol, URL and version), provider, exact model ID, currency, unit, rates, source and date. It does not store secrets, private URLs, prompts or responses. Configuration and price changes leave recorded amounts frozen. To fill a missing estimate explicitly, use [Recalculate costs](#recalculate-costs).
+
+## Recalculate costs
+
+1. Turn on `usage_revaluation` in **Settings & sources**. In **Usage → Cost estimates**, open **Recalculate costs**.
+2. Use the displayed time range or pick a shorter one. Optionally enter the exact provider connection ID or gateway model alias. **Preview** shows the number of valuations that can be added or updated, their exact USD subtotal and the candidates that still cannot be priced.
+3. Review the subtotal and confirm **Apply**. The panel reloads. If the preview is stale, run **Preview** again.
+
+The range is inclusive at `from` and exclusive at `to`, up to 90 days. Narrow the range or filters if more than 500 candidates match. Global administrators can select all teams or one team. Team and organization administrators act on one team they administer, defaulting to their first authorized team. Team reads follow the recorded organization when a team moves. When feature plans apply, the team must have the operation in its plan.
+
+The operation considers successful text chat, Responses, Messages and embedding events that were unvalued or marked `unknown` with `rate_unavailable` or `response_model_mismatch`. It can also upgrade request-time or backfilled estimates to known costs. Recalculation requires recorded proof of the answering model, its provider connection and the required usage categories. A linked quota measurement can supply proof on older events that recorded one provider send. Older events that kept only aggregate token counts stay unpriced.
+
+An exact dated snapshot needs its own rate. Cache hits, unproven usage, multi-send events and events with missing billing categories stay as recorded. The operation also leaves `known`, `partial` and `covered` events as recorded. While the revaluation flag is on, eligible new requests can keep proof for a later recalculation. There are no provider calls in a recalculation.
+
+A historical manual price takes priority when the saved override in force at the event time contains an effective entry for the exact target. Its provenance records `manual_history` and the price book version. YAML reloads have no saved revision to consult. If no historical entry applies, the gateway uses the current manual book (`manual_current`) and then its current cached automatic prices (`automatic_current`), using the same resolver and current adjustments as request-time valuation. If the selected rate cannot price every measured category, the event stays unknown.
+
+Each result keeps the consulted rate snapshot and a `revaluation` record with `revalued_at`, `revalued_by`, source and the original state and reason. The request's original measurement, fingerprint, spans and charge lines stay frozen. Usage totals include the new estimate. Budget and quota settlement belongs to the original request, so recalculation leaves reservations, charges and counters unchanged.
+
+### Recalculation API
+
+POST the same JSON scope to `/api/v1/admin/valuation/revalue/preview` and then to `/api/v1/admin/valuation/revalue`, adding the preview's `fingerprint` to the apply body. Console sessions send the CSRF token on both requests.
+
+```json
+{
+  "from": "2026-12-01T00:00:00Z",
+  "to": "2026-12-02T00:00:00Z",
+  "provider": "my-provider",
+  "model": "chat"
+}
+```
+
+The signed fingerprint binds the caller, team scope, configuration version, candidate proofs and exact valuations. Apply recomputes the plan and returns `409 stale_preview` if it changed. Invalid scope returns `422 invalid_scope`; insufficient permission returns `403`; a disabled flag returns `404 feature_disabled`.
+
+Both responses include `count`, `total_usd` (a decimal string, or `null` for an empty plan), and `skipped` (candidates still missing proof or a usable price). Apply reports `added` for new valuations and `changed` for updated valuations. It writes in batches of up to 50 with a 500 ms lock timeout, commits atomically and creates one `valuation.revalue` audit record with the scope, counts, actor and request ID. An empty apply writes nothing.
+
+### `usage_revaluation` flag
+
+| Field | Value |
+| --- | --- |
+| What it does | Lets authorized administrators preview and recalculate missing historical usage estimates |
+| Edition | [Community](/docs/operate/editions/) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | **Usage → Cost estimates → Recalculate costs** and the preview and apply API routes are available |
+| When off | The action is hidden and its routes return `404 feature_disabled`. Previously recalculated estimates remain visible |
+| Requires | `usage_valuation` and the `valuation:revalue` permission. Scoped callers also need the tenant right when feature plans apply |
+| Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/usage_revaluation` when `feature_management` is on |
+
+```yaml
+features:
+  usage_valuation: true
+  usage_revaluation: true
+```
 
 ## Pricing coverage
 
-The state above says whether a cost is known. **Pricing coverage** (`pricing_coverage`, an operator flag, off by default; requires `usage_valuation`) says, for every answered model call, why it is or is not, in five statuses a dashboard can alert on:
+The state above says whether a cost is known. **Pricing coverage** (`pricing_coverage`, an operator flag, off by default; requires `usage_valuation`) says, for every answered model call, how the gateway valued it, with statuses a dashboard can alert on:
 
 | Status | When | Valuation states and reasons |
 | --- | --- | --- |
+| `estimated` | A USD valuation with recorded fallback evidence |
 | `complete` | The cost is known, a valid zero included (an exact-cache hit) | `known` |
 | `partial` | The final usage did not arrive whole, or a cached-token category has no published price | `partial`; `unknown` with `partial_counters`, `usage_unreported`, `cache_usage_unreported`, `cache_price_unavailable`, `image_output_split_unreported` or `service_tier_unreported` |
 | `inconsistent` | The reported counters are negative or do not add up (cached tokens above the input) | `unknown` with `invalid_counters`; on the metric, also a known amount that does not equal its parts |
@@ -489,7 +532,7 @@ Turning it on counts calls from then on; the analytics dimension reads every sto
 | --- | --- |
 | What it does | Counts every answered model call by whether its cost could be computed: `complete`, `partial`, `inconsistent` or `unavailable` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `gateway_pricing_coverage_total{provider,model,status}` grows on `/metrics` and the OTLP push; `/analytics/query` accepts `pricing_status`; **Usage → Cost estimates** shows **Pricing coverage**; the reported cost never changes |
 | When off | The series stops growing and `pricing_status` is refused with `feature_disabled` |
 | Requires | `usage_valuation` (otherwise `edition flag pricing_coverage requires usage_valuation`) |
@@ -534,7 +577,7 @@ features:
 | --- | --- |
 | What it does | Adds the cost of one request (median, p95, p99, largest, mean) and the most expensive requests of the selection, with a link to their traces |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/valuation` returns `per_request` and `most_expensive` and accepts `top_requests` (1 to 50, default 10; otherwise `400 invalid_top_requests`); `/analytics/query` gains `p50_cost_usd`, `p95_cost_usd`, `p99_cost_usd`, `max_cost_usd` and `avg_cost_usd` by any dimension; the console shows **Cost per request** and **Most expensive requests** |
 | When off | The report has neither aggregate and `top_requests` is not read |
 | Requires | `usage_valuation` (otherwise `edition flag cost_request_insights requires usage_valuation`) |

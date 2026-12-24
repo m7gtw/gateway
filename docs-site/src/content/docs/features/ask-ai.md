@@ -20,7 +20,7 @@ Flags: `ask_ai` (off in the shipped configuration) and `usage_analytics` (on). P
 | --- | --- |
 | What it does | Lets console users ask questions in plain language about the gateway's usage, answered from the console's own read endpoints |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The m7 ai launcher appears in the console and `POST /api/v1/admin/ask` answers; each model call goes through the gateway as a recorded, billed request ([limits and cost](#limits-and-cost)) |
 | When off | `POST /api/v1/admin/ask` answers `404 feature_disabled` |
 | Requires | `usage_analytics`; the `analytics:read` permission; operator control |
@@ -355,7 +355,7 @@ Or Settings & sources → Features in the console, or the features API. `ask_ai_
 | --- | --- |
 | What it does | Lets m7 ai propose key, team, budget and membership changes that run only after the user confirms them |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The `propose_*` tools are offered to the model when their own flags are on and the role may make the change; proposals are stored in PostgreSQL |
 | When off | No `propose_*` tool is offered; confirming an earlier proposal answers `404 feature_disabled` |
 | Requires | `ask_ai` and `usage_analytics`; PostgreSQL for any proposal; operator control; adds no permission |

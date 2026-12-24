@@ -1,7 +1,10 @@
+import { Modal } from "./Modal";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Share2, X } from "lucide-react";
 import { api, can, time, type Config, type Team } from "./api";
-import { Empty } from "./components";
+import { DataResourceList } from "./DataResourceList";
 import "./mcpServers.css";
 import "./vectorStores.css";
 
@@ -79,97 +82,94 @@ export function VectorStoresPage({
   } | null>(null);
   const [open, setOpen] = useState<{ store: Store; docs: Doc[] } | null>(null);
   const request = useRef(0);
+  const sessionRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    sessionRequest.current = controller;
+    return () => controller.abort();
+  }, []);
+  const documentPanel = useRef<HTMLDivElement>(null);
+  const openID = open?.store.id;
+  useEffect(() => {
+    if (openID) documentPanel.current?.focus();
+  }, [openID]);
   const embeddingModels = config.models.filter(
     (m) => !m.disabled && m.capabilities?.includes("embeddings"),
   );
   async function load() {
+    const signal = sessionRequest.current?.signal;
+    if (!signal || signal.aborted) return;
     const id = ++request.current;
     try {
       const [v, t] = await Promise.all([
-        api<{ stores: Store[]; vector_stores: Limits }>("/vector-stores"),
-        api<{ data: Team[] }>("/teams"),
+        api<{ stores: Store[]; vector_stores: Limits }>("/vector-stores", {
+          signal,
+        }),
+        api<{ data: Team[] }>("/teams", { signal }),
       ]);
-      if (id !== request.current) return;
+      if (signal.aborted || id !== request.current) return;
       setItems(v.stores);
       setLimits(v.vector_stores);
       setTeams(t.data);
     } catch (e) {
-      if (id === request.current) setMessage((e as Error).message);
+      if (!signal.aborted && id === request.current)
+        setMessage((e as Error).message);
     }
   }
   useEffect(() => {
     void load();
   }, [config.version]);
   async function run<T>(action: () => Promise<T>, done: (r: T) => string) {
+    const signal = sessionRequest.current?.signal;
+    if (!canManage || !signal || signal.aborted) return;
     setBusy(true);
     setMessage("");
     try {
       const result = await action();
+      if (signal.aborted) return;
       setMessage(done(result), true);
       await load();
       return result;
     } catch (e) {
-      setMessage((e as Error).message);
+      if (!signal.aborted) setMessage((e as Error).message);
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   const send = (path: string, method: string, body?: unknown) =>
     api(
       path,
-      { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+      {
+        method,
+        signal: sessionRequest.current?.signal,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
       csrf,
     );
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name || id;
   async function showDocs(store: Store) {
+    const signal = sessionRequest.current?.signal;
+    if (!signal || signal.aborted) return;
     try {
       const r = await api<{ data: Doc[] }>(
         `/vector-stores/${encodeURIComponent(store.id)}/documents`,
+        { signal },
       );
-      setOpen({ store, docs: r.data });
+      if (!signal.aborted) setOpen({ store, docs: r.data });
     } catch (e) {
-      setMessage((e as Error).message);
+      if (!signal.aborted) setMessage((e as Error).message);
     }
   }
   return (
     <div className="mcp-servers-page vector-stores-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">DEVELOPER / RETRIEVAL</div>
-          <h1>Vector stores</h1>
-          <p>
-            Each store belongs to one team. Other teams search it only when
-            shared, and never write to it. Documents are added and searched with
-            a key of the owning team through <code>/v1/vector_stores</code>;
-            their embeddings are charged to that key.
-          </p>
-        </div>
-        <span className="count-pill">
-          {items.length} store{items.length === 1 ? "" : "s"}
-        </span>
-      </div>
-      {message.text && (
-        <div
-          className={message.ok ? "success-banner" : "identity-message"}
-          role="status"
-        >
-          {message.text}
-        </div>
-      )}
-      {limits && (
-        <p className="mcp-review-hint">
-          Limits per store: {limits.max_documents} documents,{" "}
-          {size(limits.max_bytes)}, {limits.max_chunks} chunks; up to{" "}
-          {limits.max_stores_per_team} stores per team. Chunks of{" "}
-          {limits.chunk_chars} characters with {limits.chunk_overlap} overlap.{" "}
-          {limits.ocr_model
-            ? `PDF and image files are read with ${limits.ocr_model}.`
-            : "PDF and image files are refused (no ocr_model)."}{" "}
-          Boot settings (vector_stores in the YAML): a change needs a restart.
-        </p>
-      )}
-      {canManage && !draft && (
-        <div className="identity-actions">
+        <PageTitle title="Vector stores">
+          Each store belongs to one team. Other teams search it only when
+          shared, and never write to it. Documents are added and searched with a
+          key of the owning team through <code>/v1/vector_stores</code>; their
+          embeddings are charged to that key.
+        </PageTitle>
+        {canManage && (
           <button
             className="identity-button primary"
             disabled={!embeddingModels.length}
@@ -180,7 +180,7 @@ export function VectorStoresPage({
             }
             onClick={() =>
               setDraft({
-                team: "",
+                team: teams.length === 1 ? teams[0].id : "",
                 name: "",
                 embedding_model: embeddingModels[0]?.id || "",
               })
@@ -188,97 +188,113 @@ export function VectorStoresPage({
           >
             <Plus size={16} /> New store
           </button>
+        )}
+      </div>
+      {message.text && (
+        <div
+          className={message.ok ? "success-banner" : "identity-message"}
+          role="status"
+        >
+          {message.text}
         </div>
       )}
-      {draft && (
-        <div className="panel identity-form" aria-label="Vector store form">
-          <div className="panel-head">
-            <h3>New vector store</h3>
-            <button
-              className="icon-button"
-              aria-label="Close store form"
-              onClick={() => setDraft(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Owner team
-              <select
-                value={draft.team}
-                onChange={(e) => setDraft({ ...draft, team: e.target.value })}
-              >
-                <option value="">Choose a team</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Embedding model
-              <select
-                value={draft.embedding_model}
-                onChange={(e) =>
-                  setDraft({ ...draft, embedding_model: e.target.value })
+      {canManage && draft && (
+        <Modal
+          title="New vector store"
+          onClose={() => setDraft(null)}
+          busy={busy}
+        >
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <label>
+                Name
+                <input
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                Owner team
+                <select
+                  value={draft.team}
+                  onChange={(e) => setDraft({ ...draft, team: e.target.value })}
+                >
+                  <option value="">Choose a team</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Embedding model{" "}
+                <Help>The embedding model cannot change later.</Help>
+                <select
+                  aria-label="Embedding model"
+                  value={draft.embedding_model}
+                  onChange={(e) =>
+                    setDraft({ ...draft, embedding_model: e.target.value })
+                  }
+                >
+                  {embeddingModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="identity-form-foot">
+              <button
+                className="identity-button primary"
+                disabled={
+                  busy ||
+                  !draft.team ||
+                  !draft.name.trim() ||
+                  !draft.embedding_model
                 }
+                onClick={async () => {
+                  const ok = await run(
+                    () =>
+                      send("/vector-stores", "POST", {
+                        ...draft,
+                        name: draft.name.trim(),
+                      }) as Promise<Store>,
+                    (s) => `${s.name} created (${s.id})`,
+                  );
+                  if (ok !== undefined) setDraft(null);
+                }}
               >
-                {embeddingModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+                Create store
+              </button>
+            </div>
           </div>
-          <div className="identity-form-foot">
-            <span>The embedding model cannot change later</span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !draft.team || !draft.name.trim()}
-              onClick={async () => {
-                const ok = await run(
-                  () =>
-                    send("/vector-stores", "POST", {
-                      ...draft,
-                      name: draft.name.trim(),
-                    }) as Promise<Store>,
-                  (s) => `${s.name} created (${s.id})`,
-                );
-                if (ok !== undefined) setDraft(null);
-              }}
-            >
-              Create store
-            </button>
-          </div>
-        </div>
+        </Modal>
       )}
-      {sharing && (
-        <div className="panel identity-form" aria-label="Sharing">
-          <div className="panel-head">
-            <h3>Share {sharing.store.name}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close sharing"
-              onClick={() => setSharing(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <p className="mcp-review-hint">
-            Checked teams can list and search this store with their keys. Only{" "}
-            {teamName(sharing.store.team)} adds or removes documents.
-          </p>
+      {canManage && sharing && (
+        <Modal
+          title={`Share ${sharing.store.name}`}
+          onClose={() => setSharing(null)}
+          busy={busy}
+          help={
+            <Help>
+              Checked teams can list and search this store with their keys. Only{" "}
+              {teamName(sharing.store.team)} adds or removes documents.
+            </Help>
+          }
+        >
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
+            </p>
+          )}
           <fieldset className="mcp-review-tool">
             <legend>Teams that can search</legend>
             <div className="identity-checks">
@@ -331,10 +347,97 @@ export function VectorStoresPage({
               <Share2 size={15} /> Save sharing
             </button>
           </div>
-        </div>
+        </Modal>
       )}
+      <DataResourceList
+        key={config.admin_user_id || config.admin_role}
+        viewer={config.admin_user_id || config.admin_role}
+        label="Vector store results"
+        items={items}
+        empty="No vector stores yet."
+        name={(v) => v.name}
+        search={(v) => [
+          v.name,
+          teamName(v.team),
+          v.embedding_model,
+          ...v.shared_with.map(teamName),
+        ]}
+        onOpen={(v) => void showDocs(v)}
+        disabled={busy}
+        columns={[
+          { label: "Store", width: "2fr" },
+          { label: "Owner" },
+          { label: "Content" },
+          { label: "Shared with" },
+          { label: "Source" },
+        ]}
+        cells={(v) => [
+          <small>
+            {v.embedding_model}
+            {v.dimensions ? ` · ${v.dimensions} dims` : ""}
+          </small>,
+          <span title={v.team}>{teamName(v.team)}</span>,
+          <span>
+            {v.document_count} doc{v.document_count === 1 ? "" : "s"} ·{" "}
+            {size(v.bytes)}
+            {limits && (
+              <small>
+                {v.chunk_count} of {limits.max_chunks} chunks
+              </small>
+            )}
+          </span>,
+          <span title={v.shared_with.join(", ")}>
+            {v.shared_with.length
+              ? v.shared_with.map(teamName).join(", ")
+              : "Private"}
+          </span>,
+          <span className={v.source === "config" ? "status-off" : "status-on"}>
+            {sourceLabel[v.source]}
+          </span>,
+        ]}
+        menuItems={
+          canManage && items.some((v) => v.source !== "config")
+            ? (v, disabled) =>
+                v.source !== "config" && (
+                  <button
+                    className="identity-link"
+                    disabled={disabled}
+                    aria-label={`Share ${v.name}`}
+                    onClick={() =>
+                      setSharing({ store: v, teams: [...v.shared_with] })
+                    }
+                  >
+                    Share
+                  </button>
+                )
+            : undefined
+        }
+        action={
+          canManage
+            ? {
+                label: "Delete",
+                eligible: (v) => v.source !== "config",
+                describe: (v) => `Delete ${v.name}`,
+                confirm: (stores) =>
+                  stores.length === 1
+                    ? `Delete ${stores[0].name} and its ${stores[0].document_count} document(s)?`
+                    : `Delete ${stores.length} selected stores and all their documents?`,
+                run: (v) =>
+                  send(`/vector-stores/${encodeURIComponent(v.id)}`, "DELETE", {
+                    version: v.version,
+                  }),
+                reload: load,
+              }
+            : undefined
+        }
+      />
       {open && (
-        <div className="panel identity-form" aria-label="Documents">
+        <div
+          className="panel identity-form"
+          aria-label="Documents"
+          ref={documentPanel}
+          tabIndex={-1}
+        >
           <div className="panel-head">
             <h3>Documents in {open.store.name}</h3>
             <button
@@ -393,95 +496,20 @@ export function VectorStoresPage({
           )}
         </div>
       )}
-      {!items.length ? (
-        <Empty label="No vector stores yet" />
-      ) : (
-        <div className="panel identity-list" aria-label="Vector store results">
-          <div className="identity-list-head">
-            <span>STORE</span>
-            <span>OWNER</span>
-            <span>CONTENT</span>
-            <span>SHARED WITH</span>
-            <span></span>
+      {limits && (
+        <details className="feature-group">
+          <summary>Vector store limits</summary>
+          <div className="list-empty">
+            Limits per store: {limits.max_documents} documents,{" "}
+            {size(limits.max_bytes)}, {limits.max_chunks} chunks; up to{" "}
+            {limits.max_stores_per_team} stores per team. Chunks of{" "}
+            {limits.chunk_chars} characters with {limits.chunk_overlap} overlap.{" "}
+            {limits.ocr_model
+              ? `PDF and image files are read with ${limits.ocr_model}.`
+              : "PDF and image files are refused (no ocr_model)."}{" "}
+            Boot settings (vector_stores in the YAML): a change needs a restart.
           </div>
-          {items.map((v) => (
-            <div className="identity-row" key={v.id}>
-              <div>
-                <strong>{v.name}</strong>
-                <small>
-                  {v.id} · {v.embedding_model}
-                  {v.dimensions ? ` · ${v.dimensions} dims` : ""} ·{" "}
-                  {sourceLabel[v.source]}
-                </small>
-              </div>
-              <span>{teamName(v.team)}</span>
-              <span>
-                {v.document_count} doc{v.document_count === 1 ? "" : "s"} ·{" "}
-                {size(v.bytes)}
-                {limits && (
-                  <small>
-                    {v.chunk_count} of {limits.max_chunks} chunks
-                  </small>
-                )}
-              </span>
-              <span className="identity-scopes">
-                {v.shared_with.length
-                  ? v.shared_with.map(teamName).join(", ")
-                  : "Private"}
-              </span>
-              <span>
-                <button
-                  className="identity-link"
-                  aria-label={`Documents of ${v.name}`}
-                  onClick={() => void showDocs(v)}
-                >
-                  Documents
-                </button>
-                {canManage && v.source !== "config" && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    aria-label={`Share ${v.name}`}
-                    onClick={() =>
-                      setSharing({ store: v, teams: [...v.shared_with] })
-                    }
-                  >
-                    Share
-                  </button>
-                )}
-                {canManage && v.source !== "config" && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    aria-label={`Delete ${v.name}`}
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `Delete ${v.name} and its ${v.document_count} document(s)?`,
-                        )
-                      )
-                        return;
-                      void run(
-                        () =>
-                          send(
-                            `/vector-stores/${encodeURIComponent(v.id)}`,
-                            "DELETE",
-                            { version: v.version },
-                          ),
-                        () => `${v.name} deleted`,
-                      );
-                    }}
-                  >
-                    Delete
-                  </button>
-                )}
-                {v.source === "config" && (
-                  <small title="Change it in YAML">read-only</small>
-                )}
-              </span>
-            </div>
-          ))}
-        </div>
+        </details>
       )}
     </div>
   );

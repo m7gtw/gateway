@@ -1,4 +1,9 @@
-import { PlaygroundError, playgroundLimits } from "./playgroundProtocol.ts";
+import {
+  PlaygroundError,
+  playgroundLimits,
+  unsupportedPlaygroundResponse,
+  playgroundStreamTooLarge,
+} from "./playgroundProtocol.ts";
 
 // readSSE reads a bounded server-sent event stream and hands each complete
 // event (its name and data) to onEvent, which returns true once the
@@ -8,6 +13,7 @@ export async function readSSE(
   response: Response,
   signal: AbortSignal,
   onEvent: (name: string, data: string) => boolean,
+  allowCompleteEOF = false,
 ): Promise<void> {
   if (
     !response.body ||
@@ -18,9 +24,7 @@ export async function readSSE(
       .toLowerCase() !== "text/event-stream"
   ) {
     await response.body?.cancel();
-    throw new PlaygroundError(
-      "The provider returned an unsupported response format.",
-    );
+    throw new PlaygroundError(unsupportedPlaygroundResponse);
   }
   signal.throwIfAborted();
   const reader = response.body.getReader();
@@ -98,14 +102,13 @@ export async function readSSE(
         throw new PlaygroundError("The stream timed out. No turn was saved.");
       if (part.done) {
         consume(decoder.decode());
-        if (!done) throw invalid();
+        if (!done && !(allowCompleteEOF && events && !line && !hasData))
+          throw invalid();
         return;
       }
       bytes += part.value.byteLength;
       if (bytes > playgroundLimits.responseBytes)
-        throw new PlaygroundError(
-          "The response exceeded the playground display limit. No turn was saved.",
-        );
+        throw new PlaygroundError(playgroundStreamTooLarge);
       consume(decoder.decode(part.value, { stream: true }));
       if (done) return;
     }

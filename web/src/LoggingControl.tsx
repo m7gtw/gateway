@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -186,7 +187,14 @@ export function LoggingControl({
                 </dd>
               </div>
               <div>
-                <dt>Effective policy</dt>
+                <dt>
+                  Effective policy
+                  <Help>
+                    The Infrastructure logging row is the startup snapshot. This
+                    runtime override is persisted, audited and synchronized
+                    across replicas. YAML remains the baseline.
+                  </Help>
+                </dt>
                 <dd>
                   {data.effective.level} ·{" "}
                   {data.effective.source || "Unavailable"}
@@ -197,11 +205,7 @@ export function LoggingControl({
                 <dd>{data.version}</dd>
               </div>
             </dl>
-            <p className="feature-help">
-              The Infrastructure logging row is the startup snapshot. This
-              runtime override is persisted, audited and synchronized across
-              replicas. YAML remains the baseline.
-            </p>
+
             {!data.applied.level && (
               <p role="status">
                 This process has no available owned logging controller. Changes

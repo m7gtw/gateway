@@ -17,6 +17,8 @@ The gateway is a single Go binary with the console embedded, and it runs the sam
 
 For Kubernetes, see [operations](/docs/operate/operations/) and [high availability](/docs/operate/kubernetes-availability/). To take it to production (several zones, a managed database in HA, Vault, NetworkPolicy, a load balancer with TLS, several regions), follow [run on Kubernetes in production](/docs/operate/kubernetes-production/). For environments without internet access, see the [offline bundle](/docs/operate/offline-bundle/).
 
+The standard profiles enable both community price sources. For disconnected installations, use the offline profile or disable automatic catalogs and their sources in YAML. Set a [price book](/docs/features/pricing/) rate for each target that has no comparable catalog price before serving inference.
+
 ## Delivery contract and operator responsibilities
 
 ### What every channel delivers
@@ -54,6 +56,7 @@ Each delivery channel must be tested using its installed artifacts outside the c
 ## What all modes have in common
 
 - **The configuration file.** `GATEWAY_CONFIG` points to the YAML (`version: 1`, the file version, not the API version). When it is unset, the binary selects its embedded default profile, including the publisher’s pre-build flag defaults, rather than inspecting a source-relative `config/gateway.yaml`. An explicitly selected missing or invalid file is an error and never falls back.
+- **Community console defaults.** The shipped PostgreSQL profile enables the [span store](/docs/features/traces/), [trace explorer](/docs/features/trace-explorer/), and [alert rules and channels](/docs/features/alert-rules/) alongside additional console pages. The [flag reference](/docs/reference/variables/) distinguishes shipped values from fallbacks for omitted flags in a custom YAML. Explicit YAML values and saved console overrides keep precedence.
 - **Secrets come in only through the environment or a Secret**, never in the versioned YAML.
 - **The listen address.** `listen` in the YAML sets it (default `:8080`). When the environment variable `PORT` is set, as hosting platforms such as Heroku, Cloud Run and Render do, its value replaces the port of `listen` and the host part stays. A `PORT` that is not a number from 1 to 65535 stops the start. The `gateway starting` log record carries `listen` and `listen_source` (`yaml` or `environment`), the console shows both under Infrastructure, and `gateway healthcheck` follows the same port. Changing it needs a restart.
 - **A provider without its key does not stop the start.** When the variable a provider's `api_key_env` names is empty, the gateway starts, logs a `provider_credential_missing` warning that names the provider, and the console lists the provider with its credential missing. Requests routed to that provider are refused until the variable is set; a provider with neither `api_key` nor `api_key_env` is still a configuration error.
@@ -61,9 +64,18 @@ Each delivery channel must be tested using its installed artifacts outside the c
 - **PostgreSQL is mandatory.** The gateway refuses to start without it and names the variable it read: `storage.database_url_env`, `GATEWAY_DATABASE_URL` by default. Every deployment keeps its state there.
   - Compose, the Helm chart, the root Kustomization and the offline bundle each run one in its own container by default.
   - The native binary and NPX connect to one you provide ([Kubernetes](#kubernetes)).
-- **Telemetry does not block the boot.** The [`otlp_logs`](/docs/features/observability/#otlp_logs-flag) and [`otlp_traces`](/docs/features/observability/#otlp_traces-flag) flags do not require endpoint environment variables or a reachable Collector to boot. They default to local HTTP destinations; configure a Collector to receive telemetry, or turn both flags off for JSON stdout only. See [OTLP startup and precedence](/docs/features/observability/#destinations-and-startup).
+- **Event webhooks are opt-in.** Supply the control-plane encryption key and register HTTPS destinations in **Settings → Webhooks** or under the YAML bootstrap declaration. Replicas share the delivery log through PostgreSQL. See [event webhooks](/docs/features/alerting/#event-webhooks).
+- **Telemetry does not block the boot.** The [`otlp_logs`](/docs/features/observability/#otlp_logs-flag) and [`otlp_traces`](/docs/features/observability/#otlp_traces-flag) flags do not require endpoint environment variables or a reachable Collector to boot. They and `otlp_metrics` default on. Each waits for a receiver URL in YAML or the environment before exporting. See [OTLP startup and precedence](/docs/features/observability/#destinations-and-startup).
 - **Nothing is provisioned on its own.** The default cache is in memory; Redis, Memcached and hosted databases (RDS, Cloud SQL) are optional and configured by you. See [PostgreSQL](/docs/operate/managed-postgres/), [cache backends](/docs/operate/cache-backends/) and [network](/docs/operate/network-configuration/).
 - **Infrastructure is named by function, the engine is a value.** The YAML blocks are `storage.database` (`engine: postgres`) and `analytics_store` (`engine: clickhouse`), the cache is `cache_backend` (`backend: memory|redis|memcached`). The Helm values follow (`database.engine`, `analyticsStore.engine`), and so do the Secret keys (`GATEWAY_DATABASE_PASSWORD`, `GATEWAY_ANALYTICS_STORE_PASSWORD`).
+
+### Console-managed first start
+
+Every channel can start with `providers: []`, `models: []`, `keys: []` and `team_policies: []` in its gateway YAML. Keep `ui`, `provider_management` and `admin_model_editor` enabled, and provide PostgreSQL, console sign-in settings and the provider encryption key. Enable `provider_catalog` to manage connections in the console. The shipped YAML and Helm file retain the sample route.
+
+Liveness and readiness return `200` while the model catalog is empty. With valid credentials and scopes, the model list is empty and inference returns `404 no_models_configured`. PostgreSQL persists the first connection and alias, which take effect without a restart. Follow the [console setup steps](/docs/start/quickstart/#start-with-an-empty-model-catalog).
+
+The shipped plan flags wait for the first assignment. Create a team's access policy to grant its alias and routes, then add [feature plans](/docs/features/entitlements/#when-enforcement-starts) when you are ready to apply the additional ceiling.
 
 ## Docker Compose
 
@@ -120,7 +132,9 @@ After it starts:
 `docker compose down` keeps the volume. **`down -v` deletes the data**: never use it as a rollback.
 :::
 
-The complete walkthrough, from zero to the first call, is in the [Quickstart](/docs/start/quickstart/).
+The complete walkthrough, from zero to the first call, is in the [Quickstart](/docs/start/quickstart/). For missing usage estimates, the [recalculation flag](/docs/features/usage-valuation/#usage_revaluation-flag) uses the same YAML configuration across deployment modes.
+
+Use [provider setup](/docs/features/providers/#add-a-provider) to test a connection and create its first aliases from the console. When the deployment owns provider or model configuration in YAML, use the same `providers` and `models` blocks in the deployed file.
 
 ### Run a published image
 
@@ -478,6 +492,16 @@ The native binary and NPX need a PostgreSQL you provide. The chart's Service is 
 When the database login lives in a Secret of its own, the chart can build the URL from `database.external` instead, without the password in the URL or the manifest ([external database](/docs/operate/operations/#external-database-from-a-username-and-password-secret)).
 
 ## Rollout, upgrade and shutdown
+
+The shipped YAML enables all [Playground flags](/docs/features/playground/) in both editions. Before replacing an existing YAML with the new shipped file, carry over any saved prerequisite opt-outs. For example, if a saved override disables `realtime`, set `realtime_client_secrets: false` in the new file before starting. In custom YAML, omitted Playground flags follow their required flags, including saved overrides. The shipped profile also enables the [System prompt](/docs/features/enforced-system-prompt/), Prompt registry, Prompt management and Model editor flags used when saving an agent.
+
+The updated shipped profile records session IDs in **Request logs**, shows the agent graph for a selected session, and shows recognized coding-agent traffic in **Agent runs**. Enable `session_explorer` to open the session page in **Traces → Sessions**. Malformed session or agent headers now return HTTP 400 on requests where those headers are read.
+
+Review YAML and saved console overrides before adopting the updated profile. Disabling `request_logs` also requires disabling `session_tracking`. Disabling `session_tracking` requires disabling `agent_sessions`. Disabling either `agent_sessions` or `span_store` requires disabling `agent_recognition`.
+
+The shipped YAML and compiled defaults turn on guardrails, Playground Compliance, prompt registry and APIs, prompt revision tracking and vector stores. Guardrail policies and prompt labels require Enterprise. These features take effect when you configure the relevant guardrail, prompt revision, alias or vector store. Carry explicit settings forward when replacing the shipped YAML.
+
+For deployments using [MCP execution](/docs/features/mcp-execution/), carry forward an explicit `mcp_execution: true` and the dependent flags you use. Enable `mcp_connect` before `mcp_submissions`, and `mcp_ingress` before `mcp_session_management`. The gateway validates both YAML and saved overrides against these prerequisites.
 
 - Pin the same image by digest in every environment and validate the same YAML before the rollout.
 - Upgrades and rollbacks must be compatible with the database migrations: back up first and do not skip versions without checking.

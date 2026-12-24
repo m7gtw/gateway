@@ -92,7 +92,7 @@
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
   color: var(--color-text-high);
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   font: inherit;
 }
 .quota-video a {

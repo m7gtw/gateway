@@ -112,11 +112,6 @@ var controlRoutePermissions = map[string]string{
 	"POST /api/admin/skill-submissions/{id}/approve": "skills:review",
 	"POST /api/admin/skill-submissions/{id}/reject":  "skills:review",
 
-	"GET /api/admin/quota-accounts":                                "quotas:read",
-	"POST /api/admin/quota-accounts":                               "quotas:manage",
-	"PUT /api/admin/quota-accounts/{id}":                           "quotas:manage",
-	"GET /api/admin/quota-attributions":                            "quotas:read",
-	"PUT /api/admin/quota-attributions/{key_id}":                   "quotas:manage",
 	"GET /api/admin/quota-alerts":                                  "quotas:read",
 	"POST /api/admin/quota-alerts/{id}/ack":                        "quotas:manage",
 	"GET /api/admin/quota-finance/evidence":                        "quotas:read",
@@ -223,6 +218,8 @@ var controlRoutePermissions = map[string]string{
 	"GET /api/admin/semantic-cache":                                "providers:read",
 	"DELETE /api/admin/semantic-cache":                             "providers:manage",
 	"GET /api/admin/valuation":                                     "analytics:read",
+	"POST /api/admin/valuation/revalue/preview":                    "valuation:revalue",
+	"POST /api/admin/valuation/revalue":                            "valuation:revalue",
 	"GET /api/admin/valuation/consistency":                         "analytics:read",
 	"GET /api/admin/analytics/export":                              "analytics:read",
 	"GET /api/admin/analytics/query":                               "analytics:read",
@@ -281,6 +278,7 @@ var controlRoutePermissions = map[string]string{
 	"GET /api/admin/resilience":                                    "providers:read",
 	"POST /api/admin/pricing/estimate":                             "catalog:read",
 	"GET /api/admin/catalog/models":                                "catalog:read",
+	"POST /api/admin/catalog/models":                               "providers:manage",
 	"GET /api/admin/analytics":                                     "analytics:read",
 	"GET /api/admin/analytics-store":                               "analytics:read",
 	"GET /api/admin/logs":                                          "logs:read",
@@ -416,6 +414,14 @@ var controlRoutePermissions = map[string]string{
 	"PUT /api/admin/mcp/servers/{id}/credentials/{team}":               "mcp_credentials:manage",
 	"DELETE /api/admin/mcp/servers/{id}/credentials/{team}":            "mcp_credentials:manage",
 	"GET /api/admin/branding":                                          "branding:manage",
+	"GET /api/admin/event-webhooks":                                    eventWebhookManagePermission,
+	"GET /api/admin/event-webhooks/{id}":                               eventWebhookManagePermission,
+	"PUT /api/admin/event-webhooks/{id}":                               eventWebhookManagePermission,
+	"DELETE /api/admin/event-webhooks/{id}":                            eventWebhookManagePermission,
+	"POST /api/admin/event-webhooks/{id}/rotate":                       eventWebhookManagePermission,
+	"POST /api/admin/event-webhooks/{id}/test":                         eventWebhookManagePermission,
+	"GET /api/admin/event-webhook-deliveries":                          eventWebhookManagePermission,
+	"POST /api/admin/event-webhooks/{id}/deliveries/{event_id}/retry":  eventWebhookManagePermission,
 	"GET /api/admin/alert-channels":                                    "alerts:read",
 	"GET /api/admin/guardrails":                                        "guardrails:read",
 	"GET /api/admin/recycle-bin":                                       "recycle_bin:read",
@@ -741,6 +747,10 @@ var controlRoutePermissions = map[string]string{
 	"DELETE /api/admin/teams/{id}/policy":                          "teams:manage",
 	"GET /api/admin/keys":                                          "keys:read",
 	"GET /api/admin/keys/page":                                     "keys:read",
+	"GET /api/admin/projects":                                      "keys:read",
+	"POST /api/admin/projects":                                     "teams:manage",
+	"PUT /api/admin/projects/{team}/{id}":                          "teams:manage",
+	"PATCH /api/admin/keys/{id}/ownership":                         "keys:manage",
 	"GET /api/admin/keys/{id}/detail":                              "keys:read",
 	"GET /api/admin/keys/{id}/savings":                             "keys:read",
 	"GET /api/admin/client-connect":                                "keys:read",
@@ -749,6 +759,9 @@ var controlRoutePermissions = map[string]string{
 	"POST /api/admin/ask":                                          "analytics:read",
 	// The session Playground: the mux pattern, and the
 	// documented path whose last parameter spans several segments.
+	"GET /api/admin/playground/catalog":               "playground:use",
+	"GET /api/admin/playground/{version}/{route...}":  "playground:use",
+	"GET /api/admin/playground/{version}/{route}":     "playground:use",
 	"POST /api/admin/playground/{version}/{route...}": "playground:use",
 	"POST /api/admin/playground/{version}/{route}":    "playground:use",
 	"POST /api/admin/ask/proposals/{id}/confirm":      "analytics:read",
@@ -1009,7 +1022,7 @@ func consolePermissions(role string) map[string]bool {
 			add("vector_stores:manage")
 			add("evals:manage")
 			add(permTopicsManage)
-			add(permRouteExperimentsManage, permInsightsManage)
+			add(permRouteExperimentsManage, permInsightsManage, "valuation:revalue")
 			add("batches:manage")
 			add("fine_tuning:manage")
 			add("containers:manage")

@@ -20,7 +20,7 @@ features:
 | --- | --- |
 | What it does | Per-user saved analytics views and dashboards (filters, time range, up to eight widgets), optionally shared read-only with one team |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Observability → Usage** shows the **Saved views / Dashboards** panel and the `/api/v1/admin/analytics/views` routes answer; readers still see only their own authorized data |
 | When off | The panel is hidden and the API answers `404 feature_disabled`; stored views are kept and show again when the flag is turned back on |
 | Requires | `usage_analytics` and PostgreSQL (table `gateway_analytics_views`); without storage the API answers `503`. Operator control, not part of a team plan |

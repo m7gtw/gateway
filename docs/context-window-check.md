@@ -46,7 +46,7 @@ In the console, the model editor shows a **Context window** block on each target
 | --- | --- |
 | What it does | Skips a target with `targets[].max_input_tokens`, before any provider call, when the request's input estimate clearly exceeds it |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` and the Helm chart set `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A too-small target is skipped without a send; then the next target, `context_window_fallback`, or `400 context_length_exceeded` |
 | When off | Every target is called and the provider's refusal is the only check; declared limits stay saved |
 | Requires | `max_input_tokens` on the targets to act on; `semantic_fallbacks` for the fallback alias. It is an operator control, not a plan right |
@@ -206,7 +206,7 @@ An alias can opt in to truncating the oldest turns or summarizing them with anot
 | --- | --- |
 | What it does | Applies an alias's `context_overflow` policy to a request larger than its targets' declared windows: escalate to a target that fits, truncate the oldest turns (system prompt and tool call pairs kept) or replace them with a summary from a named chat alias billed to the caller |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Chat Completions, and the Messages and Responses requests translated through it, follow the policy; otherwise the request is refused; `X-Gateway-Context-Overflow` says what was done |
 | When off | Requests that do not fit are handled by the check above, as without a policy; the policy stays validated |
 | Requires | `context_window_check` (the configuration fails to load with `context_overflow requires context_window_check`) and `max_input_tokens` on the alias's targets. With [plans](entitlements.md), the team's `context_overflow` entitlement |

@@ -99,7 +99,7 @@ func TestUsageTagsHistoricalFiltersAggregatesAndFlagProjectionPostgres(t *testin
 			t.Fatal(err)
 		}
 		id := corekit.RandomHex(16)
-		if err := db.BeginDurableUsage(ctx, id, e); err != nil {
+		if err := db.BeginDurableUsage(ctx, id, e, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.FinalizeDurableUsage(ctx, id, e, nil, false); err != nil {
@@ -122,7 +122,9 @@ func TestUsageTagsHistoricalFiltersAggregatesAndFlagProjectionPostgres(t *testin
 	}
 	var value store.ValuationReport
 	_ = json.Unmarshal(got.Body.Bytes(), &value)
-	if value.Coverage.Events != 4 || value.Coverage.Known != 0 || value.Coverage.Partial != 2 || value.KnownAmountUSD != nil || len(value.ByTag) != 1 || value.ByTag[0].Coverage.Events != 4 {
+	if value.Coverage.Events != 4 || value.Coverage.Known != 0 || value.Coverage.Partial != 0 || value.Coverage.Estimated != 2 || value.Coverage.Unvalued != 2 ||
+		value.Coverage.EstimatedAmountUSD == nil || !sameDecimal(*value.Coverage.EstimatedAmountUSD, "0.000025") ||
+		value.KnownAmountUSD == nil || !sameDecimal(*value.KnownAmountUSD, "0.000025") || len(value.ByTag) != 1 || value.ByTag[0].Coverage.Events != 4 {
 		t.Fatalf("valuation=%+v", value)
 	}
 	q.Del("tag_dimension")

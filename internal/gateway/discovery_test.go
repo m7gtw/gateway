@@ -7,12 +7,81 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/m7gtw/gateway/internal/cloudauth"
 	"github.com/m7gtw/gateway/internal/config"
 )
+
+func TestDraftProviderDiscoveryPostgres(t *testing.T) {
+	var calls atomic.Int32
+	credential := strings.Join([]string{"draft", "fixture", "value"}, "-")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer "+credential {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if calls.Add(1) == 1 {
+			_, _ = io.WriteString(w, `{"data":[{"id":"current-model"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	}))
+	defer upstream.Close()
+	s, _, admin := ownershipFixture(t, upstream.URL+"/v1")
+	csrf := strings.Split(admin, ".")[1]
+	t.Setenv("TEST_DRAFT_PROVIDER_ENCRYPTION", strings.Repeat("4b", 32))
+	for _, c := range []*config.Config{s.base, s.config.Load()} {
+		c.Storage.ProviderEncryptionKeyEnv = "TEST_DRAFT_PROVIDER_ENCRYPTION"
+		c.Features["provider_management"] = true
+		c.Features["external_model_catalog"] = true
+		c.Features["provider_model_discovery"] = true
+	}
+	_, viewer := namedConsoleUser(t, s, admin, csrf, "viewer")
+	viewerCSRF := strings.Split(viewer, ".")[1]
+	version := s.version.Load()
+	body, err := json.Marshal(map[string]any{
+		"version": version,
+		"provider": map[string]any{
+			"id": "draft", "protocol": "openai", "base_url": upstream.URL + "/v1",
+		},
+		"secret": credential,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/admin/catalog/models?source=connection&provider_id=draft"
+	for _, check := range []struct {
+		cookie, token string
+		status        int
+	}{
+		{"", "", http.StatusUnauthorized},
+		{admin, "", http.StatusForbidden},
+		{viewer, viewerCSRF, http.StatusForbidden},
+	} {
+		got := adminProviderRequest(s, "POST", path, check.cookie, check.token, string(body))
+		if got.Code != check.status || calls.Load() != 0 {
+			t.Fatalf("unauthorized discovery status %d, upstream calls %d", got.Code, calls.Load())
+		}
+	}
+	for _, want := range []int{1, 0} {
+		got := adminProviderRequest(s, "POST", path, admin, csrf, string(body))
+		var snapshot catalogSnapshot
+		if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &snapshot) != nil ||
+			snapshot.Models == nil || len(snapshot.Models) != want || snapshot.Stale || snapshot.Source != "connection" ||
+			got.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(got.Body.String(), credential) {
+			t.Fatalf("unexpected draft listing status %d, model count %d, want %d", got.Code, len(snapshot.Models), want)
+		}
+		if want == 1 && snapshot.Models[0].ID != "current-model" {
+			t.Fatalf("unexpected draft model %q", snapshot.Models[0].ID)
+		}
+	}
+	if got := adminGet(s, path, admin); got.Code != http.StatusNotFound || s.version.Load() != version || calls.Load() != 2 {
+		t.Fatalf("draft persisted or reused a listing: GET %d, version %d, calls %d", got.Code, s.version.Load(), calls.Load())
+	}
+}
 
 func TestConnectionDiscoveryUsesEachConnectionsOwnAuth(t *testing.T) {
 	s, cookie := adminFixture(t)

@@ -120,6 +120,30 @@ func TestSavingsSplitsTheThreeDrivers(t *testing.T) {
 	}
 }
 
+func TestSavingsKeepsTieredGroupsUnpricedAndPricesIndividualTurns(t *testing.T) {
+	s, c := savingsFixture()
+	items := s.reportPrices(t.Context(), c)
+	m, _ := c.ResolveModel("premium")
+	key := priceKey(m.Targets[0].Provider, m.Targets[0].Model)
+	p := items[key]
+	p.Source, p.Manual = "cost_map", false
+	p.PublishedPricing = json.RawMessage(`{"input_cost_per_token_above_100k_tokens":0.00002,"output_cost_per_token_above_100k_tokens":0.00006}`)
+	items[key] = p
+	at := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
+	savings := s.buildSavings(c, items, "k1", at, at.AddDate(0, 0, 1), []store.SavingsRow{
+		{Day: at, Model: "premium", CacheKind: "exact", Requests: 2, AvoidedInputTokens: 150_000},
+	})
+	if savings.GatewayCache.UnpricedRows != 2 || savings.GatewayCache.SavedUSD != 0 {
+		t.Fatalf("tiered group %+v", savings.GatewayCache)
+	}
+	turns := s.buildRouterUsage(c, items, []store.RoutedTurn{
+		{At: at, Model: "premium", AutoRoute: "auto", Baseline: "premium", InputTokens: 200_000, OutputTokens: 50_000},
+	})
+	if len(turns) != 1 || turns[0].PricedTurns != 1 || turns[0].ActualUSD != 7 || turns[0].BaselineUSD != 7 {
+		t.Fatalf("long-context turn %+v", turns)
+	}
+}
+
 func TestRouterUsageBucketsFollowTheSession(t *testing.T) {
 	s, c := savingsFixture()
 	at := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)

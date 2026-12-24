@@ -397,7 +397,7 @@ func (s *Server) createBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	customer, ok := s.admitBatchCustomer(w, r, k)
-	if !ok {
+	if !ok || !s.requireConfiguredModels(w, r) {
 		return
 	}
 	var in struct {

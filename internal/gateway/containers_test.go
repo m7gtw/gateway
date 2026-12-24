@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -228,6 +229,8 @@ func TestContainersPostgres(t *testing.T) {
 		config.Model{ID: "coder-a", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "a", Model: "gpt-4.1-mini"}}},
 		config.Model{ID: "chat-only", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "x"}}},
 	)
+	addTestTextPrices(c, "a", "gpt-4.1-mini", "x")
+	addTestTextPrices(c, "b", "gpt-4.1-mini")
 	var team, other store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Data"}`).Body.Bytes(), &team)
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Elsewhere"}`).Body.Bytes(), &other)
@@ -986,7 +989,7 @@ func TestContainersConfigValidation(t *testing.T) {
 		return &config.Config{Version: 1, Features: map[string]bool{"containers": true, "openai_responses": true}, Storage: config.Storage{DatabaseURLEnv: "DB"},
 			Providers: []config.Provider{{ID: "oa", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKey: "k"}},
 			Models:    []config.Model{{ID: "m", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "oa", Model: "gpt-4.1-mini"}}}},
-			Keys:      []config.Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:responses"}}}}
+			Keys:      gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:responses"}})}
 	}
 	if err := base().Validate(); err != nil {
 		t.Fatal("valid config refused", err)

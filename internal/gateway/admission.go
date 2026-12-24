@@ -227,12 +227,28 @@ func newDestinationAdmission() *destinationAdmission {
 // Scope excludes the public alias and HTTP path: all operations and aliases
 // using the same configured provider/model consume the same process-local slots.
 func admissionIdentity(target config.Target, p *config.Provider) string {
+	return admissionModelIdentity(target.Model, p)
+}
+
+func admissionModelIdentity(model string, p *config.Provider) string {
 	if p == nil {
 		return ""
 	}
-	raw, _ := json.Marshal([]string{p.ID, p.Protocol, p.BaseURL, p.APIVersion, target.Model})
+	raw, _ := json.Marshal([]string{p.ID, p.Protocol, p.BaseURL, p.APIVersion, model})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// admissionKey resolves a destination against the live declarations with
+// m.mu held. A removed ordinary target cannot fall back to a wildcard.
+func (m *destinationAdmission) admissionKey(exact string, target *config.Target, p *config.Provider) (key, model string) {
+	if target.ResolvedFromWildcard() && !m.configured[exact] {
+		wildcard := admissionModelIdentity("*", p)
+		if m.configured[wildcard] {
+			return wildcard, "*"
+		}
+	}
+	return exact, target.Model
 }
 
 func (m *destinationAdmission) reconcileLocked(c *config.Config) {
@@ -360,37 +376,40 @@ func (m *destinationAdmission) dispatchLocked(entry *admissionEntry) {
 	}
 }
 
-func (s *Server) acquireDestinationLimit(ctx context.Context, c *config.Config, target config.Target, p *config.Provider) (func(), error) {
+func (s *Server) acquireDestinationLimit(ctx context.Context, c *config.Config, target config.Target, p *config.Provider) (func(), string, error) {
 	noop := func() {}
 	if !c.Features["destination_limits"] {
-		return noop, nil
+		return noop, "", nil
 	}
 	if err := ctx.Err(); err != nil {
-		return noop, err
+		return noop, "", err
 	}
 	m := s.admission
 	if m == nil {
-		return noop, ErrDestinationCapacity
+		return noop, "", ErrDestinationCapacity
 	}
-	key := admissionIdentity(target, p)
+	exact := admissionIdentity(target, p)
 	m.mu.Lock()
 	m.reconcileLocked(s.config.Load())
+	key, model := m.admissionKey(exact, &target, p)
 	policy, exists := m.policies[key]
 	if !exists {
 		configured := m.configured[key]
 		m.mu.Unlock()
-		if target.Admission == nil && configured {
-			return noop, nil
+		// A wildcard's captured policy belongs to "*" and does not
+		// make a separately declared exact destination limited.
+		if configured && (target.Admission == nil || target.ResolvedFromWildcard() && model != "*") {
+			return noop, key, nil
 		}
-		return noop, ErrDestinationRemoved
+		return noop, "", ErrDestinationRemoved
 	}
 	entry := m.entries[key]
 	if entry == nil {
 		if len(m.entries) >= config.MaxRoutingOwners {
 			m.mu.Unlock()
-			return noop, ErrDestinationCapacity
+			return noop, "", ErrDestinationCapacity
 		}
-		entry = &admissionEntry{provider: p.ID, model: target.Model, policy: policy, active: true, key: key}
+		entry = &admissionEntry{provider: p.ID, model: model, policy: policy, active: true, key: key}
 		if s.config.Load().Features["admission_fairness"] {
 			entry.fair = policy.Fairness
 		}
@@ -408,7 +427,7 @@ func (s *Server) acquireDestinationLimit(ctx context.Context, c *config.Config, 
 			entry.tenantLocked(tenant).Admitted++
 		}
 		m.mu.Unlock()
-		return release, nil
+		return release, key, nil
 	}
 	if len(entry.queue) >= entry.policy.QueueCapacity {
 		// Under a fairness policy a tenant below its share takes the
@@ -421,7 +440,7 @@ func (s *Server) acquireDestinationLimit(ctx context.Context, c *config.Config, 
 				entry.tenantLocked(tenant).Overflow++
 			}
 			m.mu.Unlock()
-			return noop, ErrDestinationOverflow
+			return noop, "", ErrDestinationOverflow
 		}
 		victim.err = ErrDestinationOverflow
 		close(victim.ready)
@@ -486,10 +505,10 @@ func (s *Server) acquireDestinationLimit(ctx context.Context, c *config.Config, 
 			delete(m.entries, key)
 		}
 		m.mu.Unlock()
-		return noop, err
+		return noop, "", err
 	}
 	m.mu.Unlock()
-	return release, nil
+	return release, key, nil
 }
 
 func (s *Server) destinationRelease(key string, entry *admissionEntry) func() {

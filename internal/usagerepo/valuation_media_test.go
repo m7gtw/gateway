@@ -37,7 +37,7 @@ func TestMediaTokensArePricedByModality(t *testing.T) {
 	if v.Reason != "media_token_estimate" || *v.InputAmountUSD != "0.001810000000000000000000" || *v.OutputAmountUSD != "0.005600000000000000000000" {
 		t.Fatalf("%+v", v)
 	}
-	// Each media category without its price is unknown, never text.
+	// Each unpriced media category uses a modality ceiling.
 	for name, clear := range map[string]func(*RateSnapshot){
 		"audio in":  func(r *RateSnapshot) { r.AudioInputPerMillion = "" },
 		"image in":  func(r *RateSnapshot) { r.ImageInputPerMillion = "" },
@@ -47,18 +47,18 @@ func TestMediaTokensArePricedByModality(t *testing.T) {
 	} {
 		rate := mediaRate()
 		clear(rate)
-		if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &tokens}, rate, ""); v.State != "unknown" || v.Reason != "media_token_unpriced" {
+		if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &tokens}, rate, ""); v.State != ValuationEstimated || v.Reason != "nearest_field_estimate" {
 			t.Errorf("%s: %+v", name, v)
 		}
 	}
 	// A service tier carries no media prices; nor does the long-context tier.
 	flex := tokens
 	flex.ServiceTier, flex.CacheRead = "flex", 0
-	if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &flex}, mediaRate(), ""); v.State != "unknown" || v.Reason != "media_token_unpriced" {
+	if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &flex}, mediaRate(), ""); v.State != ValuationEstimated || v.Reason != "nearest_field_estimate" {
 		t.Errorf("flex media: %+v", v)
 	}
 	long := config.QuotaTokens{Input: 200000, Output: 10, Media: config.QuotaMediaTokens{InputAudio: 10}}
-	if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &long}, mediaRate(), ""); v.State != "unknown" || v.Reason != "media_token_unpriced" {
+	if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &long}, mediaRate(), ""); v.State != ValuationEstimated || v.Reason != "nearest_field_estimate" {
 		t.Errorf("long-context media: %+v", v)
 	}
 	// Media larger than the input or output that holds it is invalid.
@@ -68,7 +68,7 @@ func TestMediaTokensArePricedByModality(t *testing.T) {
 		{Input: 10, Output: 1, Media: config.QuotaMediaTokens{OutputImage: 2}},
 		{Input: 10, Output: 1, Media: config.QuotaMediaTokens{InputVideo: -1}},
 	} {
-		if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &bad}, mediaRate(), ""); v.State != "unknown" || v.Reason != "invalid_counters" {
+		if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &bad}, mediaRate(), ""); v.State != ValuationEstimated || v.Reason != "token_count_estimate" {
 			t.Errorf("%+v: %+v", bad, v)
 		}
 	}
@@ -83,8 +83,9 @@ func TestProvisionedThroughputIsAnEstimateUnlessApproved(t *testing.T) {
 	tokens := config.QuotaTokens{Input: 1000, Output: 500, ServiceTier: "provisioned"}
 	// No provisioned price: the standard price, marked as an estimate.
 	v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &tokens}, mediaRate(), "")
-	mustAmount(t, v, "0.002")
-	if v.Reason != "provisioned_estimated" || v.Rate.ServiceTier != "" {
+	if v.AmountUSD == nil || *v.AmountUSD != "0.002000000000000000000000" ||
+		v.State != ValuationEstimated || v.Reason != "nearest_field_estimate" || len(v.Basis) == 0 ||
+		v.Rate == nil || v.Rate.ServiceTier != "provisioned" {
 		t.Fatalf("%+v", v)
 	}
 	prices, reason := SelectTokenPrices(mediaRate(), "provisioned", false)
@@ -104,9 +105,11 @@ func TestProvisionedThroughputIsAnEstimateUnlessApproved(t *testing.T) {
 	if prices, reason := SelectTokenPrices(ApprovedRateSnapshot(approved), "provisioned", false); reason != "" || prices.Input != "0.5" {
 		t.Fatalf("approved: %+v %q", prices, reason)
 	}
-	// Other unpriced tiers stay unknown.
-	flex := config.QuotaTokens{Input: 1, Output: 1, ServiceTier: "priority"}
-	if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &flex}, mediaRate(), ""); v.Reason != "service_tier_unpriced" {
+	// An unpublished priority tier falls back to the standard price.
+	priority := config.QuotaTokens{Input: 1, Output: 1, ServiceTier: "priority"}
+	if v := EvaluateUsage(UsageEvent{Status: 200, Tokens: &priority}, mediaRate(), ""); v.State != ValuationEstimated ||
+		v.Reason != "nearest_field_estimate" || len(v.Basis) == 0 ||
+		v.AmountUSD == nil || *v.AmountUSD != "0.000003000000000000000000" {
 		t.Fatalf("%+v", v)
 	}
 }

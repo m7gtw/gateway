@@ -1,5 +1,14 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  editableControls,
+  featureRow,
+  fixtures,
+  openSettingsGroup,
+  editModel,
+  openFold,
+  revealHelp,
+} from "./fixtures.mjs";
 import fs from "node:fs";
 
 // The parameter catalog version the console asks /config for (getConfig in
@@ -204,6 +213,7 @@ async function navigate(page, name) {
   await page.locator(".app-shell").waitFor();
   if (await open.isVisible()) await open.click();
   await page.getByRole("button", { name, exact: true }).click();
+  if (name === "Settings & sources") await openSettingsGroup(page, "Gateway");
   if (page.viewportSize().width < 768)
     await expect
       .poll(() =>
@@ -453,7 +463,7 @@ for (const width of [1440, 390]) {
       has: page.getByText("stream admission", { exact: true }),
     });
     await expect(flag).toContainText("Rollout");
-    await expect(flag.locator("button")).toHaveCount(0);
+    await expect(editableControls(flag)).toHaveCount(0);
     await expect(infra).toContainText("Independent stream clocks · Enabled");
     await expect(infra).toContainText(
       "First byte 1m0s (Default) · idle 2m0s (Console) · maximum 30m0s (YAML) · client stall 1m0s (Default)",
@@ -466,7 +476,7 @@ for (const width of [1440, 390]) {
       "traces · Enabled · Configured · Environment",
     );
     await expect(infra).toContainText("Restart required; not a health check.");
-    await expect(infra.locator("input,select,button")).toHaveCount(0);
+    await expect(editableControls(infra)).toHaveCount(0);
     expect(
       await infra.evaluate((element) => element.getBoundingClientRect().height),
     ).toBeLessThan(panelHeightBudget(page));
@@ -477,10 +487,10 @@ for (const width of [1440, 390]) {
         .evaluate((grid) => {
           const box = grid.getBoundingClientRect();
           const flags = grid
-            .querySelector(":scope > .settings-panel")
+            .querySelector(":scope > .panel.settings-panel")
             .getBoundingClientRect();
-          const side = grid
-            .querySelector(".settings-side")
+          const side = grid.parentElement
+            .querySelector(":scope > .settings-group")
             .getBoundingClientRect();
           return {
             widthDifference: Math.abs(flags.width - box.width),
@@ -554,13 +564,13 @@ for (const width of [1440, 390]) {
     await expect(infra).not.toContainText(
       /Relay room|Memory share|reservation|999999|2048|Warning:/,
     );
-    await expect(infra.locator("input,select,button")).toHaveCount(0);
+    await expect(editableControls(infra)).toHaveCount(0);
     const flag = page.locator(".setting-row").filter({
       has: page.getByText("stream admission", { exact: true }),
     });
     await expect(flag).toContainText("Disabled");
     await expect(flag).toContainText("Rollout");
-    await expect(flag.locator("button")).toHaveCount(0);
+    await expect(editableControls(flag)).toHaveCount(0);
     expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
     expect(
       await infra.evaluate((element) => element.getBoundingClientRect().height),
@@ -670,7 +680,11 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     const { requests } = await fixture(page);
     await navigate(page, "Model catalog");
-    await page.getByRole("button", { name: "Edit routing" }).first().click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Timeouts and retries",
+    );
     const timeout = page.getByLabel("Upstream request timeout", {
       exact: true,
     });
@@ -699,7 +713,11 @@ for (const width of [1440, 390]) {
     await page.reload();
     await page.locator(".app-shell").waitFor();
     await navigate(page, "Model catalog");
-    await page.getByRole("button", { name: "Edit routing" }).first().click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Timeouts and retries",
+    );
     await page
       .getByLabel("Stream first byte timeout", { exact: true })
       .fill("");
@@ -843,7 +861,11 @@ for (const width of [1440, 390])
     );
     await expect(infra).not.toContainText("First byte");
     await navigate(page, "Model catalog");
-    await page.getByRole("button", { name: "Edit routing" }).first().click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Timeouts and retries",
+    );
     for (const [label, value] of [
       ["Stream first byte timeout", "5s"],
       ["Stream idle timeout", "0s"],
@@ -901,7 +923,7 @@ for (const width of [1440, 390])
       "OTLP logs · Enabled · Configured · YAML",
     );
     await expect(infra).toContainText("traces · Disabled");
-    await expect(infra.locator("input,select,button")).toHaveCount(0);
+    await expect(editableControls(infra)).toHaveCount(0);
     expect(requests.every((r) => r.method === "GET")).toBe(true);
     expect(
       await infra.evaluate((el) => el.getBoundingClientRect().height),
@@ -1015,6 +1037,7 @@ for (const width of [1440, 390]) {
       source: "yaml",
     });
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       infra.getByLabel("HTTP connection ceiling", { exact: true }),
     ).toContainText("512");
@@ -1026,6 +1049,7 @@ for (const width of [1440, 390]) {
     ).not.toContainText("No extra connection ceiling");
     config.features.boot_settings_view = false;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       infra.getByLabel("HTTP connection ceiling", { exact: true }),
     ).toHaveCount(0);
@@ -1035,6 +1059,7 @@ for (const width of [1440, 390]) {
     await expect(infra).toContainText("Pool 0–20");
     config.features.boot_settings_view = true;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       infra.getByLabel("HTTP ceiling source", { exact: true }),
     ).toHaveText("YAML");
@@ -1063,6 +1088,7 @@ for (const width of [1440, 390]) {
     ]) {
       config.infrastructure.pool_settings = value;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         infra.getByLabel("HTTP connection ceiling", { exact: true }),
       ).toContainText("Unavailable");
@@ -1086,6 +1112,7 @@ for (const width of [1440, 390]) {
     config.infrastructure.pool_settings[1].value = null;
     config.infrastructure.pool_settings[1].source = null;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Pool limits 0–Unavailable");
     await expect(
       infra.getByLabel("Database minimum source", { exact: true }),
@@ -1115,9 +1142,9 @@ for (const width of [1440, 390])
         infra.getByLabel("HTTP ceiling source", { exact: true }),
       ).toHaveText("Default");
       denyConfig(status);
-      await page
-        .locator(".setting-row")
-        .filter({ has: page.getByText("skill registry", { exact: true }) })
+      await (
+        await featureRow(page, "skill registry")
+      )
         .getByRole("button", { name: "Disable", exact: true })
         .click();
       await expect(infra).toHaveCount(0);
@@ -1132,6 +1159,7 @@ for (const width of [1440, 390])
       await page
         .getByRole("button", { name: "Refresh configuration", exact: true })
         .click();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         infra.getByLabel("HTTP ceiling source", { exact: true }),
       ).toHaveText("Default");
@@ -1238,21 +1266,24 @@ for (const width of [1440, 390]) {
         new RegExp(`^(?:Source\\s*)?${source}$`),
       );
     }
-    await expect(dialog).toContainText(
-      "Model deadlines and stream clocks can differ",
-    );
+    await expect(
+      await revealHelp(dialog, "Model deadlines and stream clocks can differ"),
+    ).toBeVisible();
     await expect(dialog).toContainText(
       "does not describe the proxy’s downstream connection",
     );
     await expect(dialog.locator("input,select,textarea")).toHaveCount(0);
+    const helpButton = dialog.getByRole("button", { name: "More information" });
+    await helpButton.click();
+    await expect(dialog.getByRole("tooltip")).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(
       dialog.getByLabel("Network settings rows", { exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(
-      dialog.getByRole("button", { name: "Close", exact: true }),
-    ).toBeFocused();
+    await expect(helpButton).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(
       dialog.getByLabel("Network settings rows", { exact: true }),
@@ -1306,9 +1337,11 @@ for (const width of [1440, 390]) {
     await expect(trigger).toBeFocused();
     config.features.boot_settings_view = false;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(trigger).toHaveCount(0);
     config.features.boot_settings_view = true;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(trigger).toBeVisible();
     await expect(dialog).toHaveCount(0);
     expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
@@ -1357,6 +1390,7 @@ for (const width of [1440, 390]) {
     for (const value of values) {
       config.infrastructure.network_settings = value;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await trigger.click();
       await expect(
         dialog.getByRole("cell", {
@@ -1387,7 +1421,7 @@ for (const width of [1440, 390]) {
     await dialog.getByLabel("Network settings rows", { exact: true }).focus();
     await page.keyboard.press("Tab");
     await expect(
-      dialog.getByLabel("Network settings rows", { exact: true }),
+      dialog.getByRole("button", { name: "More information" }),
     ).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(
@@ -1404,6 +1438,7 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("Escape");
     config.infrastructure.network_settings = networkRows();
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await trigger.click();
     await expect(
       dialog.getByRole("row", { name: /Default operation timeout/ }),
@@ -1446,10 +1481,10 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.features.boot_settings_view = false;
     });
-    const action = page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
-      .getByRole("button", { name: "Disable", exact: true });
+    const action = (await featureRow(page, "skill registry")).getByRole(
+      "button",
+      { name: "Disable", exact: true },
+    );
     await action.click();
     await observed;
     await trigger.click();
@@ -1461,9 +1496,9 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.features.boot_settings_view = true;
     });
-    await page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
+    await (
+      await featureRow(page, "skill registry")
+    )
       .getByRole("button", { name: "Enable", exact: true })
       .click();
     await expect(trigger).toBeVisible();
@@ -1507,10 +1542,10 @@ for (const width of [1440, 390])
           await route.fallback();
         },
       );
-      const action = page
-        .locator(".setting-row")
-        .filter({ has: page.getByText("skill registry", { exact: true }) })
-        .getByRole("button", { name: "Disable", exact: true });
+      const action = (await featureRow(page, "skill registry")).getByRole(
+        "button",
+        { name: "Disable", exact: true },
+      );
       await action.click();
       await observed;
       await trigger.click();
@@ -1527,6 +1562,7 @@ for (const width of [1440, 390])
       await page
         .getByRole("button", { name: "Refresh configuration", exact: true })
         .click();
+      await openSettingsGroup(page, "Gateway");
       await expect(trigger).toBeVisible();
       await expect(dialog).toHaveCount(0);
       await trigger.click();
@@ -1671,8 +1707,9 @@ for (const width of [1440, 390]) {
     await expect(dialog.locator("input,select,textarea")).toHaveCount(0);
     await page.keyboard.press("Tab");
     await expect(content).toBeFocused();
+    const helpButton = dialog.getByRole("button", { name: "More information" });
     await page.keyboard.press("Tab");
-    await expect(close).toBeFocused();
+    await expect(helpButton).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(content).toBeFocused();
     expect(
@@ -1730,10 +1767,12 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("Escape");
     config.features.boot_settings_view = false;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(trigger).toHaveCount(0);
     await expect(infra).toContainText("Pool 0–20");
     config.features.boot_settings_view = true;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(trigger).toBeVisible();
     await expect(dialog).toHaveCount(0);
     config.admin_role = "operator";
@@ -1741,6 +1780,7 @@ for (const width of [1440, 390]) {
     await expect(trigger).toHaveCount(0);
     config.admin_role = "viewer";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(trigger).toBeVisible();
     await expect(dialog).toHaveCount(0);
     expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
@@ -1798,6 +1838,7 @@ for (const width of [1440, 390]) {
     for (const variant of variants) {
       config.infrastructure.database_settings = variant;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await trigger.click();
       await expect(dialog).toBeVisible();
       await expect(
@@ -1814,9 +1855,10 @@ for (const width of [1440, 390]) {
     const close = dialog.getByRole("button", { name: "Close", exact: true }),
       content = dialog.getByLabel("Database settings rows", { exact: true });
     await close.evaluate((el) => (el.disabled = true));
+    const helpButton = dialog.getByRole("button", { name: "More information" });
     await content.focus();
     await page.keyboard.press("Tab");
-    await expect(content).toBeFocused();
+    await expect(helpButton).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(content).toBeFocused();
     await close.evaluate((el) => (el.disabled = false));
@@ -1828,6 +1870,7 @@ for (const width of [1440, 390]) {
     partial.session_defaults.statement_timeout = { value: null, source: null };
     config.infrastructure.database_settings = partial;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await trigger.click();
     const selected = dialog.getByRole("region", {
       name: "Selected client startup parameters",
@@ -1859,6 +1902,7 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("Escape");
     config.infrastructure.database_settings = databaseSettings();
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await trigger.click();
     await expect(dialog).toContainText("Typed policy");
   });
@@ -1902,10 +1946,10 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.features.boot_settings_view = false;
     });
-    const action = page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
-      .getByRole("button", { name: "Disable", exact: true });
+    const action = (await featureRow(page, "skill registry")).getByRole(
+      "button",
+      { name: "Disable", exact: true },
+    );
     await action.click();
     await observed;
     await trigger.click();
@@ -1917,9 +1961,9 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.features.boot_settings_view = true;
     });
-    await page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
+    await (
+      await featureRow(page, "skill registry")
+    )
       .getByRole("button", { name: "Enable", exact: true })
       .click();
     await expect(trigger).toBeVisible();
@@ -1964,10 +2008,10 @@ for (const width of [1440, 390])
           await route.fallback();
         },
       );
-      const action = page
-        .locator(".setting-row")
-        .filter({ has: page.getByText("skill registry", { exact: true }) })
-        .getByRole("button", { name: "Disable", exact: true });
+      const action = (await featureRow(page, "skill registry")).getByRole(
+        "button",
+        { name: "Disable", exact: true },
+      );
       await action.click();
       await observed;
       await trigger.click();
@@ -1984,6 +2028,7 @@ for (const width of [1440, 390])
       await page
         .getByRole("button", { name: "Refresh configuration", exact: true })
         .click();
+      await openSettingsGroup(page, "Gateway");
       await expect(trigger).toBeVisible();
       await expect(dialog).toHaveCount(0);
       await trigger.click();
@@ -2027,6 +2072,7 @@ for (const width of [1440, 390]) {
     ]) {
       config.infrastructure.logging_settings = loggingRows(value, source);
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         row.getByLabel("Applied logging level", { exact: true }),
       ).toHaveText(value);
@@ -2051,7 +2097,7 @@ for (const width of [1440, 390]) {
         ),
       ).toBe(true);
     }
-    await expect(row.locator("input,select,textarea,button")).toHaveCount(0);
+    await expect(editableControls(row)).toHaveCount(0);
     await expect(
       infra.getByRole("button", {
         name: "Inspect startup settings",
@@ -2070,6 +2116,7 @@ for (const width of [1440, 390]) {
     });
     config.features.boot_settings_view = false;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       row.getByLabel("Applied logging level", { exact: true }),
     ).toHaveCount(0);
@@ -2090,6 +2137,7 @@ for (const width of [1440, 390]) {
     ).toHaveCount(0);
     config.admin_role = "viewer";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       row.getByLabel("Applied logging level", { exact: true }),
     ).toHaveText("warn");
@@ -2143,6 +2191,7 @@ for (const width of [1440, 390]) {
     for (const value of variants) {
       config.infrastructure.logging_settings = value;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         row.getByLabel("Logging level and source", { exact: true }),
       ).toHaveText("Unavailable");
@@ -2171,6 +2220,7 @@ for (const width of [1440, 390]) {
     });
     config.infrastructure.logging_settings = loggingRows("info", "yaml");
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       row.getByLabel("Applied logging level", { exact: true }),
     ).toHaveText("info");
@@ -2209,10 +2259,10 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.features.boot_settings_view = false;
     });
-    const action = page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
-      .getByRole("button", { name: "Disable", exact: true });
+    const action = (await featureRow(page, "skill registry")).getByRole(
+      "button",
+      { name: "Disable", exact: true },
+    );
     await action.click();
     await observed;
     await expect(value).toHaveText("warn");
@@ -2231,9 +2281,9 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.features.boot_settings_view = true;
     });
-    await page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
+    await (
+      await featureRow(page, "skill registry")
+    )
       .getByRole("button", { name: "Enable", exact: true })
       .click();
     await expect(value).toHaveText("warn");
@@ -2269,10 +2319,10 @@ for (const width of [1440, 390])
           await route.fallback();
         },
       );
-      const action = page
-        .locator(".setting-row")
-        .filter({ has: page.getByText("skill registry", { exact: true }) })
-        .getByRole("button", { name: "Disable", exact: true });
+      const action = (await featureRow(page, "skill registry")).getByRole(
+        "button",
+        { name: "Disable", exact: true },
+      );
       await action.click();
       await observed;
       await expect(value).toHaveText("warn");
@@ -2287,6 +2337,7 @@ for (const width of [1440, 390])
       await page
         .getByRole("button", { name: "Refresh configuration", exact: true })
         .click();
+      await openSettingsGroup(page, "Gateway");
       await expect(value).toHaveText("warn");
     });
 
@@ -2446,16 +2497,16 @@ for (const width of [1440, 390]) {
     permitMutation(() => {
       config.infrastructure.parameter_catalog = bad;
     });
-    await page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("skill registry", { exact: true }) })
+    await (
+      await featureRow(page, "skill registry")
+    )
       .getByRole("button", { name: "Disable", exact: true })
       .click();
     await expect(
-      page
-        .locator(".setting-row")
-        .filter({ has: page.getByText("skill registry", { exact: true }) })
-        .getByRole("button", { name: "Enable", exact: true }),
+      (await featureRow(page, "skill registry")).getByRole("button", {
+        name: "Enable",
+        exact: true,
+      }),
     ).toBeVisible();
     expect(
       requests
@@ -2508,6 +2559,7 @@ for (const width of [1440, 390]) {
     ]);
     config.infrastructure.parameter_catalog = structuredClone(parameterCatalog);
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Pool limits 0–10");
     await expect(
       infra.getByLabel("HTTP connection ceiling", { exact: true }),
@@ -2528,6 +2580,7 @@ for (const width of [1440, 390]) {
     config.infrastructure.parameter_catalog.parameters[15].maximum =
       "PRIVATE_CANARY";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Pool limits Unavailable–Unavailable");
     await expect(
       infra.getByLabel("HTTP connection ceiling", { exact: true }),
@@ -2535,6 +2588,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator("body")).not.toContainText("PRIVATE_CANARY");
     config.infrastructure.parameter_catalog = legacy;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Pool limits 0–10");
     expect(
       requests
@@ -2599,6 +2653,7 @@ for (const width of [1440, 390]) {
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     config.infrastructure.parameter_catalog = structuredClone(parameterCatalog);
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await trigger.click();
     await expect(
       dialog.getByRole("row", { name: /Statement timeout fallback/ }),
@@ -2619,6 +2674,7 @@ for (const width of [1440, 390]) {
     config.infrastructure.parameter_catalog.parameters[24].default =
       "PRIVATE_CANARY";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await trigger.click();
     await expect(
       dialog.getByRole("row", { name: /Statement timeout fallback/ }),
@@ -2627,6 +2683,7 @@ for (const width of [1440, 390]) {
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     config.infrastructure.parameter_catalog = legacy;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await trigger.click();
     await expect(
       dialog.getByRole("row", { name: /Statement timeout fallback/ }),
@@ -2672,6 +2729,7 @@ for (const width of [1440, 390]) {
     });
     config.infrastructure.parameter_catalog = structuredClone(parameterCatalog);
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Relay room 0");
     expect(
       await infra.evaluate((el) => el.getBoundingClientRect().height),
@@ -2688,6 +2746,7 @@ for (const width of [1440, 390]) {
     config.infrastructure.parameter_catalog.parameters[26].fallback =
       "PRIVATE_CANARY";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Admission Unavailable concurrent");
     await expect(infra).toContainText("Relay room Unavailable");
     await expect(infra).not.toContainText("No detached relay capacity");
@@ -2699,11 +2758,13 @@ for (const width of [1440, 390]) {
     };
     config.infrastructure.network.admission_sources.max_relay_streams = "yaml";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Relay room Unavailable");
     await expect(infra).not.toContainText("No detached relay capacity");
     config.infrastructure.network.admission_sources.max_relay_streams =
       "derived";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(infra).toContainText("Relay room 0");
     expect(
       requests
@@ -2840,7 +2901,7 @@ for (const width of [1440, 390])
     );
     await expect(infra).toContainText("restart required");
     await expect(infra).not.toContainText("toString");
-    await expect(infra.locator("input,select,button")).toHaveCount(0);
+    await expect(editableControls(infra)).toHaveCount(0);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -3044,7 +3105,7 @@ for (const width of [1440, 390])
       "Writer active in this process · gateway.request schema v1",
     );
     await expect(infra).toContainText("logging.request_events · default off");
-    await expect(infra.locator("input,select,button")).toHaveCount(0);
+    await expect(editableControls(infra)).toHaveCount(0);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -3136,7 +3197,7 @@ for (const width of [1440, 390])
       "Queue active in this process · 1024 records",
     );
     await expect(infra).toContainText("logging.write_mode · default async");
-    await expect(infra.locator("input,select,button")).toHaveCount(0);
+    await expect(editableControls(infra)).toHaveCount(0);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

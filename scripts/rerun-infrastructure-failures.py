@@ -29,11 +29,11 @@ runs are queued or running, so it never competes for the account's twenty
 concurrent jobs with a pull request. A rerun is one more attempt of a flow
 that already fits its fifteen minutes.
 
-It never reruns the release workflow (NEVER_RERUN): its publish job waits in
+It never reruns the delivery workflow (NEVER_RERUN): its promotion job uses
 a protected environment, and when and whether a release is tried again is
 the maintainer's call. A failed run of it with an infrastructure cause gets
 one issue instead, opened once and commented on when a later attempt fails
-the same way, naming the tag, the run, the failed jobs, the causes and the
+the same way, naming the run, the failed jobs, the causes and the
 command to rerun it by hand once the service is back; the maintainer then
 approves once. An attempt written in an issue, open or closed, is never
 written again: closing the issue is the maintainer's answer. A run of a tag
@@ -62,8 +62,8 @@ PAGES = 5             # pages of 100 runs read for the window
 LOG_BYTES = 2_000_000
 ISSUE_TITLE = "Reruns did not clear an infrastructure failure: {workflow} run {run}"
 # The workflows no job of which is ever rerun from here.
-NEVER_RERUN = (".github/workflows/release.yml",)
-BY_HAND_TITLE = "The release of {tag} failed on infrastructure: rerun it by hand"
+NEVER_RERUN = (".github/workflows/deliver.yml",)
+BY_HAND_TITLE = "Delivery run {run} failed on infrastructure: rerun it by hand"
 # Every issue this workflow wrote, open or closed.
 ISSUES = "issues?state=all&per_page=100&creator=github-actions%5Bbot%5D"
 
@@ -304,23 +304,24 @@ class Pass:
         else None. A draft or a candidate is not published; a name that is
         not a release tag is never older."""
         tag = version(run["head_branch"])
+        if tag is None:
+            return None
         published = [release["tag_name"] for release in self.get("releases?per_page=100")
                      if not release.get("draft") and not release.get("prerelease") and version(release["tag_name"])]
         newest = max(published, key=version, default=None)
-        return newest if tag and newest and tag < version(newest) else None
+        return newest if newest and tag < version(newest) else None
 
     def by_hand(self, run, causes):
-        """A run that is never rerun from here: one issue per tag says what
-        failed and how to rerun it. An attempt already written in an issue of
-        that tag, open or closed, is never written again; a new attempt goes
-        to the open issue, or opens one."""
-        title = BY_HAND_TITLE.format(tag=run["head_branch"])
+        """A run that is never rerun from here: one issue per run says what
+        failed and how to rerun it. Record an attempt once across open and
+        closed issues. A new attempt uses the open issue or opens one."""
+        title = BY_HAND_TITLE.format(run=run["id"])
         attempt = f"run {run['id']}, attempt {run['run_attempt']}"
         text = (f"[{run['name']}]({run['html_url']}) of `{run['head_branch']}` ({attempt}, commit `{run['head_sha'][:12]}`) "
                 "failed with a cause that is not about the commit:\n\n"
                 + "".join(f"- `{name}`: {found}\n" for name, found in sorted(causes.items()))
                 + "\nThis workflow is never rerun automatically. Once the service is back, rerun the failed jobs: "
-                f"`gh run rerun {run['id']} --repo {self.repository} --failed`, then approve the publish job once "
+                f"`gh run rerun {run['id']} --repo {self.repository} --failed`, then approve the delivery if prompted "
                 "(Actions, the run, Review deployments).\n")
         issues = [issue for issue in self.get(ISSUES) if issue["title"] == title]
         for issue in issues:

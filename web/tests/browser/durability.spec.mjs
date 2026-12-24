@@ -1,6 +1,11 @@
 import { test, expect } from "./audited.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  controlHeight,
+  fixtures,
+  openFilterPanel,
+  openFold,
+} from "./fixtures.mjs";
 import { expectInsightPresentation } from "./visualChecks.mjs";
 
 const record = {
@@ -162,11 +167,18 @@ for (const width of [1440, 1024, 390])
     await page.setViewportSize({ width, height: 1100 });
     const requests = await mockDurability(page);
     await navigate(page);
+    await openFold(page, "Durable receipt coverage");
     const panel = page.getByRole("region", {
       name: "Durable receipt coverage",
       exact: true,
     });
-    await expect(panel.getByText(/Recovery never resends/)).toBeVisible();
+    const help = panel.getByRole("button", { name: "More information" });
+    await help.click();
+    await expect(panel.getByRole("tooltip")).toBeVisible();
+    await expect(panel.getByRole("tooltip")).toContainText(
+      /Recovery never resends/,
+    );
+    await help.click();
     await expect(panel.getByText("70", { exact: true })).toBeVisible();
     await expectInsightPresentation(panel);
     await expect(
@@ -180,6 +192,7 @@ for (const width of [1440, 1024, 390])
         () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
     ).toBe(true);
+    await openFilterPanel(page, "Receipt filters");
     for (const label of [
       "Receipt time range",
       "Receipt state",
@@ -199,7 +212,9 @@ for (const width of [1440, 1024, 390])
       expect(appearance.background).toBe("rgb(12, 24, 35)");
       expect(appearance.radius).toBeGreaterThanOrEqual(8);
       expect(appearance.border).toBe("solid");
-      expect(appearance.height).toBeGreaterThanOrEqual(width > 768 ? 34 : 40);
+      expect(appearance.height).toBeGreaterThanOrEqual(
+        await controlHeight(page),
+      );
     }
     await scrollPageTop(page);
     await page.screenshot({
@@ -293,6 +308,7 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1100 });
     await mockDurability(page, { singleCharge: true });
     await navigate(page);
+    await openFold(page, "Single charge");
     const panel = page.getByRole("region", {
       name: "Single charge",
       exact: true,
@@ -328,9 +344,13 @@ test("the single charge panel is absent while the flag is off", async ({
 }) => {
   await mockDurability(page);
   await navigate(page);
+  await openFold(page, "Durable receipt coverage");
   await expect(
     page.getByRole("region", { name: "Durable receipt coverage", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.locator("summary").getByText("Single charge", { exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: "Single charge", exact: true }),
   ).toHaveCount(0);
@@ -341,6 +361,7 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1100 });
     await mockDurability(page, { background: true });
     await navigate(page);
+    await openFold(page, "Background responses");
     const panel = page.getByRole("region", {
       name: "Background responses",
       exact: true,
@@ -376,9 +397,13 @@ test("the background responses panel is absent while the flag is off", async ({
 }) => {
   await mockDurability(page);
   await navigate(page);
+  await openFold(page, "Durable receipt coverage");
   await expect(
     page.getByRole("region", { name: "Durable receipt coverage", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.locator("summary").getByText("Background responses", { exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: "Background responses", exact: true }),
   ).toHaveCount(0);

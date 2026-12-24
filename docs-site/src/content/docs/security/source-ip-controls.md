@@ -52,7 +52,7 @@ The summary origin is `yaml` for explicitly declared feature switches or nonempt
 | --- | --- |
 | What it does | Turns on trusted client source resolution and explicit key/admin CIDR restrictions |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `X-Forwarded-For` is read only from `server.trusted_proxies`; nonempty `admin.allowed_source_cidrs` and key `allowed_source_cidrs` are enforced ([boundaries](#administrative-and-key-boundaries)); managed positive authentication caching is bypassed |
 | When off | No source ceiling applies; key policies can still be staged |
 | Requires | A reviewed configuration and rollout; include IdP backchannel and provisioning sources before activating the administrative ceiling |
@@ -69,7 +69,7 @@ features:
 | --- | --- |
 | What it does | Adds the verified client address to structured request logs and OTLP; not financial persistence |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Structured stdout request records carry `client_ip` and OTLP carries `client.address` ([recording and privacy](#recording-privacy-and-rollout)) |
 | When off | No new client IP telemetry; private authorization source is kept |
 | Requires | `source_ip_controls`, else configuration validation fails with `client_ip_logging requires source_ip_controls` |
@@ -159,7 +159,7 @@ Replace the example documentation range with the intended source network. The po
 | --- | --- |
 | What it does | Persists the verified client address of each inference request in its own table with its own short retention, for authorized filtering, display, export and erasure; never in usage, financial or metric records |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | One canonical address per request is written to `gateway_request_client_sources` after its usage record, kept for `client_source_metadata.retention_days` (default 7), and readable as described below |
 | When off | Nothing new is stored and nothing is read; stored addresses still expire and can still be erased |
 | Requires | `request_logs` and `source_ip_controls` (otherwise `client_source_metadata requires request_logs and source_ip_controls`); PostgreSQL with migration 130 on every replica |

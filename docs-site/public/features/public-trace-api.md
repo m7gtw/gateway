@@ -23,7 +23,7 @@ features:
 | --- | --- |
 | What it does | Lets keys of a team read its traces, spans, evaluation results and evaluators, keep evaluators as code, and work its review queues and comments |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The `/v1/traces`, `/v1/evaluations`, `/v1/evaluators`, `/v1/review-queues` and `/v1/comments` routes below answer keys that hold the matching scope; every call counts in the key's requests-per-minute policies; no message content, judge reasoning, tool names, price entries or console identities leave through it |
 | When off | Every route on this page answers `404 feature_disabled` to every caller, before the key is read |
 | Requires | `span_store`; under plan entitlements the team's plan must include it (tenant flag); `evaluation_results` for `GET /v1/evaluations`; the review routes need `evals` |
@@ -204,7 +204,7 @@ Evaluation results do not grow forever. With `evaluation_result_retention` (oper
 | --- | --- |
 | What it does | Purges evaluation results and dataset runs older than the metadata retention window, in bounded batches |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A background pass removes results and dataset runs (with their items and item results) older than `metadata_retention.retain_days`, keeping what the list below names; each pass that removed something is audited |
 | When off | Results and dataset runs are kept with no age limit |
 | Requires | `metadata_retention` (with a window) and `evals`; operator control |

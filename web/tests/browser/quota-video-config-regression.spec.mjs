@@ -1,5 +1,11 @@
+import { formDialog, saveNewProvider } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  chooseRowAction,
+  providerRow,
+  openFold,
+  fixtures,
+} from "./fixtures.mjs";
 
 async function consoleForVideo(page) {
   const config = structuredClone(fixtures.config);
@@ -22,7 +28,7 @@ async function consoleForVideo(page) {
     if (req.method() !== "GET") {
       writes.push({ path, body: req.postDataJSON() });
       // Mutation is captured locally and never reaches the real backend.
-      return route.fulfill({ json: { ok: true } });
+      return route.fulfill({ json: { version: config.version + 1 } });
     }
     return route.fulfill({
       json:
@@ -48,22 +54,22 @@ test("Runway provider keeps its native API version when created and edited", asy
     .getByRole("button", { name: "Providers", exact: true })
     .click();
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
-  await page.getByLabel("Provider ID", { exact: true }).fill("runway-new");
-  await page
+  const form = formDialog(page, "Add provider");
+  await openFold(form, "Connection");
+  await form.getByLabel("Provider ID", { exact: true }).fill("runway-new");
+  await form
     .getByRole("combobox", { name: "Protocol", exact: true })
     .selectOption("runway");
   await expect(
-    page.getByLabel("Native API version", { exact: true }),
+    form.getByLabel("Native API version", { exact: true }),
   ).toHaveValue("2024-11-06");
-  await page
+  await form
     .getByLabel("Base URL", { exact: true })
     .fill("https://api.dev.runwayml.com/v1");
-  await page
+  await form
     .getByLabel("API key", { exact: true })
     .fill("synthetic-not-real-provider-secret");
-  await page
-    .getByRole("button", { name: "Save provider", exact: true })
-    .click();
+  await saveNewProvider(page, form, "runway-new");
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.provider).toEqual({
     id: "runway-new",
@@ -72,10 +78,8 @@ test("Runway provider keeps its native API version when created and edited", asy
     api_version: "2024-11-06",
     auth: { type: "bearer" },
   });
-  const card = page.locator(".catalog-card").filter({
-    has: page.getByRole("heading", { name: "runway-review", exact: true }),
-  });
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await chooseRowAction(page, providerRow(page, "runway-review"), "Edit");
+  await openFold(formDialog(page, /^(Add provider|Edit .+)$/), "Connection");
   await expect(
     page.getByLabel("Native API version", { exact: true }),
   ).toHaveValue("2024-11-06");
@@ -100,14 +104,14 @@ test("Runway model editor publishes the explicit single-target native video cont
   await page
     .getByPlaceholder("public-model-alias", { exact: true })
     .fill("video-review");
-  await page
-    .locator(".editor")
+  await formDialog(page, /^(Create model|Edit .+)$/)
     .getByRole("combobox", { name: "Provider", exact: true })
     .selectOption("runway-review");
   await expect(page.getByLabel("Capabilities", { exact: false })).toHaveValue(
     "video",
   );
   await page.getByLabel("Upstream model", { exact: true }).fill("gen4.5");
+  await openFold(formDialog(page, /^Create model$/), "Request and streaming");
   await page.getByLabel("video path", { exact: true }).fill("/text_to_video");
   await page.getByRole("button", { name: "Save model", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);

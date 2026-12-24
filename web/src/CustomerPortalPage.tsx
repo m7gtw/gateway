@@ -1,3 +1,8 @@
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { useTeamNames } from "./teamNames";
+import { PageTitle } from "./PageTitle";
+import { Help, More } from "./Help";
 import type { BudgetChargeSummary } from "./BudgetChargeConsistency";
 import { useEffect, useState } from "react";
 import { api, can, type Config } from "./api";
@@ -223,6 +228,15 @@ export function CustomerPortalPage({
     config?.admin_role === "team_admin"
       ? (config?.admin_team_ids ?? config?.viewer_team_ids ?? [])
       : [];
+  const teamNames = useTeamNames();
+  const keyNames = new Map(config?.keys.map((key) => [key.id, key.principal]));
+  const [creating, setCreating] = useState(false);
+  const [editingRecord, setEditingRecord] = useState(false);
+  const [portalForm, setPortalForm] = useState<
+    "override" | "link" | "import" | null
+  >(null);
+  const [trusting, setTrusting] = useState(false);
+  const [issuing, setIssuing] = useState(false);
   const [credentials, setCredentials] = useState<CustomerCredential[]>([]);
   const [secret, setSecret] = useState("");
   const [keys, setKeys] = useState<TrustedKey[]>([]);
@@ -277,6 +291,7 @@ export function CustomerPortalPage({
     trustKey: "",
     requireIdentity: false,
     team: "",
+    importTeam: "",
     org: "",
     orgName: "",
     orgBudget: "",
@@ -372,7 +387,7 @@ export function CustomerPortalPage({
   }
 
   async function importOrganization() {
-    const team = form.team || ownTeams[0] || "";
+    const team = form.importTeam || ownTeams[0] || "";
     setError("");
     setNotice("");
     let body: string;
@@ -393,6 +408,7 @@ export function CustomerPortalPage({
         `Imported ${out.org}: ${out.created} created, ${out.replaced} replaced`,
       );
       setImportText("");
+      setPortalForm(null);
       setReload((v) => v + 1);
     } catch (cause) {
       setError((cause as Error).message);
@@ -459,6 +475,7 @@ export function CustomerPortalPage({
         csrf,
       );
       setViewLink(window.location.origin + out.path);
+      setPortalForm(null);
       setNotice(`View link ${out.view_token.id} created`);
     } catch (cause) {
       setError((cause as Error).message);
@@ -494,6 +511,7 @@ export function CustomerPortalPage({
         csrf,
       );
       setSecret(out.secret);
+      setIssuing(false);
       setNotice(`Credential ${out.credential.id} issued`);
       setReload((v) => v + 1);
     } catch (cause) {
@@ -528,8 +546,10 @@ export function CustomerPortalPage({
       await api(path, init, csrf);
       setNotice(label);
       setReload((v) => v + 1);
+      return true;
     } catch (cause) {
       setError((cause as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -564,22 +584,29 @@ export function CustomerPortalPage({
 
   // save sends a record built on demand, so an invalid form is reported
   // instead of sent.
-  function save(label: string, path: string, build: () => string) {
+  async function save(label: string, path: string, build: () => string) {
     let body: string;
     try {
       body = build();
     } catch (cause) {
       setNotice("");
       setError((cause as Error).message);
-      return;
+      return false;
     }
-    void run(label, path, { method: "PUT", body });
+    return run(label, path, { method: "PUT", body });
   }
 
-  // Another organization never shows the previous one's search result.
-  useEffect(() => {
+  function openOrganization(next?: { team: string; org: string }) {
+    setDetail(null);
     setMemberView(null);
-  }, [selected]);
+    setViewMember("");
+    setViewLink("");
+    setEraseMember("");
+    setEraseCounts(null);
+    setEraseConfirmed(false);
+    set({ overrideMember: "", overridePeriod: "" });
+    setSelected(next);
+  }
 
   // Members of the opened organization as searched and sorted by the
   // server; the default view is the detail's own list.
@@ -651,455 +678,231 @@ export function CustomerPortalPage({
   }
 
   return (
-    <div className="usage-tags-page">
+    <div className="usage-tags-page usage-tag-admin customer-portal-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">GOVERNANCE / END CUSTOMERS</div>
-          <h1>Customer portal</h1>
-          <p>
-            Budgets and usage for the organizations, teams and members your
-            backend serves. Only trusted keys may name a customer.
-          </p>
-        </div>
+        <PageTitle title="Customer portal">
+          Budgets and usage for the organizations, teams and members your
+          backend serves. Only trusted keys may name a customer.
+        </PageTitle>
+        {writable && (
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => {
+              set({
+                team: ownTeams.length === 1 ? ownTeams[0] : "",
+                org: "",
+                orgName: "",
+                orgBudget: "",
+                orgWindows: "",
+                period: "month",
+                soft: false,
+              });
+              setCreating(true);
+            }}
+          >
+            New organization
+          </button>
+        )}
       </div>
       {!enabled ? (
-        <section className="panel">
-          <h2>
-            {config?.features.customer_portal
-              ? "Customer read access required"
-              : "The customer portal is disabled"}
-          </h2>
-          <p>
-            Enable customer_portal (with budget_limits and usage_analytics) to
-            register customers and charge their budgets.
-          </p>
-        </section>
+        <p>
+          {config?.features.customer_portal
+            ? "Customer read access required."
+            : "Enable Customer portal in Settings & sources."}
+        </p>
       ) : (
         <>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          {notice && <p role="status">{notice}</p>}
-          {portalSettings && (
-            <section className="panel" aria-label="Portal settings">
-              <h2>Portal settings</h2>
-              <p>
-                Read at startup from customer_portal; restart required to
-                change.
+          {error &&
+            !(writable && (creating || editingRecord || trusting)) &&
+            !portalForm &&
+            !issuing && (
+              <p className="form-error" role="alert">
+                {error}
               </p>
-              <div className="usage-tag-table">
-                <table>
-                  <tbody>
-                    <tr>
-                      <th scope="row">Override approval required</th>
-                      <td>
-                        {portalSettings.require_override_approval
-                          ? "Yes"
-                          : "No"}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Override request lifetime</th>
-                      <td>{portalSettings.override_request_ttl_hours} hours</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">
-                        Register unknown members automatically
-                      </th>
-                      <td>
-                        {portalSettings.auto_register_members ? "Yes" : "No"}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Longest customer view link</th>
-                      <td>{portalSettings.view_token_max_minutes} minutes</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">
-                        Register unknown organizations automatically
-                      </th>
-                      <td>
-                        {portalSettings.auto_register_organizations
-                          ? `Yes, up to ${portalSettings.max_auto_organizations ?? 100} per team, each capped at $${portalSettings.auto_organization_profile?.organization_budget_usd ?? ""} / ${portalSettings.auto_organization_profile?.organization_budget_period ?? "month"}, with profile ${portalSettings.auto_organization_profile?.id ?? "default"} ($${portalSettings.auto_organization_profile?.budget_usd ?? ""} / ${portalSettings.auto_organization_profile?.budget_period ?? "month"})`
-                          : "No"}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-          <section className="panel" aria-label="Trusted keys">
-            <h2>Trusted keys</h2>
-            <p>
-              A trusted key may send X-Gateway-Customer-Org, -Team and -Member
-              for customers of its own team. Any other key naming a customer is
-              refused before the provider is called.
-            </p>
-            <div className="usage-tag-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Key</th>
-                    <th>Team</th>
-                    <th>Requires identity</th>
-                    <th>Source</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {keys.map((k) => (
-                    <tr key={k.key_id}>
-                      <td>{k.key_id}</td>
-                      <td>{k.team_id || "—"}</td>
-                      <td>{k.require_identity ? "Yes" : "No"}</td>
-                      <td>{k.source}</td>
-                      <td>
-                        {writable && k.source === "console" && (
-                          <button
-                            className="identity-button"
-                            disabled={busy}
-                            onClick={() =>
-                              run(
-                                `Trust revoked for ${k.key_id}`,
-                                `/customer-portal/trusted-keys/${enc(k.key_id)}`,
-                                { method: "DELETE" },
-                              )
-                            }
-                          >
-                            Revoke
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {writable && (
-              <div className="usage-tag-facts">
-                <label>
-                  Key ID
-                  <input
-                    value={form.trustKey}
-                    onChange={(e) => set({ trustKey: e.target.value })}
-                  />
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={form.requireIdentity}
-                    onChange={(e) => set({ requireIdentity: e.target.checked })}
-                  />
-                  Require a customer on every request
-                </label>
-                <button
-                  className="identity-button"
-                  disabled={busy || !form.trustKey}
-                  onClick={() =>
-                    run(
-                      `Key ${form.trustKey} trusted`,
-                      `/customer-portal/trusted-keys/${enc(form.trustKey)}`,
-                      {
-                        method: "PUT",
-                        body: JSON.stringify({
-                          require_identity: form.requireIdentity,
-                        }),
-                      },
-                    )
-                  }
-                >
-                  Trust key
-                </button>
-              </div>
             )}
-          </section>
-          {credentialsEnabled && (
-            <section className="panel" aria-label="Backend credentials">
-              <h2>Backend credentials</h2>
-              <p>
-                A server-side secret for your backend: one operator team,
-                customer management only (read or manage), sent as
-                Authorization: Bearer. It never opens the console.
-              </p>
-              {secret && (
-                <p role="status" className="customer-secret">
-                  Copy it now, it is shown once: <code>{secret}</code>
+          {notice && <p role="status">{notice}</p>}
+          {writable && creating && (
+            <Modal
+              title="New organization"
+              onClose={() => setCreating(false)}
+              busy={busy}
+            >
+              {error && (
+                <p role="alert" className="identity-message">
+                  {error}
                 </p>
               )}
-              <div className="usage-tag-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Credential</th>
-                      <th>Team</th>
-                      <th>Access</th>
-                      <th>State</th>
-                      <th>Expires</th>
-                      <th>Last used</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {credentials.length === 0 && (
-                      <tr>
-                        <td colSpan={7}>No credentials.</td>
-                      </tr>
+              <section>
+                <div className="usage-tag-facts">
+                  <label>
+                    Team
+                    <input
+                      value={form.team}
+                      onChange={(e) => set({ team: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Organization ID
+                    <input
+                      value={form.org}
+                      onChange={(e) => set({ org: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <More summary="Name and budget">
+                  <div className="usage-tag-facts">
+                    <label>
+                      Name
+                      <input
+                        value={form.orgName}
+                        onChange={(e) => set({ orgName: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Budget USD
+                      <input
+                        value={form.orgBudget}
+                        onChange={(e) => set({ orgBudget: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Period
+                      <select
+                        value={form.period}
+                        onChange={(e) => set({ period: e.target.value })}
+                      >
+                        {[
+                          "day",
+                          "week",
+                          "month",
+                          "quarter",
+                          "year",
+                          "lifetime",
+                        ].map((p) => (
+                          <option key={p}>{p}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {windowsEnabled && (
+                      <label>
+                        Budget windows
+                        <input
+                          aria-label="Organization budget windows"
+                          value={form.orgWindows}
+                          placeholder="1/day, 5/month"
+                          onChange={(e) => set({ orgWindows: e.target.value })}
+                        />
+                      </label>
                     )}
-                    {credentials.map((c) => (
-                      <tr key={c.id}>
-                        <td>
-                          {c.name} <small>{c.id}</small>
-                        </td>
-                        <td>{c.team_id}</td>
-                        <td>{c.access}</td>
-                        <td>{c.state}</td>
-                        <td>
-                          {c.expires_at
-                            ? new Date(c.expires_at).toLocaleString()
-                            : "never"}
-                        </td>
-                        <td>
-                          {c.last_used_at
-                            ? new Date(c.last_used_at).toLocaleString()
-                            : "—"}
-                        </td>
-                        <td>
-                          {c.state === "active" && (
-                            <button
-                              className="identity-button"
-                              disabled={busy}
-                              onClick={() =>
-                                run(
-                                  `Credential ${c.id} revoked`,
-                                  `/customer-portal/credentials/${enc(c.id)}/revoke`,
-                                  { method: "POST" },
-                                )
-                              }
-                            >
-                              Revoke {c.name}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="usage-tag-facts">
-                <label>
-                  Credential team
-                  <input
-                    value={form.credTeam}
-                    placeholder={ownTeams[0] ?? ""}
-                    onChange={(e) => set({ credTeam: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Credential name
-                  <input
-                    value={form.credName}
-                    onChange={(e) => set({ credName: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Access
-                  <select
-                    value={form.credAccess}
-                    onChange={(e) => set({ credAccess: e.target.value })}
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={form.soft}
+                        onChange={(e) => set({ soft: e.target.checked })}
+                      />
+                      Soft (alert only)
+                    </label>
+                  </div>
+                </More>
+                <div className="usage-tag-actions">
+                  <button
+                    className="identity-button"
+                    disabled={busy}
+                    onClick={() => setCreating(false)}
                   >
-                    <option value="manage">manage</option>
-                    <option value="read">read</option>
-                  </select>
-                </label>
-                <label>
-                  Expires in days
-                  <input
-                    type="number"
-                    min={1}
-                    max={1095}
-                    placeholder="never"
-                    value={form.credDays}
-                    onChange={(e) => set({ credDays: e.target.value })}
-                  />
-                </label>
-                <button
-                  className="identity-button"
-                  disabled={
-                    busy || !form.credName || !(form.credTeam || ownTeams[0])
-                  }
-                  onClick={() => void issueCredential()}
-                >
-                  Issue credential
-                </button>
-              </div>
-            </section>
+                    Cancel
+                  </button>
+                  <button
+                    className="identity-button primary"
+                    disabled={busy || !form.team || !form.org}
+                    onClick={async () => {
+                      const saved = await save(
+                        `Organization ${form.org} created`,
+                        `/customer-portal/organizations/${enc(form.team)}/${enc(form.org)}`,
+                        () =>
+                          budgetBody(form.orgBudget, form.orgWindows, {
+                            name: form.orgName,
+                          }),
+                      );
+                      if (saved) setCreating(false);
+                    }}
+                  >
+                    Create organization
+                  </button>
+                </div>
+              </section>
+            </Modal>
           )}
-          <section className="panel" aria-label="Customer organizations">
+          <section
+            className="panel"
+            aria-label="Customer organizations"
+            data-records
+          >
             <h2>Organizations</h2>
             <div className="usage-tag-table">
               <table>
                 <thead>
                   <tr>
-                    <th>Team</th>
                     <th>Organization</th>
+                    <th>Team</th>
                     <th>Spend this period</th>
+                    <th>Status</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
+                  {orgs.length === 0 && (
+                    <tr>
+                      <td colSpan={5}>No customer organizations.</td>
+                    </tr>
+                  )}
                   {orgs.map((o) => (
                     <tr key={o.team_id + "/" + o.id}>
-                      <td>{o.team_id}</td>
                       <td>
-                        {o.name || o.id}
-                        {o.disabled ? " (disabled)" : ""}
-                        {o.auto_registered ? " (auto-registered)" : ""}
+                        <button
+                          className="identity-link"
+                          title={o.id}
+                          aria-label={`Open ${o.id}`}
+                          disabled={busy}
+                          onClick={() =>
+                            openOrganization({ team: o.team_id, org: o.id })
+                          }
+                        >
+                          {o.name || o.id}
+                        </button>
+                        <small>
+                          {o.auto_registered ? "Auto-registered" : o.id}
+                        </small>
+                      </td>
+                      <td title={o.team_id}>
+                        {teamNames[o.team_id] || o.team_id}
                       </td>
                       <td>{spendLabel(o.effective)}</td>
                       <td>
-                        <button
-                          className="identity-button"
-                          onClick={() =>
-                            setSelected({ team: o.team_id, org: o.id })
-                          }
+                        <span
+                          className={o.disabled ? "status-off" : "status-on"}
                         >
-                          Open {o.id}
-                        </button>
+                          {o.disabled ? "Disabled" : "Active"}
+                        </span>
+                      </td>
+                      <td>
+                        <RowMenu label={`Manage ${o.name || o.id}`}>
+                          <button
+                            className="identity-button"
+                            onClick={() =>
+                              void exportOrganization(o.team_id, o.id)
+                            }
+                          >
+                            Export {o.id}
+                          </button>
+                        </RowMenu>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {writable && (
-              <div className="usage-tag-facts">
-                <label>
-                  Team
-                  <input
-                    value={form.team}
-                    onChange={(e) => set({ team: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Organization ID
-                  <input
-                    value={form.org}
-                    onChange={(e) => set({ org: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Name
-                  <input
-                    value={form.orgName}
-                    onChange={(e) => set({ orgName: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Budget USD
-                  <input
-                    value={form.orgBudget}
-                    onChange={(e) => set({ orgBudget: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Period
-                  <select
-                    value={form.period}
-                    onChange={(e) => set({ period: e.target.value })}
-                  >
-                    {[
-                      "day",
-                      "week",
-                      "month",
-                      "quarter",
-                      "year",
-                      "lifetime",
-                    ].map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                </label>
-                {windowsEnabled && (
-                  <label>
-                    Budget windows
-                    <input
-                      aria-label="Organization budget windows"
-                      value={form.orgWindows}
-                      placeholder="1/day, 5/month"
-                      onChange={(e) => set({ orgWindows: e.target.value })}
-                    />
-                  </label>
-                )}
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={form.soft}
-                    onChange={(e) => set({ soft: e.target.checked })}
-                  />
-                  Soft (alert only)
-                </label>
-                <button
-                  className="identity-button"
-                  disabled={busy || !form.team || !form.org}
-                  onClick={() =>
-                    save(
-                      `Organization ${form.org} created`,
-                      `/customer-portal/organizations/${enc(form.team)}/${enc(form.org)}`,
-                      () =>
-                        budgetBody(form.orgBudget, form.orgWindows, {
-                          name: form.orgName,
-                        }),
-                    )
-                  }
-                >
-                  Create organization
-                </button>
-              </div>
-            )}
-            {writable && (
-              <div className="usage-tag-facts customer-import">
-                <label>
-                  Import document
-                  <textarea
-                    rows={3}
-                    value={importText}
-                    placeholder='{"format":"customer-portal/v1",...}'
-                    onChange={(e) => setImportText(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Import file
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) void file.text().then(setImportText);
-                    }}
-                  />
-                </label>
-                <label>
-                  Mode
-                  <select
-                    value={importMode}
-                    onChange={(e) => setImportMode(e.target.value)}
-                  >
-                    <option value="merge">merge</option>
-                    <option value="create">create only</option>
-                  </select>
-                </label>
-                <button
-                  className="identity-button"
-                  disabled={busy || !importText || !(form.team || ownTeams[0])}
-                  onClick={() => void importOrganization()}
-                >
-                  Import organization
-                </button>
-              </div>
-            )}
           </section>
           {detail && selected && (
             <section className="panel" aria-label="Organization detail">
@@ -1109,11 +912,10 @@ export function CustomerPortalPage({
               </h2>
               <button
                 className="identity-button"
-                onClick={() =>
-                  void exportOrganization(selected.team, selected.org)
-                }
+                onClick={() => openOrganization()}
+                disabled={busy}
               >
-                Export {selected.org}
+                Close organization
               </button>
               <div
                 className="usage-tag-facts"
@@ -1182,8 +984,8 @@ export function CustomerPortalPage({
                       <tr key={v.kind + "/" + v.id}>
                         <td>{v.kind}</td>
                         <td>
-                          {v.id}
-                          {v.name ? <small> {v.name}</small> : null}
+                          <strong title={v.id}>{v.name || v.id}</strong>
+                          {v.name && <small>{v.id}</small>}
                           {v.disabled ? " (disabled)" : ""}
                         </td>
                         <td>{v.customer_team || "—"}</td>
@@ -1209,388 +1011,498 @@ export function CustomerPortalPage({
               </div>
               {writable && (
                 <>
-                  <div className="usage-tag-facts">
-                    <label>
-                      Add
-                      <select
-                        value={form.childKind}
-                        onChange={(e) => set({ childKind: e.target.value })}
-                      >
-                        <option value="members">member</option>
-                        <option value="teams">customer team</option>
-                        <option value="profiles">budget profile</option>
-                      </select>
-                    </label>
-                    <label>
-                      ID
-                      <input
-                        value={form.childID}
-                        onChange={(e) => set({ childID: e.target.value })}
-                      />
-                    </label>
-                    {form.childKind === "members" && (
-                      <label>
-                        Customer team
-                        <input
-                          value={form.childTeam}
-                          onChange={(e) => set({ childTeam: e.target.value })}
-                        />
-                      </label>
-                    )}
-                    <label>
-                      Budget USD
-                      <input
-                        value={form.childBudget}
-                        onChange={(e) => set({ childBudget: e.target.value })}
-                      />
-                    </label>
-                    {windowsEnabled && (
-                      <label>
-                        Budget windows
-                        <input
-                          aria-label="Record budget windows"
-                          value={form.childWindows}
-                          placeholder="1/day, 5/month"
-                          onChange={(e) =>
-                            set({ childWindows: e.target.value })
-                          }
-                        />
-                      </label>
-                    )}
-                    <label>
-                      TPM
-                      <input
-                        type="number"
-                        min={0}
-                        value={form.childTPM}
-                        onChange={(e) => set({ childTPM: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      TPD
-                      <input
-                        type="number"
-                        min={0}
-                        value={form.childTPD}
-                        onChange={(e) => set({ childTPD: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Allowance model
-                      <select
-                        value={form.allowModel}
-                        onChange={(e) => set({ allowModel: e.target.value })}
-                      >
-                        <option value="">—</option>
-                        {(config?.models ?? []).map((m) => (
-                          <option key={m.id}>{m.id}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {form.allowModel && (
-                      <>
+                  <button
+                    className="identity-button"
+                    onClick={() => setEditingRecord(true)}
+                  >
+                    Add or edit a customer record
+                  </button>
+                  {editingRecord && (
+                    <Modal
+                      title="Add or edit a customer record"
+                      onClose={() => setEditingRecord(false)}
+                      busy={busy}
+                    >
+                      {error && <p role="alert">{error}</p>}
+                      <div className="usage-tag-facts">
                         <label>
-                          Allowance USD
+                          Add
+                          <select
+                            value={form.childKind}
+                            onChange={(e) => set({ childKind: e.target.value })}
+                          >
+                            <option value="members">member</option>
+                            <option value="teams">customer team</option>
+                            <option value="profiles">budget profile</option>
+                          </select>
+                        </label>
+                        <label>
+                          ID
                           <input
-                            value={form.allowBudget}
+                            value={form.childID}
+                            onChange={(e) => set({ childID: e.target.value })}
+                          />
+                        </label>
+                        {form.childKind === "members" && (
+                          <label>
+                            Customer team
+                            <input
+                              value={form.childTeam}
+                              onChange={(e) =>
+                                set({ childTeam: e.target.value })
+                              }
+                            />
+                          </label>
+                        )}
+                        <label>
+                          Budget USD
+                          <input
+                            value={form.childBudget}
                             onChange={(e) =>
-                              set({ allowBudget: e.target.value })
+                              set({ childBudget: e.target.value })
                             }
                           />
                         </label>
-                        <label>
-                          Fallback model
-                          <select
-                            value={form.allowFallback}
-                            onChange={(e) =>
-                              set({ allowFallback: e.target.value })
-                            }
-                          >
-                            <option value="">none (refuse)</option>
-                            {(config?.models ?? [])
-                              .filter((m) => m.id !== form.allowModel)
-                              .map((m) => (
-                                <option key={m.id}>{m.id}</option>
-                              ))}
-                          </select>
-                        </label>
-                      </>
-                    )}
-                    <button
-                      className="identity-button"
-                      disabled={busy || !form.childID}
-                      onClick={() =>
-                        save(
-                          `${form.childID} saved`,
-                          `/customer-portal/organizations/${enc(selected.team)}/${enc(selected.org)}/${form.childKind}/${enc(form.childID)}`,
-                          () =>
-                            budgetBody(form.childBudget, form.childWindows, {
-                              ...(form.childKind === "members" && form.childTeam
-                                ? { customer_team: form.childTeam }
-                                : {}),
-                              ...(Number(form.childTPM) > 0
-                                ? { tpm: Number(form.childTPM) }
-                                : {}),
-                              ...(Number(form.childTPD) > 0
-                                ? { tpd: Number(form.childTPD) }
-                                : {}),
-                              ...(form.allowModel && form.allowBudget
-                                ? {
-                                    model_allowances: [
-                                      {
-                                        model: form.allowModel,
-                                        budget_usd: form.allowBudget,
-                                        budget_period: form.period,
-                                        ...(form.allowFallback
-                                          ? {
-                                              fallback_model:
-                                                form.allowFallback,
-                                            }
-                                          : {}),
-                                      },
-                                    ],
+                        <More summary="Budget period, windows and limits">
+                          <div className="usage-tag-facts">
+                            <label>
+                              Period
+                              <select
+                                value={form.period}
+                                onChange={(e) =>
+                                  set({ period: e.target.value })
+                                }
+                              >
+                                {[
+                                  "day",
+                                  "week",
+                                  "month",
+                                  "quarter",
+                                  "year",
+                                  "lifetime",
+                                ].map((p) => (
+                                  <option key={p}>{p}</option>
+                                ))}
+                              </select>
+                            </label>
+                            {windowsEnabled && (
+                              <label>
+                                Budget windows
+                                <input
+                                  aria-label="Record budget windows"
+                                  value={form.childWindows}
+                                  placeholder="1/day, 5/month"
+                                  onChange={(e) =>
+                                    set({ childWindows: e.target.value })
                                   }
-                                : {}),
-                            }),
-                        )
-                      }
-                    >
-                      Save record
-                    </button>
-                  </div>
-                  <div className="usage-tag-facts">
-                    <label>
-                      Member
-                      <select
-                        aria-label="Override member"
-                        value={form.overrideMember}
-                        onChange={(e) =>
-                          set({
-                            overrideMember: e.target.value,
-                            overridePeriod: "",
-                          })
-                        }
-                      >
-                        <option value="">—</option>
-                        {detail.members.map((m) => (
-                          <option key={m.id}>{m.id}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {(detail.members.find((m) => m.id === form.overrideMember)
-                      ?.effective?.windows?.length ?? 0) > 1 && (
-                      <label>
-                        Window
-                        <select
-                          aria-label="Override window"
-                          value={form.overridePeriod}
-                          onChange={(e) =>
-                            set({ overridePeriod: e.target.value })
-                          }
+                                />
+                              </label>
+                            )}
+                            <label>
+                              TPM
+                              <input
+                                type="number"
+                                min={0}
+                                value={form.childTPM}
+                                onChange={(e) =>
+                                  set({ childTPM: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              TPD
+                              <input
+                                type="number"
+                                min={0}
+                                value={form.childTPD}
+                                onChange={(e) =>
+                                  set({ childTPD: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Allowance model
+                              <select
+                                value={form.allowModel}
+                                onChange={(e) =>
+                                  set({ allowModel: e.target.value })
+                                }
+                              >
+                                <option value="">—</option>
+                                {(config?.models ?? []).map((m) => (
+                                  <option key={m.id}>{m.id}</option>
+                                ))}
+                              </select>
+                            </label>
+                            {form.allowModel && (
+                              <>
+                                <label>
+                                  Allowance USD
+                                  <input
+                                    value={form.allowBudget}
+                                    onChange={(e) =>
+                                      set({ allowBudget: e.target.value })
+                                    }
+                                  />
+                                </label>
+                                <label>
+                                  Fallback model
+                                  <select
+                                    value={form.allowFallback}
+                                    onChange={(e) =>
+                                      set({ allowFallback: e.target.value })
+                                    }
+                                  >
+                                    <option value="">none (refuse)</option>
+                                    {(config?.models ?? [])
+                                      .filter((m) => m.id !== form.allowModel)
+                                      .map((m) => (
+                                        <option key={m.id}>{m.id}</option>
+                                      ))}
+                                  </select>
+                                </label>
+                              </>
+                            )}
+                          </div>
+                        </More>
+                        <button
+                          className="identity-button"
+                          disabled={busy || !form.childID}
+                          onClick={async () => {
+                            const saved = await save(
+                              `${form.childID} saved`,
+                              `/customer-portal/organizations/${enc(selected.team)}/${enc(selected.org)}/${form.childKind}/${enc(form.childID)}`,
+                              () =>
+                                budgetBody(
+                                  form.childBudget,
+                                  form.childWindows,
+                                  {
+                                    ...(form.childKind === "members" &&
+                                    form.childTeam
+                                      ? { customer_team: form.childTeam }
+                                      : {}),
+                                    ...(Number(form.childTPM) > 0
+                                      ? { tpm: Number(form.childTPM) }
+                                      : {}),
+                                    ...(Number(form.childTPD) > 0
+                                      ? { tpd: Number(form.childTPD) }
+                                      : {}),
+                                    ...(form.allowModel && form.allowBudget
+                                      ? {
+                                          model_allowances: [
+                                            {
+                                              model: form.allowModel,
+                                              budget_usd: form.allowBudget,
+                                              budget_period: form.period,
+                                              ...(form.allowFallback
+                                                ? {
+                                                    fallback_model:
+                                                      form.allowFallback,
+                                                  }
+                                                : {}),
+                                            },
+                                          ],
+                                        }
+                                      : {}),
+                                  },
+                                ),
+                            );
+                            if (saved) setEditingRecord(false);
+                          }}
                         >
-                          <option value="">first window</option>
-                          {detail.members
-                            .find((m) => m.id === form.overrideMember)
-                            ?.effective?.windows?.map((w) => (
-                              <option key={w.budget_period}>
-                                {w.budget_period}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                    )}
-                    <label>
-                      Override USD
-                      <input
-                        value={form.overrideBudget}
-                        onChange={(e) =>
-                          set({ overrideBudget: e.target.value })
-                        }
-                      />
-                    </label>
-                    <label>
-                      For hours
-                      <input
-                        type="number"
-                        min={1}
-                        max={8784}
-                        value={form.overrideHours}
-                        onChange={(e) => set({ overrideHours: e.target.value })}
-                      />
-                    </label>
+                          Save record
+                        </button>
+                      </div>
+                    </Modal>
+                  )}
+                  <div>
                     <button
                       className="identity-button"
-                      disabled={
-                        busy || !form.overrideMember || !form.overrideBudget
-                      }
-                      onClick={() => {
-                        const expires = new Date(
-                          Date.now() + Number(form.overrideHours) * 3600_000,
-                        ).toISOString();
-                        void run(
-                          `Override requested for ${form.overrideMember}`,
-                          `/customer-portal/organizations/${enc(selected.team)}/${enc(selected.org)}/members/${enc(form.overrideMember)}/override-requests`,
-                          {
-                            method: "POST",
-                            body: JSON.stringify({
-                              budget_usd: form.overrideBudget,
-                              expires_at: expires,
-                              ...(form.overridePeriod
-                                ? { budget_period: form.overridePeriod }
-                                : {}),
-                            }),
-                          },
-                        );
-                      }}
+                      onClick={() => setPortalForm("override")}
                     >
-                      Request override
+                      Member budget overrides
                     </button>
-                    {directOverride && (
-                      <button
-                        className="identity-button"
-                        disabled={
-                          busy || !form.overrideMember || !form.overrideBudget
-                        }
-                        onClick={() => {
-                          const member = detail.members.find(
-                            (m) => m.id === form.overrideMember,
-                          );
-                          if (!member) return;
-                          const expires = new Date(
-                            Date.now() + Number(form.overrideHours) * 3600_000,
-                          ).toISOString();
-                          void run(
-                            `Override set for ${member.id}`,
-                            `/customer-portal/organizations/${enc(selected.team)}/${enc(selected.org)}/members/${enc(member.id)}/override`,
-                            {
-                              method: "PUT",
-                              body: JSON.stringify({
-                                version: member.version,
-                                budget_usd: form.overrideBudget,
-                                expires_at: expires,
-                                ...(form.overridePeriod
-                                  ? { budget_period: form.overridePeriod }
-                                  : {}),
-                              }),
-                            },
-                          );
-                        }}
+                    {portalForm === "override" && (
+                      <Modal
+                        title="Member budget overrides"
+                        onClose={() => setPortalForm(null)}
+                        busy={busy}
                       >
-                        Set override
-                      </button>
+                        {error && <p role="alert">{error}</p>}
+                        <div className="usage-tag-facts">
+                          <label>
+                            Member
+                            <select
+                              aria-label="Override member"
+                              value={form.overrideMember}
+                              onChange={(e) =>
+                                set({
+                                  overrideMember: e.target.value,
+                                  overridePeriod: "",
+                                })
+                              }
+                            >
+                              <option value="">—</option>
+                              {detail.members.map((m) => (
+                                <option key={m.id} value={m.id} title={m.id}>
+                                  {m.name || m.id}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {(detail.members.find(
+                            (m) => m.id === form.overrideMember,
+                          )?.effective?.windows?.length ?? 0) > 1 && (
+                            <label>
+                              Window
+                              <select
+                                aria-label="Override window"
+                                value={form.overridePeriod}
+                                onChange={(e) =>
+                                  set({ overridePeriod: e.target.value })
+                                }
+                              >
+                                <option value="">first window</option>
+                                {detail.members
+                                  .find((m) => m.id === form.overrideMember)
+                                  ?.effective?.windows?.map((w) => (
+                                    <option key={w.budget_period}>
+                                      {w.budget_period}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          )}
+                          <label>
+                            Override USD
+                            <input
+                              value={form.overrideBudget}
+                              onChange={(e) =>
+                                set({ overrideBudget: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            For hours
+                            <input
+                              type="number"
+                              min={1}
+                              max={8784}
+                              value={form.overrideHours}
+                              onChange={(e) =>
+                                set({ overrideHours: e.target.value })
+                              }
+                            />
+                          </label>
+                          <button
+                            className="identity-button"
+                            disabled={
+                              busy ||
+                              !form.overrideMember ||
+                              !form.overrideBudget
+                            }
+                            onClick={async () => {
+                              const expires = new Date(
+                                Date.now() +
+                                  Number(form.overrideHours) * 3600_000,
+                              ).toISOString();
+                              const saved = await run(
+                                `Override requested for ${form.overrideMember}`,
+                                `/customer-portal/organizations/${enc(selected.team)}/${enc(selected.org)}/members/${enc(form.overrideMember)}/override-requests`,
+                                {
+                                  method: "POST",
+                                  body: JSON.stringify({
+                                    budget_usd: form.overrideBudget,
+                                    expires_at: expires,
+                                    ...(form.overridePeriod
+                                      ? { budget_period: form.overridePeriod }
+                                      : {}),
+                                  }),
+                                },
+                              );
+                              if (saved) setPortalForm(null);
+                            }}
+                          >
+                            Request override
+                          </button>
+                          {directOverride && (
+                            <button
+                              className="identity-button"
+                              disabled={
+                                busy ||
+                                !form.overrideMember ||
+                                !form.overrideBudget
+                              }
+                              onClick={async () => {
+                                const member = detail.members.find(
+                                  (m) => m.id === form.overrideMember,
+                                );
+                                if (!member) return;
+                                const expires = new Date(
+                                  Date.now() +
+                                    Number(form.overrideHours) * 3600_000,
+                                ).toISOString();
+                                const saved = await run(
+                                  `Override set for ${member.id}`,
+                                  `/customer-portal/organizations/${enc(selected.team)}/${enc(selected.org)}/members/${enc(member.id)}/override`,
+                                  {
+                                    method: "PUT",
+                                    body: JSON.stringify({
+                                      version: member.version,
+                                      budget_usd: form.overrideBudget,
+                                      expires_at: expires,
+                                      ...(form.overridePeriod
+                                        ? { budget_period: form.overridePeriod }
+                                        : {}),
+                                    }),
+                                  },
+                                );
+                                if (saved) setPortalForm(null);
+                              }}
+                            >
+                              Set override
+                            </button>
+                          )}
+                        </div>
+                      </Modal>
                     )}
                   </div>
                   {viewLinks && (
-                    <div
-                      className="usage-tag-facts"
-                      role="group"
-                      aria-label="Customer view link"
-                    >
-                      <label>
-                        View link for
-                        <select
-                          aria-label="View link for"
-                          value={viewMember}
-                          onChange={(e) => {
-                            setViewMember(e.target.value);
-                            setViewLink("");
-                          }}
-                        >
-                          <option value="">the whole organization</option>
-                          {detail.members.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              member {m.id}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Valid minutes
-                        <input
-                          type="number"
-                          min={1}
-                          max={10080}
-                          value={viewMinutes}
-                          onChange={(e) => setViewMinutes(e.target.value)}
-                        />
-                      </label>
+                    <div>
                       <button
                         className="identity-button"
-                        disabled={busy}
-                        onClick={() => void createViewLink()}
+                        onClick={() => setPortalForm("link")}
                       >
-                        Create view link
+                        Customer view link
                       </button>
-                      {viewLink && (
-                        <p role="status" className="customer-secret">
-                          Shown once: <code>{viewLink}</code>
-                        </p>
+                      <div role="group" aria-label="Customer view link">
+                        {viewLink && (
+                          <p role="status" className="customer-secret">
+                            Shown once: <code>{viewLink}</code>
+                          </p>
+                        )}
+                      </div>
+                      {portalForm === "link" && (
+                        <Modal
+                          title="Customer view link"
+                          onClose={() => setPortalForm(null)}
+                          busy={busy}
+                        >
+                          {error && <p role="alert">{error}</p>}
+                          <div
+                            className="usage-tag-facts"
+                            role="group"
+                            aria-label="Customer view link"
+                          >
+                            <label>
+                              View link for
+                              <select
+                                aria-label="View link for"
+                                value={viewMember}
+                                onChange={(e) => {
+                                  setViewMember(e.target.value);
+                                  setViewLink("");
+                                }}
+                              >
+                                <option value="">the whole organization</option>
+                                {detail.members.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    member {m.id}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label>
+                              Valid minutes
+                              <input
+                                type="number"
+                                min={1}
+                                max={10080}
+                                value={viewMinutes}
+                                onChange={(e) => setViewMinutes(e.target.value)}
+                              />
+                            </label>
+                            <button
+                              className="identity-button"
+                              disabled={busy}
+                              onClick={() => void createViewLink()}
+                            >
+                              Create view link
+                            </button>
+                          </div>
+                        </Modal>
                       )}
                     </div>
                   )}
                   {canErase && (
-                    <div
-                      className="usage-tag-facts"
-                      aria-label="Member erasure"
-                      role="group"
-                    >
-                      <label>
-                        Erase member
-                        <select
-                          aria-label="Erase member"
-                          value={eraseMember}
-                          onChange={(e) => {
-                            setEraseMember(e.target.value);
-                            setEraseCounts(null);
-                            setEraseConfirmed(false);
-                          }}
-                        >
-                          <option value="">—</option>
-                          {detail.members.map((m) => (
-                            <option key={m.id}>{m.id}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        className="identity-button"
-                        disabled={busy || !eraseMember}
-                        onClick={() => void erase(true)}
+                    <details className="feature-group">
+                      <summary>Member erasure</summary>
+                      <div
+                        className="usage-tag-facts"
+                        aria-label="Member erasure"
+                        role="group"
                       >
-                        Dry run erasure
-                      </button>
-                      {eraseCounts && (
-                        <>
-                          <p role="status">
-                            {eraseCounts.usage_events ?? 0} request-log rows,{" "}
-                            {eraseCounts.durable_receipts ?? 0} receipts and{" "}
-                            {eraseCounts.customer_records ?? 0} records;
-                            counters and budget alerts are kept.
-                          </p>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={eraseConfirmed}
-                              onChange={(e) =>
-                                setEraseConfirmed(e.target.checked)
-                              }
-                            />
-                            I understand this cannot be undone
-                          </label>
-                          <button
-                            className="identity-button"
-                            disabled={busy || !eraseConfirmed}
-                            onClick={() => void erase(false)}
+                        <label>
+                          Erase member
+                          <select
+                            aria-label="Erase member"
+                            value={eraseMember}
+                            onChange={(e) => {
+                              setEraseMember(e.target.value);
+                              setEraseCounts(null);
+                              setEraseConfirmed(false);
+                            }}
                           >
-                            Erase {eraseMember}
-                          </button>
-                        </>
-                      )}
-                    </div>
+                            <option value="">—</option>
+                            {detail.members.map((m) => (
+                              <option key={m.id}>{m.id}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          className="identity-button"
+                          disabled={busy || !eraseMember}
+                          onClick={() => void erase(true)}
+                        >
+                          Dry run erasure
+                        </button>
+                        {eraseCounts && (
+                          <>
+                            <p role="status">
+                              {eraseCounts.usage_events ?? 0} request-log rows,{" "}
+                              {eraseCounts.durable_receipts ?? 0} receipts and{" "}
+                              {eraseCounts.customer_records ?? 0} records;
+                              counters and budget alerts are kept.
+                            </p>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={eraseConfirmed}
+                                onChange={(e) =>
+                                  setEraseConfirmed(e.target.checked)
+                                }
+                              />
+                              I understand this cannot be undone
+                            </label>
+                            <button
+                              className="identity-button"
+                              disabled={busy || !eraseConfirmed}
+                              onClick={() => void erase(false)}
+                            >
+                              Erase {eraseMember}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </details>
                   )}
                 </>
               )}
-              <div role="group" aria-label="Daily usage by model">
-                <h3>Daily usage by model (last 30 days)</h3>
+              <details
+                className="feature-group"
+                aria-label="Daily usage by model"
+              >
+                <summary>Daily usage by model (last 30 days)</summary>
                 {modelUsage === null ? (
                   <p>Loading usage…</p>
                 ) : modelUsage.length === 0 ? (
@@ -1634,16 +1546,402 @@ export function CustomerPortalPage({
                     )}
                   </>
                 )}
-              </div>
+              </details>
             </section>
           )}
-          <section className="panel" aria-label="Override requests">
-            <h2>Override requests</h2>
-            <p>
+          {writable && (
+            <div>
+              <button
+                className="identity-button"
+                onClick={() => setPortalForm("import")}
+              >
+                Import organizations
+              </button>
+              {portalForm === "import" && (
+                <Modal
+                  title="Import organizations"
+                  onClose={() => setPortalForm(null)}
+                  busy={busy}
+                >
+                  {error && <p role="alert">{error}</p>}
+                  <div className="usage-tag-facts customer-import">
+                    <label>
+                      Import team
+                      <input
+                        value={form.importTeam}
+                        placeholder={ownTeams[0] ?? ""}
+                        onChange={(e) => set({ importTeam: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Import document
+                      <textarea
+                        rows={3}
+                        value={importText}
+                        placeholder='{"format":"customer-portal/v1",...}'
+                        onChange={(e) => setImportText(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Import file
+                      <input
+                        type="file"
+                        accept="application/json,.json"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void file.text().then(setImportText);
+                        }}
+                      />
+                    </label>
+                    <label>
+                      Mode
+                      <select
+                        value={importMode}
+                        onChange={(e) => setImportMode(e.target.value)}
+                      >
+                        <option value="merge">merge</option>
+                        <option value="create">create only</option>
+                      </select>
+                    </label>
+                    <button
+                      className="identity-button"
+                      disabled={
+                        busy || !importText || !(form.importTeam || ownTeams[0])
+                      }
+                      onClick={() => void importOrganization()}
+                    >
+                      Import organization
+                    </button>
+                  </div>
+                </Modal>
+              )}
+            </div>
+          )}
+          {portalSettings && (
+            <details className="feature-group" aria-label="Portal settings">
+              <summary>Portal settings</summary>
+              <Help>
+                Read at startup from customer_portal; restart required to
+                change.
+              </Help>
+              <div className="usage-tag-table">
+                <table>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Override approval required</th>
+                      <td>
+                        {portalSettings.require_override_approval
+                          ? "Yes"
+                          : "No"}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Override request lifetime</th>
+                      <td>{portalSettings.override_request_ttl_hours} hours</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Register unknown members automatically
+                      </th>
+                      <td>
+                        {portalSettings.auto_register_members ? "Yes" : "No"}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Longest customer view link</th>
+                      <td>{portalSettings.view_token_max_minutes} minutes</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Register unknown organizations automatically
+                      </th>
+                      <td>
+                        {portalSettings.auto_register_organizations
+                          ? `Yes, up to ${portalSettings.max_auto_organizations ?? 100} per team, each capped at $${portalSettings.auto_organization_profile?.organization_budget_usd ?? ""} / ${portalSettings.auto_organization_profile?.organization_budget_period ?? "month"}, with profile ${portalSettings.auto_organization_profile?.id ?? "default"} ($${portalSettings.auto_organization_profile?.budget_usd ?? ""} / ${portalSettings.auto_organization_profile?.budget_period ?? "month"})`
+                          : "No"}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+          <details className="feature-group" aria-label="Trusted keys">
+            <summary>Trusted keys</summary>
+            <Help>
+              A trusted key may send X-Gateway-Customer-Org, -Team and -Member
+              for customers of its own team. Any other key naming a customer is
+              refused before the provider is called.
+            </Help>
+            <div className="usage-tag-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Team</th>
+                    <th>Requires identity</th>
+                    <th>Source</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {keys.map((k) => (
+                    <tr key={k.key_id}>
+                      <td title={k.key_id}>
+                        {keyNames.get(k.key_id) || k.key_id}
+                      </td>
+                      <td title={k.team_id}>
+                        {teamNames[k.team_id] || k.team_id || "—"}
+                      </td>
+                      <td>{k.require_identity ? "Yes" : "No"}</td>
+                      <td>{k.source}</td>
+                      <td>
+                        {writable && k.source === "console" && (
+                          <RowMenu
+                            label={`Manage ${keyNames.get(k.key_id) || k.key_id}`}
+                          >
+                            <button
+                              className="identity-button"
+                              disabled={busy}
+                              onClick={() =>
+                                run(
+                                  `Trust revoked for ${k.key_id}`,
+                                  `/customer-portal/trusted-keys/${enc(k.key_id)}`,
+                                  { method: "DELETE" },
+                                )
+                              }
+                            >
+                              Revoke
+                            </button>
+                          </RowMenu>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {writable && !trusting && (
+              <button
+                className="identity-button"
+                onClick={() => setTrusting(true)}
+              >
+                Add trusted key
+              </button>
+            )}
+            {writable && trusting && (
+              <Modal
+                title="Add trusted key"
+                onClose={() => setTrusting(false)}
+                busy={busy}
+              >
+                {error && <p role="alert">{error}</p>}
+                <div className="usage-tag-facts">
+                  <label>
+                    Key ID
+                    <input
+                      value={form.trustKey}
+                      onChange={(e) => set({ trustKey: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={form.requireIdentity}
+                      onChange={(e) =>
+                        set({ requireIdentity: e.target.checked })
+                      }
+                    />
+                    Require a customer on every request
+                  </label>
+                  <button
+                    className="identity-button"
+                    disabled={busy || !form.trustKey}
+                    onClick={async () => {
+                      const saved = await run(
+                        `Key ${form.trustKey} trusted`,
+                        `/customer-portal/trusted-keys/${enc(form.trustKey)}`,
+                        {
+                          method: "PUT",
+                          body: JSON.stringify({
+                            require_identity: form.requireIdentity,
+                          }),
+                        },
+                      );
+                      if (saved) setTrusting(false);
+                    }}
+                  >
+                    Trust key
+                  </button>
+                  <button
+                    className="identity-button"
+                    disabled={busy}
+                    onClick={() => setTrusting(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </Modal>
+            )}
+          </details>
+          {credentialsEnabled && (
+            <details className="feature-group" aria-label="Backend credentials">
+              <summary>Backend credentials</summary>
+              <Help>
+                A server-side secret for your backend: one operator team,
+                customer management only (read or manage), sent as
+                Authorization: Bearer. It never opens the console.
+              </Help>
+              {secret && (
+                <p role="status" className="customer-secret">
+                  Copy it now, it is shown once: <code>{secret}</code>
+                </p>
+              )}
+              <div className="usage-tag-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Credential</th>
+                      <th>Team</th>
+                      <th>Access</th>
+                      <th>State</th>
+                      <th>Expires</th>
+                      <th>Last used</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {credentials.length === 0 && (
+                      <tr>
+                        <td colSpan={7}>No credentials.</td>
+                      </tr>
+                    )}
+                    {credentials.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          {c.name} <small>{c.id}</small>
+                        </td>
+                        <td title={c.team_id}>
+                          {teamNames[c.team_id] || c.team_id}
+                        </td>
+                        <td>{c.access}</td>
+                        <td>{c.state}</td>
+                        <td>
+                          {c.expires_at
+                            ? new Date(c.expires_at).toLocaleString()
+                            : "never"}
+                        </td>
+                        <td>
+                          {c.last_used_at
+                            ? new Date(c.last_used_at).toLocaleString()
+                            : "—"}
+                        </td>
+                        <td>
+                          {c.state === "active" && (
+                            <RowMenu label={`Manage ${c.name}`}>
+                              <button
+                                className="identity-button"
+                                disabled={busy}
+                                onClick={() =>
+                                  run(
+                                    `Credential ${c.id} revoked`,
+                                    `/customer-portal/credentials/${enc(c.id)}/revoke`,
+                                    { method: "POST" },
+                                  )
+                                }
+                              >
+                                Revoke {c.name}
+                              </button>
+                            </RowMenu>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!issuing && (
+                <button
+                  className="identity-button"
+                  onClick={() => setIssuing(true)}
+                >
+                  New credential
+                </button>
+              )}
+              {issuing && (
+                <Modal
+                  title="New credential"
+                  onClose={() => setIssuing(false)}
+                  busy={busy}
+                >
+                  {error && <p role="alert">{error}</p>}
+                  <div className="usage-tag-facts">
+                    <label>
+                      Credential team
+                      <input
+                        value={form.credTeam}
+                        placeholder={ownTeams[0] ?? ""}
+                        onChange={(e) => set({ credTeam: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Credential name
+                      <input
+                        value={form.credName}
+                        onChange={(e) => set({ credName: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Access
+                      <select
+                        value={form.credAccess}
+                        onChange={(e) => set({ credAccess: e.target.value })}
+                      >
+                        <option value="manage">manage</option>
+                        <option value="read">read</option>
+                      </select>
+                    </label>
+                    <label>
+                      Expires in days
+                      <input
+                        type="number"
+                        min={1}
+                        max={1095}
+                        placeholder="never"
+                        value={form.credDays}
+                        onChange={(e) => set({ credDays: e.target.value })}
+                      />
+                    </label>
+                    <button
+                      className="identity-button"
+                      disabled={
+                        busy ||
+                        !form.credName ||
+                        !(form.credTeam || ownTeams[0])
+                      }
+                      onClick={() => void issueCredential()}
+                    >
+                      Issue credential
+                    </button>
+                    <button
+                      className="identity-button"
+                      disabled={busy}
+                      onClick={() => setIssuing(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </Modal>
+              )}
+            </details>
+          )}
+          <details className="feature-group" aria-label="Override requests">
+            <summary>Override requests</summary>
+            <Help>
               {approvalRequired
                 ? "Team administrators and backend credentials request member overrides; another administrator of the team decides."
                 : "Anyone who manages a team's customers may request a member override; another administrator of the team decides."}
-            </p>
+            </Help>
             <div className="usage-tag-table">
               <table>
                 <thead>
@@ -1665,8 +1963,8 @@ export function CustomerPortalPage({
                     <tr key={q.id}>
                       <td>
                         {q.member}{" "}
-                        <small>
-                          {q.team_id}/{q.org_id}
+                        <small title={q.team_id}>
+                          {teamNames[q.team_id] || q.team_id}/{q.org_id}
                         </small>
                       </td>
                       <td>
@@ -1681,7 +1979,7 @@ export function CustomerPortalPage({
                       </td>
                       <td>
                         {canDecide && q.state === "pending" && (
-                          <>
+                          <RowMenu label={`Manage override for ${q.member}`}>
                             <button
                               className="identity-button"
                               disabled={busy}
@@ -1694,7 +1992,7 @@ export function CustomerPortalPage({
                               }
                             >
                               Approve {q.member}
-                            </button>{" "}
+                            </button>
                             <button
                               className="identity-button"
                               disabled={busy}
@@ -1708,7 +2006,7 @@ export function CustomerPortalPage({
                             >
                               Deny {q.member}
                             </button>
-                          </>
+                          </RowMenu>
                         )}
                       </td>
                     </tr>
@@ -1716,17 +2014,18 @@ export function CustomerPortalPage({
                 </tbody>
               </table>
             </div>
-          </section>
-          <section className="panel" aria-label="Customer usage">
-            <h2>Usage (last 30 days)</h2>
-            <p>
+          </details>
+          <details className="feature-group" aria-label="Customer usage">
+            <summary>Usage (last 30 days)</summary>
+            <Help>
               Estimated USD sums known valuations, priced from the price book
               with discounts and margins; it is not a provider charge. Charged
               against budget, when shown, is what the customer budgets took at
               the approved rates (or the reconciled invoice): the number the
               budget state above counts. Requests without a valuation are
               counted, never as zero.
-            </p>
+            </Help>
+
             <div className="usage-tag-facts">
               <label>
                 Team
@@ -1806,7 +2105,7 @@ export function CustomerPortalPage({
                 </table>
               </div>
             )}
-          </section>
+          </details>
         </>
       )}
     </div>

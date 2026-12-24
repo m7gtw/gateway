@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import type { TargetHealthCheck } from "./api";
 import type { TargetHealthDefinition } from "./parameterCatalog";
 import { targetHealthError } from "./activeResilience";
@@ -23,30 +24,35 @@ export function TargetHealthFields({
   return (
     <fieldset className="target-health-fields">
       <legend>Active target health</legend>
-      <label className="checkbox-label">
-        <input
-          type="checkbox"
-          checked={!!value}
-          disabled={busy || !write || !definition}
-          onChange={(e) =>
-            onChange(
-              e.target.checked && definition
-                ? {
-                    method: definition.method.default,
-                    path: "",
-                    success_statuses: [...definition.success_statuses.default],
-                  }
-                : undefined,
-            )
-          }
-        />
-        Configure an authenticated endpoint probe for this target
-      </label>
-      <p>
-        A probe measures this configured endpoint and authentication response,
-        not inference quality or every model capability. Targets without a probe
-        retain their existing eligibility.
-      </p>
+      <div className="heading-with-help">
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={!!value}
+            disabled={busy || !write || !definition}
+            onChange={(e) =>
+              onChange(
+                e.target.checked && definition
+                  ? {
+                      method: definition.method.default,
+                      path: "",
+                      success_statuses: [
+                        ...definition.success_statuses.default,
+                      ],
+                    }
+                  : undefined,
+              )
+            }
+          />
+          Configure an authenticated endpoint probe for this target
+        </label>
+        <Help>
+          A probe measures this configured endpoint and authentication response,
+          not inference quality or every model capability. Targets without a
+          probe retain their existing eligibility.
+        </Help>
+      </div>
+
       {value && definition && (
         <>
           <div className="target-health-grid">

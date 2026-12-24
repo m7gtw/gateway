@@ -66,7 +66,14 @@ func (s *Store) RunKeyLifecycle(ctx context.Context) (KeyLifecycleResult, error)
 				return out, e
 			}
 			if keyActivationPolicyError(e) {
-				tag, err := s.pool.Exec(ctx, `UPDATE gateway_key_rotation_schedules SET status='blocked',version=version+1,last_error=$3 WHERE key_id=$1 AND version=$2 AND status='armed'`, d.id, d.version, keyActivationErrorCode(e))
+				// Lock the key before the schedule, as in activation and cancellation.
+				tag, err := s.pool.Exec(ctx, `WITH locked_key AS (
+ SELECT id FROM gateway_managed_keys WHERE id=$1 FOR UPDATE
+), blocked AS (
+ UPDATE gateway_key_rotation_schedules SET status='blocked',version=version+1,last_error=$3
+ FROM locked_key WHERE key_id=locked_key.id AND version=$2 AND status='armed' RETURNING key_id
+)
+UPDATE gateway_managed_keys SET updated_at=clock_timestamp() FROM blocked WHERE id=blocked.key_id`, d.id, d.version, keyActivationErrorCode(e))
 				if err != nil {
 					return out, err
 				}
@@ -85,12 +92,19 @@ func (s *Store) RunKeyLifecycle(ctx context.Context) (KeyLifecycleResult, error)
 			if e != nil {
 				return out, ErrKeyPolicy
 			}
-			events, e := s.keyExpiryWarnings(ctx, d, v.policy.KeyLifecycle.BatchLimit())
+			events, e := s.keyExpiryNotices(ctx, d, v.policy.KeyLifecycle.BatchLimit(), false)
 			out.Warnings += len(events)
 			out.Events = append(out.Events, events...)
 			if e != nil {
 				return out, e
 			}
+		}
+	}
+	if v.config.Features[config.EventWebhooksFlag] {
+		events, err := s.keyExpiryNotices(ctx, 0, v.policy.KeyLifecycle.BatchLimit(), true)
+		out.Events = append(out.Events, events...)
+		if err != nil {
+			return out, err
 		}
 	}
 	return out, nil
@@ -208,7 +222,7 @@ func (s *Store) activateKeySchedule(ctx context.Context, id, user string, versio
 	if _, e = tx.Exec(ctx, `UPDATE gateway_key_credentials SET retire_at=$2 WHERE id=$1`, oldID, retire); e != nil {
 		return e
 	}
-	if _, e = tx.Exec(ctx, `UPDATE gateway_managed_keys SET credential_version=$2,expires_at=$3,secret_sha256=$4 WHERE id=$1`, id, v.CredentialVersion, expiry, digest); e != nil {
+	if _, e = tx.Exec(ctx, `UPDATE gateway_managed_keys SET credential_version=$2,expires_at=$3,secret_sha256=$4,updated_at=clock_timestamp() WHERE id=$1`, id, v.CredentialVersion, expiry, digest); e != nil {
 		return e
 	}
 	if _, e = tx.Exec(ctx, `UPDATE gateway_key_rotation_schedules SET status='activated',version=version+1,activated_at=$2,expires_at=$3,last_error='' WHERE key_id=$1`, id, now, expiry); e != nil {
@@ -219,7 +233,7 @@ func (s *Store) activateKeySchedule(ctx context.Context, id, user string, versio
 	}
 	return tx.Commit(ctx)
 }
-func (s *Store) keyExpiryWarnings(ctx context.Context, threshold time.Duration, limit int) ([]KeyLifecycleEvent, error) {
+func (s *Store) keyExpiryNotices(ctx context.Context, threshold time.Duration, limit int, webhook bool) ([]KeyLifecycleEvent, error) {
 	tx, e := s.pool.Begin(ctx)
 	if e != nil {
 		return nil, e
@@ -228,7 +242,11 @@ func (s *Store) keyExpiryWarnings(ctx context.Context, threshold time.Duration, 
 	if e = keySecurityControl(ctx, tx); e != nil {
 		return nil, e
 	}
-	if e = checkEntitlementGrant(ctx, tx, nil, []string{"key_expiry_warnings"}); e != nil {
+	flag := "key_expiry_warnings"
+	if webhook {
+		flag = config.EventWebhooksFlag
+	}
+	if e = checkEntitlementGrant(ctx, tx, nil, []string{flag}); e != nil {
 		return nil, e
 	}
 	var now time.Time
@@ -239,7 +257,11 @@ func (s *Store) keyExpiryWarnings(ctx context.Context, threshold time.Duration, 
 	if threshold == 0 {
 		event = "key_expired"
 	}
-	rows, e := tx.Query(ctx, `SELECT k.id,c.id,k.team_id,c.expires_at,c.request_id,c.origin_trace_id,c.origin_span_id FROM gateway_managed_keys k JOIN gateway_key_credentials c ON c.key_id=k.id AND c.version=k.credential_version JOIN gateway_teams t ON t.id=k.team_id WHERE k.deleted_at IS NULL AND k.revoked_at IS NULL AND t.deleted_at IS NULL AND NOT c.pending_activation AND c.revoked_at IS NULL AND c.expires_at IS NOT NULL AND c.expires_at<=$1::timestamptz+($2::bigint*interval '1 second') AND ($2=0 OR c.expires_at>$1) AND NOT EXISTS(SELECT 1 FROM gateway_alert_events a WHERE a.dedupe_key='key-expiry:'||k.id||':'||c.id||':'||extract(epoch FROM c.expires_at)::text||':'||$2::text) ORDER BY c.expires_at,k.id LIMIT $3 FOR UPDATE OF c SKIP LOCKED`, now, int64(threshold/time.Second), limit)
+	prefix := "key-expiry:"
+	if webhook {
+		event, prefix = "webhook_key_expired", "webhook-key-expiry:"
+	}
+	rows, e := tx.Query(ctx, `SELECT k.id,c.id,k.team_id,c.expires_at,c.request_id,c.origin_trace_id,c.origin_span_id FROM gateway_managed_keys k JOIN gateway_key_credentials c ON c.key_id=k.id AND c.version=k.credential_version JOIN gateway_teams t ON t.id=k.team_id WHERE k.deleted_at IS NULL AND k.revoked_at IS NULL AND t.deleted_at IS NULL AND NOT c.pending_activation AND c.revoked_at IS NULL AND c.expires_at IS NOT NULL AND c.expires_at<=$1::timestamptz+($2::bigint*interval '1 second') AND ($2=0 OR c.expires_at>$1) AND (NOT $5::boolean OR c.expires_at>$1::timestamptz-interval '7 days') AND NOT EXISTS(SELECT 1 FROM gateway_alert_events a WHERE a.dedupe_key=$4||k.id||':'||c.id||':'||extract(epoch FROM c.expires_at)::text||':'||$2::text) ORDER BY c.expires_at,k.id LIMIT $3 FOR UPDATE OF c SKIP LOCKED`, now, int64(threshold/time.Second), limit, prefix, webhook)
 	if e != nil {
 		return nil, e
 	}
@@ -264,7 +286,7 @@ func (s *Store) keyExpiryWarnings(ctx context.Context, threshold time.Duration, 
 	events := []KeyLifecycleEvent{}
 	for _, v := range list {
 		raw, _ := json.Marshal(map[string]string{"key_id": v.id, "credential_id": v.credential, "team": v.team, "expires_at": v.expires.UTC().Format(time.RFC3339Nano), "threshold_seconds": fmt.Sprint(int64(threshold / time.Second)), "request_id": v.request, "trace_id": v.trace, "span_id": v.span}) // SQL builds the same canonical database timestamp dedupe representation.
-		tag, err := tx.Exec(ctx, `INSERT INTO gateway_alert_events(event,subject,detail,dedupe_key)VALUES($1,$2,$3,'key-expiry:'||$2||':'||$4||':'||extract(epoch FROM $5::timestamptz)::text||':'||$6::bigint::text)ON CONFLICT(dedupe_key)DO NOTHING`, event, v.id, raw, v.credential, v.expires, int64(threshold/time.Second))
+		tag, err := tx.Exec(ctx, `INSERT INTO gateway_alert_events(event,subject,detail,dedupe_key)VALUES($1,$2,$3,$7||$2||':'||$4||':'||extract(epoch FROM $5::timestamptz)::text||':'||$6::bigint::text)ON CONFLICT(dedupe_key)DO NOTHING`, event, v.id, raw, v.credential, v.expires, int64(threshold/time.Second), prefix)
 		if err != nil {
 			return nil, err
 		}

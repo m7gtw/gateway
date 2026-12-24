@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { KeySettingPanel, type KeySettingView } from "./KeySettingPanel";
 
 // A key's settle-on-disconnect override (stream_settle_overrides):
@@ -26,13 +27,13 @@ export function KeyStreamSettlePanel(props: {
       status={(view) =>
         (view.enabled
           ? "Overrides are read."
-          : "stream_settle_overrides or stream_usage is off; the stored choice is inactive.") +
-        ` Inherit follows the model alias, then the global flag (${view.global ? "on" : "off"}).`
+          : "Off: the stored choice is inactive (stream_settle_overrides or stream_usage is off).") +
+        ` Inherit: model alias, then global flag (${view.global ? "on" : "off"}).`
       }
       saved="Saved. It applies to the key's next stream."
     >
       {(value, set, disabled) => (
-        <>
+        <div className="field-with-help">
           <label>
             When the client disconnects from a measured stream
             <select
@@ -45,13 +46,13 @@ export function KeyStreamSettlePanel(props: {
               <option value="off">Off: cut the provider at once</option>
             </select>
           </label>
-          <small>
+          <Help>
             On reads the provider&apos;s answer to its end without writing to
             the client, so the reservation settles; the provider bills the whole
             answer. Off closes the provider connection at once and the
             reservation stays unknown.
-          </small>
-        </>
+          </Help>
+        </div>
       )}
     </KeySettingPanel>
   );

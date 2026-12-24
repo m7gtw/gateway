@@ -56,7 +56,7 @@ A policy outside these rules fails to load with one of:
 | --- | --- |
 | What it does | Process-local adaptive target order from passive provider and key health: bounded failure history, cooldown after consecutive failures, credential pool availability, in-flight load and header latency, with a bounded decision history; no probing |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with an `adaptive_routing` policy order their targets by observed health on Chat Completions, embeddings, moderations and rerank; routing status adds `adaptive` |
 | When off | The declared order applies immediately, without a migration; the policy stays validated and nothing is recorded |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), the team's `adaptive_routing` entitlement |
@@ -101,7 +101,7 @@ Calls that must stay on one target keep their order: a Responses request that is
 | --- | --- |
 | What it does | Extends adaptive ordering to the native Anthropic Messages, OpenAI Responses and Gemini `generateContent` routes of an alias with an `adaptive_routing` policy |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Those routes use the same snapshot, cooldown, single recovery trial and destination ceilings; stateful calls keep their single target |
 | When off | The native routes keep the declared order and record nothing; Chat Completions and the other capabilities are unchanged |
 | Requires | `adaptive_routing`. It is an operator control, not a plan right |

@@ -56,6 +56,10 @@ type resolvedServiceTier struct {
 // price is. Modality fields (audio, image) are left out like the standard
 // price's: those answers leave the text profile on their own.
 func costMapServiceTiers(raw json.RawMessage) (map[string]store.RateSnapshotServiceTier, map[string]bool) {
+	return readCostMapServiceTiers(raw, false)
+}
+
+func readCostMapServiceTiers(raw json.RawMessage, partial bool) (map[string]store.RateSnapshotServiceTier, map[string]bool) {
 	var prices map[string]json.RawMessage
 	if json.Unmarshal(raw, &prices) != nil {
 		return nil, nil
@@ -128,7 +132,7 @@ func costMapServiceTiers(raw json.RawMessage) (map[string]store.RateSnapshotServ
 	out := map[string]store.RateSnapshotServiceTier{}
 	unreadable := map[string]bool{}
 	for name, d := range drafts {
-		if d.broken || d.tier.InputPerMillion == "" || d.tier.OutputPerMillion == "" || d.long.ThresholdTokens != 0 && (d.long.InputPerMillion == "" || d.long.OutputPerMillion == "") {
+		if !partial && (d.broken || d.tier.InputPerMillion == "" || d.tier.OutputPerMillion == "") {
 			unreadable[name] = true
 			continue
 		}
@@ -137,6 +141,9 @@ func costMapServiceTiers(raw json.RawMessage) (map[string]store.RateSnapshotServ
 		}
 		if d.long.ThresholdTokens != 0 {
 			long := d.long
+			if d.broken {
+				long = store.RateSnapshotLongTier{ThresholdTokens: long.ThresholdTokens}
+			}
 			d.tier.LongContext = &long
 		}
 		out[name] = d.tier
@@ -149,9 +156,7 @@ func costMapServiceTiers(raw json.RawMessage) (map[string]store.RateSnapshotServ
 
 // catalogServiceTiers is the tier prices of a target whose standard price
 // came from the cost map: the same entry's tier fields, from the same
-// snapshot. Another winning source (a provider's own catalog, models.dev)
-// publishes no tiers, and mixing its standard price with the cost map's
-// tiers would value one answer from two catalogs.
+// snapshot.
 func catalogServiceTiers(model catalogModel, feed pricingFeed) map[string]resolvedServiceTier {
 	tiers, _ := costMapServiceTiers(model.Pricing)
 	if len(tiers) == 0 {
@@ -164,6 +169,96 @@ func catalogServiceTiers(model catalogModel, feed pricingFeed) map[string]resolv
 		out[name] = resolvedServiceTier{RateSnapshotServiceTier: tier, Stale: feed.stale}
 	}
 	return out
+}
+
+// modelsDevServiceTiers reads explicit prices for modes that name an exact
+// service tier in the upstream request. A mode without a price does not
+// supply a rate, and two modes naming one tier leave it ambiguous.
+func modelsDevServiceTiers(raw json.RawMessage, partial bool) map[string]store.RateSnapshotServiceTier {
+	var entry struct {
+		Modes map[string]struct {
+			Cost     json.RawMessage `json:"cost"`
+			Provider struct {
+				Body struct {
+					ServiceTier string `json:"service_tier"`
+				} `json:"body"`
+			} `json:"provider"`
+		} `json:"modes"`
+	}
+	if json.Unmarshal(raw, &entry) != nil {
+		return nil
+	}
+	out := map[string]store.RateSnapshotServiceTier{}
+	seen := map[string]bool{}
+	for _, mode := range entry.Modes {
+		tier := config.RequestedPriceTier(mode.Provider.Body.ServiceTier)
+		if !config.PricedServiceTier(tier) {
+			continue
+		}
+		if seen[tier] {
+			delete(out, tier)
+			continue
+		}
+		seen[tier] = true
+		input, output, ok := textTokenRates(catalogModel{Source: "modelsdev", OutputModalities: []string{"text"}, Pricing: mode.Cost})
+		if !partial && !ok || isZero(input) && isZero(output) {
+			continue
+		}
+		var rate store.RateSnapshot
+		rate.CacheReadCounterRequired, rate.CacheWriteCounterRequired = valuationCacheRequirements(mode.Cost)
+		if reason := disagreementTextPrices("modelsdev", mode.Cost, &rate); reason != "" && !partial {
+			continue
+		}
+		out[tier] = store.RateSnapshotServiceTier{InputPerMillion: input, OutputPerMillion: output, CacheReadPerMillion: rate.CacheReadPerMillion, CacheWritePerMillion: rate.CacheWritePerMillion, LongContext: rate.LongContext, CacheReadCounterRequired: rate.CacheReadCounterRequired, CacheWriteCounterRequired: rate.CacheWriteCounterRequired}
+	}
+	return out
+}
+
+func disagreeingServiceTiers(chosen catalogModel, feed pricingFeed, tiers map[string]resolvedServiceTier, others []catalogModel, feeds map[string]pricingFeed) map[string]resolvedServiceTier {
+	if chosen.Source == "modelsdev" {
+		tiers = map[string]resolvedServiceTier{}
+		for name, tier := range modelsDevServiceTiers(chosen.priceModes, false) {
+			tier.Source, tier.SourceURL, tier.FetchedAt = chosen.Source, feed.snapshot.SourceURL, &feed.snapshot.FetchedAt
+			tiers[name] = resolvedServiceTier{RateSnapshotServiceTier: tier, Stale: feed.stale}
+		}
+	}
+	if tiers == nil {
+		tiers = map[string]resolvedServiceTier{}
+	}
+	// Each tier keeps the highest comparable published field. A tier
+	// supplied by only one feed keeps that feed's provenance.
+	for _, model := range others {
+		var other map[string]store.RateSnapshotServiceTier
+		switch model.Source {
+		case "cost_map":
+			other, _ = readCostMapServiceTiers(model.Pricing, true)
+		case "modelsdev":
+			other = modelsDevServiceTiers(model.priceModes, true)
+		}
+		for name, compared := range other {
+			tier, ok := tiers[name]
+			if !ok {
+				source := feeds[model.Source]
+				compared.Source, compared.SourceURL, compared.FetchedAt = model.Source, source.snapshot.SourceURL, &source.snapshot.FetchedAt
+				tiers[name] = resolvedServiceTier{RateSnapshotServiceTier: compared, Stale: source.stale}
+				continue
+			}
+			tier.InputPerMillion = higherPublishedRate(tier.InputPerMillion, compared.InputPerMillion)
+			tier.OutputPerMillion = higherPublishedRate(tier.OutputPerMillion, compared.OutputPerMillion)
+			tier.CacheReadPerMillion = higherPublishedRate(tier.CacheReadPerMillion, compared.CacheReadPerMillion)
+			tier.CacheWritePerMillion = higherPublishedRate(tier.CacheWritePerMillion, compared.CacheWritePerMillion)
+			tier.CacheWrite1hPerMillion = higherPublishedRate(tier.CacheWrite1hPerMillion, compared.CacheWrite1hPerMillion)
+			tier.LongContext = higherLongContext(tier.LongContext, compared.LongContext)
+			tier.CacheReadCounterRequired = tier.CacheReadCounterRequired || compared.CacheReadCounterRequired
+			tier.CacheWriteCounterRequired = tier.CacheWriteCounterRequired || compared.CacheWriteCounterRequired
+			tiers[name] = tier
+		}
+	}
+	for name, tier := range tiers {
+		tier.Confidence = higherOfDisagreeing
+		tiers[name] = tier
+	}
+	return tiers
 }
 
 // manualServiceTiers applies the tiers of the effective manual entry: a

@@ -50,7 +50,7 @@ func (l *fairnessLab) wait(name, team string, want int) {
 	l.wg.Add(1)
 	go func() {
 		defer l.wg.Done()
-		release, err := l.s.acquireDestinationLimit(tenantContext(team, ""), l.c, l.target, l.p)
+		release, _, err := l.s.acquireDestinationLimit(tenantContext(team, ""), l.c, l.target, l.p)
 		l.mu.Lock()
 		if err != nil {
 			l.errs[name] = err
@@ -176,7 +176,7 @@ func TestAdmissionFairnessWeightedRoundRobin(t *testing.T) {
 func TestAdmissionFairnessOverShareArrivalOverflows(t *testing.T) {
 	l := newFairnessLab(t, true, 2, &config.AdmissionFairness{By: config.FairnessByOrganization})
 	ctx := func(org string) context.Context { return tenantContext("t-"+org, org) }
-	hold, err := l.s.acquireDestinationLimit(ctx("a"), l.c, l.target, l.p)
+	hold, _, err := l.s.acquireDestinationLimit(ctx("a"), l.c, l.target, l.p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestAdmissionFairnessOverShareArrivalOverflows(t *testing.T) {
 	results := make(chan error, 3)
 	for _, org := range []string{"a", "b"} {
 		go func() {
-			release, err := l.s.acquireDestinationLimit(ctx(org), l.c, l.target, l.p)
+			release, _, err := l.s.acquireDestinationLimit(ctx(org), l.c, l.target, l.p)
 			if err == nil {
 				release()
 			}
@@ -194,7 +194,7 @@ func TestAdmissionFairnessOverShareArrivalOverflows(t *testing.T) {
 	}
 	waitAdmissionQueue(t, l.s, 2)
 	// Organization a already holds its one-of-two share: refused.
-	if _, err := l.s.acquireDestinationLimit(ctx("a"), l.c, l.target, l.p); !errors.Is(err, ErrDestinationOverflow) {
+	if _, _, err := l.s.acquireDestinationLimit(ctx("a"), l.c, l.target, l.p); !errors.Is(err, ErrDestinationOverflow) {
 		t.Fatalf("over-share arrival: %v", err)
 	}
 	items, _ := l.s.routingDestinations()

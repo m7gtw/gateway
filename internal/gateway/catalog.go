@@ -39,6 +39,8 @@ type catalogModel struct {
 	ShutdownDate     string          `json:"shutdown_date,omitempty"`
 	ReplacedBy       string          `json:"replaced_by,omitempty"`
 	ExpirationDate   string          `json:"expiration_date,omitempty"`
+	priceModes       json.RawMessage
+	priceFamily      string
 }
 
 type catalogSnapshot struct {
@@ -48,6 +50,7 @@ type catalogSnapshot struct {
 	Stale            bool           `json:"stale"`
 	Models           []catalogModel `json:"models"`
 	CredentialDigest string         `json:"-"`
+	estimateIndex    *catalogEstimateIndex
 }
 
 var catalogURLs = map[string]string{
@@ -239,6 +242,12 @@ func (s *Server) cachedCatalog(ctx context.Context, source, cacheKey, digest, en
 			digest += hex.EncodeToString(stamp[:])
 		}
 	}
+	// Unsaved connections use the same fetch path without sharing a cache
+	// entry or leaving a lock keyed by an arbitrary draft ID.
+	if cacheKey == "" {
+		fresh, err := fetchCatalog(ctx, client, source, endpoint, auth)
+		return fresh, false, err
+	}
 	// Serialize per cache entry, not per listing format: every OpenAI-style
 	// connection shares the source "openai", and one slow provider must not
 	// hold back the listings of the others.
@@ -263,7 +272,7 @@ func (s *Server) cachedCatalog(ctx context.Context, source, cacheKey, digest, en
 	fresh, err := fetchCatalog(ctx, client, source, endpoint, auth)
 	if err != nil {
 		if cached {
-			if ctx.Err() == nil {
+			if ctx.Err() == nil && !quietModelListing(ctx) {
 				s.log.WarnContext(ctx, "catalog_refresh_stale", "source", source, "error", upstreamCause(err))
 			}
 			entry.Stale = true // Mark the returned copy, never the stored successful snapshot.
@@ -272,6 +281,9 @@ func (s *Server) cachedCatalog(ctx context.Context, source, cacheKey, digest, en
 		return catalogSnapshot{}, false, err
 	}
 	fresh.CredentialDigest = digest
+	if cacheKey == source {
+		fresh.estimateIndex = buildCatalogEstimateIndex(fresh)
+	}
 	s.catalogMu.Lock()
 	if _, exists := s.catalogCache[cacheKey]; !exists && len(s.catalogCache) >= catalogCacheLimit {
 		var oldestKey string
@@ -310,6 +322,9 @@ func fetchCatalog(ctx context.Context, client *http.Client, source, endpoint str
 		remaining -= len(data)
 		part, cursor, err := parseCatalogPage(source, data)
 		if err != nil {
+			if auth.Provider != nil && emptyConnectionCatalog(source, data) {
+				return catalogSnapshot{Source: source, SourceURL: endpoint, FetchedAt: time.Now().UTC(), Models: models}, nil
+			}
 			return catalogSnapshot{}, err
 		}
 		if len(models)+len(part) > maxModels && source != "cost_map" && source != "modelsdev" {
@@ -353,6 +368,32 @@ func fetchCatalog(ctx context.Context, client *http.Client, source, endpoint str
 		currentURL = endpoint + "?" + next.Encode()
 	}
 	return catalogSnapshot{}, errors.New("catalog exceeds page limit")
+}
+
+// A provider can remove its last model. Accept an explicit empty array on a
+// terminal connection page while preserving failures for missing arrays,
+// invalid rows, or broken pagination.
+func emptyConnectionCatalog(source string, data []byte) bool {
+	var page struct {
+		Data           []json.RawMessage `json:"data"`
+		Models         []json.RawMessage `json:"models"`
+		ModelSummaries []json.RawMessage `json:"modelSummaries"`
+		HasMore        bool              `json:"has_more"`
+		NextPageToken  string            `json:"nextPageToken"`
+	}
+	if json.Unmarshal(data, &page) != nil || page.HasMore || page.NextPageToken != "" {
+		return false
+	}
+	var entries []json.RawMessage
+	switch source {
+	case "openai", "anthropic", "azure":
+		entries = page.Data
+	case "gemini", "systemone":
+		entries = page.Models
+	case "bedrock":
+		entries = page.ModelSummaries
+	}
+	return entries != nil && len(entries) == 0
 }
 
 func fetchCatalogPage(ctx context.Context, client *http.Client, source, endpoint string, auth catalogAuth, remaining int) ([]byte, error) {
@@ -592,6 +633,10 @@ func parseAccountCatalog(source string, data []byte) ([]catalogModel, error) {
 		}
 		model := catalogModel{ID: id, Name: id, Source: source, Provider: owner, ContextLength: contextLength, InputModalities: input, OutputModalities: output, Tags: aliases, Pricing: rawPricing, Active: active}
 		if source == "openai" {
+			var parameters []string
+			if json.Unmarshal(row["supported_parameters"], &parameters) == nil && len(parameters) <= 64 {
+				model.Parameters = parameters
+			}
 			_ = json.Unmarshal(row["shutdown_date"], &model.ShutdownDate)
 		}
 		models = append(models, model)
@@ -754,7 +799,7 @@ func parseCostMapCatalog(data []byte) ([]catalogModel, error) {
 		if len(prices) > 0 {
 			pricing, _ = json.Marshal(prices)
 		}
-		models = append(models, catalogModel{ID: id, Name: id, Source: "cost_map", Provider: provider, Mode: mode, ContextLength: contextLength, InputModalities: input, OutputModalities: output, Tags: tags, Pricing: pricing, Deprecated: entry["deprecation_date"]})
+		models = append(models, catalogModel{ID: id, Name: id, Source: "cost_map", Provider: provider, Mode: mode, ContextLength: contextLength, InputModalities: input, OutputModalities: output, Tags: tags, Pricing: pricing, Deprecated: entry["deprecation_date"], priceFamily: catalogPriceFamily(entry["family"])})
 	}
 	if len(models) == 0 {
 		return nil, errors.New("cost map catalog has no usable models")
@@ -853,7 +898,7 @@ func parseModelsDevCatalog(data []byte) ([]catalogModel, error) {
 			if status == "deprecated" {
 				deprecated = json.RawMessage(`true`)
 			}
-			models = append(models, catalogModel{ID: provider + "/" + id, Name: name, Source: "modelsdev", Provider: provider, ContextLength: contextLength, InputModalities: modalities.Input, OutputModalities: modalities.Output, Tags: tags, Pricing: entry["cost"], Metadata: modelsDevMetadata(entry), Deprecated: deprecated})
+			models = append(models, catalogModel{ID: provider + "/" + id, Name: name, Source: "modelsdev", Provider: provider, ContextLength: contextLength, InputModalities: modalities.Input, OutputModalities: modalities.Output, Tags: tags, Pricing: entry["cost"], Metadata: modelsDevMetadata(entry), Deprecated: deprecated, priceModes: entry["experimental"], priceFamily: catalogPriceFamily(entry["family"])})
 			if len(models) > 20000 {
 				return nil, errors.New("models.dev catalog exceeds 20000 models")
 			}

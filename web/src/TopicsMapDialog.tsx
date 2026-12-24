@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, type Config, type Team } from "./api";
 import { localTime } from "./format";
@@ -177,12 +178,15 @@ export function TopicsMapDialog({
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => e.preventDefault()}
       >
-        <h3>{title}</h3>
-        <p className="drawer-intro">
-          {kind === "live"
-            ? "A live map keeps reading the traffic that matches its filter: it summarises each finished unit, assigns it to a topic and is fitted again on the refit schedule."
-            : "A snapshot reads one window once: it is fitted a single time and then frozen, so its topics do not move."}
-        </p>
+        <div className="heading-with-help">
+          <h3>{title}</h3>
+          <Help>
+            {kind === "live"
+              ? "A live map keeps reading the traffic that matches its filter: it summarises each finished unit, assigns it to a topic and is fitted again on the refit schedule."
+              : "A snapshot reads one window once: it is fitted a single time and then frozen, so its topics do not move."}
+          </Help>
+        </div>
+
         {error && (
           <p className="journey-error" role="alert">
             {error}

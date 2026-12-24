@@ -11,7 +11,7 @@ This documentation is also meant to be read by coding agents, such as Claude Cod
 | **API reference** | `/docs/api/`, and `/docs/api.md` as Markdown | The same contract as pages, one per area plus the schemas, each with its Markdown twin |
 | **Interactive reference** | `/docs/swagger/` on a gateway | The same contract in Swagger UI |
 
-The files are regenerated at every release gate from `docs/`, so they keep up with the code. They are published with the documentation site; a gateway that serves a site build (`docs_site.dir`) also answers them at its own address. To give an agent context, point it to https://m7gtw.com/llms.txt, or to `http://<your-gateway>/llms.txt` on such a gateway. Every HTML page also names its Markdown twin in a `<link rel="alternate" type="text/markdown">`.
+The documentation site build regenerates these files from `docs/`. A gateway that serves a site build through `docs_site.dir` also answers them at its own address. Point an agent to https://m7gtw.com/llms.txt or to `http://<your-gateway>/llms.txt`. Each HTML page advertises its Markdown twin with a `<link rel="alternate" type="text/markdown">`.
 
 ## Using the gateway from agents
 

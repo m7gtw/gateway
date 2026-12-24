@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, revealHelp } from "./fixtures.mjs";
 import { skillFixture } from "./skill-fixture.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
 async function setup(
@@ -117,9 +118,10 @@ for (const width of [1440, 390])
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByRole("note")).toContainText(
-      "plan allows skill reading",
-    );
+    const inventory = page.getByRole("region", { name: "Skill inventory" });
+    await expect(
+      await revealHelp(inventory, "plan must also allow skill reading"),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Plans & entitlements", exact: true }),
     ).toHaveCount(0);
@@ -150,7 +152,12 @@ test("disabling skill plan ceiling keeps server-authorized published reading and
   await expect(
     page.getByRole("heading", { name: "Text bundle preview", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("note")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "Skill inventory" })
+      .getByRole("tooltip", { includeHidden: true })
+      .filter({ hasText: /plan must also allow skill reading/ }),
+  ).toHaveCount(0);
   expect(calls.filter((call) => call.path.startsWith("/entitlements"))).toEqual(
     [],
   );
@@ -163,9 +170,13 @@ for (const width of [1440, 390])
     const { calls } = await setup(page, { admin: true });
     await menu(page, "Plans & entitlements");
     await page
+      .locator('tr:has(strong[title="starter"])')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page
       .getByRole("button", { name: "Edit plan starter", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Plan editor", exact: true });
+    const editor = formDialog(page, /^(New|Edit) plan$/);
     await editor
       .getByRole("checkbox", { name: "skill_registry", exact: true })
       .check();

@@ -1,12 +1,17 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  controlHeight,
+  fixtures,
+  navigateRail,
+  openFold,
+  openSettingsGroup,
+} from "./fixtures.mjs";
 import { everything, routeFixtures } from "./layout-probe.mjs";
+import { formDialog } from "./form-dialog.mjs";
 
-// Controls that were smaller than the rest of the console, or not the
-// console's own, on the rail page that shows them at 1440 px: each control a
-// reader presses or types in is at least the 44 px tap target high
-// (--size-tap-target), a select keeps its arrow, a search its readable text
-// and a checkbox its label's line. Before, the flag actions of Settings were
+// At 1440 px, every target meets the desktop control height, a select keeps
+// its arrow, a search its readable text and a checkbox its label's line.
+// Before, the flag actions of Settings were
 // 28 px, the Evals sections 31, the API reference groups 37, the Agent runs
 // filters 34 and the Skill registry search 40; the Model catalog's selects
 // had no arrow and its search an 11 px placeholder; the Customer portal's
@@ -24,7 +29,13 @@ test.use({ actionTimeout: 10_000 });
 // Every field a reader types in or picks from, not a checkbox, a radio, a
 // slider, a colour or a file (those have their own size).
 const fields =
-  ".content :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='range'], [type='color'], [type='file']))";
+  ":is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='range'], [type='color'], [type='file']))";
+
+const formTitles = {
+  "Customer portal": "New organization",
+  "Data governance": "Place legal hold",
+  "Team MCP": "Propose a server",
+};
 
 // [rail page, the controls, what they are]
 const targets = [
@@ -41,27 +52,31 @@ const targets = [
     "filters",
   ],
   ["Skill registry", ".skill-toolbar input", "search fields"],
-  ["Budget & TPM", ".budget-workspace [role='tab']", "tabs"],
   [
-    "Customer portal",
-    ".usage-tags-page label:has(> input[type='checkbox'])",
-    "checkbox lines",
+    "Budget & TPM",
+    ".quota-page [role='tab'], .budget-workspace [role='tab']",
+    "tabs",
   ],
+  ["Customer portal", "label:has(> input[type='checkbox'])", "checkbox lines"],
   ["Logs", ".content .icon-button", "icon buttons"],
   ["Logs", ".request-log-columns summary", "column chooser"],
   ["Logs", ".row-open", "row open buttons"],
   ["Traces", ".content .icon-button", "icon buttons"],
   ["Traces", fields, "fields"],
-  ["Agent runs", ".content .icon-button", "icon buttons"],
+  ["Agent runs", ".agent-runs-filters button", "filter actions"],
   ["Agent usage", fields, "fields"],
   ["Settings & sources", ".insight-heading .identity-button", "Reload buttons"],
   ["Settings & sources", "summary.panel-head", "folding heads"],
   ["Settings & sources", fields, "fields"],
-  ["Usage", ".analysis-table .identity-button", "row buttons"],
+  ["Usage", ".analysis-table .row-menu-toggle", "row buttons"],
   ["Usage", fields, "fields"],
   ["Model catalog", ".content summary", "folding heads"],
   ["Model catalog", fields, "fields"],
-  ["Playground", ".playground-composer-actions button", "actions"],
+  [
+    "Playground",
+    ".playground-composer .playground-toolbar-actions button",
+    "actions",
+  ],
   ["Playground", fields, "fields"],
   ["Console users", fields, "fields"],
   ["Customer portal", fields, "fields"],
@@ -70,10 +85,10 @@ const targets = [
   ["MCP registry", fields, "fields"],
 ];
 
-// Runs in the page: the controls under 44 px high, by label and height.
-function under(selector) {
-  return [...document.querySelectorAll(selector)]
-    .filter((el) => el.getClientRects().length && el.checkVisibility())
+// Runs in the page: measure the controls in the open surface.
+function measureControls(elements) {
+  return elements
+    .filter((el) => el.checkVisibility({ visibilityProperty: true }))
     .map((el) => ({
       name: (
         el.getAttribute("aria-label") ||
@@ -83,32 +98,63 @@ function under(selector) {
       )
         .trim()
         .slice(0, 30),
-      height: Math.round(el.getBoundingClientRect().height * 10) / 10,
+      height: el.getBoundingClientRect().height,
     }));
 }
 
-test("controls the console had made smaller than the rest are 44 px targets", async ({
+test("controls the console had made smaller meet desktop density", async ({
   page,
 }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await routeFixtures(page, fixtures, { config: everything(fixtures) });
+  await page.route("**/api/v1/admin/realtime-policy", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: fixtures.realtimePolicy })
+      : route.fallback(),
+  );
   await page.goto("/ui/");
   await expect(page.locator(".content h1").first()).toBeVisible();
-  const rail = page.locator(".sidebar nav");
   const small = {};
+  const minimum = await controlHeight(page);
   for (const [label, selector, what] of targets) {
-    const entry = rail.getByRole("button", { name: label, exact: true });
-    await entry.click();
-    await expect(entry).toHaveAttribute("aria-current", "page");
+    await navigateRail(page, label);
     await page.waitForLoadState("networkidle");
-    await expect(page.locator(selector).first()).toBeVisible();
-    const found = await page.evaluate(under, selector);
-    expect(found.length, `${label}: ${what}`).toBeGreaterThan(0);
-    const low = found.filter((c) => c.height < 44);
-    if (low.length) small[`${label}: ${what}`] = low;
+    if (label === "Settings & sources") {
+      if (what === "flag actions") {
+        const summary = page
+          .locator(".settings-panel details.feature-group")
+          .filter({ has: page.locator(".feature-actions button") })
+          .locator("summary")
+          .first();
+        await summary.click();
+      } else {
+        await openSettingsGroup(page, "Gateway");
+      }
+    }
+    if (label === "Model catalog" && what === "fields") {
+      await openFold(page, "Discover available models");
+    }
+    const title = formTitles[label];
+    const form = title ? formDialog(page, title) : null;
+    if (form) {
+      await page.getByRole("button", { name: title, exact: true }).click();
+      await expect(form).toBeVisible();
+      if (label === "Customer portal") await openFold(form, "Name and budget");
+    }
+    const description = `${label}: ${what}`;
+    const scope =
+      form ?? (selector === fields ? page.locator(".content") : page);
+    const controls = scope.locator(selector).filter({ visible: true });
+    await expect(controls.first(), description).toBeVisible();
+    const found = await controls.evaluateAll(measureControls);
+    expect(found.length, description).toBeGreaterThan(0);
+    const low = found.filter((c) => c.height < minimum);
+    if (low.length) small[description] = low;
+    if (form)
+      await form.getByRole("button", { name: "Close", exact: true }).click();
   }
-  expect(small).toEqual({});
+  expect(small, `Undersized controls: ${JSON.stringify(small)}`).toEqual({});
 });
 
 test("the Model catalog's filters are the console's select and search field", async ({
@@ -121,12 +167,16 @@ test("the Model catalog's filters are the console's select and search field", as
     .locator(".sidebar nav")
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
+  await openFold(page, "Discover available models");
   const bar = page.locator(".external-catalog .filter-bar");
   await expect(bar.locator("select").first()).toBeVisible();
   const look = await bar.evaluate((el) => ({
     // A select drawn with no arrow reads as a text field.
     flat: [...el.querySelectorAll("select")]
-      .filter((s) => getComputedStyle(s).appearance === "none")
+      .filter((s) => {
+        const style = getComputedStyle(s);
+        return style.appearance === "none" && style.backgroundImage === "none";
+      })
       .map((s) => s.getAttribute("aria-label")),
     search: (() => {
       const input = el.querySelector("input");
@@ -138,8 +188,11 @@ test("the Model catalog's filters are the console's select and search field", as
     })(),
   }));
   expect(look.flat).toEqual([]);
-  expect(look.search.size).toBeGreaterThanOrEqual(14);
-  expect(look.search.height).toBeGreaterThanOrEqual(44);
+  const rootSize = await page
+    .locator("html")
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(look.search.size).toBeGreaterThanOrEqual(0.8125 * rootSize);
+  expect(look.search.height).toBeGreaterThanOrEqual(await controlHeight(page));
 });
 
 test("a checkbox of the Customer portal sits on its label's line", async ({
@@ -152,9 +205,10 @@ test("a checkbox of the Customer portal sits on its label's line", async ({
     .locator(".sidebar nav")
     .getByRole("button", { name: "Customer portal", exact: true })
     .click();
-  const labels = page.locator(
-    ".usage-tags-page label:has(> input[type='checkbox'])",
-  );
+  await page.getByRole("button", { name: "New organization" }).click();
+  const form = formDialog(page, "New organization");
+  await openFold(form, "Name and budget");
+  const labels = form.locator("label:has(> input[type='checkbox'])");
   await expect(labels.first()).toBeVisible();
   const off = await labels.evaluateAll((all) =>
     all
@@ -182,8 +236,8 @@ test("a checkbox of the Customer portal sits on its label's line", async ({
 });
 
 // Traces and Agent runs had no page heading: the explorer's scope strip was
-// the first thing on the page. They take the standard heading (eyebrow,
-// title, description) in its compact form, so the explorer's controls stay
+// the first thing on the page. They take the compact title and help,
+// so the explorer's controls stay
 // in the first screen.
 for (const [label, title] of [
   ["Traces", "Traces"],
@@ -198,18 +252,25 @@ for (const [label, title] of [
       .getByRole("button", { name: label, exact: true })
       .click();
     const heading = page.locator(".content .page-heading");
-    await expect(heading.locator("h1")).toHaveText(title);
-    await expect(heading.locator(".eyebrow")).toHaveText(/^OBSERVABILITY \//);
-    await expect(heading.locator("p")).not.toBeEmpty();
-    const room = await page.evaluate(() => {
-      const box = document
-        .querySelector(".content .page-heading")
-        .getBoundingClientRect();
-      const next = document
-        .querySelector(".content .traces-head")
-        .getBoundingClientRect();
-      return { height: box.height, before: box.bottom <= next.top };
-    });
+    await expect(heading.locator("h1")).toHaveAccessibleName(title);
+    await expect(heading.locator(".eyebrow")).toBeHidden();
+    const help = heading.getByRole("button", { name: `About ${title}` });
+    await help.click();
+    const description = heading.getByRole("tooltip");
+    await expect(description).toBeVisible();
+    await expect(description).not.toBeEmpty();
+    const room = await page.evaluate(
+      (nextSelector) => {
+        const box = document
+          .querySelector(".content .page-heading")
+          .getBoundingClientRect();
+        const next = document
+          .querySelector(nextSelector)
+          .getBoundingClientRect();
+        return { height: box.height, before: box.bottom <= next.top };
+      },
+      label === "Agent runs" ? ".agent-runs-filters" : ".content .traces-head",
+    );
     // The heading comes first, and is no taller than the eyebrow, a title
     // and two lines of description.
     expect(room.before).toBe(true);
@@ -225,7 +286,9 @@ test("the request log's settings panels are outside the results", async ({
   await page.setViewportSize({ width: 1440, height: 1000 });
   await routeFixtures(page, fixtures, { config: everything(fixtures) });
   await page.goto("/ui/#/logs");
-  await expect(page.locator(".content h1")).toHaveText("Request logs");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Request logs",
+  );
   const settings = page.locator(".span-store-panel");
   await expect(settings).toHaveCount(2);
   await expect(page.locator(".activity-panel .span-store-panel")).toHaveCount(
@@ -257,6 +320,10 @@ test("the invitation test address is labelled like the form's fields", async ({
   await page
     .locator(".sidebar nav")
     .getByRole("button", { name: "Console users", exact: true })
+    .click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Invitation e-mail settings" })
     .click();
   const field = page.getByLabel("Send a test message to");
   await expect(field).toBeVisible();

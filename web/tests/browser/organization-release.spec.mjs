@@ -190,7 +190,7 @@ async function mockOrgAdmin(page, { release = true } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "My organization", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Acme");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Acme");
   return { writes };
 }
 
@@ -203,6 +203,10 @@ for (const [width, height] of [
   }) => {
     await page.setViewportSize({ width, height });
     const { writes } = await mockOrgAdmin(page);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Unknown reservations and manual releases" })
+      .click();
     const panel = page.getByRole("region", { name: "Unknown reservations" });
     await expect(panel).toContainText("2 unknown reservations");
     // The one that holds a ceiling set from above is the global admin's.

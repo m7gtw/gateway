@@ -43,6 +43,8 @@ func TestEvalsLifecyclePostgres(t *testing.T) {
 		config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}},
 		config.Model{ID: "bad", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "bad-model"}}},
 		config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}})
+	addTestTextPrices(c, "a", "good-model", "bad-model", "judge-model")
+	c.Features["evals"] = false
 	if got := adminGet(s, "/api/v1/admin/evals/datasets", admin); got.Code != 404 {
 		t.Fatal("flag off", got.Code)
 	}
@@ -80,7 +82,7 @@ func TestEvalsLifecyclePostgres(t *testing.T) {
 	if code, _ := patch(`{"description":"x","name":"renamed","max":9}`); code != 400 {
 		t.Fatal("name and range changed", code)
 	}
-	if code, out := patch(`{"description":"How useful, 0 to 5"}`); code != 200 || out.Description != "How useful, 0 to 5" || out.Name != "helpfulness" || *out.Max != 5 || out.Archived {
+	if code, out := patch(`{"description":"How useful, 0 to 5"}`); code != 200 || out.Description != "How useful, 0 to 5" || out.Name != "helpfulness" || out.Max == nil || *out.Max != 5 || out.Archived {
 		t.Fatalf("describe %d %+v", code, out)
 	}
 	if write("DELETE", "/api/v1/admin/evals/score-configs/"+cfg.ID, ``).Code != 204 {
@@ -408,7 +410,7 @@ func TestEvalsLifecyclePostgres(t *testing.T) {
 		Data []store.EvalScore `json:"data"`
 	}
 	json.Unmarshal(adminGet(s, "/api/v1/admin/evals/scores?target_id=req-feedback-1", admin).Body.Bytes(), &list)
-	if len(list.Data) != 1 || *list.Data[0].Value != 5 {
+	if len(list.Data) != 1 || list.Data[0].Value == nil || *list.Data[0].Value != 5 {
 		t.Fatal("idempotent score", list.Data)
 	}
 
@@ -440,6 +442,7 @@ func TestLiveEvaluationPostgres(t *testing.T) {
 	c.Models = append(c.Models,
 		config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}},
 		config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}})
+	addTestTextPrices(c, "a", "good-model", "judge-model")
 	var team, other store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Live"}`).Body.Bytes(), &team)
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Away"}`).Body.Bytes(), &other)

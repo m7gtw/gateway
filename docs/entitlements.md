@@ -15,8 +15,8 @@ Four flags turn plans on. All four are runtime-mutable through the feature API a
 | --- | --- |
 | What it does | Enforces explicit team plan rights independently of authorization; on its own it enables the legacy four rights: MCP execution, explicitly requested exact cache, scoped prompt reads and scoped skills under their existing opt-ins |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | A team must be bound to an enabled plan that holds the right; an unassigned team or a missing right is denied (`403`) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | After the first [plan binding](#when-enforcement-starts), a team must be bound to an enabled plan that holds the right. An unassigned team or a missing right is denied (`403`). |
 | When off | No plan ceiling applies; `/api/v1/admin/entitlements` answers `404 feature_disabled` |
 | Requires | PostgreSQL |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/plan_entitlements` when `feature_management` is on |
@@ -32,8 +32,8 @@ features:
 | --- | --- |
 | What it does | Applies explicit tenant feature rights at admission; operator safety controls remain mandatory |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | Expands admission to tenant features from the [applicability catalog](#feature-applicability), including ordinary inference and public resources; also enables the scoped prompt/skill ceilings |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | After the first [plan binding](#when-enforcement-starts), expands admission to tenant features from the [applicability catalog](#feature-applicability), including ordinary inference, public resources and scoped prompt/skill access |
 | When off | Only the legacy four rights are checked, and ordinary inference retains its previous behavior |
 | Requires | `plan_entitlements`; without it startup stops with `feature_plan_entitlements requires plan_entitlements` |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/feature_plan_entitlements` when `feature_management` is on |
@@ -50,7 +50,7 @@ features:
 | --- | --- |
 | What it does | Adds an organization plan ceiling that intersects the current organization plan with the mandatory team plan |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An organization's enabled plan must include the same right as the team's plan ([optional organization ceiling](#optional-organization-ceiling)); an organization without an assignment adds no extra ceiling |
 | When off | Saved organization assignments are dormant while team enforcement remains active; `PUT` and `DELETE /api/v1/admin/entitlements/organizations` answer `404 feature_disabled` |
 | Requires | `plan_entitlements` and `organizations`; without them startup stops with `organization_plan_entitlements requires plan_entitlements and organizations` |
@@ -69,7 +69,7 @@ features:
 | --- | --- |
 | What it does | Versioned plan and team entitlement management: permits the existing versioned editor/API for global administrators |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Plans & entitlements** in the console and the [entitlements API](#api-and-console) read and change plans and bindings |
 | When off | `/api/v1/admin/entitlements` answers `404 feature_disabled`; plans come from the YAML only |
 | Requires | `plan_entitlements` and `ui`; without them startup stops with `entitlement_management requires plan_entitlements and ui` |
@@ -81,9 +81,13 @@ features:
   entitlement_management: true
 ```
 
-:::caution[Prepare assignments before enabling admission]
-Prepare assignments before enabling either admission profile: an unassigned team or a missing right is denied. An organization without an assignment adds no extra ceiling.
-:::
+## When enforcement starts
+
+An installation without plan bindings can serve inference and use the console with the shipped flags enabled. The gateway uses the existing key scopes, team access policy and console permissions. **Settings & sources** and the startup log identify the missing binding. Create a plan and bind it in **Plans & entitlements**, or declare the assignment in YAML.
+
+The first stored binding takes effect on the next admission without a restart. A team binding, or an organization binding when organization plans are enabled, activates the mandatory team ceiling. Prepare assignments for every team that should retain access. An unassigned team, a disabled binding or plan, and a missing right each deny the operation. An organization without a binding adds no organization ceiling to its teams' access.
+
+A plan definition alone leaves enforcement inactive. Disabled bindings and bindings retained for trashed owners still count as configuration. A global administrator can revert a retained console binding even after its owner is trashed. Reverting the last stored binding restores the unbound state when YAML supplies no applicable assignment.
 
 With the expanded mode off, ordinary inference retains its previous behavior.
 
@@ -153,7 +157,7 @@ This is a policy fragment, not a full installation. Configure the ordinary opera
 | Team bindings | 5,000 |
 | Organization bindings | 5,000 |
 
-Removed binding rows still count. An empty-rights plan grants nothing. Binding an ID does not create the team or organization.
+Reverted binding rows still count toward capacity. An empty-rights plan grants nothing. Create the team or organization before binding it.
 
 **If the gateway does not start.** The block is checked at startup, and these are the messages it stops with:
 

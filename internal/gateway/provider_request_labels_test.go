@@ -20,6 +20,14 @@ var (
 	vertexLabelKeyRule   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
 )
 
+func vertexCallAt(t *testing.T, calls []vertexCall, index int) vertexCall {
+	t.Helper()
+	if len(calls) <= index {
+		t.Fatalf("recorded %d Vertex requests, want at least %d", len(calls), index+1)
+	}
+	return calls[index]
+}
+
 func labelsOf(t *testing.T, call vertexCall) map[string]string {
 	t.Helper()
 	raw, present := call.body["labels"]
@@ -63,8 +71,8 @@ func TestProviderRequestLabelsOnVertexChat(t *testing.T) {
 	if got := chatJSON(s, labelsChat); got.Code != 200 {
 		t.Fatalf("chat %d %s", got.Code, got.Body.String())
 	}
-	if _, present := calls()[0].body["labels"]; present {
-		t.Fatalf("labels sent with the flag off: %v", calls()[0].body)
+	if _, present := vertexCallAt(t, calls(), 0).body["labels"]; present {
+		t.Fatalf("labels sent with the flag off: %v", vertexCallAt(t, calls(), 0).body)
 	}
 	c.Features["provider_request_labels"] = true
 	if got := chatJSON(s, labelsChat); got.Code != 200 {
@@ -72,20 +80,22 @@ func TestProviderRequestLabelsOnVertexChat(t *testing.T) {
 	}
 	// The fixture key has no organization: that label is left out, never
 	// sent empty.
-	if got := labelsOf(t, calls()[1]); len(got) != 2 || got["team"] != "support" || got["key_id"] != "test" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 1)); len(got) != 2 || got["team"] != "support" || got["key_id"] != "test" {
 		t.Fatalf("labels %v", got)
 	}
 	// The streamed call carries the same labels.
 	if got := chatJSON(s, `{"model":"public","stream":true,"messages":[{"role":"user","content":"oi"}]}`); got.Code != 200 {
 		t.Fatalf("stream %d %s", got.Code, got.Body.String())
 	}
-	if call := calls()[2]; !strings.Contains(call.path, ":streamGenerateContent") || labelsOf(t, call)["team"] != "support" {
+	if call := vertexCallAt(t, calls(), 2); !strings.Contains(call.path, ":streamGenerateContent") || labelsOf(t, call)["team"] != "support" {
 		t.Fatalf("stream call %+v", call)
 	}
 	// The label keys are the operator's.
 	c.ProviderRequestLabels = config.ProviderRequestLabelsConfig{Organization: "gw-org", Team: "cost_center", KeyID: "gw-key"}
-	chatJSON(s, labelsChat)
-	if got := labelsOf(t, calls()[3]); len(got) != 2 || got["cost_center"] != "support" || got["gw-key"] != "test" {
+	if got := chatJSON(s, labelsChat); got.Code != 200 {
+		t.Fatalf("named labels: %d %s", got.Code, got.Body.String())
+	}
+	if got := labelsOf(t, vertexCallAt(t, calls(), 3)); len(got) != 2 || got["cost_center"] != "support" || got["gw-key"] != "test" {
 		t.Fatalf("named labels %v", got)
 	}
 }
@@ -102,13 +112,13 @@ func TestProviderRequestLabelsNativeGenerateContent(t *testing.T) {
 	if got := nativeVertex(s, "generateContent", body); got.Code != 200 {
 		t.Fatalf("native %d %s", got.Code, got.Body.String())
 	}
-	if got := labelsOf(t, calls()[0]); len(got) != 3 || got["team"] != "support" || got["key_id"] != "test" || got["job"] != "nightly" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 0)); len(got) != 3 || got["team"] != "support" || got["key_id"] != "test" || got["job"] != "nightly" {
 		t.Fatalf("merged labels %v", got)
 	}
 	if got := nativeVertex(s, "streamGenerateContent", `{"contents":[{"role":"user","parts":[{"text":"oi"}]}]}`); got.Code != 200 {
 		t.Fatalf("native stream %d %s", got.Code, got.Body.String())
 	}
-	if got := labelsOf(t, calls()[1]); len(got) != 2 || got["team"] != "support" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 1)); len(got) != 2 || got["team"] != "support" {
 		t.Fatalf("stream labels %v", got)
 	}
 	// 64 client labels and two of the gateway's: the gateway's stay and the
@@ -119,26 +129,26 @@ func TestProviderRequestLabelsNativeGenerateContent(t *testing.T) {
 	}
 	raw, _ := json.Marshal(map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "oi"}}}}, "labels": many})
 	nativeVertex(s, "generateContent", string(raw))
-	got := labelsOf(t, calls()[2])
+	got := labelsOf(t, vertexCallAt(t, calls(), 2))
 	if len(got) != 64 || got["team"] != "support" || got["key_id"] != "test" || got["c00"] != "v" || got["c61"] != "v" || got["c62"] != "" {
 		t.Fatalf("capped labels %d %v", len(got), got)
 	}
 	// A labels member that is not an object is replaced: the call always
 	// carries the gateway's labels.
 	nativeVertex(s, "generateContent", `{"contents":[{"role":"user","parts":[{"text":"oi"}]}],"labels":["x"]}`)
-	if got := labelsOf(t, calls()[3]); len(got) != 2 || got["team"] != "support" || got["key_id"] != "test" {
-		t.Fatalf("labels over a malformed member: %v", calls()[3].body["labels"])
+	if got := labelsOf(t, vertexCallAt(t, calls(), 3)); len(got) != 2 || got["team"] != "support" || got["key_id"] != "test" {
+		t.Fatalf("labels over a malformed member: %v", vertexCallAt(t, calls(), 3).body["labels"])
 	}
 	// A key without a team cannot name one: the three keys are the
 	// gateway's whether or not it has a value for them.
 	c.Keys[0].Team = ""
 	nativeVertex(s, "generateContent", `{"contents":[{"role":"user","parts":[{"text":"oi"}]}],"labels":{"team":"finance","organization":"acme","job":"nightly"}}`)
-	if got := labelsOf(t, calls()[4]); len(got) != 2 || got["key_id"] != "test" || got["job"] != "nightly" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 4)); len(got) != 2 || got["key_id"] != "test" || got["job"] != "nightly" {
 		t.Fatalf("a caller named its own team or organization: %v", got)
 	}
 	// A duplicated member is one member, the gateway's.
 	nativeVertex(s, "generateContent", `{"labels":{"key_id":"other"},"contents":[{"role":"user","parts":[{"text":"oi"}]}],"labels":{"key_id":"another"}}`)
-	if got := labelsOf(t, calls()[5]); len(got) != 1 || got["key_id"] != "test" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 5)); len(got) != 1 || got["key_id"] != "test" {
 		t.Fatalf("duplicated labels member: %v", got)
 	}
 }
@@ -180,8 +190,8 @@ func TestProviderRequestLabelsOnlyOnVertexGenerateContent(t *testing.T) {
 	if got := embed(e, `{"model":"public","input":["a"]}`); got.Code != 200 {
 		t.Fatalf("embeddings %d %s", got.Code, got.Body.String())
 	}
-	if _, present := calls()[0].body["labels"]; present || !strings.HasSuffix(calls()[0].path, ":predict") {
-		t.Fatalf("predict call %+v", calls()[0])
+	if _, present := vertexCallAt(t, calls(), 0).body["labels"]; present || !strings.HasSuffix(vertexCallAt(t, calls(), 0).path, ":predict") {
+		t.Fatalf("predict call %+v", vertexCallAt(t, calls(), 0))
 	}
 }
 
@@ -339,7 +349,7 @@ func TestProviderRequestLabelsConsolePolicyPostgres(t *testing.T) {
 		if got := lab.chat(t, key, "", labelsChat); got.Code != 200 {
 			t.Fatalf("chat %d %s", got.Code, got.Body.String())
 		}
-		return labelsOf(t, calls()[before])
+		return labelsOf(t, vertexCallAt(t, calls(), before))
 	}
 	plain := send(lab.keyA)
 	if plain["team"] != providerLabelValue(lab.teamA.ID) || plain["key_id"] == "" {
@@ -402,18 +412,18 @@ func TestProviderStaticLabelsOnVertex(t *testing.T) {
 	if got := nativeVertex(s, "generateContent", `{"contents":[{"role":"user","parts":[{"text":"oi"}]}]}`); got.Code != 200 {
 		t.Fatalf("native %d %s", got.Code, got.Body.String())
 	}
-	if _, present := calls()[0].body["labels"]; present {
-		t.Fatalf("labels sent with the flag off: %v", calls()[0].body)
+	if _, present := vertexCallAt(t, calls(), 0).body["labels"]; present {
+		t.Fatalf("labels sent with the flag off: %v", vertexCallAt(t, calls(), 0).body)
 	}
 	c.Features["provider_static_labels"] = true
 	nativeVertex(s, "streamGenerateContent", `{"contents":[{"role":"user","parts":[{"text":"oi"}]}]}`)
-	if got := labelsOf(t, calls()[1]); len(got) != 2 || got["app"] != "m7gtw" || got["env"] != "prod" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 1)); len(got) != 2 || got["app"] != "m7gtw" || got["env"] != "prod" {
 		t.Fatalf("static labels alone %v", got)
 	}
 	// With the gateway's own labels too, and a client that names a static key.
 	c.Features["provider_request_labels"] = true
 	nativeVertex(s, "generateContent", `{"contents":[{"role":"user","parts":[{"text":"oi"}]}],"labels":{"app":"spoofed","job":"nightly"}}`)
-	if got := labelsOf(t, calls()[2]); len(got) != 5 || got["app"] != "m7gtw" || got["env"] != "prod" || got["team"] != "support" || got["key_id"] != "test" || got["job"] != "nightly" {
+	if got := labelsOf(t, vertexCallAt(t, calls(), 2)); len(got) != 5 || got["app"] != "m7gtw" || got["env"] != "prod" || got["team"] != "support" || got["key_id"] != "test" || got["job"] != "nightly" {
 		t.Fatalf("merged labels %v", got)
 	}
 	view := s.providerRequestLabelsView(c)

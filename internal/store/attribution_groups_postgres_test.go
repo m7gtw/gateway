@@ -257,7 +257,7 @@ func TestAttributionCaptureAndReportPostgres(t *testing.T) {
 	}
 	receipt := UsageEvent{RequestID: "d1", TraceID: strings.Repeat("b", 32), Principal: "p", KeyID: "k_support", Team: "acme", Operation: "chat", Model: "public", AttributionGroup: "support-bot", AttributionRule: "support-keys", AttributionVersion: 1, AttributionSource: "rule"}
 	id := strings.Repeat("d", 32)
-	if err = s.BeginDurableUsage(ctx, id, receipt); err != nil {
+	if err = s.BeginDurableUsage(ctx, id, receipt, nil); err != nil {
 		t.Fatal(err)
 	}
 	moved := receipt

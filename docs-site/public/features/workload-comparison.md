@@ -13,7 +13,7 @@ Use `/registry/calculator` to compare the same billable-unit workload across ori
 | --- | --- |
 | What it does | Publishes a same-workload advisory comparison of exact public base-unit costs at `/registry/calculator` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor posts a workload to `POST /v1/registry/cost-comparison` and gets per-request, per-day and 30-day projections from the public sources; no usage, budget or billing event is created |
 | When off | `POST /v1/registry/cost-comparison` answers `404 feature_disabled` (`Public workload comparison disabled`), and `cost_comparison_enabled` hides the navigation |
 | Requires | `model_registry` (otherwise the configuration is refused with `model_registry_cost_comparison requires model_registry`) |
@@ -67,7 +67,7 @@ Text uses exact corresponding input/output base USD token rates from the **same 
 
 Daily amount is exact per-request base amount × entered daily count; thirty-day projection is daily × 30, not a calendar-month invoice. Canonical decimal strings and server rational arithmetic preserve tiny rates and large quantities without rounding or overflow into a browser float.
 
-No input minimum from provider A is combined with an output minimum from provider B. No DBU conversion, guessed cache/context/service tier, image-token formula, hosted tool fee, discount/margin/tax/minimum/rounding or other unimplemented dimension is added. Those exclusions stay explicit. Existing protected [single-target configured/manual estimates](/docs/features/cost-calculator/) retain their own permissions/provenance; private values never enter this anonymous table.
+No input minimum from provider A is combined with an output minimum from provider B. A published long-context tier applies to both input and output when the full input count exceeds its threshold. An incomplete applicable tier leaves the cost unknown. No DBU conversion, estimated cache or nonstandard service tier, image-token formula, hosted tool fee, discount/margin/tax/minimum/rounding or other unimplemented dimension is added. Those exclusions stay explicit. Existing protected [single-target configured/manual estimates](/docs/features/cost-calculator/) retain their own permissions/provenance; private values never enter this anonymous table.
 
 Literal zero rates remain visible source facts, but an uncorroborated all-known-zero community text rate set is an **unknown quote**, including a one-sided zero with the other rate unpublished. A synthetic embedding output zero is not rate evidence. Even a zero requested workload needs a valid actual rate/profile before it can become a known base amount. A supported zero arithmetic result still does not imply a complete free request or fixed-fee waiver.
 

@@ -1,6 +1,6 @@
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect, endsOnPlantedDefect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, revealHelp } from "./fixtures.mjs";
 
 const resources = [
   {
@@ -224,7 +224,7 @@ for (const spec of resources) {
     await expect(
       page.locator(
         spec.resource === "teams"
-          ? ".catalog-card"
+          ? '[aria-label="Team results"] .identity-row'
           : spec.resource === "keys"
             ? '[aria-label="Managed API key results"] .identity-row'
             : ".identity-row",
@@ -293,7 +293,10 @@ test("flag off retains legacy reads and labels their limited coverage", async ({
     .getByRole("button", { name: "Virtual keys", exact: true })
     .click();
   await expect(
-    page.getByText(/legacy API is capped at 500 managed keys/),
+    await revealHelp(
+      page,
+      "Filters cover the loaded keys; the API lists up to 500 managed keys.",
+    ),
   ).toBeVisible();
   expect(requests.length).toBe(0);
   await expect(

@@ -1,9 +1,121 @@
 import { expect } from "@playwright/test";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // Shared setup of the Playground specs. Every inference and admin
 // route is a local mock; nothing reaches a provider.
 export const fakeKey = "synthetic-gateway-key-for-browser-test";
+
+export function playgroundCatalogFixture(config, team) {
+  const teams = (
+    config.viewer_team_ids?.length ? config.viewer_team_ids : ["team-a"]
+  ).map((id) => ({ id, name: id }));
+  return {
+    team: team || teams[0].id,
+    teams,
+    models: config.models
+      .filter((model) => !model.disabled)
+      .map((model) => {
+        const target = model.targets?.[0];
+        return {
+          alias: model.id,
+          model: target?.model ?? model.id,
+          provider: target?.provider ?? "test-provider",
+          protocol:
+            config.providers?.find(
+              (provider) => provider.id === target?.provider,
+            )?.protocol ?? "openai",
+          capabilities: model.capabilities?.length
+            ? model.capabilities
+            : ["chat"],
+          drop: target?.drop_parameters,
+          voices: model.speech?.voices,
+        };
+      }),
+  };
+}
+
+export function playgroundAttachment(page, label) {
+  return page.getByLabel(label).and(page.locator('input[type="file"]'));
+}
+
+export function requestDetails(page) {
+  return page.getByRole("region", { name: "Request details", exact: true });
+}
+
+export async function openRequestCode(page) {
+  await closePlaygroundSettings(page);
+  await page
+    .getByRole("tablist", { name: "Inspector", exact: true })
+    .getByRole("tab", { name: "Code", exact: true })
+    .click();
+  return page.getByRole("region", { name: "Request code", exact: true });
+}
+
+export function openPlaygroundSettings(page) {
+  return openFold(page.locator("details.playground-settings"), "Settings");
+}
+
+export async function closePlaygroundSettings(page) {
+  const summary = page.locator("details.playground-settings[open] > summary");
+  if (await summary.isVisible()) await summary.click();
+}
+
+export async function openPlaygroundMore(page) {
+  const settings = await openPlaygroundSettings(page);
+  return openFold(settings.locator(".playground-controls"), "More");
+}
+
+export async function usePlaygroundKey(page, key = fakeKey) {
+  await openPlaygroundSettings(page);
+  const toggle = page.getByRole("checkbox", {
+    name: "Test with a specific key",
+  });
+  // Switching credentials clears the session and remounts some workspaces.
+  if (!(await toggle.isChecked())) await toggle.click();
+  await expect(toggle).toBeChecked();
+  const keyField = page.getByLabel("Gateway inference key", { exact: true });
+  await expect(keyField).toBeVisible();
+  await keyField.fill(key);
+  await openPlaygroundMore(page);
+}
+
+export function playgroundEndpoint(page) {
+  return page.getByLabel("Endpoint", { exact: true });
+}
+
+export function matchingPlaygroundModels(page) {
+  return page.locator("#playground-model option[data-endpoint-model]");
+}
+
+export async function choosePlaygroundEndpoint(page, endpoint) {
+  const picker = playgroundEndpoint(page);
+  await expect(picker.locator(`option[value="${endpoint}"]`)).toHaveCount(1);
+  if ((await picker.inputValue()) !== endpoint)
+    await picker.selectOption(endpoint);
+}
+
+export async function choosePlaygroundDecision(page, type) {
+  const tab = page.getByRole("tab", { name: "Decisions", exact: true });
+  if ((await tab.getAttribute("aria-selected")) !== "true")
+    await choosePlaygroundWorkspace(page, "Decisions");
+  else await closePlaygroundSettings(page);
+  const picker = page.getByLabel("Type", { exact: true });
+  if ((await picker.inputValue()) !== type) await picker.selectOption(type);
+}
+
+export async function choosePlaygroundWorkspace(page, label) {
+  await closePlaygroundSettings(page);
+  const mode = page.getByRole("tablist", { name: "Playground mode" });
+  if (label === "Prompt variants") {
+    await mode.getByRole("tab", { name: "Prompts", exact: true }).click();
+    await openFold(
+      page.getByRole("tabpanel", { name: "Prompts", exact: true }),
+      "Compare prompt revisions",
+    );
+  } else {
+    await mode.getByRole("tab", { name: label, exact: true }).click();
+  }
+}
 
 // openPlayground opens the Playground with the given features on and the
 // given handlers for bearer (/v1...) and admin routes. A handler returns a
@@ -43,7 +155,11 @@ export async function openPlayground(
     ...config.inference_capability_flags,
     chat: "chat_completions",
   };
-  config.models = models;
+  config.models = models.map((model) =>
+    model.targets?.length
+      ? model
+      : { ...model, targets: [{ provider: "test-provider", model: model.id }] },
+  );
   Object.assign(config, configPatch);
   const calls = [];
   const adminCalls = [];
@@ -51,15 +167,24 @@ export async function openPlayground(
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname.replace("/api/v1/admin", "");
+    const contentType = req.headers()["content-type"] ?? "";
     adminCalls.push({
       path,
       method: req.method(),
       query: Object.fromEntries(url.searchParams),
-      body: req.postData() ? req.postDataJSON() : undefined,
+      body: contentType.startsWith("multipart/")
+        ? req.postData()
+        : req.postData()
+          ? req.postDataJSON()
+          : undefined,
       headers: req.headers(),
     });
     const custom = await admin({ path, url, req });
     if (custom) return route.fulfill(custom);
+    if (path === "/playground/catalog")
+      return route.fulfill({
+        json: playgroundCatalogFixture(config, url.searchParams.get("team")),
+      });
     const data =
       path === "/session"
         ? { csrf_token: "synthetic-csrf" }
@@ -88,16 +213,12 @@ export async function openPlayground(
     if (custom) return route.fulfill(custom);
     return route.fulfill({ status: 404, json: {} });
   });
-  await page.goto("/ui/");
-  await page.locator(".app-shell").waitFor();
-  const navigation = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await navigation.isVisible()) await navigation.click();
-  await page.getByRole("button", { name: "Playground", exact: true }).click();
-  if (key)
-    await page.getByLabel("Gateway inference key", { exact: true }).fill(key);
+  await page.goto("/ui/#/playground");
+  await expect(
+    page.getByRole("heading", { name: "Playground", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Loading Playground models…")).toHaveCount(0);
+  if (key) await usePlaygroundKey(page, key);
   return { calls, adminCalls, config };
 }
 

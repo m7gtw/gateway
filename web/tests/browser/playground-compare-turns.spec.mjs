@@ -1,8 +1,11 @@
 import { test, expect } from "./audited.mjs";
 import {
   chatAnswer,
+  choosePlaygroundEndpoint,
+  choosePlaygroundWorkspace,
   noHorizontalScroll,
   openPlayground,
+  openRequestCode,
 } from "./playground-helpers.mjs";
 
 // Multi-turn Compare.
@@ -32,7 +35,7 @@ for (const width of [1440, 390])
       },
       bearer,
     });
-    await page.getByRole("tab", { name: "Compare", exact: true }).click();
+    await choosePlaygroundWorkspace(page, "Compare");
     await page.getByLabel("Model alias 1", { exact: true }).fill("chat-a");
     await page.getByLabel("Model alias 2", { exact: true }).fill("chat-b");
     const message = page.getByLabel("Message for every model", { exact: true });
@@ -44,6 +47,7 @@ for (const width of [1440, 390])
     await expect(two).toContainText("chat-b answer 1");
     await expect(message).toHaveValue("");
     await expect(page.getByText("1 turn per model")).toBeVisible();
+    await expect(await openRequestCode(page)).toContainText("First question");
     await message.fill("Follow-up");
     await page.getByRole("button", { name: "Compare", exact: true }).click();
     await expect(one).toContainText("chat-a answer 2");
@@ -62,7 +66,7 @@ for (const width of [1440, 390])
       role: "assistant",
       content: "chat-b answer 1",
     });
-    await expect(one).toContainText("US$ 0.0001");
+    await expect(one).toContainText("US$0.00010");
     await noHorizontalScroll(page);
     // Another model in a column starts its conversation over.
     await page.getByLabel("Model alias 2", { exact: true }).fill("chat-c");
@@ -72,9 +76,26 @@ for (const width of [1440, 390])
   });
 
 test("without the flag Compare stays single-turn", async ({ page }) => {
-  const { calls } = await openPlayground(page, { bearer });
-  await page.getByRole("tab", { name: "Compare", exact: true }).click();
-  await page.getByLabel("Model alias 1", { exact: true }).fill("chat-a");
+  const { calls } = await openPlayground(page, {
+    bearer,
+    features: { playground_media: true, embeddings: true },
+    models: [
+      { id: "chat-a", capabilities: ["chat"] },
+      { id: "embed-a", capabilities: ["embeddings"] },
+    ],
+  });
+  await choosePlaygroundEndpoint(page, "embeddings");
+  await choosePlaygroundWorkspace(page, "Compare");
+  await expect(
+    page.getByRole("tab", { name: "Compare", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  const model = page.getByLabel("Model alias 1", { exact: true });
+  expect(
+    await model.evaluate((input) =>
+      Array.from(input.list?.options ?? [], (option) => option.value),
+    ),
+  ).toEqual(["chat-a"]);
+  await model.fill("chat-a");
   await page.getByLabel("Model alias 2", { exact: true }).fill("chat-a");
   const message = page.getByLabel("Message for every model", { exact: true });
   await message.fill("One");

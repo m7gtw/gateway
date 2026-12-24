@@ -15,6 +15,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cloudauth"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 // Chat to a SageMaker endpoint, signed for the sagemaker service,
@@ -71,6 +72,7 @@ func TestSageMakerEndToEndSigned(t *testing.T) {
 	p.Protocol, p.APIKeyEnv = "sagemaker", ""
 	p.Auth = &config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1", Credential: "container"}
 	c.Models[0].Targets[0].Model = "qwen-chat-01"
+	addTestTextPrices(c, c.Providers[0].ID, c.Models[0].Targets[0].Model)
 	s.cloudAuth.env = cloudauth.Env{Getenv: func(k string) string {
 		return map[string]string{"AWS_CONTAINER_CREDENTIALS_FULL_URI": agent.URL}[k]
 	}}
@@ -78,7 +80,7 @@ func TestSageMakerEndToEndSigned(t *testing.T) {
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"content":"Lima"`) || !strings.Contains(got.Body.String(), `"model":"public"`) || !strings.Contains(got.Body.String(), `"prompt_tokens":9`) {
 		t.Fatal(got.Code, got.Body.String())
 	}
-	if paths[0] != "/endpoints/qwen-chat-01/invocations" || strings.Contains(bodies[0], `"model"`) || !strings.Contains(bodies[0], `"max_tokens":20`) {
+	if len(paths) != 1 || len(bodies) != 1 || paths[0] != "/endpoints/qwen-chat-01/invocations" || strings.Contains(bodies[0], `"model"`) || !strings.Contains(bodies[0], `"max_tokens":20`) {
 		t.Fatal("request", paths, bodies)
 	}
 	got = call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","stream":true,"messages":[{"role":"user","content":"Capital of Peru?"}]}`)
@@ -109,6 +111,7 @@ func TestSageMakerEndToEndSigned(t *testing.T) {
 		}
 	}
 	c.Models[0].Targets[0].Model = "bad/name"
+	addTestTextPrices(c, c.Providers[0].ID, c.Models[0].Targets[0].Model)
 	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"x"}]}`); got.Code != 422 {
 		t.Fatal("bad endpoint name", got.Code)
 	}
@@ -132,7 +135,7 @@ func TestSageMakerProviderValidation(t *testing.T) {
 		if capability != "" {
 			m.Capabilities = []string{capability}
 		}
-		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "p", Protocol: "sagemaker", BaseURL: url, Auth: auth}}, Models: []config.Model{m}}
+		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}), Providers: []config.Provider{{ID: "p", Protocol: "sagemaker", BaseURL: url, Auth: auth}}, Models: []config.Model{m}}
 	}
 	t.Setenv("SAGEMAKER_KEY", "not-a-sigv4-credential")
 	sig := func(region, service string) *config.ProviderAuth {

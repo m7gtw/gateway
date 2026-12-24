@@ -33,10 +33,10 @@ Until the first administrator exists, whoever reads `GATEWAY_SETUP_TOKEN` can be
 | --- | --- |
 | What it does | Creates the first named administrator from the console's first-visit screen, in exchange for the one-use secret in the variable named by `admin.setup_token_env` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | While the variable holds a usable token, no shared admin token is configured and no administrator was ever created, the console shows the setup screen and `POST /api/v1/admin/setup` accepts the token once. With the variable unset, nothing changes |
 | When off | The setup screen never shows, `GET /api/v1/admin/setup` answers `required: false` and `POST` answers `409 setup_unavailable`; the variable is not read, and a gateway without `GATEWAY_UI_ADMIN_SHA256` refuses to start |
-| Requires | `ui`, [`console_users`](/docs/features/access-control/#console_users-flag) and `admin.setup_token_env`, else startup fails with `setup_token requires ui, console_users and admin.setup_token_env`; PostgreSQL |
+| Requires | `ui`, [`console_users`](/docs/features/access-control/#console_users-flag) and `admin.setup_token_env`, the setup flow stays idle until the named token is available; PostgreSQL |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/setup_token` when `feature_management` is on |
 
 ```yaml
@@ -64,7 +64,7 @@ The gateway checks the token when it starts and stops with a message that names 
 
 A value from `openssl rand -hex 32`, Render or Railway passes. The rules stop placeholders and typed patterns; they do not make a phrase you invent safe, so let a tool generate the value.
 
-An unset variable is not an error. With no `GATEWAY_UI_ADMIN_SHA256` either, the gateway asks its database at startup: when no administrator was ever created it stops with `ui has no administrator credential` and names both variables; when setup was already done it starts.
+An unset variable is not an error. With no `GATEWAY_UI_ADMIN_SHA256` either, the gateway asks its database at startup: when no administrator was ever created it starts with a warning naming both variables. An existing administrator can continue signing in.
 
 ## When setup is offered
 

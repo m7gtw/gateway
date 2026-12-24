@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -216,7 +217,16 @@ export function BootPolicyControl({
                 <dd>{data.version}</dd>
               </div>
               <div>
-                <dt>Restart state</dt>
+                <dt>
+                  Restart state
+                  <Help>
+                    The stored override is shared; desired and applied values,
+                    sources and pending state are evaluated for this instance.
+                    Each replica adopts the policy on its own restart. A change
+                    of source ownership can be pending even when the values
+                    match.
+                  </Help>
+                </dt>
                 <dd>
                   {data.pending_restart === null
                     ? "Applied state unavailable"
@@ -226,12 +236,7 @@ export function BootPolicyControl({
                 </dd>
               </div>
             </dl>
-            <p className="feature-help">
-              The stored override is shared; desired and applied values, sources
-              and pending state are evaluated for this instance. Each replica
-              adopts the policy on its own restart. A change of source ownership
-              can be pending even when the values match.
-            </p>
+
             {!data.applied && (
               <p role="status">
                 This factory has no owned HTTP startup observation. Applied and
@@ -306,23 +311,25 @@ export function BootPolicyControl({
                 </p>
                 <div className="boot-policy-control__fields">
                   {bootPolicySpecs.map((spec) => (
-                    <label key={spec.key}>
-                      Next {spec.label.toLowerCase()}
-                      <input
-                        aria-label={`Next ${spec.label.toLowerCase()}`}
-                        inputMode={
-                          spec.kind === "integer" ? "numeric" : undefined
-                        }
-                        value={form[spec.key]}
-                        placeholder={`Empty uses ${spec.default}`}
-                        disabled={busy}
-                        onChange={(e) => update(spec.key, e.target.value)}
-                      />
-                      <small>
+                    <div key={spec.key} className="field-with-help">
+                      <label>
+                        Next {spec.label.toLowerCase()}
+                        <input
+                          aria-label={`Next ${spec.label.toLowerCase()}`}
+                          inputMode={
+                            spec.kind === "integer" ? "numeric" : undefined
+                          }
+                          value={form[spec.key]}
+                          placeholder={`Empty uses ${spec.default}`}
+                          disabled={busy}
+                          onChange={(e) => update(spec.key, e.target.value)}
+                        />
+                      </label>
+                      <Help>
                         {spec.minimum}–{spec.maximum}; empty uses {spec.default}
                         .
-                      </small>
-                    </label>
+                      </Help>
+                    </div>
                   ))}
                 </div>
                 {currentDraft && !draftBootPolicy(form) && (

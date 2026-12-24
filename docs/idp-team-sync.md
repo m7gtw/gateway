@@ -14,7 +14,7 @@ LDAP or Active Directory groups reach the gateway through the identity provider 
 | --- | --- |
 | What it does | Map exact IdP group IDs (OIDC claim, SAML attribute or SCIM groups) to existing teams as member memberships tagged `idp:<group>`; a sync at sign-in or on a SCIM update adds and removes only those, never manual memberships, and never creates a team or grants a role |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | each sync from the configured `source` adds and removes `idp:` memberships; **Console users → IdP groups to teams** and `/api/v1/admin/idp-team-sync` edit the mapping; a console edit of a synced user keeps its synced memberships |
 | When off | the mapping routes answer `404 feature_disabled` ("IdP team sync is disabled") and no sync runs; existing synced memberships stay in force until a console edit or the user's next sync after the flag is back on |
 | Requires | `console_users`, `team_management` and `team_scoped_console`; an IdP source, [`oidc_login`](oidc.md#oidc_login-flag), [`saml_login`](saml.md#saml_login-flag) or [`scim_groups`](scim.md#scim_groups-flag); PostgreSQL |

@@ -14,7 +14,7 @@ A result grants nothing. Calling a tool still goes through the [execution routes
 | --- | --- |
 | What it does | Serves `POST /v1/mcp/tools/search`, which ranks the MCP tools the calling key may run, lexically or through an embeddings alias charged to that key |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | searches run as described below; authorization is applied before ranking and embedding. Under plan entitlements it is a public resource right. In `embedding` mode every search makes one embeddings call billed to the caller's key |
 | When off | `POST /v1/mcp/tools/search` answers `404 feature_disabled` |
 | Requires | `mcp_execution` and `mcp_registry`; `embedding` mode also needs an embeddings alias |

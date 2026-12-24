@@ -37,6 +37,7 @@ func runEvaluatorsBounds(t *testing.T, analyticsStore bool) {
 		c.Evaluation = config.EvaluationConfig{SpanDelay: "0s"}
 		c.Providers = append(c.Providers, config.Provider{ID: "dec", Protocol: "systemone", BaseURL: l.up.url + "/v1", APIKeyEnv: c.Providers[0].APIKeyEnv})
 		c.Models = append(c.Models, config.Model{ID: "decider", Capabilities: []string{"systemone"}, Targets: []config.Target{{Provider: "dec", Model: "jev"}}})
+		addTestTextPrices(c, "dec", "jev")
 	})
 
 	// (The conversion of the rules of before evaluators, under its page and

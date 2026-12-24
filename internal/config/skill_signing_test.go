@@ -103,8 +103,8 @@ func TestSkillSigningConfigAndJSONShape(t *testing.T) {
 	}
 	c := extensionConfig(t)
 	c.Features["skill_registry"], c.Features["ui"], c.Features["skill_signing"] = true, true, true
-	if c.Validate() == nil {
-		t.Fatal("skill_signing without trusted keys accepted")
+	if err := c.Validate(); err != nil || c.FeatureOn("skill_signing") || c.FeatureRequirements()["skill_signing"].Detail == "" {
+		t.Fatalf("skill signing without trusted keys must be inactive with a requirement: %v", err)
 	}
 	c.SkillSigning = SkillSigningConfig{TrustedKeys: []SkillTrustedKey{{ID: "k", PublicKey: good}}}
 	published := signingFixture()
@@ -114,7 +114,7 @@ func TestSkillSigningConfigAndJSONShape(t *testing.T) {
 		t.Fatal("unsigned YAML publication accepted", err)
 	}
 	c.Skills = []SkillDefinition{SignSkill(published, "k", key)}
-	if err := c.Validate(); err != nil && strings.Contains(err.Error(), "signature") {
+	if err := c.Validate(); err != nil {
 		t.Fatal("signed YAML publication refused", err)
 	}
 }

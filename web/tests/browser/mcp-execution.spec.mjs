@@ -1,5 +1,6 @@
+import { fillKeyPrincipal } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
 const fakeKey = "synthetic-mcp-gateway-key-for-browser";
 async function openMCP(page, width = 1440, role = "admin") {
@@ -65,6 +66,12 @@ async function openMCP(page, width = 1440, role = "admin") {
   await page.getByRole("button", { name: "MCP registry", exact: true }).click();
   if (await nav.isVisible())
     await expect(nav).toHaveAttribute("aria-expanded", "false");
+  const tools = page.getByRole("region", {
+    name: "MCP tool execution",
+    includeHidden: true,
+  });
+  await expect(tools).toBeHidden();
+  await page.getByText("Tool execution", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "MCP tools", exact: true }),
   ).toBeVisible();
@@ -236,6 +243,7 @@ test("MCP key scopes require discovery and never appear for team administrator",
   await openMCP(page);
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
   await page.getByRole("button", { name: "Create key", exact: true }).click();
+  await openFold(page.locator(".identity-form"), "Access");
   const form = page.locator(".identity-form");
   const read = form.getByLabel("MCP registry read", { exact: true });
   const execute = form.getByLabel(/MCP tool execution/);
@@ -262,12 +270,12 @@ test("MCP key scopes require discovery and never appear for team administrator",
     }
     return route.fulfill({ json: { data: fixtures.keys } });
   });
-  await form.getByLabel("Alias", { exact: true }).fill("MCP fixture");
-  await form.getByLabel("Principal", { exact: true }).fill("Fixture owner");
-  await form.getByLabel("Team").selectOption(fixtures.teams[0].id);
   await form
-    .getByRole("button", { name: "Generate key", exact: false })
-    .click();
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("MCP fixture");
+  await fillKeyPrincipal(form, "Fixture owner");
+  await form.getByLabel("Team").selectOption(fixtures.teams[0].id);
+  await form.getByRole("button", { name: "Create key", exact: true }).click();
   await expect.poll(() => created?.scopes).toContain("mcp:execute");
   expect(created.scopes).toContain("mcp:read");
   await page.reload();
@@ -277,6 +285,7 @@ test("MCP key scopes require discovery and never appear for team administrator",
   await openMCP(page, 1440, "team_admin");
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
   await page.getByRole("button", { name: "Create key", exact: true }).click();
+  await openFold(page.locator(".identity-form"), "Access");
   await expect(
     page.getByLabel("MCP registry read", { exact: true }),
   ).toHaveCount(0);

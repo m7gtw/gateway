@@ -32,6 +32,7 @@ function validInventoryItem(
       strings("alias", "principal", "team", "kind", "source") &&
       stringArray(row.scopes) &&
       stringArray(row.allowed_models) &&
+      (row.updated_at === null || optionalString("updated_at")) &&
       optionalString("expires_at", "revoked_at", "status")
     );
   if (
@@ -75,12 +76,14 @@ export function useIdentityInventory<T>({
   resource,
   enabled,
   accessKey,
+  initialFilters = {},
 }: {
   resource: "keys" | "teams" | "users";
   enabled: boolean;
   accessKey: string;
+  initialFilters?: InventoryFilters;
 }) {
-  const [applied, setApplied] = useState<InventoryFilters>({});
+  const [applied, setApplied] = useState<InventoryFilters>(initialFilters);
   const [offset, setOffset] = useState(0);
   const [limit, setLimit] = useState(25);
   const [sort, setSort] = useState("created_at");
@@ -154,6 +157,7 @@ export function useIdentityInventory<T>({
   }, [signature]);
   const current = enabled && result?.signature === signature ? result : null;
   return {
+    resource,
     items: current?.page?.items ?? [],
     total: current?.page?.total ?? 0,
     loading: enabled && !current,
@@ -201,6 +205,7 @@ function InventoryPager({
   return (
     <div
       className="identity-form-foot inventory-pager"
+      data-records-filter
       aria-label={`${label} pagination`}
     >
       <span role="status">
@@ -222,6 +227,9 @@ function InventoryPager({
             onChange={(event) => inventory.setSort(event.target.value)}
           >
             <option value="created_at">Created at</option>
+            {inventory.resource === "keys" && (
+              <option value="updated_at">Updated at</option>
+            )}
             <option value="name">Name</option>
             <option value="id">ID</option>
           </select>
@@ -311,6 +319,7 @@ export function TeamInventoryPicker({
   onTeam,
   label = "Available teams",
   allowedIDs,
+  organizationID,
 }: {
   accessKey: string;
   selected: string[];
@@ -321,11 +330,13 @@ export function TeamInventoryPicker({
   // Presentation-only narrowing (e.g. admin memberships); the server still
   // authorizes every write.
   allowedIDs?: string[];
+  organizationID?: string;
 }) {
   const inventory = useIdentityInventory<import("./api").Team>({
     resource: "teams",
     enabled: true,
     accessKey,
+    initialFilters: { organization_id: organizationID || "" },
   });
   const [query, setQuery] = useState("");
   const previousAccess = useRef(accessKey);
@@ -345,14 +356,23 @@ export function TeamInventoryPicker({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") inventory.apply({ search: query });
+              if (event.key === "Enter")
+                inventory.apply({
+                  search: query,
+                  organization_id: organizationID || "",
+                });
             }}
           />
         </label>
         <button
           type="button"
           className="identity-button"
-          onClick={() => inventory.apply({ search: query })}
+          onClick={() =>
+            inventory.apply({
+              search: query,
+              organization_id: organizationID || "",
+            })
+          }
         >
           Find teams
         </button>

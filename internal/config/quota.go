@@ -53,6 +53,8 @@ type QuotaPolicy struct {
 	Source string              `yaml:"-" json:"source,omitempty"`
 }
 type QuotaRate struct {
+	// Estimated is set only on a rate captured at admission.
+	Estimated           bool     `yaml:"-" json:"estimated,omitempty"`
 	ResponseModels      []string `yaml:"response_models,omitempty" json:"response_models,omitempty"`
 	Unit                string   `yaml:"unit,omitempty" json:"unit,omitempty"`
 	UnitUSD             string   `yaml:"unit_usd,omitempty" json:"unit_usd,omitempty"`
@@ -206,8 +208,13 @@ func ValidateQuotaConfig(q QuotaConfig) error {
 				return fmt.Errorf("quota policy %q: a membership subject is <user>/<team> with canonical IDs", p.ID)
 			}
 		}
+		if p.Subject == "project" {
+			if _, _, ok := SplitProject(p.SubjectID); !ok {
+				return fmt.Errorf("quota policy %q: project subject_id must be <team>/<project>", p.ID)
+			}
+		}
 		validSubject := p.Subject == QuotaSubjectListSubject || p.Subject == MembershipSubject || p.Subject == "key" || p.Subject == "team" || p.Subject == "model" || p.Subject == "user" || p.Subject == "project" || p.Subject == "organization" || p.Subject == "end_user" || p.Subject == QuotaGroupSubject || p.Subject == TenantSubject || ScopedQuotaSubject(p.Subject)
-		if !validSubject || (p.Subject != "model" && p.Subject != QuotaSubjectListSubject && p.Subject != MembershipSubject && !quotaID.MatchString(p.SubjectID)) || (p.Subject == "model" && (p.SubjectID == "" || len(p.SubjectID) > 128 || strings.TrimSpace(p.SubjectID) != p.SubjectID)) {
+		if !validSubject || (p.Subject != "model" && p.Subject != QuotaSubjectListSubject && p.Subject != MembershipSubject && p.Subject != "project" && !quotaID.MatchString(p.SubjectID)) || (p.Subject == "model" && (p.SubjectID == "" || len(p.SubjectID) > 128 || strings.TrimSpace(p.SubjectID) != p.SubjectID)) {
 			return fmt.Errorf("quota subject requires key, team, model, user, project, organization, end_user (team ID), group or tenant and canonical identity")
 		}
 		if ScopedQuotaSubject(p.Subject) && (p.BudgetUSD == "" || p.TPM != 0 || p.TPD != 0 || (p.Subject == "global" && p.SubjectID != "gateway")) {
@@ -262,7 +269,7 @@ func ValidateQuotaConfig(q QuotaConfig) error {
 	seen := map[string]bool{}
 	for _, r := range q.Rates {
 		k := r.ProviderID + "\x00" + r.Model + "\x00" + r.Unit + "\x00" + r.Variant
-		if !quotaID.MatchString(r.ProviderID) || r.Model == "" || len(r.Model) > 256 || seen[k] || !quotaConnection.MatchString(r.Connection) || !quotaID.MatchString(r.Revision) {
+		if r.Estimated || !quotaID.MatchString(r.ProviderID) || r.Model == "" || len(r.Model) > 256 || seen[k] || !quotaConnection.MatchString(r.Connection) || !quotaID.MatchString(r.Revision) {
 			return fmt.Errorf("quota rate requires unique provider/model, connection fingerprint and canonical revision")
 		}
 		seen[k] = true

@@ -132,19 +132,23 @@ func TestQuotaResponseModelsAuthorCapturedApprovalAndEvidencePostgres(t *testing
 		t.Fatal(second.Code)
 	}
 	rows, err = db.QuotaLedger(ctx, 10, 0)
-	if err != nil || rows[0].State != "unknown" {
+	if err != nil || len(rows) != 2 || rows[0].State != "unknown" {
 		t.Fatal("unapproved response refunded", rows, err)
 	}
 	catalog, err := db.QuotaCatalog(ctx, s.base.Quotas)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(catalog.Rates) != 1 || len(catalog.Rates[0].ResponseModels) != 1 {
+		t.Fatal(catalog, err)
 	}
 	catalog.Rates[0].ResponseModels[0] = "changed-after-read"
 	unchanged, err := db.QuotaCatalog(ctx, s.base.Quotas)
-	if err != nil || unchanged.Rates[0].ResponseModels[0] != quotaResponseRevision {
+	if err != nil || len(unchanged.Rates) != 1 || len(unchanged.Rates[0].ResponseModels) != 1 ||
+		unchanged.Rates[0].ResponseModels[0] != quotaResponseRevision {
 		t.Fatal("catalog caller modified base", err)
 	}
 	rates := config.CloneQuotaRates(s.base.Quotas.Rates)
+	if len(rates) != 1 {
+		t.Fatalf("expected the bootstrap rate, got %d rates", len(rates))
+	}
 	rates[0].ResponseModels = []string{"another-revision"}
 	if _, err = db.ReplaceQuotaRates(ctx, s.base.Quotas, rates, unchanged.Version, unchanged.BaseFingerprint, "attempt-reuse-approval"); !errors.Is(err, store.ErrConflict) {
 		t.Fatal("reused revision approval changed", err)

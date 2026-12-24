@@ -1,5 +1,11 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  chooseRowAction,
+  providerRow,
+  openFold,
+  fixtures,
+} from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { scrollBelow } from "./page-scroll.mjs";
@@ -126,12 +132,19 @@ async function open(
   });
   await page.goto("/ui/#/providers");
   await page.locator(".app-shell").waitFor();
-  const card = page
-    .locator(".catalog-card")
-    .filter({ has: page.getByRole("heading", { name: "pool", exact: true }) });
+  const card = providerRow(page, "pool");
   async function edit() {
-    await card.getByRole("button", { name: "Edit", exact: true }).click();
-    return page.locator("form.identity-form");
+    await chooseRowAction(page, card, "Edit");
+    const form = formDialog(page, /^(Add provider|Edit .+)$/);
+    await form.waitFor();
+    if (
+      await form
+        .locator("summary")
+        .filter({ hasText: /^Credentials pool$/ })
+        .count()
+    )
+      await openFold(form, "Credentials pool");
+    return form;
   }
   return {
     config,
@@ -228,7 +241,7 @@ test("viewer sees safe pool policy without mutation controls", async ({
   page,
 }) => {
   const { card, writes } = await open(page, { viewer: true });
-  await card.locator("summary").click();
+  await card.locator(".provider-item-title .help-tip-button").click();
   await expect(card).toContainText("cooldown 1.001s");
   await expect(card).toContainText("not provider health");
   await expect(
@@ -258,7 +271,7 @@ test("denied pool write discards secret drafts", async ({ page }) => {
   await form
     .getByRole("button", { name: "Save provider", exact: true })
     .click();
-  await expect(page.locator("form.identity-form")).toHaveCount(0);
+  await expect(formDialog(page, /^(Add provider|Edit .+)$/)).toHaveCount(0);
   expect(writes.length).toBe(1);
   await expect(
     card.getByRole("button", { name: "Edit", exact: true }),
@@ -306,10 +319,14 @@ test("session loss aborts a held pool mutation without restoring its draft", asy
     .getByRole("button", { name: "Save provider", exact: true })
     .click();
   await expect.poll(() => !!state.held()).toBe(true);
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  // Drive the session-loss handler while the native dialog blocks pointer
+  // interaction with the sidebar.
+  await page
+    .locator(".sidebar button.logout")
+    .evaluate((button) => button.click());
   await expect(page.locator(".app-shell")).toHaveCount(0);
   state.release();
-  await expect(page.locator("form.identity-form")).toHaveCount(0);
+  await expect(formDialog(page, /^(Add provider|Edit .+)$/)).toHaveCount(0);
   expect(await page.textContent("body")).not.toContain("synthetic-discard");
   expect(state.errors).toEqual([]);
 });
@@ -323,6 +340,7 @@ test("pool drafts discard keys after auth-option changes and negotiate the curre
   await form
     .getByLabel("Credential 1 API key", { exact: true })
     .fill("synthetic-discard");
+  await openFold(form, "Connection");
   await form
     .getByLabel("Authentication", { exact: true })
     .selectOption("header");

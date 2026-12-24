@@ -54,7 +54,7 @@ func TestApplyPreset(t *testing.T) {
 func TestCohereProtocolCapabilities(t *testing.T) {
 	t.Setenv("COHERE_API_KEY", "test-key")
 	base := func(capabilities ...string) *Config {
-		return &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}}, Providers: []Provider{{ID: "co", Protocol: "cohere", BaseURL: "https://api.cohere.com/v2", APIKeyEnv: "COHERE_API_KEY"}},
+		return &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}), Providers: []Provider{{ID: "co", Protocol: "cohere", BaseURL: "https://api.cohere.com/v2", APIKeyEnv: "COHERE_API_KEY"}},
 			Models: []Model{{ID: "m", Capabilities: capabilities, Targets: []Target{{Provider: "co", Model: "command-a-03-2025"}}}}}
 	}
 	for _, ok := range [][]string{nil, {"chat"}, {"embeddings"}, {"messages"}, {"responses"}, {"generate_content"}} {

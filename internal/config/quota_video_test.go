@@ -8,7 +8,7 @@ import (
 func TestQuotaVideoNativeContractAndLatentModelValidation(t *testing.T) {
 	t.Setenv("QUOTA_VIDEO_CONFIG_PROVIDER_SECRET", "synthetic-provider-secret")
 	base := func() *Config {
-		return &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "client", Kind: "service_account", Principal: "test", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"video-default"}, Scopes: []string{"route:video"}}}, Providers: []Provider{{ID: "runway", Protocol: "runway", BaseURL: "https://api.dev.runwayml.com/v1", APIVersion: "2024-11-06", APIKeyEnv: "QUOTA_VIDEO_CONFIG_PROVIDER_SECRET"}}, Models: []Model{{ID: "video-default", Capabilities: []string{"video"}, Targets: []Target{{Provider: "runway", Model: "gen4.5", Paths: map[string]string{"video": "/text_to_video"}}}}}}
+		return &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "client", Kind: "service_account", Principal: "test", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"video-default"}, Scopes: []string{"route:video"}}), Providers: []Provider{{ID: "runway", Protocol: "runway", BaseURL: "https://api.dev.runwayml.com/v1", APIVersion: "2024-11-06", APIKeyEnv: "QUOTA_VIDEO_CONFIG_PROVIDER_SECRET"}}, Models: []Model{{ID: "video-default", Capabilities: []string{"video"}, Targets: []Target{{Provider: "runway", Model: "gen4.5", Paths: map[string]string{"video": "/text_to_video"}}}}}}
 	}
 	if e := base().Validate(); e != nil {
 		t.Fatal("latent native profile invalid", e)

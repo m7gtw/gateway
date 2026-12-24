@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { ArrowRight } from "lucide-react";
 import { compact, number, type Config, type Report } from "./api";
 import { ratio } from "./analyticsQuery";
@@ -35,7 +36,17 @@ export function OrganizationTeams({
       <div className="analysis-section-head">
         <div>
           <div className="eyebrow">YOUR ORGANIZATION</div>
-          <h2>All teams: {number(total.requests)} requests</h2>
+          <div className="heading-with-help">
+            <h2>All teams: {number(total.requests)} requests</h2>
+            <Help>
+              The figures above are your organization's total for this
+              selection. Each row is one team's part of it.{" "}
+              {report.truncated_dimensions?.includes("by_team")
+                ? "Only the 20 teams with the most requests are listed; the total counts every team. "
+                : ""}
+              Choose a team to see its models, keys and requests.
+            </Help>
+          </div>
         </div>
         <span className="muted">
           {total.token_reports
@@ -45,14 +56,7 @@ export function OrganizationTeams({
           · {number(total.errors)} errors
         </span>
       </div>
-      <p className="analysis-table-note">
-        The figures above are your organization's total for this selection. Each
-        row is one team's part of it.{" "}
-        {report.truncated_dimensions?.includes("by_team")
-          ? "Only the 20 teams with the most requests are listed; the total counts every team. "
-          : ""}
-        Choose a team to see its models, keys and requests.
-      </p>
+
       <ScrollTable label="Teams" sticky stack="sm">
         <table className="data-table analysis-table">
           <thead>

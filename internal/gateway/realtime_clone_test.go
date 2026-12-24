@@ -89,6 +89,7 @@ func TestRealtimeBootLimitsSurviveControlMutationsPostgres(t *testing.T) {
 	c.Providers[0].BaseURL = provider.url + "/v1"
 	c.Providers[0].ID = "openai_rt"
 	c.Models[0].Targets[0].Provider = "openai_rt"
+	addTestTextPrices(c, "openai_rt", c.Models[0].Targets[0].Model)
 	c.Models[0].Capabilities = []string{"chat", "realtime"}
 	c.Realtime = config.RealtimeConfig{MaxSession: "7m", MaxSessionsPerKey: 3, KeySessionLimits: map[string]int{"test": 1}, DefaultMaxOutputTokens: 7777}
 	c.Telemetry = (config.Telemetry{}).Capture(true, true, func(string) string { return "http://127.0.0.1:54321/private-boot" })

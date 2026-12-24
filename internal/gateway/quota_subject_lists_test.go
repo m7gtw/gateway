@@ -49,6 +49,11 @@ func TestQuotaSubjectListsAPIPostgres(t *testing.T) {
 		t.Fatal("membership of a non-member", got.Code, got.Body.String())
 	}
 
+	const projectID = "research"
+	if got := l.asAdmin("POST", "/api/v1/admin/projects", `{"id":"`+projectID+`","team_id":"`+l.globTeam+`","name":"Globex research","version":0,"disabled":false}`); got.Code != 200 {
+		t.Fatal("create foreign project", got.Code, got.Body.String())
+	}
+
 	// The organization admin: its own keys, teams, users and memberships.
 	if got := l.putQuota(oa, oaCSRF, "acme-shared", list("acme-shared", ref("key", acmeKey), ref("team", l.acmeTeam), ref("membership", membership))); got.Code != 200 {
 		t.Fatal("own list", got.Code, got.Body.String())
@@ -61,7 +66,7 @@ func TestQuotaSubjectListsAPIPostgres(t *testing.T) {
 		"x-list-team":   list("x-list-team", ref("team", l.globTeam)),
 		"x-list-member": list("x-list-member", ref("membership", config.MembershipCounterID(outsider, l.globTeam))),
 		"x-mixed":       list("x-mixed", ref("membership", config.MembershipCounterID(member, l.globTeam))),
-		"x-project":     list("x-project", ref("project", "proj_any")),
+		"x-project":     list("x-project", ref("project", config.ProjectSubjectID(l.globTeam, projectID))),
 		"x-member":      `{"id":"x-member","subject":"membership","subject_id":"` + config.MembershipCounterID(outsider, l.globTeam) + `","tpm":5}`,
 	} {
 		if got := l.putQuota(oa, oaCSRF, id, policy); got.Code != 403 || !strings.Contains(got.Body.String(), "organization_forbidden") {

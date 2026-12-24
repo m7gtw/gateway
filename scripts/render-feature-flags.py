@@ -180,18 +180,23 @@ def render(flags, ship, found):
     groups, order = group_order(flags)
     runtime = sum(1 for f in flags if f["runtime"])
     on = sum(1 for f in flags if ship.get(f["id"]))
+    if on == len(flags) and all(f["fallback"] for f in flags):
+        defaults = (f"All {on} default on in both editions during validation. Features that need "
+                    "settings or an Enterprise licence wait for those prerequisites.")
+    else:
+        defaults = f"The shipped `config/gateway.yaml` enables {on}."
     lines = [
         "# All variables",
         "",
         "Every feature flag of m7gtw (the switches of the `features:` block) on one page: what it does, its default, whether a change needs a restart, and what it requires. Each flag links to its full description, with the effect on and off, the requirements and an example.",
         "",
-        f"m7gtw has **{len(flags)} feature flags**. {on} are on in the configuration that ships with the gateway (`config/gateway.yaml`); the rest are off until you turn them on. {runtime} can change while the gateway runs; {len(flags) - runtime} take effect only at startup.",
+        f"m7gtw has **{len(flags)} feature flags**. {defaults} {runtime} can change while the gateway runs; {len(flags) - runtime} take effect only at startup.",
         "",
         "## How to read and change them",
         "",
         "- **Default** shows two values: the code's own default, used when the flag is missing from your YAML, then the value in the shipped `config/gateway.yaml`.",
         "- **Change** says how a change takes effect. **Run time**: from the console (**Settings & sources**) or `PUT /api/v1/admin/features/<flag>`, when [`feature_management`](console.md#feature_management-flag) is on; or in the YAML, then a restart. **Restart**: in the YAML only, then a restart.",
-        "- **Edition** says which edition the flag belongs to: **Community**, free under the open-source licence, or **Enterprise**, under the commercial licence. The classification is official since 2026-12-01 and is still being refined. In an official build, an Enterprise flag that is on without a licence or trial runs off ([editions](editions.md#without-a-licence)).",
+        "- **Edition** says which edition the flag belongs to: **Community**, free under the open-source licence, or **Enterprise**, under the commercial licence. The classification is official since 2026-12-01 and is still being refined. An Enterprise flag stays inactive until a licence or trial is available ([editions](editions.md#without-a-licence)).",
         "- **Requires** lists the flags that must be on too. The gateway refuses a configuration that turns a flag on without them, at startup and when a flag is changed at run time, and names both flags (`edition flag <flag> requires <other>`).",
         "",
         "Turn a flag on in the `features:` block of your YAML:",

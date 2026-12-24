@@ -20,12 +20,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/sign-release-image.sh"
-WORKFLOW = ROOT / ".github/workflows/release.yml"
+WORKFLOW = ROOT / ".github/workflows/deliver.yml"
 INDEX = "sha256:" + "1" * 64
 AMD64 = "sha256:" + "2" * 64
 ARM64 = "sha256:" + "3" * 64
 REVISION = "a" * 40
-IDENTITY = "https://github.com/owner/repo/.github/workflows/release.yml@refs/tags/v0.0.1"
+IDENTITY = "https://github.com/owner/repo/.github/workflows/deliver.yml@refs/heads/main"
 ISSUER = "https://token.actions.githubusercontent.com"
 REPOSITORY = "ghcr.io/owner/gateway"
 
@@ -96,9 +96,10 @@ class Script(unittest.TestCase):
     def test_refusals_sign_nothing(self):
         cases = [
             ({}, {}, "CERTIFICATE_IDENTITY"),
-            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("refs/tags/v0.0.1", "refs/heads/main")}, "refs/tags/v0.0.1"),
-            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("v0.0.1", "v0.0.2")}, "refs/tags/v0.0.1"),
-            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("release.yml", "other.yml")}, "refs/tags/v0.0.1"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("deliver.yml@refs/heads/main", "release.yml@refs/tags/v0.0.1")},
+             "deliver.yml on main"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("refs/heads/main", "refs/heads/other")}, "deliver.yml on main"),
+            ({}, {"CERTIFICATE_IDENTITY": IDENTITY.replace("deliver.yml", "other.yml")}, "deliver.yml on main"),
             ({}, {"CERTIFICATE_IDENTITY": IDENTITY, "COSIGN_KEY": "k"}, "keyless"),
             ({"repository": "docker.io/owner/gateway"}, {"CERTIFICATE_IDENTITY": IDENTITY}, "ghcr.io"),
             ({"revision": "abc"}, {"CERTIFICATE_IDENTITY": IDENTITY}, "full commit"),
@@ -168,15 +169,15 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("write-all", self.text)
         for name, job in self.jobs.items():
             for permission in ("id-token: write", "attestations: write"):
-                self.assertEqual(permission in job, name == "publish", (name, permission))
+                self.assertEqual(permission in job, name == "promote", (name, permission))
 
     def test_every_signing_step_is_behind_the_switch(self):
-        publish = self.jobs["publish"]
+        publish = self.jobs["promote"]
         steps = re.split(r"(?m)^      - ", publish)[1:]
         names = [step.splitlines()[0] for step in steps]
         switch = next(i for i, step in enumerate(steps) if step.startswith("id: signing"))
         push = next(i for i, name in enumerate(names) if "Push the scanned index" in name)
-        record = next(i for i, step in enumerate(steps) if "name: Record the published digest" in step)
+        record = next(i for i, step in enumerate(steps) if step.startswith("id: chart"))
         self.assertLess(switch, push, "the switch runs before anything is pushed")
         gated = steps[push + 1:record]
         # The pinned cosign, the signature with its SBOM attestations, and the
@@ -184,7 +185,7 @@ class Workflow(unittest.TestCase):
         # scan's SBOMs are downloaded before the push, for the release files
         # too, so that step is no longer one of them.
         self.assertEqual(len(gated), 7)
-        self.assertTrue(any("pattern: release-scan-*" in step for step in steps[:push]))
+        self.assertTrue(any("verify_shard" in step for step in steps[:push]))
         # A step runs behind the switch, or only after a gated try failed: a
         # skipped try has no failed outcome, so a retry never runs unswitched.
         ran = set()
@@ -208,21 +209,20 @@ class Workflow(unittest.TestCase):
         self.assertIn("CERTIFICATE_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}", publish)
 
     def test_each_image_sbom_is_attested_from_the_digest_its_scan_leg_stated(self):
-        # The pull request's scan legs state them; the build record carries
-        # them to the tag's evidence job, whose outputs the publish job reads.
-        scan = publish_job((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["release-scan"]
-        # One output per leg: a leg sets only its own, so neither replaces the other's.
-        for archive in ("linux-amd64", "linux-arm64"):
-            self.assertIn(f"sbom-{archive}-sha256: ${{{{ steps.scan.outputs.sbom-{archive}-sha256 }}}}", scan)
-        self.assertIn('image_sbom=$(sha256sum < "$RUNNER_TEMP/evidence/sbom-$ARCHIVE.cdx.json" | cut -d\' \' -f1)', scan)
-        self.assertIn('echo "sbom-$ARCHIVE-sha256=$image_sbom" >> "$GITHUB_OUTPUT"', scan)
-        steps = re.split(r"(?m)^      - ", self.jobs["publish"])[1:]
+        pipeline = publish_job((ROOT / ".github/workflows/pipeline.yml").read_text(encoding="utf-8"))
+        scan = pipeline["candidate-image"]
+        self.assertIn('"cyclonedx-json=$candidate/sbom-linux-$ARCH.cdx.json"', scan)
+        self.assertIn('digest=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)', scan)
+        steps = re.split(r"(?m)^      - ", self.jobs["promote"])[1:]
+        download = next(step for step in steps if "verify_shard" in step)
+        assemble = next(step for step in steps if step.startswith("id: assets"))
         sign = next(step for step in steps if "scripts/sign-release-image.sh" in step)
-        self.assertIn("SBOM_AMD64_SHA256: ${{ needs.evidence.outputs.sbom-linux-amd64-sha256 }}", sign)
-        self.assertIn("SBOM_ARM64_SHA256: ${{ needs.evidence.outputs.sbom-linux-arm64-sha256 }}", sign)
-        record = publish_job((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["release-build"]
-        for arch in ("amd64", "arm64"):
-            self.assertIn(f"SBOM_{arch.upper()}_SHA256: ${{{{ needs.release-scan.outputs.sbom-linux-{arch}-sha256 }}}}", record)
+        self.assertIn('"${actual%% *}" != "$checksum"', download)
+        self.assertIn('mv "$leg/sbom-linux-$arch.cdx.json" "$out/evidence/"', assemble)
+        self.assertIn('sha=$(sha256sum < "$sbom")', assemble)
+        self.assertIn('echo "sbom-$arch=${sha%% *}" >> "$GITHUB_OUTPUT"', assemble)
+        self.assertIn("SBOM_AMD64_SHA256: ${{ steps.assets.outputs.sbom-amd64 }}", sign)
+        self.assertIn("SBOM_ARM64_SHA256: ${{ steps.assets.outputs.sbom-arm64 }}", sign)
 
 
 if __name__ == "__main__":

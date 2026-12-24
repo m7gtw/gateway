@@ -13,7 +13,7 @@ Console branding puts your company's brand on the console: product name, accent 
 | --- | --- |
 | What it does | Applies the product name, accent color, logo and support link to the console |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the console shows the effective branding (YAML, or a console override) |
 | When off | the console keeps the default presentation; `GET /api/v1/admin/branding/public` answers 200 with an empty `product_name`, not a 404 |
 | Requires | `ui` |
@@ -30,7 +30,7 @@ features:
 | --- | --- |
 | What it does | With `branding_management` on, console branding can be edited from the API and the console, with versioned overrides |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → Console branding** and the `GET`, `PUT`, `DELETE /api/v1/admin/branding` routes are served |
 | When off | those routes answer `404 feature_disabled`; only the YAML applies; a saved console override stays stored, untouched, and applies again when the flag is turned back on |
 | Requires | `console_branding` and PostgreSQL |

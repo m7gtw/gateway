@@ -31,8 +31,8 @@ import (
 // gpt-image-2.6-flare, at the cheapest documented options (1024x1024, the
 // smallest documented fixed size; quality low; jpeg; n 1), the edit from a
 // 16x16 PNG. Each JSON answer must carry a cost header from its reported
-// usage; the stream is not valued by the gateway (image_stream_unpriced),
-// so the plan prices its completed event's usage itself. By default the
+// usage. The stream carries an estimate, and the plan checks its spending
+// cap independently against the completed event's usage. By default the
 // requests go to a mock that answers in the documented shape: the images
 // would make a recording of several hundred kilobytes. A live run (package
 // realcall) sends them to the OpenAI API.
@@ -168,7 +168,7 @@ func TestImageEditRealCallPlan(t *testing.T) {
 			for _, f := range []string{"budget_limits", "ui", "usage_analytics", "durable_usage", "quota_media", "quota_image_tokens"} {
 				c.Features[f] = true
 			}
-			c.Keys = append(c.Keys, config.Key{ID: "stream", Principal: "stream", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}})
+			c.Keys = append(c.Keys, config.Key{ID: "stream", Team: "platform", Principal: "stream", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}})
 			c.Storage.DatabaseURLEnv = "TEST_IMAGE_EDIT_DB"
 			c.Admin = config.Admin{TokenSHA256Env: "TEST_IMAGE_EDIT_ADMIN_HASH", SessionKeyEnv: "TEST_IMAGE_EDIT_SESSION_KEY", AllowInsecureHTTP: true}
 			rate := config.QuotaRate{ProviderID: c.Providers[0].ID, Model: "gpt-image-2.6-flare", Connection: config.QuotaConnection(c.Providers[0]), InputUSDPerMillion: "5", OutputUSDPerMillion: "30", ImageInputUSDPerMillion: "8", ImageOutputUSDPerMillion: "30", ImageInputTokens: 2000, ImageOutputTokens: 6240, Revision: "image_edit_plan"}
@@ -243,8 +243,13 @@ func TestImageEditRealCallPlan(t *testing.T) {
 		}
 		line.Source = "gateway cost header"
 		if call.stream {
-			if cost != "" {
-				t.Fatalf("stream valued by the gateway: %q", cost)
+			state := resp.Header.Get(costStateHeader)
+			if state == "" {
+				state = resp.Trailer.Get(costStateHeader)
+			}
+			estimate, ok := new(big.Rat).SetString(cost)
+			if state != "estimated" || !ok || estimate.Sign() <= 0 || estimate.Cmp(perCall) > 0 {
+				t.Fatalf("stream estimate: state=%q cost=%q", state, cost)
 			}
 			// Price the completed event's usage, and count the partials.
 			for _, block := range strings.Split(string(raw), "\n\n") {

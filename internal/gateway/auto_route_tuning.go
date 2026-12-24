@@ -964,7 +964,7 @@ func (s *Server) replayAutoRouteTuning(w http.ResponseWriter, r *http.Request) {
 		known := p.in != nil && p.out != nil
 		if known {
 			for i, alias := range []string{was.target, next.target} {
-				rate := s.rateOf(c, alias, items)
+				rate := s.rateOf(c, alias, items, p.in)
 				known = known && rate.Known
 				costs[i] = cost(*p.in, rate.Input) + cost(*p.out, rate.Output)
 			}

@@ -1,69 +1,80 @@
-.database-settings-heading {
+.database-settings-heading,
+.network-settings-heading {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0.5rem;
 }
-.database-settings-trigger {
+.database-settings-trigger,
+.network-settings-trigger {
   border: 0;
   padding: 0;
   background: transparent;
   color: var(--color-text-soft);
   font: inherit;
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: inherit;
   white-space: nowrap;
   text-decoration: underline;
   cursor: pointer;
 }
-.database-settings-trigger:focus-visible {
+.database-settings-trigger:focus-visible,
+.network-settings-trigger:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 3px;
 }
-.database-settings-dialog {
+.database-settings-dialog,
+.network-settings-dialog {
   box-sizing: border-box;
   position: fixed;
   inset: 0;
-  width: min(760px, calc(100vw - 32px));
-  height: min(820px, calc(100dvh - 32px));
+  width: min(47.5rem, calc(100vw - 2rem));
+  height: min(51.25rem, calc(100dvh - 2rem));
   max-width: none;
   max-height: none;
   margin: auto;
-  padding: 22px;
+  padding: 1.375rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 16px;
   color: var(--color-text);
   background: var(--color-surface);
   overflow: hidden;
 }
-.database-settings-dialog[open] {
+.database-settings-dialog[open],
+.network-settings-dialog[open] {
   display: flex;
   flex-direction: column;
 }
-.database-settings-dialog::backdrop {
+.database-settings-dialog::backdrop,
+.network-settings-dialog::backdrop {
   background: var(--color-bg-deep-ab3);
 }
-.database-settings-dialog-head {
+.database-settings-dialog-head,
+.network-settings-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
   flex-shrink: 0;
 }
-.database-settings-dialog-head button {
+.database-settings-dialog-head > button,
+.network-settings-dialog-head > button {
   flex-shrink: 0;
 }
-.database-settings-dialog h2 {
+.database-settings-dialog h2,
+.network-settings-dialog h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
 }
-.database-settings-dialog h3 {
-  margin: 12px 0 8px;
-  font-size: 13px;
+.database-settings-dialog h3,
+.network-settings-dialog h3 {
+  margin: 0.75rem 0 0.5rem;
+  font-size: 0.8125rem;
 }
-.database-settings-dialog p {
-  margin: 12px 0;
-  font-size: 11px;
+.database-settings-dialog p,
+.network-settings-dialog p {
+  margin: 0.75rem 0;
+  font-size: 0.6875rem;
   line-height: 1.5;
   color: var(--color-text-soft);
   flex-shrink: 0;
@@ -71,12 +82,14 @@
 .database-settings-dialog .database-settings-scope {
   margin-bottom: 0;
 }
-.database-settings-content {
+.database-settings-content,
+.network-settings-content {
   overflow: auto;
   min-height: 0;
   flex: 1;
 }
-.database-settings-dialog .boot-settings-table {
-  margin: 0 0 12px;
+.database-settings-dialog .boot-settings-table,
+.network-settings-dialog .boot-settings-table {
+  margin: 0 0 0.75rem;
   width: 100%;
 }

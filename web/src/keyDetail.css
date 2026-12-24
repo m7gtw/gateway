@@ -1,0 +1,317 @@
+/* Virtual key detail and the simplified keys list (web/AGENTS.md,
+   "Simple by default", "Every record opens"). */
+
+.key-detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0.875rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-soft);
+  font-size: 0.8125rem;
+}
+.key-detail-back:hover {
+  color: var(--color-text);
+}
+.key-detail-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  margin-bottom: 1.125rem;
+}
+.key-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.key-detail-title h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.key-detail-status {
+  padding: 2px 0.5625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--color-line-strong);
+}
+.key-detail-status.is-active {
+  color: var(--color-success-text);
+  border-color: var(--color-success-a66);
+  background: var(--color-success-low);
+}
+.key-detail-status.is-inactive {
+  color: var(--color-text-soft);
+}
+.key-detail-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.key-detail-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.875rem;
+  color: var(--color-text-soft);
+  font-size: 0.8125rem;
+}
+.key-detail-meta code {
+  font-size: 0.75rem;
+  padding: 2px 0.4375rem;
+  border-radius: 6px;
+  background: var(--color-surface-strong);
+}
+.key-detail-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: -0.625rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-faint);
+}
+.key-detail-copy:hover {
+  color: var(--color-primary);
+}
+
+.key-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.key-cards > .key-card {
+  flex: 1 1 18.75rem;
+  min-width: 0;
+}
+.key-cards > .key-limits {
+  flex-basis: 100%;
+}
+.key-card {
+  padding: 1.125rem 1.375rem;
+}
+.key-card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+}
+.key-limits p {
+  margin: 0 0 0.5rem;
+}
+.key-limits p:last-child {
+  margin-bottom: 0;
+}
+.key-limits td {
+  overflow-wrap: anywhere;
+}
+.key-limits td small {
+  display: block;
+  color: var(--color-text-faint);
+}
+.identity-grid.key-create-limits {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.key-card dl {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+.key-field dt {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-faint);
+  font-size: 0.75rem;
+  margin-bottom: 0.1875rem;
+}
+.key-field dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.key-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.key-chip {
+  padding: 2px 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--color-line-strong);
+  font-size: 0.75rem;
+}
+.key-chip.mono {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.6875rem;
+}
+
+.key-usage-period {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-bottom: 0.875rem;
+  padding: 0.1875rem;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+}
+.key-usage-period button {
+  padding: 0.3125rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.key-usage-period button.active {
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+}
+.key-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.key-kpi {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem 1.125rem;
+}
+.key-kpi span {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-faint);
+  font-size: 0.75rem;
+}
+.key-kpi strong {
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+.key-kpi small {
+  color: var(--color-text-soft);
+  font-size: 0.75rem;
+}
+.key-usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.key-usage-table th,
+.key-usage-table td {
+  padding: 0.5rem 0.375rem;
+  text-align: left;
+  border-top: 1px solid var(--color-line);
+}
+.key-usage-table th {
+  color: var(--color-text-faint);
+  font-weight: 600;
+  font-size: 0.75rem;
+  border-top: 0;
+}
+.key-usage-table td + td,
+.key-usage-table th + th {
+  text-align: right;
+}
+
+.key-detail-settings {
+  display: grid;
+  gap: 1rem;
+}
+.key-settings-list {
+  padding: 0.25rem 1.375rem;
+}
+.key-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--color-line);
+}
+.key-setting-row:first-child {
+  border-top: 0;
+}
+.key-setting-row > div {
+  display: grid;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+.key-setting-row strong {
+  display: flex;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+.key-setting-row span {
+  color: var(--color-text-soft);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* The keys list: the whole row opens the key. */
+.identity-row.key-row {
+  cursor: pointer;
+}
+.identity-row.key-row:hover {
+  background: var(--color-surface-strong);
+}
+.key-row-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.key-row-name strong {
+  overflow-wrap: anywhere;
+}
+.key-row-name .identity-link {
+  justify-self: start;
+  padding: 0;
+  min-height: 0;
+  text-align: left;
+  text-decoration: none;
+  color: var(--color-text);
+}
+.key-row-name .identity-link:hover {
+  color: var(--color-primary);
+}
+.key-row-name small {
+  color: var(--color-text-faint);
+}
+.keys-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: wrap;
+}
+.keys-settings {
+  margin-top: 1.75rem;
+}
+.key-create-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1.125rem 0 0.5rem;
+}
+.key-create-models-head .identity-field-title {
+  margin: 0;
+}
+
+@media (max-width: 850px) {
+  .key-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .key-detail-head {
+    grid-template-columns: 1fr;
+  }
+  .key-detail-actions {
+    justify-content: flex-start;
+  }
+}

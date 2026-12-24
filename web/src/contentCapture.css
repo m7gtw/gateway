@@ -1,0 +1,12 @@
+.content-capture-page {
+  display: grid;
+  gap: var(--density-gap);
+  min-width: 0;
+}
+.content-capture-page .page-heading {
+  margin: 0;
+}
+
+.content-capture-page .identity-row > .row-menu {
+  justify-self: end;
+}

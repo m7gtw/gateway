@@ -1,6 +1,7 @@
 import { managedPolicy, managedPreset, managedRange } from "./managedPolicy.ts";
 import "./latencyRouting.css";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 export function ModelLatencyFields({
   model,
@@ -23,17 +24,19 @@ export function ModelLatencyFields({
       className="target-routing latency-policy"
       aria-label="Latency routing policy"
     >
-      <legend>Passive latency routing</legend>
-      <p>
-        Prefer recent response-header latency for text Chat, embeddings,
-        moderations and rerank. This is process-local; tools, streams, media and
-        state keep their existing routing. No extra provider calls.
-      </p>
-      <small>
-        {enabled
-          ? "Global latency routing enabled"
-          : "Global latency routing disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Passive latency routing
+        <Help>
+          Prefer recent response-header latency for text Chat, embeddings,
+          moderations and rerank. This is process-local; tools, streams, media
+          and state keep their existing routing. No extra provider calls.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Global latency routing disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -102,12 +105,12 @@ export function ModelLatencyFields({
               }
             />
           </label>
-          <small>
+          <Help>
             Age {managedRange("models[].latency_routing.max_age")}; interval{" "}
             {managedRange("models[].latency_routing.probe_every")} selections.
             Probes are ordinary authorized requests, not additional health
             checks. Unknown samples are never zero latency.
-          </small>
+          </Help>
         </>
       )}
     </fieldset>

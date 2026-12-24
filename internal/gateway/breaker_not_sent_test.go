@@ -32,10 +32,12 @@ func TestBreakerTranslationRefusalsNeverOpenTheCircuit(t *testing.T) {
 				c.Providers[0].Protocol = "anthropic"
 				c.Models[0].Capabilities = []string{"chat"}
 				c.Models[0].Targets[0].Model = "claude-haiku-4-5"
+				addTestTextPrices(c, c.Providers[0].ID, "claude-haiku-4-5")
 			} else {
 				c.Providers[0].Protocol = "replicate"
 				c.Models[0].Capabilities = []string{"images"}
 				c.Models[0].Targets[0].Model = "owner/model"
+				addTestMediaPrices(c, c.Providers[0].ID, "per_image", "owner/model")
 				answer = `{"status":"succeeded","output":["https://replicate.delivery/a.png"]}`
 			}
 			var calls atomic.Int32

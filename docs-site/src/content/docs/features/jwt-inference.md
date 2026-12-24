@@ -56,7 +56,7 @@ jwt_auth:
 | --- | --- |
 | What it does | Inference JWT access tokens bound to existing managed identities |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A bearer value shaped like a JWT is verified against `jwt_auth` and resolved to the bound managed key on every request; **Inference JWT bindings** and `/api/v1/admin/jwt-bindings` work |
 | When off | JWT authentication stops; ordinary keys keep working and the bindings are kept; `/api/v1/admin/jwt-bindings` answers `404 feature_disabled` |
 | Requires | `identity_management`, a `jwt_auth` block and PostgreSQL (`503 storage_unavailable` on the bindings routes without it) |

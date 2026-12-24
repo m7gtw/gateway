@@ -1,5 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import {
+  requestDetails,
+  openRequestCode,
   chatAnswer,
   fakeKey,
   noHorizontalScroll,
@@ -66,7 +68,7 @@ for (const width of [1440, 390])
         if (path === "/v1/chat/completions") return chatAnswer("Twenty.");
       },
     });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     // A guardrail scoped to another alias is not offered for chat-a.
     await expect(page.getByLabel(/Only for chat-b/)).toHaveCount(0);
     await page.getByLabel(/PII mask/).check();
@@ -102,19 +104,18 @@ for (const width of [1440, 390])
     expect(chat.body.messages[0].content).toContain(
       "[1] limits.md\nThe limit is 20 messages.",
     );
-    await expect(page.getByLabel("Last request metadata")).toContainText(
-      "1 passages from Docs",
-    );
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await expect(requestDetails(page)).toContainText("1 passages from Docs");
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
-    await expect(code.locator("pre")).toContainText(
-      "X-Gateway-Add-Guardrails: pii-mask",
+    await expect(code.locator("pre")).toContainText("/v1/chat/completions");
+    await expect(code.locator("pre")).not.toContainText(
+      "X-Gateway-Add-Guardrails",
     );
-    await expect(code.locator("pre")).toContainText(
+    await expect(code.locator("pre")).not.toContainText(
       "/v1/vector_stores/vs_docs/search",
     );
     await code.getByRole("tab", { name: "Python", exact: true }).click();
-    await expect(code.locator("pre")).toContainText("default_headers=");
+    await expect(code.locator("pre")).not.toContainText("default_headers=");
     await noHorizontalScroll(page);
   });
 
@@ -133,7 +134,7 @@ test("a key without vector-store access lists nothing, and a refused guardrail s
   await expect(
     page.getByText("This key may not use vector stores."),
   ).toBeVisible();
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel(/PII mask/).check();
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send message" }).click();
@@ -166,7 +167,7 @@ test("without the flag no request options are offered or sent", async ({
   await expect(
     page.getByRole("group", { name: "Request options" }),
   ).toHaveCount(0);
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(

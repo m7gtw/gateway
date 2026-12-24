@@ -8,6 +8,7 @@ import (
 )
 
 func TestConfigDocumentDoesNotSilentlyIgnoreFollowingSettings(t *testing.T) {
+	fixtureValidationDatabase(t)
 	t.Setenv("CONFIG_LOADER_PROVIDER", "synthetic")
 	t.Setenv("CONFIG_LOADER_HASH", strings.Repeat("ab", 32))
 	base := `version: 1
@@ -15,6 +16,7 @@ keys:
   - id: local
     kind: virtual
     principal: application
+    team: platform
     sha256_env: CONFIG_LOADER_HASH
     allowed_models: [model]
 providers:
@@ -38,6 +40,10 @@ models:
 	write(base)
 	if _, err := Load(file); err != nil {
 		t.Fatal(err)
+	}
+	write(strings.Replace(base, "    team: platform\n", "", 1))
+	if _, err := Load(file); err == nil || !strings.Contains(err.Error(), "keys[0].team") {
+		t.Fatalf("teamless YAML key: %v", err)
 	}
 	for _, extra := range []string{"---\nnetwork:\n  request_timeout: 0s\n", "---\n", "---\nproviders: [malformed"} {
 		write(base + extra)

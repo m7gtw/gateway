@@ -150,10 +150,14 @@ func TestDatasetItemsFromCapturesPostgres(t *testing.T) {
 		c.Features[f] = true
 	}
 	c.Models = append(c.Models, config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}})
+	addTestTextPrices(c, "a", "good-model")
+	c.Features["content_capture_evaluation"] = false
 	var team, other store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Capture"}`).Body.Bytes(), &team)
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Other"}`).Body.Bytes(), &other)
-	write("PUT", "/api/v1/admin/evals/capture-policies/"+team.ID, `{"enabled":true,"sample_rate":1,"retention_days":7}`)
+	if got := write("PUT", "/api/v1/admin/evals/capture-policies/"+team.ID, `{"enabled":true,"sample_rate":1,"retention_days":7}`); got.Code != 200 {
+		t.Fatalf("capture policy: %d %s", got.Code, got.Body.String())
+	}
 	k := write("POST", "/api/admin/keys", `{"alias":"cap","kind":"service_account","principal":"svc","team":"`+team.ID+`","allowed_models":["good"],"scopes":["route:chat"]}`)
 	var key struct{ Secret string }
 	json.Unmarshal(k.Body.Bytes(), &key)

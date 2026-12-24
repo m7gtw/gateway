@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
@@ -32,7 +33,8 @@ func TestRequestOriginLinks(t *testing.T) {
 		"batch line":                    {innerCallLink(asBatchLine(context.Background(), "b1"), internal(context.Background(), "k")), "k", "app"},
 		"unlinked internal call":        {innerCallLink(context.Background(), internal(context.Background(), "k")), "k", "helper"},
 		"a link is not inherited":       {innerCallLink(context.Background(), internal(context.WithValue(context.Background(), callLinkKey{}, &callLink{origin: "playground"}), "k")), "k", "helper"},
-		"session playground":            {context.WithValue(context.Background(), playgroundCallerKey{}, &config.Key{ID: "playground:u"}), "playground:u", "playground"},
+		"session playground traced":     {context.WithValue(context.Background(), playgroundOriginKey{}, true), "playground:u", "playground"},
+		"session playground untraced":   {context.WithValue(context.Background(), playgroundCallerKey{}, &config.Key{ID: "playground:u"}), "playground:u", "app"},
 		"a client":                      {context.Background(), "k", "app"},
 	} {
 		if got := origin(tc.ctx, tc.key); got != tc.want {
@@ -40,8 +42,20 @@ func TestRequestOriginLinks(t *testing.T) {
 		}
 	}
 	// A fallback of a session Playground request keeps playground.
-	pg := parent.WithContext(context.WithValue(context.Background(), playgroundCallerKey{}, &config.Key{ID: "playground:u"}))
+	pg := parent.WithContext(context.WithValue(context.Background(), playgroundOriginKey{}, true))
 	if got := origin(innerCallLink(asFallbackAttempt(context.Background(), pg), internal(context.Background(), "playground:u")), "playground:u"); got != "playground" {
 		t.Errorf("playground fallback attempt: %q", got)
+	}
+}
+
+func TestPlaygroundKeyIDKeepsLongTeamPrincipalsDistinct(t *testing.T) {
+	team := strings.Repeat("a", 128)
+	first := playgroundKeyID(team, "usr_first")
+	second := playgroundKeyID(team, "usr_second")
+	if first == second || len(first) > 128 || len(second) > 128 || first != playgroundKeyID(team, "usr_first") {
+		t.Fatal("Playground key IDs must be distinct, bounded and stable")
+	}
+	if got := playgroundKeyID("team", "usr_first"); got != "playground:team:usr_first" {
+		t.Fatalf("existing Playground key ID changed: %q", got)
 	}
 }

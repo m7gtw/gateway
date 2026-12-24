@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math/big"
 	"net/http"
 	"slices"
@@ -45,7 +44,8 @@ type resolvedPrice struct {
 	MetadataFetchedAt *time.Time        `json:"metadata_fetched_at,omitempty"`
 	MetadataStale     bool              `json:"metadata_stale,omitempty"`
 	PublishedPricing  json.RawMessage   `json:"published_pricing,omitempty"`
-	Reason            string            `json:"reason,omitempty"`
+	ratePricing       json.RawMessage
+	Reason            string `json:"reason,omitempty"`
 	// Manual says the manual price book supplied the price, which wins
 	// over every automatic price; the JSON name is the
 	// older one, kept for API clients. Override says an automatic price
@@ -53,12 +53,11 @@ type resolvedPrice struct {
 	Manual        bool   `json:"manual_fallback"`
 	Override      bool   `json:"override,omitempty"`
 	EffectiveFrom string `json:"effective_from,omitempty"`
-	// Confidence is provider_published, corroborated or single_source; Votes
+	// Confidence records the rule that selected the rate; Votes
 	// lists every catalog that priced the target, agreeing or not.
 	Confidence string      `json:"confidence,omitempty"`
 	Votes      []priceVote `json:"votes,omitempty"`
-	// SourcesDisagree stays true after a manual entry prices a conflict, so
-	// the disagreement is never hidden.
+	// SourcesDisagree also records disagreement when an override supplies the rate.
 	SourcesDisagree bool `json:"sources_disagree,omitempty"`
 	// ServiceTiers are the prices of the service tiers an answer may
 	// report, each with its own source: the cost map entry that
@@ -81,6 +80,8 @@ type resolvedPrice struct {
 	// listed it, so a kind missing from inputModalities is ruled out.
 	inputModalities  []string
 	modalitiesListed bool
+	// Other community billing evidence, used only when the base price mixes votes.
+	alternateRatePricing []catalogModel
 }
 
 // addModalities records what one catalog lists as the target's input. The
@@ -207,7 +208,7 @@ func resolvePrices(c *config.Config, feeds map[string]pricingFeed, now time.Time
 					item.ContextLength, item.Parameters, item.Metadata, item.PublishedPricing = model.ContextLength, model.Parameters, model.Metadata, model.Pricing
 					item.MetadataSource, item.MetadataSourceURL, item.MetadataFetchedAt, item.MetadataStale = ref.Source, feed.snapshot.SourceURL, &feed.snapshot.FetchedAt, feed.stale
 				}
-				if input, output, ok := textTokenRates(model); ok {
+				if input, output := publishedTextTokenRates(model); input != "" || output != "" {
 					found = append(found, sourced{vote: priceVote{Source: ref.Source, Provider: ref.Provider, InputPerMillion: input, OutputPerMillion: output, Direct: ref.Direct}, feed: feed, model: model})
 				}
 			}
@@ -228,23 +229,33 @@ func resolvePrices(c *config.Config, feeds map[string]pricingFeed, now time.Time
 					votes[i] = f.vote
 				}
 				item.Votes = votes
-				winner, confidence, err := decideVotes(votes)
+				decision := decideVotes(votes)
 				switch {
-				case errors.Is(err, errSourcesDisagree):
-					item.Status, item.Reason, item.SourcesDisagree = "conflict", "sources_disagree", true
-				case confidence == "":
+				case decision.confidence == "":
 					item.Reason = "zero_rate_needs_corroboration"
+				case decision.input == "" || decision.output == "":
+					item.Reason = "text_token_rates_unpublished"
 				default:
+					winner := decision.vote
+					item.SourcesDisagree = decision.confidence == higherOfDisagreeing
+					var chosen sourced
 					for _, f := range found {
 						if f.vote == winner {
+							chosen = f
 							item.Source, item.SourceURL, item.FetchedAt, item.Stale = winner.Source, f.feed.snapshot.SourceURL, &f.feed.snapshot.FetchedAt, f.feed.stale
+							item.ratePricing = f.model.Pricing
 							if winner.Source == "cost_map" && !winner.Direct {
 								item.ServiceTiers = catalogServiceTiers(f.model, f.feed)
 								_, item.unreadableTiers = costMapServiceTiers(f.model.Pricing)
 							}
+						} else if !winner.Direct && !f.vote.Direct {
+							item.alternateRatePricing = append(item.alternateRatePricing, f.model)
 						}
 					}
-					item.InputPerMillion, item.OutputPerMillion, item.Status, item.Reason, item.Confidence = winner.InputPerMillion, winner.OutputPerMillion, "available", "", confidence
+					if len(item.alternateRatePricing) > 0 {
+						item.ServiceTiers = disagreeingServiceTiers(chosen.model, chosen.feed, item.ServiceTiers, item.alternateRatePricing, feeds)
+					}
+					item.InputPerMillion, item.OutputPerMillion, item.Status, item.Reason, item.Confidence = decision.input, decision.output, "available", "", decision.confidence
 				}
 			}
 			// A provider that documents its API as free has no catalog to read
@@ -267,12 +278,15 @@ func resolvePrices(c *config.Config, feeds map[string]pricingFeed, now time.Time
 			// a documented free tier. A media unit price never
 			// prices text.
 			if manual, ok := effectiveManualPrice(c, target.Provider, target.Model, "", now); ok {
-				item.Override = item.Status == "available"
+				item.Override = item.Status == "available" && !item.Stale
 				item.InputPerMillion, item.OutputPerMillion, item.Status, item.Reason = manual.InputPerMillion, manual.OutputPerMillion, "available", ""
 				item.Source, item.SourceURL, item.Manual, item.EffectiveFrom = "manual", manual.SourceURL, true, manual.EffectiveFrom
 				item.FetchedAt, item.Stale, item.Confidence = nil, false, "manual"
 				// A manual entry is the whole price, in USD.
 				item.CacheReadPerMillion, item.PriceWindow, item.Native = "", "", nil
+				if item.SourcesDisagree {
+					item.ServiceTiers, item.unreadableTiers = nil, nil
+				}
 			}
 			if item.Status == "available" {
 				manualServiceTiers(&item, c, target.Provider, target.Model, now)
@@ -359,19 +373,12 @@ func effectiveManualPrice(c *config.Config, providerID, modelID, unit string, no
 // it, and prices a model no catalog prices in that
 // unit, such as a Replicate image model.
 func resolveMediaPrice(c *config.Config, item resolvedPrice, capability string, refs []priceRef, feeds map[string]pricingFeed, now time.Time) resolvedPrice {
-	if catalogReviewOn(c) {
-		// Catalog_review: drafts carry text rates only, so an imported
-		// media unit price never applies unreviewed; the manual price book
-		// still prices media.
-		item.Reason = "price_not_approved"
-	} else {
-		item = resolveCatalogMediaPrice(c, item, capability, refs, feeds)
-	}
+	item = resolveCatalogMediaPrice(c, item, capability, refs, feeds)
 	manual, ok := effectiveManualPrice(c, item.ProviderID, item.ModelID, mediaRates[capability].unit, now)
 	if !ok {
 		return item
 	}
-	item.Override = item.Status == "available"
+	item.Override = item.Status == "available" && !item.Stale
 	// A catalog's token prices for an image model are not the manual unit.
 	item.Unit, item.UnitPrice, item.ImageTokens, item.Status, item.Reason = manual.Unit, manual.UnitPrice, nil, "available", ""
 	item.Source, item.SourceURL, item.Manual, item.EffectiveFrom = "manual", manual.SourceURL, true, manual.EffectiveFrom
@@ -493,20 +500,27 @@ func normalizedRate(raw json.RawMessage, multiplier int64) (string, bool) {
 }
 
 func textTokenRates(model catalogModel) (string, string, bool) {
+	input, output := publishedTextTokenRates(model)
+	return input, output, input != "" && output != ""
+}
+
+// publishedTextTokenRates preserves a published direction when the catalog
+// omits the other. An invalid price field invalidates the row.
+func publishedTextTokenRates(model catalogModel) (string, string) {
 	var pricing map[string]json.RawMessage
 	if json.Unmarshal(model.Pricing, &pricing) != nil {
-		return "", "", false
+		return "", ""
 	}
 	inputField, outputField, multiplier := "", "", int64(1000000)
 	switch model.Source {
 	case "deepinfra":
 		if model.Mode != "text-generation" {
-			return "", "", false
+			return "", ""
 		}
 		var kind string
 		_ = json.Unmarshal(pricing["type"], &kind)
 		if kind != "tokens" {
-			return "", "", false
+			return "", ""
 		}
 		inputField, outputField, multiplier = "cents_per_input_token", "cents_per_output_token", 10000
 	case "openrouter":
@@ -520,7 +534,7 @@ func textTokenRates(model catalogModel) (string, string, bool) {
 				}
 			}
 			if !text {
-				return "", "", false
+				return "", ""
 			}
 		}
 		inputField, outputField = "prompt", "completion"
@@ -529,17 +543,20 @@ func textTokenRates(model catalogModel) (string, string, bool) {
 			// Embeddings bill input only; the cost map often omits the output
 			// rate, which is zero, not unknown.
 			input, ok := normalizedRate(pricing["input_cost_per_token"], multiplier)
+			if !ok {
+				return "", ""
+			}
 			output := "0"
 			if raw, has := pricing["output_cost_per_token"]; has {
 				var okOutput bool
 				if output, okOutput = normalizedRate(raw, multiplier); !okOutput {
-					return "", "", false
+					return "", ""
 				}
 			}
-			return input, output, ok
+			return input, output
 		}
 		if model.Mode != "chat" && model.Mode != "responses" && model.Mode != "completion" {
-			return "", "", false
+			return "", ""
 		}
 		inputField, outputField = "input_cost_per_token", "output_cost_per_token"
 	case "modelsdev":
@@ -548,14 +565,21 @@ func textTokenRates(model catalogModel) (string, string, bool) {
 			text = text || modality == "text"
 		}
 		if !text {
-			return "", "", false
+			return "", ""
 		}
 		// Already USD per million tokens.
 		inputField, outputField, multiplier = "input", "output", 1
 	default:
-		return "", "", false
+		return "", ""
 	}
 	input, okInput := normalizedRate(pricing[inputField], multiplier)
 	output, okOutput := normalizedRate(pricing[outputField], multiplier)
-	return input, output, okInput && okOutput
+	missing := func(field string) bool {
+		raw := string(pricing[field])
+		return raw == "" || raw == "null"
+	}
+	if !okInput && !missing(inputField) || !okOutput && !missing(outputField) {
+		return "", ""
+	}
+	return input, output
 }

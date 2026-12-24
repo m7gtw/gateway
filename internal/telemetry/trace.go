@@ -35,7 +35,8 @@ type SpanContext struct {
 // or a service account), team and the team's organization (the tenant in
 // organization_admins mode). Values are identifiers, never secrets.
 type Identity struct {
-	KeyID, Principal, Team, Organization string
+	KeyID, Principal, Team, Organization        string
+	ProjectID, KeyCreatedBy, OwnerKind, OwnerID string
 }
 
 type contextKey struct{}
@@ -241,7 +242,7 @@ func spanAttributes(s Span) []attribute {
 		attrs = append(attrs, attribute{Key: "gateway.console.url", Value: anyValue{StringValue: link}})
 	}
 	id := s.identity
-	for _, a := range [...]struct{ key, value string }{{"gateway.key.id", id.KeyID}, {"gateway.principal", id.Principal}, {"gateway.team.id", id.Team}, {"gateway.organization.id", id.Organization}} {
+	for _, a := range [...]struct{ key, value string }{{"gateway.key.id", id.KeyID}, {"gateway.principal", id.Principal}, {"gateway.team.id", id.Team}, {"gateway.organization.id", id.Organization}, {"gateway.project.id", id.ProjectID}, {"gateway.key.created_by", id.KeyCreatedBy}, {"gateway.owner.kind", id.OwnerKind}, {"gateway.owner.id", id.OwnerID}} {
 		if a.value != "" {
 			attrs = append(attrs, attribute{Key: a.key, Value: anyValue{StringValue: a.value}})
 		}

@@ -1,0 +1,67 @@
+.target-probes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  padding: 0.75rem;
+  min-width: 0;
+}
+
+.target-probes-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.target-probes-actions select,
+.target-probes .list-toolbar select {
+  min-height: var(--density-control);
+}
+
+.target-probes .list-toolbar select {
+  width: 10rem;
+}
+
+.target-probes-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--density-text);
+  overflow-wrap: anywhere;
+}
+
+.target-probes-table th,
+.target-probes-table td {
+  border-bottom: 1px solid var(--color-line);
+  padding: 0.375rem 0.5rem;
+  vertical-align: top;
+}
+
+.target-probes-table th {
+  font-size: var(--density-caption);
+}
+
+.target-probes-table td:nth-child(5) {
+  white-space: nowrap;
+}
+
+.target-probes-table td small {
+  display: block;
+  color: var(--color-text-soft);
+  font-size: var(--density-small);
+}
+
+.probe-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--density-small);
+}
+
+.probe-select input {
+  margin: 0;
+}
+
+.provider-item-title .probe-select {
+  margin-inline-end: 0.375rem;
+}

@@ -302,8 +302,8 @@ func TestCheckConsoleAdministratorPostgres(t *testing.T) {
 		t.Fatalf("a usable setup token on a fresh database: %v\n%s", err, logs.String())
 	}
 	t.Setenv("TEST_SETUP_TOKEN", "")
-	if err := check(); err == nil || !strings.Contains(err.Error(), "ui has no administrator credential") || !strings.Contains(err.Error(), "TEST_SETUP_TOKEN") || !strings.Contains(err.Error(), "TEST_ADMIN_HASH") {
-		t.Fatalf("no credential and no administrator must stop the start: %v", err)
+	if err := check(); err != nil || !strings.Contains(logs.String(), "ui has no administrator credential") || !strings.Contains(logs.String(), "TEST_SETUP_TOKEN") || !strings.Contains(logs.String(), "TEST_ADMIN_HASH") {
+		t.Fatalf("no credential and no administrator must warn and allow startup: %v", err)
 	}
 	// A shared admin token is a credential: the database is not asked.
 	t.Setenv("TEST_ADMIN_HASH", strings.Repeat("a", 64))

@@ -23,6 +23,8 @@ export const managedKeyCacheReasons = {
   zero_windows: "Both acceptance windows are zero; managed keys stay live.",
   attribution_requirements:
     "Attribution requirements need current key and team proof from PostgreSQL.",
+  quota_identity:
+    "Budgets and token limits need current project and owner identity.",
   identity_ownership:
     "Financial ownership needs current owner proof from PostgreSQL.",
   mcp_user_oauth:

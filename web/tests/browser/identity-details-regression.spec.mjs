@@ -1,3 +1,4 @@
+import { openManage } from "./row-menu.mjs";
 import { expect, test } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { reviewDetail } from "../identityDetailsRegression.fixture.mjs";
@@ -69,12 +70,12 @@ async function setup(page, detailHandler) {
       )
       .toBeLessThanOrEqual(1);
   }
+  await openManage(page, "Regression key");
   await page
-    .getByRole("button", {
-      name: "View key Regression key",
-      exact: true,
-    })
+    .getByRole("group", { name: "Manage Regression key", exact: true })
+    .getByRole("button", { name: "Open", exact: true })
     .click();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
   return { calls: () => detailCalls, forbiddenWrites };
 }
 

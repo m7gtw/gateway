@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -205,6 +206,7 @@ for (const viewport of [
       permissions: ["local_inference:read", "local_inference:operate"],
     });
     await openPage(page);
+    await page.getByRole("button", { name: "qwen-mig", exact: true }).click();
     const pool = page.getByRole("region", { name: "Pool qwen-mig" });
     await expect(
       pool.getByText(
@@ -233,6 +235,7 @@ for (const viewport of [
     );
 
     // The pool whose flag is off says which, and carries its warning.
+    await page.getByRole("button", { name: "shared", exact: true }).click();
     const shared = page.getByRole("region", { name: "Pool shared" });
     await expect(shared.getByRole("alert")).toContainText(
       "Blocked: turn on local_inference_metal",
@@ -245,6 +248,9 @@ for (const viewport of [
     );
 
     // The five flags, each with its own state.
+    await page
+      .getByText("Capabilities and host configuration", { exact: true })
+      .click();
     const flags = page.getByRole("region", { name: "Capabilities" });
     await expect(flags.getByLabel("Metal backend: off")).toBeVisible();
     await expect(flags.getByLabel("MIG slices: on")).toBeVisible();
@@ -254,10 +260,12 @@ for (const viewport of [
 
     // Actions follow the state: a running replica stops or restarts, a
     // stopped one starts.
+    await page.getByRole("button", { name: "qwen-mig", exact: true }).click();
+    await pool.getByRole("button", { name: "Manage qwen-mig-r1" }).click();
     await expect(
-      pool.getByRole("button", { name: "Start qwen-mig-r1", exact: true }),
+      page.getByRole("button", { name: "Start qwen-mig-r1", exact: true }),
     ).toHaveCount(0);
-    await pool
+    await page
       .getByRole("button", { name: "Stop qwen-mig-r1", exact: true })
       .click();
     await expect.poll(() => writes.length).toBe(1);
@@ -268,7 +276,8 @@ for (const viewport of [
     await expect(page.getByRole("status")).toContainText(
       "Stop requested for qwen-mig-r1 on this gateway process.",
     );
-    await pool
+    await pool.getByRole("button", { name: "Manage qwen-mig-r3" }).click();
+    await page
       .getByRole("button", { name: "Start qwen-mig-r3", exact: true })
       .click();
     await expect.poll(() => writes.length).toBe(2);
@@ -276,9 +285,7 @@ for (const viewport of [
       "/local-inference/pools/qwen-mig/replicas/3/start",
     );
     // Operate is not manage: no pool editor.
-    await expect(
-      page.getByRole("region", { name: "Pool configuration" }),
-    ).toHaveCount(0);
+    await expect(formDialog(page, "Pool configuration")).toHaveCount(0);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -290,15 +297,14 @@ for (const viewport of [
 test("a reader sees the replicas and no action", async ({ page }) => {
   await open(page, { width: 1440, height: 1000 });
   await openPage(page);
+  await page.getByRole("button", { name: "qwen-mig", exact: true }).click();
   const pool = page.getByRole("region", { name: "Pool qwen-mig" });
   await expect(pool.locator("tbody tr")).toHaveCount(3);
   await expect(pool.getByRole("button")).toHaveCount(0);
   await expect(pool.getByRole("columnheader", { name: "Actions" })).toHaveCount(
     0,
   );
-  await expect(
-    page.getByRole("region", { name: "Pool configuration" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, "Pool configuration")).toHaveCount(0);
 });
 
 for (const viewport of [
@@ -312,8 +318,11 @@ for (const viewport of [
       permissions: ["local_inference:read", "local_inference:manage"],
     });
     await openPage(page);
-    const editor = page.getByRole("region", { name: "Pool configuration" });
-    await editor.getByRole("button", { name: "Edit pools" }).click();
+    const editor = formDialog(page, "Pool configuration");
+    await page
+      .getByRole("button", { name: "Manage qwen-mig", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Edit pool", exact: true }).click();
     const form = editor.getByRole("form", { name: "Pool" });
     await expect(form.getByLabel("Pool ID")).toHaveValue("qwen-mig");
     await expect(form.getByLabel("Replicas", { exact: true })).toHaveValue("3");
@@ -334,6 +343,9 @@ for (const viewport of [
     await form.getByRole("button", { name: "Add endpoint" }).click();
     await form.getByLabel("Base URL").fill("http://10.0.0.5:8000/v1");
     await form.getByLabel("GPU or slice label (device)").fill("MIG-9999");
+    await form
+      .getByText("Health checks, metrics and state", { exact: true })
+      .click();
     await form.getByLabel("Health check interval").fill("10s");
     expect(
       await page.evaluate(
@@ -366,7 +378,10 @@ for (const viewport of [
       health: { interval: "10s" },
     });
     // Saved from the console: the list can be reverted to the YAML's.
-    await editor.getByRole("button", { name: "Revert to YAML" }).click();
+    await page
+      .getByText("Capabilities and host configuration", { exact: true })
+      .click();
+    await page.getByRole("button", { name: "Revert to YAML" }).click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1]).toMatchObject({
       method: "DELETE",

@@ -43,6 +43,14 @@ func sonnet() *RateSnapshot {
 	return &RateSnapshot{ProviderID: "p", ModelID: "m", Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "3", OutputPerMillion: "15", CacheReadPerMillion: "0.3", CacheWritePerMillion: "3.75", CacheWrite1hPerMillion: "6"}
 }
 
+// publishedGoldenValuation pins the existing exact-rate arithmetic and its
+// refusal reasons before the conservative fallback is applied.
+func publishedGoldenValuation(e UsageEvent, rate *RateSnapshot, reason string) UsageValuation {
+	v := composeModelParts(e, rate, evaluateUsage(e, rate, reason))
+	v.FillNative()
+	return v
+}
+
 func goldenValuationCases() []goldenValuation {
 	ok := func(in, out int64) UsageEvent {
 		return UsageEvent{Status: 200, InputTokens: &in, OutputTokens: &out}
@@ -66,11 +74,11 @@ func goldenValuationCases() []goldenValuation {
 		} else {
 			name += " x" + *units
 		}
-		return goldenValuation{name: "media/" + name, v: EvaluateUsage(e, r, ""), unit: unit}
+		return goldenValuation{name: "media/" + name, v: publishedGoldenValuation(e, r, ""), unit: unit}
 	}
 	gptImage := func(output string, t ImageTokens) UsageValuation {
 		r := &RateSnapshot{Currency: "USD", Unit: ImageTokenUnit, InputPerMillion: "5", ImageInputPerMillion: "10", ImageOutputPerMillion: "40", OutputPerMillion: output}
-		return EvaluateUsage(UsageEvent{Status: 200, ImageTokens: &t}, r, "")
+		return publishedGoldenValuation(UsageEvent{Status: 200, ImageTokens: &t}, r, "")
 	}
 	advisor := func(rated bool, unit string) *RateSnapshot {
 		r := sonnet()
@@ -85,50 +93,60 @@ func goldenValuationCases() []goldenValuation {
 	known := func(amount string) ChargeLine {
 		return ChargeLine{State: "known", AmountUSD: &amount}
 	}
-	final := EvaluateUsage(ok(1000, 500), sonnet(), "")
+	final := publishedGoldenValuation(ok(1000, 500), sonnet(), "")
 	status := func(n int) *int { return &n }
+	bare := &RateSnapshot{Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "3", OutputPerMillion: "15"}
+	earlier := EstimateEarlierLine("p", "m", LineTransportFailure, nil, sonnet(), UsageEvent{EstimatedInput: 1, EstimatedOutput: 1}, EstimateEvidence{})
 	return []goldenValuation{
+		{name: "fallback/unpriceable model", v: EvaluateUsage(ok(1, 1), nil, "")},
+		{name: "fallback/counters", v: EvaluateUsage(UsageEvent{Status: 200, EstimatedInput: 1, EstimatedOutput: 1}, sonnet(), "")},
+		{name: "fallback/cache read", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 1, Output: 1, CacheRead: 1}), bare, "")},
+		{name: "fallback/cache write", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 1, Output: 1, CacheWrite: 1}), bare, "")},
+		{name: "fallback/media units", v: EvaluateUsage(UsageEvent{Status: 200}, &RateSnapshot{Currency: "USD", Unit: "per_image", UnitPrice: "0.04"}, "")},
+		{name: "fallback/unpriceable media", v: EvaluateUsage(UsageEvent{Status: 200, MediaUnits: str("1")}, &RateSnapshot{Currency: "USD", Unit: "per_image"}, "")},
+		{name: "fallback/earlier attempt", v: ComposeAttempts(final, []ChargeLine{earlier}, ChargeLine{})},
+		{name: "fallback/tool model", v: EvaluateUsageWithEvidence(tokens(withParts), advisor(false, ""), "", EstimateEvidence{Provider: []*EstimateScope{{Text: TokenPrices{Input: "3", Output: "15"}}}})},
 		// Text, from plain counters and from a measurement split by category.
-		{name: "text/counters", v: EvaluateUsage(ok(1000, 500), sonnet(), ""), unit: "per_million_text_tokens"},
-		{name: "text/categories", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 10000, CacheRead: 4000, CacheWrite: 2000, CacheWrite1h: 1000, Output: 1000}), sonnet(), "")},
-		{name: "text/zero tokens", v: EvaluateUsage(ok(0, 0), sonnet(), "")},
-		{name: "text/one token at a sub-cent price", v: EvaluateUsage(ok(1, 0), with(func(r *RateSnapshot) { r.InputPerMillion = "0.000000000000000001" }), "")},
-		{name: "text/input only", v: EvaluateUsage(UsageEvent{Status: 200, InputTokens: i64(1000)}, sonnet(), "")},
-		{name: "text/no counters", v: EvaluateUsage(UsageEvent{Status: 200}, sonnet(), "")},
-		{name: "text/negative counter", v: EvaluateUsage(ok(-1, 5), sonnet(), "")},
-		{name: "text/category above its total", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 10, CacheRead: 11}), sonnet(), "")},
-		{name: "text/error answer", v: EvaluateUsage(UsageEvent{Status: 500, InputTokens: i64(10), OutputTokens: i64(10)}, sonnet(), "")},
-		{name: "text/no rate", v: EvaluateUsage(ok(10, 10), nil, "")},
-		{name: "text/profile not priced", v: EvaluateUsage(ok(10, 10), sonnet(), "non_text_or_stateful_profile")},
-		{name: "text/rate in another currency", v: EvaluateUsage(ok(10, 10), with(func(r *RateSnapshot) { r.Currency = "EUR" }), "")},
-		{name: "text/rate without an output price", v: EvaluateUsage(ok(10, 10), with(func(r *RateSnapshot) { r.OutputPerMillion = "" }), "")},
-		{name: "text/cache read without a price", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 100, CacheRead: 50, Output: 1}), with(func(r *RateSnapshot) { r.CacheReadPerMillion = "" }), "")},
+		{name: "text/counters", v: publishedGoldenValuation(ok(1000, 500), sonnet(), ""), unit: "per_million_text_tokens"},
+		{name: "text/categories", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 10000, CacheRead: 4000, CacheWrite: 2000, CacheWrite1h: 1000, Output: 1000}), sonnet(), "")},
+		{name: "text/zero tokens", v: publishedGoldenValuation(ok(0, 0), sonnet(), "")},
+		{name: "text/one token at a sub-cent price", v: publishedGoldenValuation(ok(1, 0), with(func(r *RateSnapshot) { r.InputPerMillion = "0.000000000000000001" }), "")},
+		{name: "text/input only", v: publishedGoldenValuation(UsageEvent{Status: 200, InputTokens: i64(1000)}, sonnet(), "")},
+		{name: "text/no counters", v: publishedGoldenValuation(UsageEvent{Status: 200}, sonnet(), "")},
+		{name: "text/negative counter", v: publishedGoldenValuation(ok(-1, 5), sonnet(), "")},
+		{name: "text/category above its total", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 10, CacheRead: 11}), sonnet(), "")},
+		{name: "text/error answer", v: publishedGoldenValuation(UsageEvent{Status: 500, InputTokens: i64(10), OutputTokens: i64(10)}, sonnet(), "")},
+		{name: "text/no rate", v: publishedGoldenValuation(ok(10, 10), nil, "")},
+		{name: "text/profile not priced", v: publishedGoldenValuation(ok(10, 10), sonnet(), "non_text_or_stateful_profile")},
+		{name: "text/rate in another currency", v: publishedGoldenValuation(ok(10, 10), with(func(r *RateSnapshot) { r.Currency = "EUR" }), "")},
+		{name: "text/rate without an output price", v: publishedGoldenValuation(ok(10, 10), with(func(r *RateSnapshot) { r.OutputPerMillion = "" }), "")},
+		{name: "text/cache read without a price", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 100, CacheRead: 50, Output: 1}), with(func(r *RateSnapshot) { r.CacheReadPerMillion = "" }), "")},
 		// Service tiers and the long-context tier.
-		{name: "tier/priced priority", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 1000, Output: 100, ServiceTier: "priority"}), with(func(r *RateSnapshot) {
+		{name: "tier/priced priority", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 1000, Output: 100, ServiceTier: "priority"}), with(func(r *RateSnapshot) {
 			r.ServiceTiers = map[string]RateSnapshotServiceTier{"priority": {InputPerMillion: "6", OutputPerMillion: "30"}}
 		}), "")},
-		{name: "tier/unpriced priority", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 1000, Output: 100, ServiceTier: "priority"}), sonnet(), "")},
-		{name: "tier/unpriced tier without a measurement", v: EvaluateUsage(UsageEvent{Status: 200, InputTokens: i64(1), OutputTokens: i64(1), ServiceTier: "priority"}, sonnet(), "")},
-		{name: "tier/provisioned at the standard price", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 1000, Output: 100, ServiceTier: config.ProvisionedServiceTier}), sonnet(), "")},
-		{name: "long context/priced, above the threshold", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 300000, Output: 1000}), with(func(r *RateSnapshot) {
+		{name: "tier/unpriced priority", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 1000, Output: 100, ServiceTier: "priority"}), sonnet(), "")},
+		{name: "tier/unpriced tier without a measurement", v: publishedGoldenValuation(UsageEvent{Status: 200, InputTokens: i64(1), OutputTokens: i64(1), ServiceTier: "priority"}, sonnet(), "")},
+		{name: "tier/provisioned at the standard price", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 1000, Output: 100, ServiceTier: config.ProvisionedServiceTier}), sonnet(), "")},
+		{name: "long context/priced, above the threshold", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 300000, Output: 1000}), with(func(r *RateSnapshot) {
 			r.LongContext = &RateSnapshotLongTier{ThresholdTokens: 200000, InputPerMillion: "6", OutputPerMillion: "22.5"}
 		}), "")},
-		{name: "long context/at the threshold", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 200000, Output: 1000}), with(func(r *RateSnapshot) {
+		{name: "long context/at the threshold", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 200000, Output: 1000}), with(func(r *RateSnapshot) {
 			r.LongContext = &RateSnapshotLongTier{ThresholdTokens: 200000, InputPerMillion: "6", OutputPerMillion: "22.5"}
 		}), "")},
-		{name: "long context/unpriced tier above the threshold", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 300000, Output: 1000, ServiceTier: "priority"}), with(func(r *RateSnapshot) {
+		{name: "long context/unpriced tier above the threshold", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 300000, Output: 1000, ServiceTier: "priority"}), with(func(r *RateSnapshot) {
 			r.LongContext = &RateSnapshotLongTier{ThresholdTokens: 200000, InputPerMillion: "6", OutputPerMillion: "22.5"}
 			r.ServiceTiers = map[string]RateSnapshotServiceTier{"priority": {InputPerMillion: "6", OutputPerMillion: "30"}}
 		}), "")},
 		// Media tokens priced by modality.
-		{name: "media tokens/audio input priced", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 2000, Output: 100, Media: config.QuotaMediaTokens{InputAudio: 1000}}), with(func(r *RateSnapshot) { r.AudioInputPerMillion = "10" }), "")},
-		{name: "media tokens/video input unpriced", v: EvaluateUsage(tokens(config.QuotaTokens{Input: 2000, Output: 100, Media: config.QuotaMediaTokens{InputVideo: 1000}}), sonnet(), "")},
+		{name: "media tokens/audio input priced", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 2000, Output: 100, Media: config.QuotaMediaTokens{InputAudio: 1000}}), with(func(r *RateSnapshot) { r.AudioInputPerMillion = "10" }), "")},
+		{name: "media tokens/video input unpriced", v: publishedGoldenValuation(tokens(config.QuotaTokens{Input: 2000, Output: 100, Media: config.QuotaMediaTokens{InputVideo: 1000}}), sonnet(), "")},
 		// Discount, margin and fixed fee, in that order.
-		{name: "adjusted/discount, margin and fee", v: EvaluateUsage(ok(1000, 500), with(func(r *RateSnapshot) {
+		{name: "adjusted/discount, margin and fee", v: publishedGoldenValuation(ok(1000, 500), with(func(r *RateSnapshot) {
 			r.DiscountPercent, r.MarginPercent, r.MarginFixedUSD = "0.05", "0.10", "0.001"
 		}), "")},
 		// Native currency: the USD amount at the frozen rate.
-		{name: "native/BRL", v: EvaluateUsage(ok(1000, 500), with(func(r *RateSnapshot) { r.NativeCurrency, r.NativePerUSD = "BRL", "5.5" }), "")},
+		{name: "native/BRL", v: publishedGoldenValuation(ok(1000, 500), with(func(r *RateSnapshot) { r.NativeCurrency, r.NativePerUSD = "BRL", "5.5" }), "")},
 		// Media units.
 		media("per_image", "0.04", str("3")),
 		media("per_character", "0.000015", str("1000")),
@@ -137,18 +155,18 @@ func goldenValuationCases() []goldenValuation {
 		media("per_image", "0.04", nil),
 		media("per_image", "", str("1")),
 		media("per_image", "0.04", str("-1")),
-		{name: "media/error answer", v: EvaluateUsage(UsageEvent{Status: 400, MediaUnits: str("1")}, &RateSnapshot{Currency: "USD", Unit: "per_image", UnitPrice: "0.04"}, "")},
+		{name: "media/error answer", v: publishedGoldenValuation(UsageEvent{Status: 400, MediaUnits: str("1")}, &RateSnapshot{Currency: "USD", Unit: "per_image", UnitPrice: "0.04"}, "")},
 		// Image tokens (GPT Image).
 		{name: "image tokens/split output", v: gptImage("10", ImageTokens{TextInput: 100, ImageInput: 1000, TextOutput: 50, ImageOutput: 4000, OutputSplit: true}), unit: ImageTokenUnit},
 		{name: "image tokens/output not split", v: gptImage("10", ImageTokens{TextInput: 100, ImageOutput: 4000})},
 		{name: "image tokens/text output unpriced", v: gptImage("", ImageTokens{TextInput: 100, TextOutput: 50, ImageOutput: 4000, OutputSplit: true})},
-		{name: "image tokens/no usage", v: EvaluateUsage(UsageEvent{Status: 200}, &RateSnapshot{Currency: "USD", Unit: ImageTokenUnit, InputPerMillion: "5", ImageInputPerMillion: "10", ImageOutputPerMillion: "40"}, "")},
+		{name: "image tokens/no usage", v: publishedGoldenValuation(UsageEvent{Status: 200}, &RateSnapshot{Currency: "USD", Unit: ImageTokenUnit, InputPerMillion: "5", ImageInputPerMillion: "10", ImageOutputPerMillion: "40"}, "")},
 		{name: "image tokens/negative counter", v: gptImage("10", ImageTokens{TextInput: -1, OutputSplit: true})},
-		{name: "image tokens/rate without an image price", v: EvaluateUsage(UsageEvent{Status: 200, ImageTokens: &ImageTokens{TextInput: 1}}, &RateSnapshot{Currency: "USD", Unit: ImageTokenUnit, InputPerMillion: "5"}, "")},
+		{name: "image tokens/rate without an image price", v: publishedGoldenValuation(UsageEvent{Status: 200, ImageTokens: &ImageTokens{TextInput: 1}}, &RateSnapshot{Currency: "USD", Unit: ImageTokenUnit, InputPerMillion: "5"}, "")},
 		// Other models reached through a provider tool.
-		{name: "parts/advisor priced", v: EvaluateUsage(tokens(withParts), advisor(true, "per_million_text_tokens"), "")},
-		{name: "parts/advisor without a rate", v: EvaluateUsage(tokens(withParts), advisor(false, ""), "")},
-		{name: "parts/advisor rate of another unit", v: EvaluateUsage(tokens(withParts), advisor(true, "per_image"), "")},
+		{name: "parts/advisor priced", v: publishedGoldenValuation(tokens(withParts), advisor(true, "per_million_text_tokens"), "")},
+		{name: "parts/advisor without a rate", v: publishedGoldenValuation(tokens(withParts), advisor(false, ""), "")},
+		{name: "parts/advisor rate of another unit", v: publishedGoldenValuation(tokens(withParts), advisor(true, "per_image"), "")},
 		{name: "parts/main valuation not resolved", v: composeModelParts(tokens(withParts), advisor(true, "per_million_text_tokens"), UsageValuation{State: "partial", Reason: "partial_counters"})},
 		// Charge lines: earlier sends and the request's sum.
 		{name: "lines/earlier refusal is a known zero", v: ComposeAttempts(final, []ChargeLine{EarlierLine("p", "m", LineProviderError, status(429), nil)}, ChargeLine{})},
@@ -157,7 +175,7 @@ func goldenValuationCases() []goldenValuation {
 		{name: "lines/earlier answer unmeasured", v: ComposeAttempts(final, []ChargeLine{EarlierLine("p", "m", LineUnmeasured, status(200), nil)}, ChargeLine{})},
 		{name: "lines/earlier known amount", v: ComposeAttempts(final, []ChargeLine{known("0.002")}, ChargeLine{})},
 		{name: "lines/earlier amount unreadable", v: ComposeAttempts(final, []ChargeLine{known("x")}, ChargeLine{})},
-		{name: "lines/final unknown", v: ComposeAttempts(EvaluateUsage(UsageEvent{Status: 200}, sonnet(), ""), []ChargeLine{known("0")}, ChargeLine{})},
+		{name: "lines/final unknown", v: ComposeAttempts(publishedGoldenValuation(UsageEvent{Status: 200}, sonnet(), ""), []ChargeLine{known("0")}, ChargeLine{})},
 	}
 }
 
@@ -246,16 +264,19 @@ func TestValuationGolden(t *testing.T) {
 	}
 }
 
-// checkValuationInvariants: an amount exactly when known; amounts never
-// negative; a known amount is its input and output amounts after the
+// checkValuationInvariants: an amount exactly when known or estimated; amounts
+// are never negative, and a resolved amount is its input and output amounts after the
 // discount, margin and fee (its base amount, when they changed it).
 func checkValuationInvariants(t *testing.T, c goldenValuation) {
 	t.Helper()
 	v := c.v
 	switch v.State {
-	case "known":
+	case "known", ValuationEstimated:
 		if v.AmountUSD == nil {
 			t.Errorf("%s: known without an amount", c.name)
+		}
+		if v.State == ValuationEstimated && len(v.Basis) == 0 {
+			t.Errorf("%s: estimated without evidence", c.name)
 		}
 	case "partial", "unknown", ValuationCovered:
 		if v.AmountUSD != nil || v.BaseAmountUSD != nil || v.NativeAmount != nil {
@@ -289,12 +310,12 @@ func checkValuationInvariants(t *testing.T, c goldenValuation) {
 		}
 	}
 	for _, l := range v.Lines {
-		if (l.State == "known") != (l.AmountUSD != nil) {
+		if (l.State == "known" || l.State == ValuationEstimated) != (l.AmountUSD != nil) {
 			t.Errorf("%s: line %d %s with amount %v", c.name, l.Attempt, l.State, l.AmountUSD)
 		}
 	}
 	for _, p := range v.ModelParts {
-		if (p.State == "known") != (p.AmountUSD != nil) {
+		if (p.State == "known" || p.State == ValuationEstimated) != (p.AmountUSD != nil) {
 			t.Errorf("%s: part %s %s with amount %v", c.name, p.Kind, p.State, p.AmountUSD)
 		}
 	}
@@ -306,7 +327,7 @@ func checkValuationInvariants(t *testing.T, c goldenValuation) {
 func valuationReasonLiterals(t *testing.T) []string {
 	t.Helper()
 	notReasons := map[string]bool{"known": true, "partial": true, "unknown": true, "covered": true, "0": true, "approved_rate": true, "tool_model_": true,
-		LineAnswered: true, LineProviderError: true, LineTransportFailure: true, LineUnmeasured: true, "per_million_text_tokens": true, ImageTokenUnit: true}
+		LineAnswered: true, LineProviderError: true, LineTransportFailure: true, LineUnmeasured: true, "per_million_text_tokens": true, ImageTokenUnit: true, "per_": true}
 	for unit := range MediaUnits {
 		notReasons[unit] = true
 	}
@@ -325,7 +346,7 @@ func valuationReasonLiterals(t *testing.T) []string {
 				return true
 			}
 			s, err := strconv.Unquote(lit.Value)
-			if err == nil && !notReasons[s] && s == strings.ToLower(s) && !strings.ContainsAny(s, " ./`^$(") && strings.Contains(s, "_") {
+			if err == nil && !notReasons[s] && !config.ValidQuotaUnit(s) && s == strings.ToLower(s) && !strings.ContainsAny(s, " ./`^$(") && strings.Contains(s, "_") {
 				set[s] = true
 			}
 			return true

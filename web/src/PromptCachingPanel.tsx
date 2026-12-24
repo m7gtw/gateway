@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -108,7 +109,16 @@ export function PromptCachingPanel({
   return (
     <section className="panel insight-panel" aria-label="Prompt caching">
       <header className="insight-heading">
-        <h2>Prompt caching</h2>
+        <h2 aria-label="Prompt caching">
+          Prompt caching
+          <Help>
+            Low: under {Math.round(data.rules.low_hit_rate * 100)}% with at
+            least {count(data.rules.min_prompt_tokens)} prompt tokens. Falling:
+            the second half of the period at least{" "}
+            {Math.round(data.rules.regression_points * 100)} points below the
+            first. To be notified, turn on the prompt-cache alert rules.
+          </Help>
+        </h2>
         <strong aria-label="Hit rate">{pct(s.hit_rate)} hit rate</strong>
       </header>
       <p className="insight-description">{data.note}</p>
@@ -214,13 +224,7 @@ export function PromptCachingPanel({
             : "No request with a proven prompt split in this period."}
         </p>
       )}
-      <p className="insight-meta" role="note">
-        Low: under {Math.round(data.rules.low_hit_rate * 100)}% with at least{" "}
-        {count(data.rules.min_prompt_tokens)} prompt tokens. Falling: the second
-        half of the period at least{" "}
-        {Math.round(data.rules.regression_points * 100)} points below the first.
-        To be notified, turn on the prompt-cache alert rules.
-      </p>
+
       {data.truncated && (
         <p className="insight-meta" role="note">
           A storage bound cut some rows: these figures may be a lower bound.

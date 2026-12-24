@@ -352,7 +352,8 @@ def base_config(upstream_port, profile):
         for flag in ("mcp_registry", "mcp_execution"):
             text = set_flag(text, flag, True)
         text = text.replace("mcp_servers: []", f"mcp_servers:\n  - {{id: audit, name: Audit, transport: streamable_http, url: \"http://127.0.0.1:{upstream_port}/mcp\", scopes: [\"mcp:read\", \"mcp:execute\"]}}", 1)
-        text += f"\nmcp_execution:\n  protocol_version: auto\n  allow_loopback_http: true\n  allowed_origins: [\"http://127.0.0.1:{upstream_port}\"]\n  servers:\n    - {{id: audit, endpoint_url: \"http://127.0.0.1:{upstream_port}/mcp\", tools: [{{name: echo, allowed_team_ids: [platform]}}]}}\n"
+        text = text.replace('mcp_execution:\n  protocol_version: "2025-11-25"\n',
+                            f"mcp_execution:\n  protocol_version: auto\n  allow_loopback_http: true\n  allowed_origins: [\"http://127.0.0.1:{upstream_port}\"]\n  servers:\n    - {{id: audit, endpoint_url: \"http://127.0.0.1:{upstream_port}/mcp\", tools: [{{name: echo, allowed_team_ids: [platform]}}]}}\n", 1)
         text = text.replace('scopes: ["mcp:read", "route:*"]', 'scopes: ["mcp:read", "mcp:execute", "route:*"]', 1)
         text = text.replace('"route:messages", "mcp:read"]', '"route:messages", "mcp:read", "mcp:execute"]', 1)
         up = f"http://127.0.0.1:{upstream_port}"

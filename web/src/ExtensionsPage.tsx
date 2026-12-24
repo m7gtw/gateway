@@ -1,9 +1,13 @@
+import { Modal } from "./Modal";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { useEffect, useState } from "react";
 import { Check, RefreshCw, RotateCcw, Upload, X } from "lucide-react";
 import { api, can, time, type Config } from "./api";
-import { Empty } from "./components";
 import "./mcpServers.css";
 import "./mcpExecution.css";
+import "./extensions.css";
 
 // Sandboxed extensions. The inventory shows each version's manifest
 // digest, runtime (WebAssembly or JavaScript), signature verdict
@@ -148,6 +152,10 @@ export function ExtensionsPage({
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [message, setMessage] = useState({ text: "", ok: true });
   const [busy, setBusy] = useState(false);
+  const names = useTeamNames();
+  const [uploading, setUploading] = useState(false);
+  const [selected, setSelected] = useState("");
+  const [reviewSignature, setReviewSignature] = useState("");
   const [manifest, setManifest] = useState("");
   const [module, setModule] = useState<File | null>(null);
   const [signature, setSignature] = useState("");
@@ -197,9 +205,9 @@ export function ExtensionsPage({
       { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
       csrf,
     );
-  function parseSignature(): unknown {
+  function parseSignature(value: string): unknown {
     try {
-      return JSON.parse(signature);
+      return JSON.parse(value);
     } catch {
       throw new Error(
         'Paste the signature JSON from extsign: {"key_id": ..., "value": ...}',
@@ -225,7 +233,7 @@ export function ExtensionsPage({
       : { manifest: parsed, module_base64: await readFile(module) };
     if (asSubmission) body.team_id = team;
     else {
-      body.signature = parseSignature();
+      body.signature = parseSignature(signature);
       body.activate = true;
     }
     await send(
@@ -233,32 +241,52 @@ export function ExtensionsPage({
       asSubmission ? "/extensions/submissions" : "/extensions",
       body,
     );
+    setUploading(false);
+    setManifest("");
+    setModule(null);
+    setSignature("");
+  }
+
+  function openPlugin(id: string) {
+    setSelected(selected === id ? "" : id);
+    setReviewSignature("");
   }
 
   const enc = encodeURIComponent;
+  const canUpload = canManage || (canSubmit && inventory?.features.submissions);
+  const uploadLabel = canManage ? "Add version" : "Submit a version";
   return (
-    <div className="mcp-servers-page">
-      <div className="page-heading">
+    <div className="mcp-servers-page extensions-page">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">SETTINGS / EXTENSIONS</div>
-          <h1>Extensions</h1>
-          <p>
+          <PageTitle title="Extensions">
             Signed WebAssembly or JavaScript plugins run in a sandbox with no
             files, environment, sockets or clock: a fresh instance per call,
             with memory, time, output and per-team concurrency limits. They
             reach the network only through the gateway, to origins their signed
             manifest and the team&apos;s binding both allow. This view never
             runs plugin code.
-          </p>
+          </PageTitle>
         </div>
-        <button
-          type="button"
-          className="identity-button"
-          disabled={busy}
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={15} /> Refresh
-        </button>
+        {canUpload ? (
+          <button
+            type="button"
+            className="identity-button primary"
+            disabled={busy || uploading}
+            onClick={() => setUploading(true)}
+          >
+            {uploadLabel}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="identity-button"
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+        )}
       </div>
       {message.text && (
         <div
@@ -268,67 +296,97 @@ export function ExtensionsPage({
           {message.text}
         </div>
       )}
-      {inventory && (
-        <section className="panel mcp-execution" aria-label="Runtime">
-          <h2>Runtime</h2>
-          <p>
-            ABI {inventory.abi} · trusted keys:{" "}
-            {inventory.trusted_keys.length === 0
-              ? "none (nothing can load)"
-              : inventory.trusted_keys
-                  .map((k) => `${k.id} (${k.fingerprint})`)
-                  .join(", ")}
-          </p>
-          <p>
-            Ceilings: {inventory.extensions.max_memory_pages} pages ·{" "}
-            {inventory.extensions.max_timeout_ms} ms ·{" "}
-            {inventory.extensions.max_concurrency} calls per replica,{" "}
-            {inventory.extensions.team_max_concurrency} per team
-          </p>
-          <p aria-label="Extension limits">
-            Module up to {inventory.extensions.max_module_bytes} bytes · input{" "}
-            {inventory.extensions.max_input_bytes} and output{" "}
-            {inventory.extensions.max_output_bytes} bytes · execution records
-            kept {inventory.extensions.audit_retention_days} days · http_call:{" "}
-            {inventory.extensions.http.max_calls} calls of{" "}
-            {inventory.extensions.http.timeout_ms} ms and{" "}
-            {inventory.extensions.http.max_response_bytes} bytes (extensions,
-            boot settings, restart required to change)
-          </p>
-          <p aria-label="Code mode limits">
-            Code mode: program up to{" "}
-            {inventory.extensions.code_mode.max_program_bytes} bytes,{" "}
-            {inventory.extensions.code_mode.max_steps} steps, run{" "}
-            {inventory.extensions.code_mode.timeout_ms} ms and step{" "}
-            {inventory.extensions.code_mode.step_timeout_ms} ms · result{" "}
-            {inventory.extensions.code_mode.max_result_bytes} and step answer{" "}
-            {inventory.extensions.code_mode.max_step_bytes} bytes ·{" "}
-            {inventory.extensions.code_mode.memory_pages} pages and{" "}
-            {inventory.extensions.code_mode.heap_bytes} heap bytes · search
-            returns {inventory.extensions.code_mode.search_limit} tools ·{" "}
-            {inventory.extensions.code_mode.team_concurrency} runs per team
-          </p>
-          <p aria-label="Outcome counters">
-            This replica:{" "}
-            {Object.keys(inventory.counters).length === 0
-              ? "no executions yet"
-              : Object.entries(inventory.counters)
-                  .map(([k, v]) => `${k} ${v}`)
-                  .join(" · ")}
-          </p>
-          {inventory.javascript_runtime && (
-            <p>
-              JavaScript: {inventory.javascript_runtime.source} (
-              {inventory.javascript_runtime.license}) sha256{" "}
-              <code>{inventory.javascript_runtime.sha256.slice(0, 16)}…</code>
+      {canUpload && uploading && (
+        <Modal
+          title={canManage ? "Upload or review" : "Submit a version for review"}
+          onClose={() => {
+            setUploading(false);
+            setModule(null);
+          }}
+          busy={busy}
+        >
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
             </p>
           )}
-        </section>
+          <section className="mcp-execution">
+            <div className="mcp-execution-grid">
+              <label>
+                Manifest (canonical JSON)
+                <textarea
+                  aria-label="Manifest"
+                  rows={6}
+                  value={manifest}
+                  onChange={(e) => setManifest(e.target.value)}
+                />
+              </label>
+              <label>
+                Module (.wasm) or JavaScript source (.js)
+                <input
+                  type="file"
+                  accept=".wasm,application/wasm,.js,text/javascript"
+                  aria-label="Module file"
+                  onChange={(e) => setModule(e.target.files?.[0] || null)}
+                />
+              </label>
+              {canManage ? (
+                <label>
+                  Signature (extsign JSON)
+                  <input
+                    aria-label="Signature"
+                    value={signature}
+                    onChange={(e) => setSignature(e.target.value)}
+                  />
+                </label>
+              ) : (
+                <label>
+                  Team
+                  <input
+                    aria-label="Submission team"
+                    value={team}
+                    onChange={(e) => setTeam(e.target.value)}
+                  />
+                </label>
+              )}
+            </div>
+            <button
+              type="button"
+              className="identity-button"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => upload(!canManage),
+                  canManage
+                    ? "Version uploaded and activated"
+                    : "Version submitted for review",
+                )
+              }
+            >
+              <Upload size={15} />{" "}
+              {canManage ? "Upload and activate" : "Submit for review"}
+            </button>
+            <button
+              type="button"
+              className="identity-button"
+              disabled={busy}
+              onClick={() => {
+                setUploading(false);
+                setModule(null);
+              }}
+            >
+              Cancel
+            </button>
+          </section>
+        </Modal>
       )}
-      <section className="panel mcp-execution" aria-label="Plugins">
-        <h2>Plugins</h2>
+      <section
+        className="panel mcp-execution"
+        aria-label="Plugins"
+        data-records
+      >
         {!inventory || inventory.data.length === 0 ? (
-          <Empty label="No plugins" />
+          <p>{inventory ? "No plugins." : "Loading plugins…"}</p>
         ) : (
           inventory.data.map((e) => {
             const active = e.versions.find(
@@ -340,368 +398,466 @@ export function ExtensionsPage({
                 style={{ minWidth: 0 }}
                 aria-label={`Plugin ${e.id}`}
               >
-                <h3>
-                  {e.id}{" "}
-                  <small>
-                    {e.kind} ·{" "}
-                    {e.owner_team ? `team ${e.owner_team}` : "global"} · active{" "}
-                    {e.active_version || "none"}
-                  </small>
-                </h3>
-                {canManage && e.previous_version && (
-                  <button
-                    type="button"
-                    className="identity-link"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(
-                        () =>
-                          send("POST", `/extensions/${enc(e.id)}/rollback`, {}),
-                        `${e.id} rolled back to ${e.previous_version}`,
-                      )
-                    }
+                <div className="identity-row">
+                  <div>
+                    <strong>{e.id}</strong>
+                    <small title={e.owner_team}>
+                      {e.kind} ·{" "}
+                      {e.owner_team
+                        ? (names[e.owner_team] ?? e.owner_team)
+                        : "Global"}
+                    </small>
+                  </div>
+                  <span>{e.versions.length} versions</span>
+                  <span>{e.bindings.length} bindings</span>
+                  <span
+                    className={e.active_version ? "status-on" : "status-off"}
                   >
-                    <RotateCcw size={14} /> Roll back to {e.previous_version}
-                  </button>
-                )}
-                <div className="mcp-search-results">
-                  <table
-                    className="data-table"
-                    aria-label={`Versions of ${e.id}`}
-                  >
-                    <thead>
-                      <tr>
-                        <th>Version</th>
-                        <th>Status</th>
-                        <th>Signature</th>
-                        <th>Grants</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {e.versions.map((v) => (
-                        <tr key={v.version}>
-                          <td>
-                            {v.version}
-                            <div>{runtimeLabel(v.manifest.runtime)}</div>
-                            <div>
-                              <code>{v.module_sha256.slice(0, 12)}…</code> ·{" "}
-                              {Math.round(v.module_bytes / 1024)} KiB ·{" "}
-                              {time(v.created_at)}
-                            </div>
-                          </td>
-                          <td>
-                            {v.status}
-                            <div>
-                              {v.source}
-                              {v.submitted_team
-                                ? ` by ${v.submitted_team}`
-                                : ""}{" "}
-                              · {v.load_status}
-                            </div>
-                          </td>
-                          <td>
-                            {v.signature_verdict}
-                            {v.signature_key_id
-                              ? ` (${v.signature_key_id})`
-                              : ""}
-                          </td>
-                          <td>
-                            {v.manifest.host_functions.join(", ") ||
-                              "no host functions"}
-                            {v.manifest.egress.length > 0 && (
-                              <div>egress {v.manifest.egress.join(", ")}</div>
-                            )}
-                            <div>
-                              {v.manifest.limits.memory_pages} pages ·{" "}
-                              {v.manifest.limits.timeout_ms} ms
-                            </div>
-                          </td>
-                          <td>
-                            {canManage &&
-                              v.status === "approved" &&
-                              v.version !== e.active_version && (
-                                <button
-                                  type="button"
-                                  className="identity-link"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void run(
-                                      () =>
-                                        send(
-                                          "POST",
-                                          `/extensions/${enc(e.id)}/activate`,
-                                          { version: v.version },
-                                        ),
-                                      `${e.id} ${v.version} is active`,
-                                    )
-                                  }
-                                >
-                                  Activate
-                                </button>
-                              )}
-                            {canManage && v.status === "pending_review" && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="identity-link"
-                                  disabled={busy || !signature}
-                                  aria-label={`Approve ${e.id} ${v.version}`}
-                                  onClick={() =>
-                                    void run(
-                                      () =>
-                                        send(
-                                          "POST",
-                                          `/extensions/${enc(e.id)}/versions/${enc(v.version)}/approve`,
-                                          {
-                                            signature: parseSignature(),
-                                          },
-                                        ),
-                                      `${e.id} ${v.version} approved`,
-                                    )
-                                  }
-                                >
-                                  <Check size={14} /> Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  className="identity-link"
-                                  disabled={busy}
-                                  aria-label={`Reject ${e.id} ${v.version}`}
-                                  onClick={() =>
-                                    void run(
-                                      () =>
-                                        send(
-                                          "POST",
-                                          `/extensions/${enc(e.id)}/versions/${enc(v.version)}/reject`,
-                                          {},
-                                        ),
-                                      `${e.id} ${v.version} rejected`,
-                                    )
-                                  }
-                                >
-                                  <X size={14} /> Reject
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <h4>Team bindings</h4>
-                {e.bindings.length === 0 ? (
-                  <p>No team has bound this plugin: it runs without network.</p>
-                ) : (
-                  <ul aria-label={`Bindings of ${e.id}`}>
-                    {e.bindings.map((b) => (
-                      <li key={b.team_id}>
-                        {b.team_id} · {b.enabled ? "enabled" : "disabled"} ·
-                        egress {b.egress.join(", ") || "none"} · secrets{" "}
-                        {b.secrets.join(", ") || "none"}
-                        {canBind && (
-                          <button
-                            type="button"
-                            className="identity-link"
-                            disabled={busy}
-                            onClick={() =>
-                              void run(
-                                () =>
-                                  send(
-                                    "DELETE",
-                                    `/extensions/${enc(e.id)}/bindings/${enc(b.team_id)}`,
-                                  ),
-                                `Binding of ${b.team_id} removed`,
-                              )
-                            }
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {canBind && active && (
-                  <div className="mcp-execution-grid">
-                    <label>
-                      Team
-                      <input
-                        aria-label={`Team for ${e.id}`}
-                        value={bindTeam[e.id] ?? team}
-                        onChange={(ev) =>
-                          setBindTeam({ ...bindTeam, [e.id]: ev.target.value })
-                        }
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="identity-button"
-                      disabled={busy || !(bindTeam[e.id] ?? team)}
-                      onClick={() =>
-                        void run(
-                          () =>
-                            send(
-                              "PUT",
-                              `/extensions/${enc(e.id)}/bindings/${enc(bindTeam[e.id] ?? team)}`,
-                              {
-                                enabled: true,
-                                egress: active.manifest.egress,
-                              },
-                            ),
-                          `${e.id} bound to ${bindTeam[e.id] ?? team}`,
-                        )
-                      }
-                    >
-                      Bind with signed egress
+                    {e.active_version
+                      ? `Active · ${e.active_version}`
+                      : "Inactive"}
+                  </span>
+                  <RowMenu label={`Manage ${e.id}`}>
+                    <button type="button" onClick={() => openPlugin(e.id)}>
+                      {selected === e.id
+                        ? "Close details"
+                        : "View versions and bindings"}
                     </button>
-                    {active.manifest.secrets.map((name) => (
-                      <label key={name}>
-                        Secret {name}
-                        <input
-                          type="password"
-                          autoComplete="off"
-                          aria-label={`Secret ${name} for ${e.id}`}
-                          value={secret[`${e.id}/${name}`] || ""}
-                          onChange={(ev) =>
-                            setSecret({
-                              ...secret,
-                              [`${e.id}/${name}`]: ev.target.value,
-                            })
-                          }
-                        />
+                    {canManage && e.previous_version && (
+                      <button
+                        type="button"
+                        className="identity-link"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(
+                            () =>
+                              send(
+                                "POST",
+                                `/extensions/${enc(e.id)}/rollback`,
+                                {},
+                              ),
+                            `${e.id} rolled back to ${e.previous_version}`,
+                          )
+                        }
+                      >
+                        <RotateCcw size={14} /> Roll back to{" "}
+                        {e.previous_version}
+                      </button>
+                    )}
+                  </RowMenu>
+                </div>
+                {selected === e.id && (
+                  <>
+                    {canManage &&
+                      e.versions.some((v) => v.status === "pending_review") && (
+                        <label>
+                          Approval signature
+                          <input
+                            aria-label="Approval signature"
+                            value={reviewSignature}
+                            onChange={(event) =>
+                              setReviewSignature(event.target.value)
+                            }
+                          />
+                        </label>
+                      )}
+                    <div className="mcp-search-results">
+                      <table
+                        className="data-table"
+                        aria-label={`Versions of ${e.id}`}
+                      >
+                        <thead>
+                          <tr>
+                            <th>Version</th>
+                            <th>Status</th>
+                            <th>Signature</th>
+                            <th>Grants</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {e.versions.map((v) => (
+                            <tr key={v.version}>
+                              <td>
+                                {v.version}
+                                <div>{runtimeLabel(v.manifest.runtime)}</div>
+                                <div>
+                                  <code>{v.module_sha256.slice(0, 12)}…</code> ·{" "}
+                                  {Math.round(v.module_bytes / 1024)} KiB ·{" "}
+                                  {time(v.created_at)}
+                                </div>
+                              </td>
+                              <td>
+                                <span
+                                  className={
+                                    v.version === e.active_version
+                                      ? "status-on"
+                                      : "status-off"
+                                  }
+                                >
+                                  {v.status}
+                                </span>
+                                <div>
+                                  {v.source}
+                                  {v.submitted_team ? (
+                                    <>
+                                      {" "}
+                                      by{" "}
+                                      <span title={v.submitted_team}>
+                                        {names[v.submitted_team] ??
+                                          v.submitted_team}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    ""
+                                  )}{" "}
+                                  · {v.load_status}
+                                </div>
+                              </td>
+                              <td>
+                                {v.signature_verdict}
+                                {v.signature_key_id
+                                  ? ` (${v.signature_key_id})`
+                                  : ""}
+                              </td>
+                              <td>
+                                {v.manifest.host_functions.join(", ") ||
+                                  "no host functions"}
+                                {v.manifest.egress.length > 0 && (
+                                  <div>
+                                    egress {v.manifest.egress.join(", ")}
+                                  </div>
+                                )}
+                                <div>
+                                  {v.manifest.limits.memory_pages} pages ·{" "}
+                                  {v.manifest.limits.timeout_ms} ms
+                                </div>
+                              </td>
+                              <td>
+                                {canManage && (
+                                  <RowMenu
+                                    label={`Manage ${e.id} ${v.version}`}
+                                  >
+                                    {canManage &&
+                                      v.status === "approved" &&
+                                      v.version !== e.active_version && (
+                                        <button
+                                          type="button"
+                                          className="identity-link"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            void run(
+                                              () =>
+                                                send(
+                                                  "POST",
+                                                  `/extensions/${enc(e.id)}/activate`,
+                                                  { version: v.version },
+                                                ),
+                                              `${e.id} ${v.version} is active`,
+                                            )
+                                          }
+                                        >
+                                          Activate
+                                        </button>
+                                      )}
+                                    {canManage &&
+                                      v.status === "pending_review" && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="identity-link"
+                                            disabled={busy || !reviewSignature}
+                                            aria-label={`Approve ${e.id} ${v.version}`}
+                                            onClick={() =>
+                                              void run(
+                                                () =>
+                                                  send(
+                                                    "POST",
+                                                    `/extensions/${enc(e.id)}/versions/${enc(v.version)}/approve`,
+                                                    {
+                                                      signature:
+                                                        parseSignature(
+                                                          reviewSignature,
+                                                        ),
+                                                    },
+                                                  ),
+                                                `${e.id} ${v.version} approved`,
+                                              )
+                                            }
+                                          >
+                                            <Check size={14} /> Approve
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="identity-link"
+                                            disabled={busy}
+                                            aria-label={`Reject ${e.id} ${v.version}`}
+                                            onClick={() =>
+                                              void run(
+                                                () =>
+                                                  send(
+                                                    "POST",
+                                                    `/extensions/${enc(e.id)}/versions/${enc(v.version)}/reject`,
+                                                    {},
+                                                  ),
+                                                `${e.id} ${v.version} rejected`,
+                                              )
+                                            }
+                                          >
+                                            <X size={14} /> Reject
+                                          </button>
+                                        </>
+                                      )}
+                                  </RowMenu>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <h4>Team bindings</h4>
+                    {e.bindings.length === 0 ? (
+                      <p>
+                        No team has bound this plugin: it runs without network.
+                      </p>
+                    ) : (
+                      <ul aria-label={`Bindings of ${e.id}`}>
+                        {e.bindings.map((b) => (
+                          <li key={b.team_id}>
+                            <span title={b.team_id}>
+                              {names[b.team_id] ?? b.team_id}
+                            </span>{" "}
+                            · {b.enabled ? "enabled" : "disabled"} · egress{" "}
+                            {b.egress.join(", ") || "none"} · secrets{" "}
+                            {b.secrets.join(", ") || "none"}
+                            {canBind && (
+                              <RowMenu
+                                label={`Manage binding ${names[b.team_id] ?? b.team_id}`}
+                              >
+                                <button
+                                  type="button"
+                                  className="identity-link"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void run(
+                                      () =>
+                                        send(
+                                          "DELETE",
+                                          `/extensions/${enc(e.id)}/bindings/${enc(b.team_id)}`,
+                                        ),
+                                      `Binding of ${b.team_id} removed`,
+                                    )
+                                  }
+                                >
+                                  Remove
+                                </button>
+                              </RowMenu>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {canBind && active && (
+                      <div className="mcp-execution-grid">
+                        <label>
+                          Team
+                          <input
+                            aria-label={`Team for ${e.id}`}
+                            value={bindTeam[e.id] ?? team}
+                            onChange={(ev) =>
+                              setBindTeam({
+                                ...bindTeam,
+                                [e.id]: ev.target.value,
+                              })
+                            }
+                          />
+                        </label>
                         <button
                           type="button"
-                          className="identity-link"
-                          disabled={busy || !secret[`${e.id}/${name}`]}
+                          className="identity-button"
+                          disabled={busy || !(bindTeam[e.id] ?? team)}
                           onClick={() =>
-                            void run(async () => {
-                              await send(
-                                "PUT",
-                                `/extensions/${enc(e.id)}/bindings/${enc(bindTeam[e.id] ?? team)}/secrets/${enc(name)}`,
-                                { value: secret[`${e.id}/${name}`] },
-                              );
-                              setSecret({ ...secret, [`${e.id}/${name}`]: "" });
-                            }, `Secret ${name} stored`)
+                            void run(
+                              () =>
+                                send(
+                                  "PUT",
+                                  `/extensions/${enc(e.id)}/bindings/${enc(bindTeam[e.id] ?? team)}`,
+                                  {
+                                    enabled: true,
+                                    egress: active.manifest.egress,
+                                  },
+                                ),
+                              `${e.id} bound to ${bindTeam[e.id] ?? team}`,
+                            )
                           }
                         >
-                          Save secret
+                          Bind with signed egress
                         </button>
-                      </label>
-                    ))}
-                  </div>
+                        {active.manifest.secrets.map((name) => (
+                          <label key={name}>
+                            Secret {name}
+                            <input
+                              type="password"
+                              autoComplete="off"
+                              aria-label={`Secret ${name} for ${e.id}`}
+                              value={secret[`${e.id}/${name}`] || ""}
+                              onChange={(ev) =>
+                                setSecret({
+                                  ...secret,
+                                  [`${e.id}/${name}`]: ev.target.value,
+                                })
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="identity-link"
+                              disabled={busy || !secret[`${e.id}/${name}`]}
+                              onClick={() =>
+                                void run(async () => {
+                                  await send(
+                                    "PUT",
+                                    `/extensions/${enc(e.id)}/bindings/${enc(bindTeam[e.id] ?? team)}/secrets/${enc(name)}`,
+                                    { value: secret[`${e.id}/${name}`] },
+                                  );
+                                  setSecret({
+                                    ...secret,
+                                    [`${e.id}/${name}`]: "",
+                                  });
+                                }, `Secret ${name} stored`)
+                              }
+                            >
+                              Save secret
+                            </button>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </article>
             );
           })
         )}
       </section>
-      {(canManage || (canSubmit && inventory?.features.submissions)) && (
-        <section className="panel mcp-execution" aria-label="Add a version">
-          <h2>
-            {canManage ? "Upload or review" : "Submit a version for review"}
-          </h2>
-          <div className="mcp-execution-grid">
-            <label>
-              Manifest (canonical JSON)
-              <textarea
-                aria-label="Manifest"
-                rows={6}
-                value={manifest}
-                onChange={(e) => setManifest(e.target.value)}
-              />
-            </label>
-            <label>
-              Module (.wasm) or JavaScript source (.js)
-              <input
-                type="file"
-                accept=".wasm,application/wasm,.js,text/javascript"
-                aria-label="Module file"
-                onChange={(e) => setModule(e.target.files?.[0] || null)}
-              />
-            </label>
-            {canManage ? (
-              <label>
-                Signature (extsign JSON; also used to approve)
-                <input
-                  aria-label="Signature"
-                  value={signature}
-                  onChange={(e) => setSignature(e.target.value)}
-                />
-              </label>
-            ) : (
-              <label>
-                Team
-                <input
-                  aria-label="Submission team"
-                  value={team}
-                  onChange={(e) => setTeam(e.target.value)}
-                />
-              </label>
+      {inventory && (
+        <details className="feature-group">
+          <summary>Runtime and limits</summary>
+          <section className="panel mcp-execution" aria-label="Runtime">
+            {canUpload && (
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy}
+                onClick={() => void refresh()}
+              >
+                <RefreshCw size={15} /> Refresh
+              </button>
             )}
-          </div>
-          <button
-            type="button"
-            className="identity-button"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () => upload(!canManage),
-                canManage
-                  ? "Version uploaded and activated"
-                  : "Version submitted for review",
-              )
-            }
-          >
-            <Upload size={15} />{" "}
-            {canManage ? "Upload and activate" : "Submit for review"}
-          </button>
-        </section>
+            <h2>Runtime</h2>
+            <p>
+              ABI {inventory.abi} · trusted keys:{" "}
+              {inventory.trusted_keys.length === 0
+                ? "none (nothing can load)"
+                : inventory.trusted_keys
+                    .map((k) => `${k.id} (${k.fingerprint})`)
+                    .join(", ")}
+            </p>
+            <p>
+              Ceilings: {inventory.extensions.max_memory_pages} pages ·{" "}
+              {inventory.extensions.max_timeout_ms} ms ·{" "}
+              {inventory.extensions.max_concurrency} calls per replica,{" "}
+              {inventory.extensions.team_max_concurrency} per team
+            </p>
+            <p aria-label="Extension limits">
+              Module up to {inventory.extensions.max_module_bytes} bytes · input{" "}
+              {inventory.extensions.max_input_bytes} and output{" "}
+              {inventory.extensions.max_output_bytes} bytes · execution records
+              kept {inventory.extensions.audit_retention_days} days · http_call:{" "}
+              {inventory.extensions.http.max_calls} calls of{" "}
+              {inventory.extensions.http.timeout_ms} ms and{" "}
+              {inventory.extensions.http.max_response_bytes} bytes (extensions,
+              boot settings, restart required to change)
+            </p>
+            <p aria-label="Code mode limits">
+              Code mode: program up to{" "}
+              {inventory.extensions.code_mode.max_program_bytes} bytes,{" "}
+              {inventory.extensions.code_mode.max_steps} steps, run{" "}
+              {inventory.extensions.code_mode.timeout_ms} ms and step{" "}
+              {inventory.extensions.code_mode.step_timeout_ms} ms · result{" "}
+              {inventory.extensions.code_mode.max_result_bytes} and step answer{" "}
+              {inventory.extensions.code_mode.max_step_bytes} bytes ·{" "}
+              {inventory.extensions.code_mode.memory_pages} pages and{" "}
+              {inventory.extensions.code_mode.heap_bytes} heap bytes · search
+              returns {inventory.extensions.code_mode.search_limit} tools ·{" "}
+              {inventory.extensions.code_mode.team_concurrency} runs per team
+            </p>
+            <p aria-label="Outcome counters">
+              This replica:{" "}
+              {Object.keys(inventory.counters).length === 0
+                ? "no executions yet"
+                : Object.entries(inventory.counters)
+                    .map(([k, v]) => `${k} ${v}`)
+                    .join(" · ")}
+            </p>
+            {inventory.javascript_runtime && (
+              <p>
+                JavaScript: {inventory.javascript_runtime.source} (
+                {inventory.javascript_runtime.license}) sha256{" "}
+                <code>{inventory.javascript_runtime.sha256.slice(0, 16)}…</code>
+              </p>
+            )}
+          </section>
+        </details>
       )}
-      <section className="panel mcp-execution" aria-label="Executions">
-        <h2>Recent executions</h2>
-        {executions.length === 0 ? (
-          <Empty label="No executions" />
-        ) : (
-          <div className="mcp-search-results">
-            <table className="data-table" aria-label="Execution audit">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Hook</th>
-                  <th>Plugin</th>
-                  <th>Team</th>
-                  <th>Outcome</th>
-                </tr>
-              </thead>
-              <tbody>
-                {executions.map((x) => (
-                  <tr key={x.id}>
-                    <td>{time(x.created_at)}</td>
-                    <td>
-                      {x.hook}
-                      {x.runtime ? ` · ${runtimeLabel(x.runtime)}` : ""}
-                    </td>
-                    <td>
-                      {x.extension_id
-                        ? `${x.extension_id} ${x.version}`
-                        : "code mode"}
-                    </td>
-                    <td>{x.team_id || "-"}</td>
-                    <td>
-                      {x.outcome}
-                      {x.verdict ? ` · ${x.verdict}` : ""} · {x.duration_ms} ms
-                      {x.http_calls ? ` · ${x.http_calls} http` : ""}
-                      {x.http_denied ? ` (${x.http_denied} denied)` : ""}
-                    </td>
+      <details className="feature-group">
+        <summary>Recent executions</summary>
+        <section className="panel mcp-execution" aria-label="Executions">
+          {executions.length === 0 ? (
+            <p>No executions.</p>
+          ) : (
+            <div className="mcp-search-results">
+              <table className="data-table" aria-label="Execution audit">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Hook</th>
+                    <th>Plugin</th>
+                    <th>Team</th>
+                    <th>Outcome</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {executions.map((x) => (
+                    <tr key={x.id}>
+                      <td>{time(x.created_at)}</td>
+                      <td>
+                        {x.hook}
+                        {x.runtime ? ` · ${runtimeLabel(x.runtime)}` : ""}
+                      </td>
+                      <td>
+                        {x.extension_id
+                          ? `${x.extension_id} ${x.version}`
+                          : "code mode"}
+                      </td>
+                      <td title={x.team_id}>
+                        {(x.team_id && (names[x.team_id] ?? x.team_id)) || "—"}
+                      </td>
+                      <td>
+                        {x.outcome}
+                        {x.verdict ? ` · ${x.verdict}` : ""} · {x.duration_ms}{" "}
+                        ms
+                        {x.http_calls ? ` · ${x.http_calls} http` : ""}
+                        {x.http_denied ? ` (${x.http_denied} denied)` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </details>
     </div>
   );
 }

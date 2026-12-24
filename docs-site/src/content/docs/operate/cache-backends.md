@@ -37,7 +37,7 @@ Two flags belong to this page. The cache itself is the [`exact_cache` flag](/doc
 | --- | --- |
 | What it does | Shares the exact response cache through the configured Redis or Memcached backend |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Eligible responses are stored encrypted under the namespace in the remote backend and shared by every replica with the same configuration; boot checks connectivity, read, write and CAS (`exact cache backend connectivity/read/write/CAS check failed: ...` stops it); a later cache failure bypasses to the provider |
 | When off | With `backend: memory` the per-process cache works as before; with a remote backend configured, the exact cache serves and stores nothing |
 | Requires | `exact_cache` (`distributed_exact_cache requires exact_cache`) and an effective remote backend from YAML or the console (`distributed_exact_cache requires a remote backend`); it grants no scopes or plan entitlements |
@@ -55,7 +55,7 @@ features:
 | --- | --- |
 | What it does | Lets a global admin configure the response cache backend (memory, Redis or Memcached) from the API and console, with a live connection check |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → Response cache backend** and `PUT`/`DELETE /api/v1/admin/cache-backend` work, [as below](#how-a-runtime-change-is-applied), without a rollout; the Redis connection URL is encrypted with the control-plane key and never returned |
 | When off | `/api/v1/admin/cache-backend` answers `404 feature_disabled` (`Cache backend management is disabled`); the YAML block is the way to change the backend, and only the YAML applies; a saved console override stays stored, untouched, and applies again when the flag is turned back on; the replicas switch to the YAML backend on their next sync |
 | Requires | `ui`, `exact_cache` and a 32-byte control-plane encryption key (`storage.provider_encryption_key_env`), else validation fails with `cache_backend_management requires ui, exact_cache and a 32-byte control-plane encryption key`; PostgreSQL storage (else `503 storage_unavailable`) |

@@ -1,7 +1,20 @@
+import { openFold } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
+import {
+  requestDetails,
+  playgroundCatalogFixture,
+  usePlaygroundKey,
+  choosePlaygroundEndpoint,
+  playgroundEndpoint,
+  openRequestCode,
+  openPlayground,
+  openPlaygroundSettings,
+  closePlaygroundSettings,
+  playgroundAttachment,
+} from "./playground-helpers.mjs";
 import { fixtures } from "./fixtures.mjs";
 
-// Media tabs call the gateway's own routes with the session key,
+// Media endpoints call the gateway's own routes with the session key,
 // list only aliases with the capability and never render provider errors.
 const fakeKey = "synthetic-gateway-key-for-browser-test";
 const png =
@@ -46,6 +59,8 @@ async function open(
       "/api/v1/admin",
       "",
     );
+    if (path === "/playground/catalog")
+      return route.fulfill({ json: playgroundCatalogFixture(config) });
     const data =
       path === "/session"
         ? { csrf_token: "synthetic-csrf" }
@@ -139,26 +154,30 @@ async function open(
   return calls;
 }
 
-test("the four media tabs call their routes with the session key", async ({
+test("media endpoints send through the selected routes with the typed key", async ({
   page,
 }) => {
   const calls = await open(page);
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(fakeKey);
+  await usePlaygroundKey(page, fakeKey);
 
-  await page.getByRole("tab", { name: "Images" }).click();
-  await expect(page.getByLabel("Model alias")).toHaveValue("image-model");
+  await choosePlaygroundEndpoint(page, "images");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue(
+    "image-model",
+  );
   await page.getByLabel("Describe the image").fill("a tiny square");
   await page.getByRole("button", { name: "Run" }).click();
   const img = page.getByRole("img", { name: "Generated image 1" });
   await expect(img).toBeVisible();
   expect(await img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
-  await expect(page.getByLabel("Last request metadata")).toContainText(
-    "req-image",
-  );
+  await expect(requestDetails(page)).toContainText("req-image");
 
-  await page.getByRole("tab", { name: "Speech" }).click();
-  await expect(page.getByLabel("Model alias")).toHaveValue("tts-model");
-  await page.getByLabel("Voice").fill("nova");
+  await choosePlaygroundEndpoint(page, "audio_speech");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue(
+    "tts-model",
+  );
+  await openPlaygroundSettings(page);
+  await page.getByLabel("Voice", { exact: true }).fill("nova");
+  await closePlaygroundSettings(page);
   await page.getByLabel("Text to speak").fill("Olá");
   await page.getByRole("button", { name: "Run" }).click();
   await expect(page.getByLabel("Generated speech")).toHaveAttribute(
@@ -166,19 +185,25 @@ test("the four media tabs call their routes with the session key", async ({
     /^blob:/,
   );
 
-  await page.getByRole("tab", { name: "Transcription" }).click();
-  await page.getByLabel("Audio file (up to 10 MiB)").setInputFiles({
+  await choosePlaygroundEndpoint(page, "audio_transcriptions");
+  await playgroundAttachment(page, "Audio file").setInputFiles({
     name: "sample.mp3",
     mimeType: "audio/mpeg",
     buffer: Buffer.from("ID3fakeaudio"),
   });
-  await page.getByLabel("Language (optional)").fill("pt");
+  await openPlaygroundSettings(page);
+  await openFold(
+    page.locator(".playground-controls > .playground-extra"),
+    "More",
+  );
+  await page.getByLabel("Language", { exact: true }).fill("pt");
+  await closePlaygroundSettings(page);
   await page.getByRole("button", { name: "Run" }).click();
   await expect(page.getByLabel("Transcript", { exact: true })).toHaveText(
     "olá, mundo",
   );
 
-  await page.getByRole("tab", { name: "Embeddings" }).click();
+  await choosePlaygroundEndpoint(page, "embeddings");
   await page
     .getByLabel("Texts to embed, one per line (up to 8)")
     .fill("gato\nfelino\ncarro");
@@ -188,7 +213,11 @@ test("the four media tabs call their routes with the session key", async ({
   await expect(
     table.locator("tbody tr").nth(0).locator("td").nth(2),
   ).toHaveText("0.000");
-  await expect(page.getByLabel("Last request metadata")).toContainText("7");
+  await expect(requestDetails(page)).toContainText("7");
+  const code = await openRequestCode(page);
+  await expect(code).toContainText("/v1/embeddings");
+  await expect(code).toContainText('"model": "embed-model"');
+  await expect(code).not.toContainText(fakeKey);
 
   expect(calls.map((c) => c.path)).toEqual([
     "/v1/images/generations",
@@ -216,8 +245,8 @@ test("the four media tabs call their routes with the session key", async ({
 
 test("provider error bodies are not shown", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(fakeKey);
-  await page.getByRole("tab", { name: "Embeddings" }).click();
+  await usePlaygroundKey(page, fakeKey);
+  await choosePlaygroundEndpoint(page, "embeddings");
   await page
     .getByLabel("Texts to embed, one per line (up to 8)")
     .fill("a\nb\nc\nd");
@@ -230,23 +259,24 @@ test("provider error bodies are not shown", async ({ page }) => {
 
 test("without the flag only chat and compare remain", async ({ page }) => {
   await open(page, { media: false });
-  await expect(page.getByRole("tab")).toHaveText(["Chat", "Compare"]);
+  await expect(playgroundEndpoint(page).locator("option")).toHaveText([
+    "Chat Completions",
+  ]);
   await page.close();
 });
 
-test("a tab follows its route flag", async ({ page }) => {
+test("an endpoint follows its route flag", async ({ page }) => {
   await open(page, { off: ["image_generation", "audio_speech"] });
-  await expect(page.getByRole("tab")).toHaveText([
-    "Chat",
-    "Compare",
-    "Transcription",
+  await expect(playgroundEndpoint(page).locator("option")).toHaveText([
+    "Chat Completions",
     "Embeddings",
+    "Transcription",
   ]);
 });
 
 test("media form fits a phone screen", async ({ page }) => {
   await open(page, { width: 390 });
-  await page.getByRole("tab", { name: "Embeddings" }).click();
+  await choosePlaygroundEndpoint(page, "embeddings");
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -260,21 +290,18 @@ for (const width of [1440, 390])
     page,
   }) => {
     const calls = await open(page, { width, on: ["speech_voices"] });
-    await page
-      .getByLabel("Gateway inference key", { exact: true })
-      .fill(fakeKey);
-    await page.getByRole("tab", { name: "Speech" }).click();
-    await expect(page.locator("#media-voice-source")).toHaveText(
-      "2 voices listed for this model",
-    );
+    await usePlaygroundKey(page, fakeKey);
+    await choosePlaygroundEndpoint(page, "audio_speech");
     await expect(page.locator("#media-voice-list option")).toHaveCount(2);
     expect(
       await page.locator("#media-voice-list option").first().textContent(),
     ).toBe("Joanna · en-US · female");
     const listing = calls.find((c) => c.path === "/v1/audio/voices");
     expect(listing.auth).toBe(`Bearer ${fakeKey}`);
-    const voice = page.getByLabel("Voice");
+    await openPlaygroundSettings(page);
+    const voice = page.getByLabel("Voice", { exact: true });
     await voice.fill("Camila");
+    await closePlaygroundSettings(page);
     await page.getByLabel("Text to speak").fill("Olá");
     await page.getByRole("button", { name: "Run" }).click();
     await expect(page.getByLabel("Generated speech")).toBeVisible();
@@ -294,11 +321,51 @@ test("without voice discovery the speech tab keeps its built-in suggestions", as
   page,
 }) => {
   const calls = await open(page);
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(fakeKey);
-  await page.getByRole("tab", { name: "Speech" }).click();
+  await usePlaygroundKey(page, fakeKey);
+  await choosePlaygroundEndpoint(page, "audio_speech");
   await expect(page.locator("#media-voice-list option")).toHaveCount(9);
-  await expect(page.locator("#media-voice-source")).toContainText(
-    "Type the provider's voice name or ID",
-  );
   expect(calls.some((c) => c.path === "/v1/audio/voices")).toBe(false);
+});
+
+test("moderation and rerank use their own text-list payloads and results", async ({
+  page,
+}) => {
+  const { calls } = await openPlayground(page, {
+    models: [
+      { id: "chat-a", capabilities: ["chat"] },
+      { id: "moderate-a", capabilities: ["moderations"] },
+      { id: "rank-a", capabilities: ["rerank"] },
+    ],
+    features: { playground_media: true, moderations: true, rerank: true },
+    bearer: ({ path }) =>
+      path === "/v1/moderations"
+        ? { json: { results: [{ flagged: false }, { flagged: true }] } }
+        : { json: { results: [{ index: 1, relevance_score: 0.95 }] } },
+  });
+
+  await choosePlaygroundEndpoint(page, "moderations");
+  await page
+    .getByLabel("Texts to moderate, one per line")
+    .fill("first\nsecond");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const result = page.getByLabel("Playground result", { exact: true });
+  await expect(result).toContainText('"flagged": true');
+  expect(calls[0]).toMatchObject({
+    path: "/v1/moderations",
+    body: { model: "moderate-a", input: ["first", "second"] },
+  });
+
+  await choosePlaygroundEndpoint(page, "rerank");
+  await page.getByLabel("Query", { exact: true }).fill("Find the best match");
+  await page.getByLabel("Documents, one per line").fill("first\nsecond");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(result).toContainText('"relevance_score": 0.95');
+  expect(calls[1]).toMatchObject({
+    path: "/v1/rerank",
+    body: {
+      model: "rank-a",
+      query: "Find the best match",
+      documents: ["first", "second"],
+    },
+  });
 });

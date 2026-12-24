@@ -1,3 +1,15 @@
+import {
+  playgroundAttachment,
+  requestDetails,
+  openRequestCode,
+  choosePlaygroundWorkspace,
+  choosePlaygroundDecision,
+  playgroundEndpoint,
+  playgroundCatalogFixture,
+  usePlaygroundKey,
+  openPlaygroundSettings,
+  openPlaygroundMore,
+} from "./playground-helpers.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -75,6 +87,8 @@ async function open(
         },
       });
     }
+    if (path === "/playground/catalog")
+      return route.fulfill({ json: playgroundCatalogFixture(config) });
     const data =
       path === "/session"
         ? { csrf_token: "synthetic-csrf" }
@@ -160,7 +174,7 @@ async function open(
   });
   if (await navigation.isVisible()) await navigation.click();
   await page.getByRole("button", { name: "Playground", exact: true }).click();
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(fakeKey);
+  await usePlaygroundKey(page, fakeKey);
   return { calls, valuationQueries };
 }
 
@@ -184,10 +198,10 @@ for (const width of [1440, 390])
     page,
   }) => {
     const { calls } = await open(page, { width });
-    await page.getByRole("tab", { name: "Decisions", exact: true }).click();
-    const alias = page.getByLabel("Decision alias", { exact: true });
+    await choosePlaygroundDecision(page, "systemone");
+    const alias = page.getByLabel("Model", { exact: true });
     // OpenAI Decisions is switched off: luna is not offered; chat aliases never.
-    await expect(alias.locator("option")).toHaveText(["jev", "decide"]);
+    await expect(alias.locator("option")).toHaveText(["jev"]);
     await askQuestions(page);
     await page.getByRole("button", { name: "Decide", exact: true }).click();
     const refund = page.getByRole("listitem", { name: "Answer refund" });
@@ -197,11 +211,11 @@ for (const width of [1440, 390])
     await expect(tone).toContainText("angry");
     await expect(tone).toContainText("75.0%");
     await expect(tone).toContainText("25.0%");
-    const meta = page.getByLabel("Last request metadata");
+    const meta = requestDetails(page);
     await expect(meta).toContainText("req-systemone");
-    await expect(meta).toContainText("Input 12");
+    await expect(meta).toContainText("Input tokens12");
     await expect(meta).toContainText(/\d+ ms/);
-    await expect(meta).toContainText("US$ 0.0000005");
+    await expect(meta).toContainText("US$0.00000050");
     const sent = calls.find((c) => c.path === "/v1/systemone");
     expect(sent.headers.authorization).toBe(`Bearer ${fakeKey}`);
     expect(sent.body).toEqual({
@@ -226,13 +240,13 @@ for (const width of [1440, 390])
       ),
     ).toBe(true);
 
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
     await expect(code.locator("pre")).toContainText("/v1/systemone");
     await expect(code.locator("pre")).toContainText('"refund"');
     await code.getByRole("tab", { name: "Python", exact: true }).click();
     await expect(code.locator("pre")).toContainText("import requests");
-    await code.getByRole("tab", { name: "TypeScript", exact: true }).click();
+    await code.getByRole("tab", { name: "JavaScript", exact: true }).click();
     await expect(code.locator("pre")).toContainText("await fetch(");
     await expect(code).not.toContainText(fakeKey);
   });
@@ -244,12 +258,10 @@ test("gemini decisions send an image block and value the answer from the valuati
     valuation: true,
     analytics: true,
   });
-  await page.getByRole("tab", { name: "Decisions", exact: true }).click();
-  await page
-    .getByLabel("Decision alias", { exact: true })
-    .selectOption("decide");
+  await choosePlaygroundDecision(page, "systemone");
+  await choosePlaygroundDecision(page, "gemini_decisions");
   await askQuestions(page);
-  await page.getByLabel(/Attach image/).setInputFiles({
+  await playgroundAttachment(page, /Attach image/).setInputFiles({
     name: "mug.png",
     mimeType: "image/png",
     buffer: Buffer.from(
@@ -264,9 +276,7 @@ test("gemini decisions send an image block and value the answer from the valuati
   await expect(
     page.getByRole("listitem", { name: "Answer refund" }),
   ).toContainText("no");
-  await expect(page.getByLabel("Last request metadata")).toContainText(
-    "US$ 0.00001",
-  );
+  await expect(requestDetails(page)).toContainText("US$0.000010");
   const sent = calls.find((c) => c.path === "/v1beta/decisions");
   expect(sent.body.input[0]).toEqual({
     type: "text",
@@ -278,25 +288,28 @@ test("gemini decisions send an image block and value the answer from the valuati
     calm: null,
     angry: null,
   });
-  expect(valuationQueries[0].operation).toBe("gemini_decisions");
-  expect(valuationQueries[0].model).toBe("decide");
+  expect(valuationQueries).toContainEqual(
+    expect.objectContaining({ operation: "gemini_decisions", model: "decide" }),
+  );
 });
 
 test("decisions tab and request parameters stay hidden without their flags", async ({
   page,
 }) => {
   await open(page, { decisions: false, parameters: false, cost: false });
-  await expect(page.getByRole("tab", { name: "Decisions" })).toHaveCount(0);
+  await expect(playgroundEndpoint(page).locator("option")).toHaveText([
+    "Chat Completions",
+  ]);
   await expect(page.getByLabel("Top-p")).toHaveCount(0);
   await expect(page.getByText("Request parameters")).toHaveCount(0);
 });
 
 for (const width of [1440, 390])
-  test(`chat sends only the parameters set, Get code shows them and each answer shows its cost at ${width}px`, async ({
+  test(`chat sends only the parameters set, Code shows the basic call and each answer shows its cost at ${width}px`, async ({
     page,
   }) => {
     const { calls } = await open(page, { width });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByLabel("Top-p", { exact: true }).fill("0.8");
     await page.getByLabel(/Stop sequences/).fill("END");
     await page.getByLabel("Seed", { exact: true }).fill("7");
@@ -313,7 +326,7 @@ for (const width of [1440, 390])
     ).toContainText("ok from chat-a");
     await expect(
       page.getByRole("log", { name: "Playground conversation" }),
-    ).toContainText("Cost: US$ 0.000017");
+    ).toContainText("Cost: US$0.000017");
     const body = calls.find((c) => c.path === "/v1/chat/completions").body;
     expect(body.top_p).toBe(0.8);
     expect(body.stop).toEqual(["END"]);
@@ -333,29 +346,30 @@ for (const width of [1440, 390])
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,
       ),
     ).toBe(true);
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
-    await expect(code.locator("pre")).toContainText('"top_p": 0.8');
-    await expect(code.locator("pre")).toContainText(
-      '"reasoning_effort": "low"',
+    await expect(code.locator("pre")).toContainText("/v1/chat/completions");
+    await expect(code.locator("pre")).toContainText("Reply in JSON");
+    await expect(code.locator("pre")).not.toContainText(
+      /top_p|reasoning_effort/,
     );
     await code.getByRole("tab", { name: "Python", exact: true }).click();
-    await expect(code.locator("pre")).toContainText("seed=7");
-    await expect(code.locator("pre")).toContainText('"strict": True');
+    await expect(code.locator("pre")).not.toContainText(/seed=|strict/);
   });
 
 test("an invalid parameter blocks the send; compare carries parameters and shows unknown cost with its reason", async ({
   page,
 }) => {
   const { calls } = await open(page, { valuation: true });
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Top-p", { exact: true }).fill("3");
   await page.getByLabel("Message", { exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByRole("alert")).toContainText("Top-p must be");
   expect(calls).toHaveLength(0);
+  await openPlaygroundMore(page);
   await page.getByLabel("Top-p", { exact: true }).fill("0.5");
-  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  await choosePlaygroundWorkspace(page, "Compare");
   await page.getByLabel("Model alias 1", { exact: true }).fill("chat-a");
   await page.getByLabel("Model alias 2", { exact: true }).fill("chat-b");
   await page
@@ -364,7 +378,7 @@ test("an invalid parameter blocks the send; compare carries parameters and shows
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Comparison 1" }),
-  ).toContainText("US$ 0.000017");
+  ).toContainText("US$0.000017");
   // No header and no analytics:read: unknown, with the reason, never a number.
   await expect(
     page.getByRole("region", { name: "Comparison 2" }),
@@ -376,20 +390,19 @@ test("clear session empties the decisions form, answer and key", async ({
   page,
 }) => {
   await open(page);
-  await page.getByRole("tab", { name: "Decisions", exact: true }).click();
+  await choosePlaygroundDecision(page, "systemone");
   await askQuestions(page);
   await page.getByRole("button", { name: "Decide", exact: true }).click();
   await expect(
     page.getByRole("listitem", { name: "Answer refund" }),
   ).toBeVisible();
-  // Emptying the key by hand keeps the form; Clear session drops everything.
+  // Emptying the key by hand keeps the form; New chat clears the draft.
+  await openPlaygroundSettings(page);
   await page.getByLabel("Gateway inference key", { exact: true }).fill("");
   await expect(
     page.getByLabel("Shared input", { exact: true }),
   ).not.toHaveValue("");
-  await page
-    .getByRole("button", { name: "Clear session", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(page.getByLabel("Shared input", { exact: true })).toHaveValue(
     "",
   );
@@ -398,6 +411,7 @@ test("clear session empties the decisions form, answer and key", async ({
   await expect(
     page.getByRole("list", { name: "Decision answers" }),
   ).toHaveCount(0);
+  await openPlaygroundSettings(page);
   await expect(
     page.getByLabel("Gateway inference key", { exact: true }),
   ).toHaveValue("");

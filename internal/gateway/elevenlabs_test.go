@@ -35,6 +35,7 @@ func TestElevenLabsSpeech(t *testing.T) {
 	c.Providers[0].Auth = &config.ProviderAuth{Type: "header", Header: "xi-api-key"}
 	c.Models[0].Capabilities = []string{"audio_speech"}
 	c.Models[0].Targets[0].Model = "eleven_multilingual_v2"
+	addTestMediaPrices(c, "a", "per_character", "eleven_multilingual_v2")
 	speak := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/audio/speech", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+testToken)

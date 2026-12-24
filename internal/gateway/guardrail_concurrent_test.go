@@ -209,6 +209,7 @@ func TestConcurrentChecksIncludeAModerationAlias(t *testing.T) {
 	lab.moderate = func(r *http.Request) { together(r) }
 	service := newCheckService(t, &peak, &flying, together)
 	lab.c.Models = append(lab.c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
+	addTestTextPrices(lab.c, "a", "omni-moderation-latest")
 	lab.rails(t, true, config.Guardrail{ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}, blockRail("service", service.URL))
 	if got := lab.chat("plan a picnic"); got.Code != 200 || lab.upstream.Load() != 1 {
 		t.Fatalf("moderation with a service: %d %s", got.Code, got.Body)
@@ -230,6 +231,7 @@ func TestConcurrentChecksQuotaPrecheckLeavesTheRunIncomplete(t *testing.T) {
 	var peak, flying atomic.Int32
 	service := newCheckService(t, &peak, &flying, func(*http.Request) string { return "NONE" })
 	lab.c.Models = append(lab.c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
+	addTestTextPrices(lab.c, "a", "omni-moderation-latest")
 	rails := []config.Guardrail{blockRail("service", service.URL), {ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	for together, want := range map[bool]string{true: "service=incomplete moderation=incomplete", false: "service=passed moderation=incomplete"} {
 		lab.rails(t, together, rails...)

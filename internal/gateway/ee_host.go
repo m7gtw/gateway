@@ -388,7 +388,7 @@ func (h serverHost) ProviderByID(c *config.Config, id string) *config.Provider {
 	return h.s.providerByID(c, id)
 }
 func (h serverHost) DestinationInFlight(c *config.Config, target config.Target, p *config.Provider) (int64, int64) {
-	key := admissionIdentity(target, p)
+	key := h.s.destinationKey(target, p)
 	return h.s.busy.get(key), h.s.remoteInflight(c, key)
 }
 func (h serverHost) ProviderCredentialsExhausted(c *config.Config, providerID string, now time.Time) bool {

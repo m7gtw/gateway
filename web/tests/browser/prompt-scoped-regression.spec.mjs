@@ -107,7 +107,7 @@ for (const [role, width] of [
       page.getByRole("heading", { name: "Team templates", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: /Own template · own-template/ })
+      .getByRole("button", { name: "Own template", exact: true })
       .click();
     await expect(
       page.getByRole("region", { name: "Read-only prompt" }),
@@ -120,7 +120,7 @@ for (const [role, width] of [
     ).toBeVisible();
     await expect(
       page.locator(
-        ".scoped-prompts input, .scoped-prompts textarea, .scoped-prompts select",
+        ".scoped-prompts .prompt-editor :is(input, textarea, select)",
       ),
     ).toHaveCount(0);
     for (const name of [

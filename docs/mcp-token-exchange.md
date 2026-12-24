@@ -14,7 +14,7 @@ The profile is explicit and finite: access tokens (JWT) in, access tokens out, o
 | --- | --- |
 | What it does | With `mcp_token_exchange` on, the gateway executes servers declared `auth: token_exchange`: an allowed workload key presents the end user's token and the gateway exchanges it for a token of the server's audience; an operator control |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | calls run the checks and the exchange described below |
 | When off | the tools of a server declared `auth: token_exchange` answer `503 mcp_token_exchange_disabled` |
 | Requires | `mcp_execution` |

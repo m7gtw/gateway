@@ -53,7 +53,7 @@ It needs PostgreSQL for both the store and the quota ledger: the customer tables
 | --- | --- |
 | What it does | Customer organizations, customer teams and members of an operator's own end customers, named by headers that only trusted keys may send, with budgets reserved atomically with every other budget, a `customer_budget_crossed` alert and usage per customer |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A trusted key's request that names a customer reserves USD on the organization, customer team and member counters in the same quota transaction as every other budget, and is refused before the provider call when a hard ceiling would be passed |
 | When off | A request with a customer header answers `422 customer_portal_disabled` (the headers are never silently ignored); the customer portal admin routes answer `404 feature_disabled` (*The customer portal is disabled*); an evaluation run that names a customer answers `422 customer_portal_disabled`. Stored records are not deleted |
 | Requires | [`budget_limits`](/docs/features/budgets-and-tpm/) (which needs [`durable_usage`](/docs/features/durable-usage/#durable_usage-flag)), [`usage_analytics`](/docs/features/analytics-experience/#usage_analytics-flag) and PostgreSQL. Otherwise the gateway refuses to start, and a runtime change is refused: `customer_portal requires budget_limits and usage_analytics` |
@@ -217,7 +217,7 @@ A level may hold up to four budgets with distinct periods, for example 1 USD a d
 | --- | --- |
 | What it does | Lets a customer organization, customer team, member or budget profile carry up to four budgets with distinct periods, reserved and settled together, with a refusal that names the window that ran out |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Writes may send `budgets` with up to four windows; every window is reserved in the same transaction, and `429 quota_exceeded` names the window (`customer:member:day`) |
 | When off | A write with more than one window answers `422 feature_disabled`; a request that names a level with several stored windows answers `422 customer_budget_windows_disabled`. The stored windows are kept and never reduced to one |
 | Requires | `customer_portal` (otherwise the configuration is refused, at startup or as a runtime override: `customer_budget_windows requires customer_portal`) |
@@ -498,7 +498,7 @@ The link opens `/customer-view`, which shows only that scope: its ceiling and co
 | --- | --- |
 | What it does | Short-lived, read-only view tokens, minted by the operator's backend for one customer organization or member, that show only that scope's ceiling, committed spend and daily usage at `/customer-view` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST .../view-tokens` mints a link that lives at most `customer_portal.view_token_max_minutes`; the page and `GET /v1/customer-view` answer the token holder |
 | When off | Minting, `/customer-view` and `GET /v1/customer-view` answer `404 feature_disabled` (*The self-service customer view is disabled*) |
 | Requires | `customer_portal`; the `/customer-view` page also needs the console (`ui`); PostgreSQL (`503 storage_unavailable` otherwise) |
@@ -559,7 +559,7 @@ With `customer_portal_credentials` (default `false`, an operator control that ne
 | --- | --- |
 | What it does | Scoped server-side secrets for an operator backend, bound to one operator team and to customer management (read or manage), with optional expiry, live revocation and audit |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A global or team administrator issues credentials; the backend calls the customer routes of its team with `Authorization: Bearer gwcp_...`, without a cookie or CSRF token |
 | When off | The credential routes answer `404 feature_disabled` (*Customer credentials are disabled*), and every credential is refused at once |
 | Requires | `customer_portal`; without it the credential routes answer `404 feature_disabled` too |

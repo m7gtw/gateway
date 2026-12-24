@@ -1,3 +1,7 @@
+import { useAccessColumns } from "./AccessListTools";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { PromptEditor } from "./PromptEditor";
 import {
   matchingParameterCatalog,
@@ -323,27 +327,35 @@ export function ScopedPromptRegistryPage({
       }
     }
   }
+  const teamNames = useTeamNames();
+  const columns = useAccessColumns(config.admin_user_id || "", "team-prompts", [
+    "Owner",
+    "Usage",
+  ]);
   return (
     <div className="prompts-page scoped-prompts">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">WORKSPACE / PROMPTS</span>
-          <h1>Prompt registry</h1>
-          <p>
+          <PageTitle title="Prompt registry">
             {config.features.prompt_scoped_write
               ? "Templates owned by your active teams. Only explicitly delegated actions are available. Rendering and changes to delegation policy require a global administrator."
               : "Read-only templates owned by your active teams. Rendering and management require a global administrator."}
-          </p>
-          {config.features.prompt_entitlements && (
-            <p>Reading also requires the owning team's prompt plan right.</p>
-          )}
+            {config.features.prompt_entitlements &&
+              " Reading also requires the owning team's prompt plan right."}
+          </PageTitle>
         </div>
-        <button
-          className="identity-button"
-          onClick={() => setReload((value) => value + 1)}
-        >
-          Refresh prompts
-        </button>
+        {canCreate && (
+          <button
+            className="identity-button primary"
+            onClick={() => {
+              closeEditor();
+              setCreating(true);
+              setEditing(newPrompt());
+            }}
+          >
+            Create owned prompt draft
+          </button>
+        )}
       </header>
       {error && (
         <p role="alert" className="prompt-error">
@@ -356,61 +368,77 @@ export function ScopedPromptRegistryPage({
           editing.
         </p>
       )}
-      {canCreate && !editing && (
-        <button
-          className="identity-button"
-          onClick={() => {
-            closeEditor();
-            setCreating(true);
-            setEditing(newPrompt());
-          }}
-        >
-          Create owned prompt draft
-        </button>
-      )}
       {editing && (
-        <>
-          <div className="prompt-actions">
-            <button className="identity-button" onClick={closeEditor}>
-              Close prompt draft editor
-            </button>
-          </div>
-          <PromptEditor
-            key={
-              creating
-                ? "new-owned-draft"
-                : `${editing.id}:${detail?.entry.version}:${signature}`
-            }
-            prompt={editing}
-            existing={!creating}
-            ownerTeams={authorTeams}
-            draftOnly
-            busy={busy}
-            writable={creating ? canCreate : canWrite}
-            typedEnabled={featureAvailable(config, "prompt_json_schema")}
-            onSave={saveDraft}
-          />
-        </>
+        <PromptEditor
+          key={
+            creating
+              ? "new-owned-draft"
+              : `${editing.id}:${detail?.entry.version}:${signature}`
+          }
+          prompt={editing}
+          existing={!creating}
+          ownerTeams={authorTeams}
+          draftOnly
+          busy={busy}
+          writable={creating ? canCreate : canWrite}
+          typedEnabled={featureAvailable(config, "prompt_json_schema")}
+          onSave={saveDraft}
+          onCancel={closeEditor}
+        />
       )}
-      <section className="panel prompt-inventory" aria-label="Prompt inventory">
-        <h2>Team templates</h2>
+      <section
+        className="panel prompt-inventory"
+        aria-label="Prompt inventory"
+        data-records
+      >
+        <header>
+          <h2>Team templates</h2>
+          <button
+            className="identity-button"
+            onClick={() => setReload((value) => value + 1)}
+          >
+            Refresh prompts
+          </button>
+          {inventory?.items.length ? columns.menu : null}
+        </header>
         {inventory?.items.length === 0 && (
           <p>No active templates available to your teams.</p>
         )}
-        {inventory?.items.map((entry) => (
-          <button
-            className="identity-button"
-            key={`${entry.team}/${entry.id}`}
-            onClick={() => {
+        <div className="identity-list prompt-rows">
+          {inventory?.items.map((entry) => {
+            const open = () => {
               closeEditor();
               setSelected({ id: entry.id, team: entry.team });
-            }}
-          >
-            <strong>{entry.name}</strong> · {entry.id} · {entry.team}
-            {entry.requests_7d !== undefined &&
-              ` · ${entry.requests_7d} requests in 7 days`}
-          </button>
-        ))}
+            };
+            return (
+              <div className="identity-row" key={`${entry.team}/${entry.id}`}>
+                <div>
+                  <button
+                    className="identity-link"
+                    title={entry.id}
+                    onClick={open}
+                  >
+                    {entry.name}
+                  </button>
+                  <small>{entry.id}</small>
+                </div>
+                <span title={entry.team} hidden={columns.hide(0)}>
+                  {teamNames[entry.team] || entry.team}
+                </span>
+                <span hidden={columns.hide(1)}>
+                  {entry.requests_7d !== undefined &&
+                    `${entry.requests_7d} requests in 7 days`}
+                </span>
+                <span className="status-on">Active</span>
+                <RowMenu label={`Manage ${entry.name}`}>
+                  <button className="identity-link" onClick={open}>
+                    Open prompt
+                  </button>
+                </RowMenu>
+              </div>
+            );
+          })}
+        </div>
         <div className="prompt-actions">
           <button
             className="identity-button"
@@ -428,7 +456,7 @@ export function ScopedPromptRegistryPage({
           </button>
         </div>
       </section>
-      {detail && !editing && (
+      {detail && (
         <>
           <div className="prompt-actions">
             {canWrite && (

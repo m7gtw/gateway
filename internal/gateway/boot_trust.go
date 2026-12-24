@@ -84,6 +84,7 @@ func cloneBootTrust(source, destination *config.Config) {
 	destination.CacheBackend = source.CacheBackend.Clone()
 	destination.Network = source.Network
 	destination.DeclaredFeatures = maps.Clone(source.DeclaredFeatures)
+	destination.CloneFeatureAvailabilityFrom(source)
 	destination.CostAdjustmentsSource = source.CostAdjustmentsSource
 	if source.StreamClocksOverride != nil {
 		value := *source.StreamClocksOverride
@@ -128,6 +129,7 @@ func cloneBootTrust(source, destination *config.Config) {
 	destination.SecretManager = source.SecretManager
 	destination.SecretManager.Names = slices.Clone(source.SecretManager.Names)
 	config.CloneLogDestinationState(source, destination)
+	destination.EventWebhooks = source.EventWebhooks.Clone()
 	destination.CostAdjustments = config.CostAdjustments{Discounts: maps.Clone(source.CostAdjustments.Discounts), Margins: maps.Clone(source.CostAdjustments.Margins)}
 	e := source.PlanEntitlements
 	e.Plans = slices.Clone(e.Plans)

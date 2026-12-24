@@ -40,7 +40,7 @@ admin:
 | --- | --- |
 | What it does | Enables current and previous provider encryption keys with explicit offline re-encryption |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | New provider-secret ciphertext is written in the authenticated versioned current-key format, and records under `storage.provider_encryption_previous_key_env` can be read. Existing records are not rewritten until the [maintenance](#provider-key-maintenance) runs |
 | When off | The current write format and current-key decryption are kept; a configured previous key is validated but not used for reads |
 | Requires | A current key reference (`storage.provider_encryption_key_env`) resolving to 32 bytes in hex or base64, else startup fails with `provider key rotation requires a current encryption key` |
@@ -57,7 +57,7 @@ features:
 | --- | --- |
 | What it does | Enables current and previous session signing keys with absolute previous-key retirement |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | New artifacts are signed/sealed with the current key only; the previous key (`admin.session_previous_key_env`) verifies only before `admin.session_previous_key_valid_until` |
 | When off | Sessions are signed and verified with `admin.session_key_env` alone; no previous key is accepted |
 | Requires | A current session key of at least 32 bytes, else startup fails with `session rotation requires a current key of at least 32 bytes`; a previous key and its cutoff configured together, distinct from the current one |

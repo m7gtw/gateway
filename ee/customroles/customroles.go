@@ -34,6 +34,9 @@ func lowerHex64(s string) bool {
 }
 
 func init() {
+	eehooks.RevalueAccessPolicies = append(eehooks.RevalueAccessPolicies, func(c *config.Config, access *store.RevalueAccess) {
+		access.CustomRoles = c.Features["custom_roles"]
+	})
 	route := func(pattern string, handler func(*module) http.HandlerFunc) eehooks.CustomRolesRoute {
 		return eehooks.CustomRolesRoute{Pattern: pattern, Handler: func(h eehooks.CustomRolesHost) http.HandlerFunc { return handler(&module{h: h}) }}
 	}

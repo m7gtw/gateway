@@ -31,7 +31,7 @@ evaluation:
 | --- | --- |
 | What it does | Lets a team watch a number about its evaluations and be told when it crosses a threshold and when it recovers |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The **Monitors** tab, the `/api/v1/admin/monitors` routes, a scheduler that judges each monitor at its step (every `evaluation.monitors.tick`, one replica at a time), the events `evaluation_monitor_alert` and `evaluation_monitor_recovered`, and the permissions `monitors:read`, `monitors:manage` and `monitors:global` |
 | When off | The monitor routes answer `404 feature_disabled`, and no monitor is judged |
 | Requires | `evaluation_results`. `alert_channels` to deliver; `alert_rules` for alerts on the Alerts screen. A span query monitor also needs `trace_query` and `span_store`. With plan entitlements, the team's plan must include `evaluation_monitors` (and `evaluation_results`) |
@@ -48,7 +48,7 @@ features:
 | --- | --- |
 | What it does | Adds the monitor type `trace_latency`, on the average duration of matching traces |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A monitor may watch the average duration, in milliseconds, of the traces that match a query, with the same steps, thresholds, channels and backtest as the other types. See [Watch the average latency of traces](#watch-the-average-latency-of-traces) |
 | When off | Creating or backtesting a `trace_latency` monitor answers `403 entitlement_forbidden` |
 | Requires | `evaluation_monitors` and `span_store` (and `trace_query` when the monitor has a query). A tenant resource: with plan entitlements, the team's plan must include it |

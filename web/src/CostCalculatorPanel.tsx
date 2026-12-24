@@ -1,3 +1,5 @@
+import { priceDisagreementLabel } from "./catalogPricing";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -178,11 +180,13 @@ export function CostCalculator({
     >
       <div className="panel-head">
         <div>
-          <h2>Cost calculator</h2>
-          <p>
-            Exact arithmetic on an identified reference rate. No model call or
-            budget reservation.
-          </p>
+          <h2 aria-label="Cost calculator">
+            Cost calculator
+            <Help>
+              Exact arithmetic on an identified reference rate. No model call or
+              budget reservation.
+            </Help>
+          </h2>
         </div>
         <span className="cost-calculator-badge">Advisory · USD</span>
       </div>
@@ -348,9 +352,9 @@ export function CostCalculator({
         </div>
         <div className="cost-calculator-actions">
           <p>
-            Base rates exclude cache/context tiers, image-token pricing, tools,
-            service tiers, discounts, billing minimums/rounding, tax and extras.
-            This is not an invoice.
+            Enter the full input token count to account for published
+            long-context rates. Estimates exclude separate cache prices,
+            image-token pricing, tools, discounts, minimums, rounding and tax.
           </p>
           <button
             className="identity-button primary"
@@ -369,16 +373,14 @@ export function CostCalculator({
         <div className="cost-calculator-result" aria-label="Advisory quote">
           <div className="cost-calculator-amount">
             <span>
-              {quote.status === "available"
+              {quote.status === "available" || quote.status === "estimated"
                 ? "Covered estimate"
                 : quote.status === "partial"
                   ? "Known subtotal · incomplete"
-                  : quote.status === "conflict"
-                    ? "Sources disagree"
-                    : "Estimate unknown"}
+                  : "Estimate unknown"}
             </span>
             <strong>
-              {quote.status === "available"
+              {quote.status === "available" || quote.status === "estimated"
                 ? `$${quote.total_usd}`
                 : quote.status === "partial"
                   ? `$${quote.known_subtotal_usd}`
@@ -391,12 +393,15 @@ export function CostCalculator({
             </small>
           </div>
           <div className="cost-calculator-projections">
-            <h3>At {quote.requests_per_day} requests per day</h3>
+            <div className="heading-with-help">
+              <h3>At {quote.requests_per_day} requests per day</h3>
+              <Help>Fixed 30-day projection, not a calendar bill.</Help>
+            </div>
             <dl>
               <div>
                 <dt>Per request</dt>
                 <dd>
-                  {quote.status === "available"
+                  {quote.status === "available" || quote.status === "estimated"
                     ? `$${quote.total_usd}`
                     : quote.status === "partial"
                       ? `$${quote.known_subtotal_usd} known only`
@@ -406,7 +411,7 @@ export function CostCalculator({
               <div>
                 <dt>Per day</dt>
                 <dd>
-                  {quote.status === "available"
+                  {quote.status === "available" || quote.status === "estimated"
                     ? `$${quote.daily_usd}`
                     : quote.status === "partial"
                       ? `$${quote.known_daily_subtotal_usd} known only`
@@ -416,7 +421,7 @@ export function CostCalculator({
               <div>
                 <dt>30 days</dt>
                 <dd>
-                  {quote.status === "available"
+                  {quote.status === "available" || quote.status === "estimated"
                     ? `$${quote.thirty_day_usd}`
                     : quote.status === "partial"
                       ? `$${quote.known_thirty_day_subtotal_usd} known only`
@@ -424,13 +429,12 @@ export function CostCalculator({
                 </dd>
               </div>
             </dl>
-            <p>Fixed 30-day projection, not a calendar bill.</p>
           </div>
           <div className="cost-calculator-basis">
             <h3>Rate and provenance</h3>
             <p>
               {quote.rate_source || calculatorSources[quote.source]}
-              {quote.confidence
+              {quote.confidence && quote.confidence !== "higher_of_disagreeing"
                 ? ` · ${quote.confidence.replaceAll("_", " ")}`
                 : ""}
               {quote.service_tier ? ` · ${quote.service_tier} tier` : ""}
@@ -470,6 +474,11 @@ export function CostCalculator({
           </div>
           <div className="cost-calculator-coverage">
             <h3>Coverage</h3>
+            {quote.status === "estimated" && (
+              <span className="tag" title={quote.basis?.join("\n")}>
+                estimated
+              </span>
+            )}
             {quote.reason && <p>{quote.reason.replaceAll("_", " ")}</p>}
             <ul>
               {quote.coverage.map((entry, index) => (
@@ -482,7 +491,14 @@ export function CostCalculator({
                 <ul>
                   {quote.warnings.map((entry, index) => (
                     <li key={`${entry}/${index}`}>
-                      {entry.replaceAll("_", " ")}
+                      {entry === "sources_disagree"
+                        ? priceDisagreementLabel(
+                            quote.status === "available" ||
+                              quote.status === "estimated"
+                              ? quote.confidence
+                              : undefined,
+                          )
+                        : entry.replaceAll("_", " ")}
                     </li>
                   ))}
                 </ul>

@@ -59,7 +59,7 @@ func (s *Store) SetManagedKeyCacheGroup(ctx context.Context, id, group string, v
 	if current != version {
 		return k, ErrConflict
 	}
-	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET cache_group=$2,cache_group_version=cache_group_version+1 WHERE id=$1 RETURNING `+managedKeyColumns, id, group))
+	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET cache_group=$2,cache_group_version=cache_group_version+1,updated_at=CASE WHEN cache_group IS DISTINCT FROM $2 THEN clock_timestamp() ELSE updated_at END WHERE id=$1 RETURNING `+managedKeyColumns, id, group), false)
 	if err != nil {
 		return k, err
 	}

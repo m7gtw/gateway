@@ -31,6 +31,9 @@ func TestTagRoutingReservesTaggedTargets(t *testing.T) {
 		{Provider: "c", Model: "m", Tags: map[string]string{"region": "eu"}},
 		{Provider: "a", Model: "m"},
 	}
+	for _, target := range c.Models[0].Targets {
+		addTestTextPrices(c, target.Provider, target.Model)
+	}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

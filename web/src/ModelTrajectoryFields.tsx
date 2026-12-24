@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import type { AutoRoute } from "./api";
 
 type Trajectory = NonNullable<AutoRoute["trajectory"]>;
@@ -177,22 +178,24 @@ export function ModelTrajectoryFields({
         Move up on a critical error{" "}
         <small>(panic, out of memory, segmentation fault)</small>
       </label>
-      <label>
-        Compaction markers{" "}
-        <small>
+      <div className="field-with-help">
+        <label>
+          Compaction markers{" "}
+          <textarea
+            rows={2}
+            {...lineBox(
+              "compaction-markers",
+              t.overrides?.compaction_markers || [],
+              (compaction_markers) =>
+                set({ overrides: { ...t.overrides, compaction_markers } }),
+            )}
+          />
+        </label>
+        <Help>
           (one per line, 8 to 200 characters; text a client writes when it
           replaces the conversation with a summary; empty turns this off)
-        </small>
-        <textarea
-          rows={2}
-          {...lineBox(
-            "compaction-markers",
-            t.overrides?.compaction_markers || [],
-            (compaction_markers) =>
-              set({ overrides: { ...t.overrides, compaction_markers } }),
-          )}
-        />
-      </label>
+        </Help>
+      </div>
       <fieldset className="auto-route-keywords">
         <legend>
           Your tools{" "}

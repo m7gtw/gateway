@@ -24,7 +24,8 @@ import {
   statusV2,
   activeFlags,
 } from "./activeResilienceFixtures.mjs";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 import { providerNetworkDefinition } from "../src/providerNetwork.ts";
 import { passthroughDefinition } from "../src/modelPassthrough.ts";
 test("V23 appends only two copied finite descriptors and preserves prior editors/default selection", () => {

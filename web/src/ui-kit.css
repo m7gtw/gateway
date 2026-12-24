@@ -1,0 +1,277 @@
+/* Shared building blocks for a simple console (web/AGENTS.md, "Simple by
+   default"): the info icon that holds explanations, the fold that holds
+   optional fields, and the alignment every panel's content follows. */
+
+.help-tip {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
+  vertical-align: middle;
+  margin-left: 0.375rem;
+}
+.help-tip-button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-faint);
+  cursor: help;
+}
+.help-tip-button:hover,
+.help-tip-button:focus-visible,
+.help-tip[data-open] .help-tip-button {
+  color: var(--color-primary);
+}
+.help-tip-bubble {
+  /* A visibility-hidden bubble still contributes to scrollable overflow. */
+  display: none;
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 0.375rem);
+  left: -0.5rem;
+  width: max-content;
+  max-width: 20rem;
+  padding: 0.5625rem 0.6875rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 9px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 10px 30px
+    color-mix(in srgb, var(--color-shadow) 28%, transparent);
+  color: var(--color-text-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.help-tip-bubble[data-align="end"] {
+  left: auto;
+  right: -0.5rem;
+}
+.help-tip:not([data-dismissed]):is(:hover, :focus-within, [data-open])
+  .help-tip-bubble {
+  display: block;
+}
+.help-tip-bubble .provider-network-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.help-tip-bubble code {
+  font-size: 0.6875rem;
+}
+
+.more-section {
+  margin: 0.875rem 0 0;
+  border-top: 1px solid var(--color-line);
+}
+.more-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 0;
+  cursor: pointer;
+  list-style: none;
+  color: var(--color-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.more-section > summary::-webkit-details-marker {
+  display: none;
+}
+.more-section > summary::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  flex: none;
+}
+.more-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+.more-section > summary:hover {
+  color: var(--color-text);
+}
+.more-section-hint {
+  color: var(--color-text-faint);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.more-section-body {
+  padding: 0.25rem 0 0.75rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* Keep the help button outside the label so clicking the caption still
+   focuses its control and the explanation does not rename the field. */
+.field-with-help {
+  display: grid;
+  grid-template-columns: fit-content(90%) minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  row-gap: 0.375rem;
+  min-width: 0;
+}
+:root .field-with-help > label:first-child {
+  display: contents;
+}
+:root .field-with-help > label > :is(input, select, textarea) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}
+.field-with-help > .help-tip {
+  grid-area: 1 / 2;
+  justify-self: start;
+}
+.request-ceiling-panel .identity-form-foot {
+  grid-column: 1 / -1;
+}
+.panel.identity-form > p,
+.panel.jwt-bindings-panel > p {
+  margin-inline: 0;
+}
+
+/* A title and its info icon side by side: the icon stays out of the heading,
+   so the heading's text and accessible name are the title alone. */
+.heading-with-help {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.page-heading .heading-with-help h1 {
+  margin-right: 0.25rem;
+}
+
+.panel-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.panel-head:has(.panel-head-actions) :is(.panel-title, .panel-head-actions) {
+  min-height: var(--control-height);
+}
+
+/* Keep a title and its help on the same line as the header actions. */
+:is(
+    .panel-head,
+    .analysis-section-head,
+    .entitlement-section-header,
+    .quota-section-head,
+    .retention-section-head,
+    .database-settings-dialog-head,
+    .network-settings-dialog-head,
+    .skill-inventory > header
+  )
+  :is(.heading-with-help, h2, h3):has(> .help-tip) {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin-block: 0;
+}
+
+@media (max-width: 900px) {
+  /* Place the help within the containing panel instead of measuring from
+     an icon that may sit at the window's edge. */
+  :is(.content, .panel, .feature-group, .page-heading):has(.help-tip) {
+    position: relative;
+  }
+  .help-tip {
+    position: static;
+  }
+  .help-tip .help-tip-bubble[data-align] {
+    inset: auto 0.5rem auto auto;
+    margin-top: 1.5rem;
+    max-width: min(calc(100% - 1rem), 20rem);
+  }
+}
+
+/* Let an open explanation extend past the settings card's rounded edge. */
+.settings-panel:has(
+  .help-tip:hover,
+  .help-tip:focus-within,
+  .help-tip[data-open]
+) {
+  overflow: visible;
+}
+
+.guardrail-catalog > .panel > .panel-head {
+  padding: 0;
+}
+.guardrail-catalog > .panel > p,
+.panel.mcp-execution > label {
+  margin-inline: 0;
+}
+.guardrail-catalog .playground-media-form > div:has(> label) {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.help-paragraph {
+  display: block;
+}
+.help-paragraph + .help-paragraph {
+  margin-top: 0.5em;
+}
+.panel.insight-panel > p {
+  margin-inline: 0;
+}
+
+/* The !panic button explains itself on hover or focus. */
+.panic-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.panic-tip {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 70;
+  width: 20rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.5625rem;
+  background: var(--color-surface-raised);
+  box-shadow: 0 10px 30px
+    color-mix(in srgb, var(--color-shadow) 28%, transparent);
+  color: var(--color-text-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+.panic-tip strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.panic-wrap:hover .panic-tip,
+.panic-wrap:focus-within .panic-tip {
+  visibility: visible;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panic-tip {
+    transition: none;
+  }
+}

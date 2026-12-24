@@ -34,6 +34,7 @@ func TestPublicEvalsAPIPostgres(t *testing.T) {
 	c.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL"
 	c.Features["chat_completions"], c.Features["evals"] = true, true
 	c.Models = append(c.Models, config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}})
+	gatewaytest.AddTextPrices(c, "a", "good-model")
 	var team, other store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Quality"}`).Body.Bytes(), &team)
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Elsewhere"}`).Body.Bytes(), &other)

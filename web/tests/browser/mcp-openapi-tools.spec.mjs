@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -119,7 +120,7 @@ async function open(page, { enabled = true, width = 1440 } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "MCP servers", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("MCP servers");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("MCP servers");
   return writes;
 }
 
@@ -135,10 +136,11 @@ for (const width of [1440, 390])
     await expect(page.getByRole("button", { name: "Test pets" })).toHaveCount(
       0,
     );
+    await page
+      .getByText("Import and discover servers", { exact: true })
+      .click();
     await page.getByRole("button", { name: "Import OpenAPI" }).click();
-    const form = page
-      .getByRole("region", { name: "Import OpenAPI" })
-      .or(page.locator('[aria-label="Import OpenAPI"]'));
+    const form = formDialog(page, "Import OpenAPI document");
     await expect(form.getByLabel("OpenAPI source limits")).toContainText(
       "up to 1048576 bytes and 200 operations",
     );
@@ -166,8 +168,13 @@ for (const width of [1440, 390])
         spec: "openapi: 3.1.0\npaths: {}\n",
       },
     });
-    await page.getByRole("button", { name: "Review pets" }).click();
-    const review = page.locator('[aria-label="Tool review"]');
+    await page
+      .getByRole("button", { name: "Manage pets", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review pets", exact: true })
+      .click();
+    const review = formDialog(page, /^Review .+$/);
     await expect(review).toContainText(
       "GET https://pets.example.com/v1/pets · read-only",
     );

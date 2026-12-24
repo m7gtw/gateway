@@ -1,5 +1,6 @@
 import "./latencyRouting.css";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 const durationUnits: Record<string, number> = {
   ns: 1e-9,
@@ -86,18 +87,20 @@ export function ModelAdaptiveFields({
       className="target-routing latency-policy"
       aria-label="Adaptive routing policy"
     >
-      <legend>Adaptive routing</legend>
-      <p>
-        Order targets by passive provider and key health: recent failures, a
-        cooldown after consecutive failures, credential pools with every key
-        cooling, requests in flight and header latency. It learns only from real
-        traffic on this replica; no extra provider calls.
-      </p>
-      <small>
-        {enabled
-          ? "Global adaptive routing enabled"
-          : "Global adaptive routing disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Adaptive routing
+        <Help>
+          Order targets by passive provider and key health: recent failures, a
+          cooldown after consecutive failures, credential pools with every key
+          cooling, requests in flight and header latency. It learns only from
+          real traffic on this replica; no extra provider calls.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Global adaptive routing disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -154,10 +157,10 @@ export function ModelAdaptiveFields({
               onChange={(e) => set({ cooldown: e.target.value })}
             />
           </label>
-          <small>
+          <Help>
             History 10–1000 outcomes; threshold 1–100; cooldown 1s–10m. After
             the cooldown one real request may try the target again.
-          </small>
+          </Help>
           {error && <p role="alert">{error}</p>}
         </>
       )}

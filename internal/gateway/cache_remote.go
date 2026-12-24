@@ -41,24 +41,11 @@ func (s *Server) prepareRemoteExactCache(r *http.Request, model *config.Model, c
 	if reason := remoteLookupReason(r, err, s.config.Load() != c.Snapshot()); reason != "" {
 		return nil, false, reason
 	}
-	u := usageFor(r)
-	// Shared generation is part of the digest, as is every original identity
-	// field. Version 2 adds the forwarded client headers below, so a
-	// replica of each version never reads the other's entries during a
-	// rolling upgrade; the price is one cold shared cache.
+	// Version 3 adds the organization and project to the shared digest.
+	// Replicas on different versions use different entries during rollout.
 	var version [8]byte
-	binary.BigEndian.PutUint64(version[:], 2)
-	parts := [][]byte{identity[:], []byte(token), version[:], []byte(u.keyID), []byte(u.team), []byte(r.Header.Get("Authorization")), []byte(model.ID), []byte(capability), []byte(r.URL.RawQuery), payload}
-	if eligible := eligibleTargetCacheIdentity(c, model); eligible != nil {
-		parts = append(parts, eligible)
-	}
-	// As in the process cache: a forwarded client header can change
-	// the answer, so it is part of the shared key too (it was missing
-	// here, and Vary storage relies on it). Requests without one keep their keys.
-	if forwarded := forwardedCacheKey(r); forwarded != nil {
-		parts = append(parts, forwarded)
-	}
-	key := m.digest(parts...)
+	binary.BigEndian.PutUint64(version[:], 3)
+	key := m.requestDigest(r, c, model, capability, payload, identity[:], []byte(token), version[:])
 	session := &exactCacheSession{server: s, manager: m, request: r, snapshot: c.Snapshot(), identity: identity, key: key, epoch: epoch, ttl: model.Cache.Duration(), provider: model.Targets[0].Provider, capability: capability, remoteToken: token}
 	var value cachebackend.Value
 	var hit bool

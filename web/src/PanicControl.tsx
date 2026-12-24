@@ -86,13 +86,27 @@ export function PanicControl({
         {error && <span> {error}</span>}
       </div>
     );
+  // What the button does, when to press it and who may, on hover or focus.
   return canEngage && state ? (
-    <button
-      className="panic-button"
-      title="Stop every request and background job now"
-      onClick={() => void engage()}
-    >
-      !panic
-    </button>
+    <span className="panic-wrap">
+      <button
+        className="panic-button"
+        aria-describedby="panic-tip"
+        onClick={() => void engage()}
+      >
+        !panic
+      </button>
+      <span id="panic-tip" role="tooltip" className="panic-tip">
+        <strong>Emergency stop.</strong> Refuses every inference request (503)
+        and pauses background jobs; the console, admin API, health and metrics
+        stay up.
+        <br />
+        <strong>When:</strong> an incident you cannot contain otherwise, such as
+        runaway spend, a leaked key or a provider returning harmful output.
+        <br />
+        <strong>Who:</strong> administrators with the features:manage
+        permission. Release it here when the incident is over.
+      </span>
+    </span>
   ) : null;
 }

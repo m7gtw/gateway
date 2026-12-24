@@ -13,7 +13,7 @@ func TestPublicPromptFlagsDefaultsDependenciesAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"prompt_api", "prompt_api_render"} {
-		if !KnownFeature(id) || !RuntimeMutableFeature(id) || c.FeatureOn(id) || !TenantPlanFeature(id) || featurePlanScopes[id] != "public_resource" {
+		if !KnownFeature(id) || !RuntimeMutableFeature(id) || !c.FeatureOn(id) || !TenantPlanFeature(id) || featurePlanScopes[id] != "public_resource" {
 			t.Fatal("incorrect public prompt flag packaging", id)
 		}
 	}

@@ -91,8 +91,11 @@ func TestRealtimeUpgradesThroughTheGatewayWithTheProviderCredential(t *testing.T
 	c.Providers[0].Auth = &config.ProviderAuth{Type: "header", Header: "api-key"}
 	c5, _, st := dialRealtime(t, addr, "/v1/realtime?model=public", testToken)
 	c5.Close()
+	if !strings.Contains(st, "101") {
+		t.Fatal("header-auth upgrade", st)
+	}
 	in = <-got
-	if !strings.Contains(st, "101") || in.Header.Get("Authorization") != "" || in.Header.Get("api-key") != "upstream-secret" {
+	if in.Header.Get("Authorization") != "" || in.Header.Get("api-key") != "upstream-secret" {
 		t.Fatal("caller credential leaked", st, in.Header)
 	}
 	c.Providers[0].Auth = nil

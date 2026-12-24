@@ -64,10 +64,11 @@ test("the organization admin role needs its flag and one organization", async ({
   });
   await expect(
     page.locator(".identity-row", { hasText: "Acme admin" }),
-  ).toContainText("Organization org_acme");
+  ).toContainText("Acme");
+  await page.getByRole("button", { name: "Create user", exact: true }).click();
   await page.getByLabel("Display name").first().fill("Globex admin");
   await page.getByLabel("Access role").first().selectOption("org_admin");
-  const create = page.getByRole("button", { name: "Create user" });
+  const create = page.getByRole("button", { name: "Save user" });
   await expect(create).toBeDisabled();
   await page
     .getByRole("combobox", { name: "Organization", exact: true })
@@ -89,8 +90,10 @@ test("a global admin renames an organization admin without resending its organiz
     organization_admins: true,
     team_admin_console: true,
   });
-  const row = page.locator(".identity-row", { hasText: "Acme admin" });
-  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Manage Acme admin", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByLabel("Access role").last()).toHaveValue("org_admin");
   await expect(page.getByText("Remove from organization")).toHaveCount(0);
   await page.getByLabel("Display name").last().fill("Acme chief");
@@ -107,6 +110,7 @@ test("without the multi-tenant flag the role is not offered", async ({
   page,
 }) => {
   await mockAdmin(page, { organizations: true, team_admin_console: true });
+  await page.getByRole("button", { name: "Create user", exact: true }).click();
   await expect(
     page.getByLabel("Access role").first().locator("option[value=org_admin]"),
   ).toHaveCount(0);
@@ -191,7 +195,11 @@ for (const [width, height] of [
   }) => {
     await page.setViewportSize({ width, height });
     const { writes } = await mockOrgAdmin(page);
-    await expect(page.locator(".content h1")).toHaveText("Acme");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Acme");
+    await page
+      .locator("summary")
+      .filter({ hasText: "Organization ceilings" })
+      .click();
     const ceilings = page.locator('[aria-label="Organization ceilings"]');
     await expect(ceilings).toContainText("public");
     await expect(ceilings).toContainText("US$ 500 per month");
@@ -201,7 +209,9 @@ for (const [width, height] of [
       page.locator('[aria-label="Organization teams"]'),
     ).toContainText("Acme research");
     await expect(
-      page.locator(".organizations-page").getByRole("button"),
+      page
+        .locator(".organizations-page")
+        .getByRole("button", { name: /^(Add|Manage) / }),
     ).toHaveCount(0);
     expect(writes).toEqual([]);
     expect(

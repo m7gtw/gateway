@@ -240,6 +240,9 @@ func TestValidatorForwardMutationPaths(t *testing.T) {
 		c.Models[0].Targets[0].Model = "public"
 		c.Models[0].Targets[1].Model = "other"
 		c.Models[0].Targets[2].Model = "public"
+		addTestTextPrices(c, "a", "public")
+		addTestTextPrices(c, "b", "other")
+		addTestTextPrices(c, "c", "public")
 		raw := `{"model":"public","messages":[{"role":"user","content":"x"}]}`
 		if got := call(s, "POST", "/v1/chat/completions", testToken, raw); got.Code != 200 {
 			t.Fatalf("status %d", got.Code)
@@ -279,6 +282,8 @@ func TestValidatorForwardedBytesAreNotMutatedAcrossAttempts(t *testing.T) {
 	c.Features["preserve_chat_body"] = true
 	c.Models[0].Targets[0].Model = "public"
 	c.Models[0].Targets[1].Model = "public"
+	addTestTextPrices(c, "a", "public")
+	addTestTextPrices(c, "b", "public")
 	raw := `{"model":"public","messages":[{"role":"user","content":"x"}]}`
 	if got := call(s, "POST", "/v1/chat/completions", testToken, raw); got.Code != 200 {
 		t.Fatalf("status %d", got.Code)

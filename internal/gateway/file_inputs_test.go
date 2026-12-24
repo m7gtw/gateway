@@ -61,6 +61,7 @@ func newFileLab(t *testing.T) *fileLab {
 	lab.c = lab.s.config.Load()
 	lab.c.Providers = append(lab.c.Providers, config.Provider{ID: "g", Protocol: "gemini", BaseURL: upstream.URL + "/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	lab.c.Models[0].Targets = []config.Target{{Provider: "g", Model: "gemini-3.5-flash-lite"}}
+	addTestTextPrices(lab.c, "g", "gemini-3.5-flash-lite")
 	return lab
 }
 
@@ -443,11 +444,16 @@ func TestFileRequestsAreValuedByModality(t *testing.T) {
 	if reason, media := valuationGeminiMediaProfile([]byte(sliced), true); reason == "" && media.asked() {
 		t.Fatalf("flag off: a file part was valued: %+v", media)
 	}
-	// Page images without a published image price are never priced as text.
+	// A missing page-image price requires an explicit modality estimate.
 	unpriced := rate()
 	unpriced.ImageInputPerMillion = ""
-	if _, media := valuationGeminiMediaProfile([]byte(sliced), false, true); geminiMediaPriced(unpriced, media) {
-		t.Fatal("a document's page images were priced without an image price")
+	_, media := valuationGeminiMediaProfile([]byte(sliced), false, true)
+	state := &usageState{valuation: &valuationAttempt{rate: unpriced, attempts: 1, profile: "generate_content", media: media}}
+	markValuationResponse(state, []byte(answer))
+	r, why, tokens := state.valuationInputs()
+	value := state.valuation.evaluate(store.UsageEvent{Status: 200, Tokens: tokens}, r, why)
+	if value.State != "estimated" || value.AmountUSD == nil || value.Reason != "nearest_field_estimate" {
+		t.Fatalf("page image valuation did not use a modality estimate: %+v", value)
 	}
 	// The text layer alone has nothing but text to prove.
 	textOnly := strings.Replace(sliced, `"endPage":4`, `"endPage":4,"contentLayers":["PAGE_TEXT"]`, 1)
@@ -497,7 +503,7 @@ func TestFileRequestsAreValuedByModality(t *testing.T) {
 	}
 	// Audio by reference with no audio modality in the usage is unproven.
 	audio := chatFile(`{"file_id":"` + fileAPIRef + `","format":"audio/mpeg"}`)
-	_, media, _ := valuationChatFileProfile([]byte(audio), true)
+	_, media, _ = valuationChatFileProfile([]byte(audio), true)
 	meter := geminiMeter{images: true, media: true}
 	meter.chunkFull([]byte(answer))
 	proof = &providerMeter{}

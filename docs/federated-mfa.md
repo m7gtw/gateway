@@ -24,7 +24,7 @@ Microsoft Entra MFA-specific certification is pending a licensed/configured Cond
 | --- | --- |
 | What it does | Require explicit signed assurance for configured federated console providers |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | each provider listed in `admin.federated_mfa` admits a login only with the signed context, method and freshness proof its policy requires; providers without a policy keep their existing behavior |
 | When off | a provider **with** a configured policy denies login and its affected sessions (the flag is not a bypass); providers without a policy are unchanged; administrators can still inspect, stage or revert policies |
 | Requires | nothing else at the flag level; each policy needs an already configured OIDC or SAML provider (startup error `federated MFA provider is not configured`), and the durable epochs live in PostgreSQL |

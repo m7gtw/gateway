@@ -64,7 +64,7 @@ Every feature flag on one page, with its defaults: [All variables](/docs/referen
 - [Advisory cost calculator](/docs/features/cost-calculator/): Estimate the base model rate for a stated quantity before sending a request.
 - [Automatic pricing](/docs/features/automatic-pricing/): You don't need to enter the price of every model.
 - [Service-tier pricing](/docs/features/service-tier-pricing/): The gateway prices each answer at the service tier the provider reports in it, from the same identified price sources as the standard rate.
-- [Valuation: the cost of each call](/docs/features/usage-valuation/): Each recorded request gets an estimated cost in dollars, calculated with the price at that moment and the tokens the provider reported.
+- [Valuation: the cost of each call](/docs/features/usage-valuation/): The gateway records a USD cost for inference using the price and usage evidence available for the request.
 - [Display currency](/docs/features/display-currency/): The gateway counts, budgets and enforces in USD, always; display currency only changes how amounts are shown.
 - [Prompt compression](/docs/features/prompt-compression/): An alias can compact the Chat prompts it receives before they reach the provider, conservatively: extra empty lines in prose and exact repeated messages.
 - [Budgets and TPM](/docs/features/budgets-and-tpm/): Budgets and TPM reserve capacity before a call reaches the provider, then settle against the usage it reports.
@@ -77,7 +77,7 @@ Every feature flag on one page, with its defaults: [All variables](/docs/referen
 - [Video with a budget (Runway)](/docs/features/quota-video/): Generating video takes minutes and is billed per second.
 - [Manual price book](/docs/features/pricing/): The manual price book records by hand the prices that automatic pricing does not cover.
 - [Price book management](/docs/features/price-book-management/): Price book management lets you edit the manual price book from the console or the API, with a revision history and a revert to the YAML at any time.
-- [Catalog review and price archive](/docs/features/catalog-review/): With catalog_review, nothing the gateway reads from a public catalog or a provider's model list takes effect by itself.
+- [Catalog review and price archive](/docs/features/catalog-review/): Use catalog_review to import a catalog as a draft, review new, changed and removed entries, and approve changes in an append-only archive.
 
 ## Access and governance
 

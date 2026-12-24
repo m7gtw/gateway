@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
-import { api } from "./api";
+import { CostStateChip, RequestIdentityFields } from "./RequestLogDetails";
+import { api, type RequestIdentity } from "./api";
 import { Identifier } from "./Identifier";
 import { formatUSD, localTime, utcTitle } from "./format";
 import { EvaluationList, type EvaluationResult } from "./Evaluations";
@@ -126,6 +127,7 @@ export type TraceSummary = {
 export type TraceView = {
   trace_id: string;
   summary?: TraceSummary;
+  root_identity?: RequestIdentity;
   spans: TraceSpan[];
   truncated: boolean;
   retained: boolean;
@@ -141,6 +143,45 @@ export type TraceView = {
   // (evaluators).
   pending_evaluations?: PendingEvaluation[];
 };
+// A copied trace can lack a summary. For a complete single-request trace
+// its request span supplies the cost. Multiple requests need a trace total.
+export function TraceSummaryCost({
+  trace,
+  unavailableTitle,
+}: {
+  trace: TraceView;
+  unavailableTitle?: string;
+}) {
+  const requests = trace.spans.filter((span) => span.kind === "request");
+  const cost =
+    trace.summary ??
+    (!trace.truncated && requests.length === 1 ? requests[0] : undefined);
+  const state = cost?.cost_state;
+  if (!state || state === "none") return null;
+  return (
+    <div className="trace-counter-cost">
+      <dt>{trace.summary ? "Cost" : "Request cost"}</dt>
+      <dd>
+        {cost?.cost_usd !== undefined
+          ? formatUSD(cost.cost_usd)
+          : "Unavailable"}{" "}
+        {state === "partial" || state === "unknown" ? (
+          <span
+            className="trace-partial"
+            title={
+              unavailableTitle ?? "Some provider attempts have no known price"
+            }
+          >
+            {state === "partial" ? "partial cost" : "unpriced"}
+          </span>
+        ) : (
+          <CostStateChip state={state} />
+        )}
+      </dd>
+    </div>
+  );
+}
+
 export type PendingEvaluation = {
   evaluator_id: string;
   evaluator_version: number;
@@ -231,9 +272,11 @@ export const fetchTrace = (id: string, signal?: AbortSignal) =>
 // why there are none: expired, sampled out or not stored.
 export function RequestTrace({
   requestID,
+  traceID,
   onOpen,
 }: {
   requestID: string;
+  traceID: string;
   onOpen: (traceID: string, spanID: string) => void;
 }) {
   const [state, setState] = useState<
@@ -248,14 +291,38 @@ export function RequestTrace({
       `/requests/${encodeURIComponent(requestID)}/trace`,
       { signal: controller.signal },
     )
-      .then((t) =>
-        setState({
-          kind: "stored",
-          trace: t.trace_id,
-          span: t.span_id,
-          source: t.source,
-        }),
-      )
+      .then(async (t) => {
+        if (controller.signal.aborted) return;
+        if (t.trace_id === traceID) {
+          setState({
+            kind: "stored",
+            trace: t.trace_id,
+            span: t.span_id,
+            source: t.source,
+          });
+          return;
+        }
+        // The request lookup follows the newest visible use of a client ID.
+        // A log row holds the trace for the record the reader actually opened.
+        const exact = await fetchTrace(traceID, controller.signal);
+        if (controller.signal.aborted) return;
+        const request = exact.spans.find(
+          (span) => span.kind === "request" && span.request_id === requestID,
+        );
+        if (request) {
+          setState({
+            kind: "stored",
+            trace: traceID,
+            span: request.span_id,
+            source: exact.source,
+          });
+        } else {
+          setState({
+            kind: "absent",
+            text: "No stored request span for this record.",
+          });
+        }
+      })
       .catch(
         (
           e: Error & {
@@ -274,7 +341,7 @@ export function RequestTrace({
         },
       );
     return () => controller.abort();
-  }, [requestID]);
+  }, [requestID, traceID]);
   if (state.kind === "loading") return null;
   if (state.kind === "absent")
     return (
@@ -416,7 +483,11 @@ function SpanCost({ span, shown }: { span: TraceSpan; shown: boolean }) {
         title={costLabels[span.cost_state]}
       >
         {formatUSD(span.cost_usd)}
-        {span.cost_state === "partial" ? " (partial)" : ""}
+        {span.cost_state === "estimated"
+          ? " (estimated)"
+          : span.cost_state === "partial"
+            ? " (partial)"
+            : ""}
       </span>
     );
   return <span className="trace-cost trace-cost-unknown">Unknown cost</span>;
@@ -637,22 +708,6 @@ export function TraceDrawer({
                       {sum.errors}
                     </dd>
                   </div>
-                  {trace.valuation_shown && sum.cost_state && (
-                    <div>
-                      <dt>Cost</dt>
-                      <dd>
-                        {sum.cost_usd !== undefined
-                          ? formatUSD(sum.cost_usd)
-                          : "Unknown"}
-                        {sum.cost_state === "partial" && (
-                          <small title="Some provider attempts have no known price">
-                            {" "}
-                            partial
-                          </small>
-                        )}
-                      </dd>
-                    </div>
-                  )}
                   {(sum.input_tokens !== undefined ||
                     sum.output_tokens !== undefined) && (
                     <div>
@@ -665,7 +720,14 @@ export function TraceDrawer({
                   )}
                 </>
               )}
+              {trace.valuation_shown && <TraceSummaryCost trace={trace} />}
             </dl>
+            {trace.root_identity && (
+              <RequestIdentityFields
+                identity={trace.root_identity}
+                label="Trace root identity"
+              />
+            )}
             <div className="trace-type-line">
               <span className="trace-type">{traceType(trace.spans)}</span>
               <ul className="trace-legend" aria-label="Span kinds">

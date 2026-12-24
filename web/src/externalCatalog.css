@@ -1,15 +1,15 @@
 .external-catalog .external-catalog-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   flex-wrap: wrap;
 }
 .external-catalog .external-catalog-sources {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.125rem), 1fr));
+  gap: 0.625rem;
   padding: 0;
-  margin: 16px 0;
+  margin: 1rem 0;
   list-style: none;
 }
 .external-catalog .external-catalog-sources li {
@@ -17,16 +17,16 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
-  padding: 12px;
+  gap: 0.3125rem;
+  padding: 0.75rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .external-catalog .external-catalog-sources time {
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .external-catalog .external-catalog-sources [data-freshness="stale"],
 .external-catalog .external-catalog-sources [data-freshness="unavailable"] {

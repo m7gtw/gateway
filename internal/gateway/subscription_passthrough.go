@@ -369,10 +369,12 @@ var errSubscriptionCredential = fmt.Errorf("%w: no plan credential was granted t
 
 // subscriptionCovered is the valuation reason of a request a person's plan
 // paid for whose list price can be worked out; subscriptionCoveredUnpriced
-// of one without a price. evaluateUsage turns both into the covered state.
+// of one without a price. A receipt can also confirm plan coverage while
+// the provider outcome remains indeterminate.
 const (
-	subscriptionCovered         = usagerepo.ReasonCoveredBySubscription
-	subscriptionCoveredUnpriced = usagerepo.ReasonCoveredBySubscription + ":unpriced"
+	subscriptionCovered              = usagerepo.ReasonCoveredBySubscription
+	subscriptionCoveredUnpriced      = usagerepo.ReasonCoveredBySubscription + ":unpriced"
+	subscriptionCoveredIndeterminate = usagerepo.ReasonCoveredBySubscription + ":indeterminate"
 )
 
 // subscriptionBody returns the bytes to send for a subscription request:

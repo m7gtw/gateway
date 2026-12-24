@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { contentPermissionLabels } from "./contentAccess";
 import { topicsPermissionLabels } from "./topicsModel.ts";
@@ -162,11 +164,13 @@ export function CustomRolesPanel({
     >
       <div className="panel-head">
         <div>
-          <h3>Custom role ceilings</h3>
-          <p>
-            A custom role only narrows the user's built-in role. Membership,
-            resource, plan and feature checks still apply.
-          </p>
+          <h3 aria-label="Custom role ceilings">
+            Custom role ceilings
+            <Help>
+              A custom role only narrows the user's built-in role. Membership,
+              resource, plan and feature checks still apply.
+            </Help>
+          </h3>
         </div>
         <button
           className="identity-button"
@@ -182,7 +186,7 @@ export function CustomRolesPanel({
           editing.
         </p>
       )}
-      {message && (
+      {!draft && message && (
         <p className="error-banner" role="alert">
           {message}
         </p>
@@ -293,115 +297,121 @@ export function CustomRolesPanel({
             </button>
           )}
           {draft && (
-            <form
-              className="custom-role-editor"
-              aria-label="Custom role definition"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!validation)
-                  void write(
-                    `/custom-roles/${encodeURIComponent(draft.id)}`,
-                    "PUT",
-                    { role: editableCustomRole(draft) },
-                  );
-              }}
-            >
-              <fieldset disabled={!canWrite || busy}>
-                <div className="custom-roles-fields">
-                  <label>
-                    Role ID
+            <Modal title="Custom role definition" onClose={cancel} busy={busy}>
+              {message && (
+                <p role="alert" className="identity-message">
+                  {message}
+                </p>
+              )}
+              <form
+                className="custom-role-editor"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!validation)
+                    void write(
+                      `/custom-roles/${encodeURIComponent(draft.id)}`,
+                      "PUT",
+                      { role: editableCustomRole(draft) },
+                    );
+                }}
+              >
+                <fieldset disabled={!canWrite || busy}>
+                  <div className="custom-roles-fields">
+                    <label>
+                      Role ID
+                      <input
+                        value={draft.id}
+                        disabled={catalog.roles.some((r) => r.id === draft.id)}
+                        maxLength={catalog.limits.id_max_bytes}
+                        onChange={(e) =>
+                          setDraft({ ...draft, id: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Role name
+                      <input
+                        value={draft.name}
+                        onChange={(e) =>
+                          setDraft({ ...draft, name: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Built-in ceiling
+                      <select
+                        value={draft.base_role}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            base_role: e.target.value,
+                            permissions: [],
+                          })
+                        }
+                      >
+                        {customRoleBases.map((b) => (
+                          <option key={b}>{b}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="custom-role-check">
                     <input
-                      value={draft.id}
-                      disabled={catalog.roles.some((r) => r.id === draft.id)}
-                      maxLength={catalog.limits.id_max_bytes}
+                      type="checkbox"
+                      checked={draft.disabled}
                       onChange={(e) =>
-                        setDraft({ ...draft, id: e.target.value })
+                        setDraft({ ...draft, disabled: e.target.checked })
                       }
                     />
+                    Disabled
                   </label>
-                  <label>
-                    Role name
-                    <input
-                      value={draft.name}
-                      onChange={(e) =>
-                        setDraft({ ...draft, name: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Built-in ceiling
-                    <select
-                      value={draft.base_role}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          base_role: e.target.value,
-                          permissions: [],
-                        })
-                      }
-                    >
-                      {customRoleBases.map((b) => (
-                        <option key={b}>{b}</option>
+                  <div className="custom-role-permissions">
+                    {catalog.permission_catalog
+                      .filter((p) => p.base_roles.includes(draft.base_role))
+                      .map((p) => (
+                        <label className="custom-role-check" key={p.id}>
+                          <input
+                            type="checkbox"
+                            checked={draft.permissions.includes(p.id)}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                permissions: e.target.checked
+                                  ? [...draft.permissions, p.id]
+                                  : draft.permissions.filter((x) => x !== p.id),
+                              })
+                            }
+                          />
+                          <span>
+                            {permissionLabels[p.id]
+                              ? `${permissionLabels[p.id]} (${p.id})`
+                              : p.id}
+                            {p.requires_delegation
+                              ? " — still requires team authority/delegation"
+                              : ""}
+                          </span>
+                        </label>
                       ))}
-                    </select>
-                  </label>
+                  </div>
+                </fieldset>
+                {validation && <p role="status">{validation}</p>}
+                <div className="custom-roles-actions">
+                  <button
+                    className="identity-button primary"
+                    disabled={!canWrite || busy || !!validation}
+                  >
+                    Save custom role
+                  </button>
+                  <button
+                    type="button"
+                    className="identity-button"
+                    onClick={cancel}
+                  >
+                    Close role review
+                  </button>
                 </div>
-                <label className="custom-role-check">
-                  <input
-                    type="checkbox"
-                    checked={draft.disabled}
-                    onChange={(e) =>
-                      setDraft({ ...draft, disabled: e.target.checked })
-                    }
-                  />
-                  Disabled
-                </label>
-                <div className="custom-role-permissions">
-                  {catalog.permission_catalog
-                    .filter((p) => p.base_roles.includes(draft.base_role))
-                    .map((p) => (
-                      <label className="custom-role-check" key={p.id}>
-                        <input
-                          type="checkbox"
-                          checked={draft.permissions.includes(p.id)}
-                          onChange={(e) =>
-                            setDraft({
-                              ...draft,
-                              permissions: e.target.checked
-                                ? [...draft.permissions, p.id]
-                                : draft.permissions.filter((x) => x !== p.id),
-                            })
-                          }
-                        />
-                        <span>
-                          {permissionLabels[p.id]
-                            ? `${permissionLabels[p.id]} (${p.id})`
-                            : p.id}
-                          {p.requires_delegation
-                            ? " — still requires team authority/delegation"
-                            : ""}
-                        </span>
-                      </label>
-                    ))}
-                </div>
-              </fieldset>
-              {validation && <p role="status">{validation}</p>}
-              <div className="custom-roles-actions">
-                <button
-                  className="identity-button primary"
-                  disabled={!canWrite || busy || !!validation}
-                >
-                  Save custom role
-                </button>
-                <button
-                  type="button"
-                  className="identity-button"
-                  onClick={cancel}
-                >
-                  Close role review
-                </button>
-              </div>
-            </form>
+              </form>
+            </Modal>
           )}
           <form
             className="custom-role-editor"
@@ -419,12 +429,15 @@ export function CustomRolesPanel({
                 );
             }}
           >
-            <h4>User assignment</h4>
-            <p>
-              Unrestricted keeps the existing built-in role; an explicit clear
-              overrides YAML. Revert restores the declared binding. The user's
-              built-in role does not change.
-            </p>
+            <h4 aria-label="User assignment">
+              User assignment
+              <Help>
+                Unrestricted keeps the existing built-in role; an explicit clear
+                overrides YAML. Revert restores the declared binding. The user's
+                built-in role does not change.
+              </Help>
+            </h4>
+
             <div className="custom-roles-fields">
               <label>
                 Named user

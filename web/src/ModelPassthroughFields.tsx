@@ -5,6 +5,7 @@ import {
   passthroughPolicyError,
 } from "./modelPassthrough";
 import "./modelPassthrough.css";
+import { Help } from "./Help";
 export function ModelPassthroughFields({
   value,
   definition,
@@ -28,8 +29,19 @@ export function ModelPassthroughFields({
 }) {
   const issue = passthroughPolicyError(value, definition, protocol);
   return (
-    <fieldset className="model-passthrough-fields">
-      <legend>Native provider passthrough</legend>
+    <fieldset
+      className="model-passthrough-fields"
+      aria-label="Native provider passthrough"
+    >
+      <legend>
+        Native provider passthrough
+        <Help>
+          The alias grants the complete configured endpoint and opaque request
+          body action. Model or resource names inside the body are not
+          authorized separately and are never rewritten. There is no cache,
+          retry, fallback or translation.
+        </Help>
+      </legend>
       <label className="checkbox-label">
         <input
           type="checkbox"
@@ -45,12 +57,6 @@ export function ModelPassthroughFields({
         />
         Use a native endpoint alias with the exclusive passthrough capability
       </label>
-      <p>
-        The alias grants the complete configured endpoint and opaque request
-        body action. Model or resource names inside the body are not authorized
-        separately and are never rewritten. There is no cache, retry, fallback
-        or translation.
-      </p>
       {!write && value && (
         <p role="status">This passthrough policy is read only.</p>
       )}
@@ -109,8 +115,17 @@ export function ModelPassthroughFields({
             silent (needs network.client_keepalive_interval)
           </label>
           <label>
-            Usage decoder
+            <span className="model-label-text">
+              Usage decoder
+              <Help>
+                Usage reporting uses an explicit native decoder. Missing or
+                unsupported usage remains unknown; reporting does not qualify
+                financial admission. SSE measurement additionally requires
+                stream_usage.
+              </Help>
+            </span>
             <select
+              aria-label="Usage decoder"
               value={value.usage_profile ?? definition.usage_profile.default}
               disabled={busy || !write || !usageWrite}
               onChange={(e) =>
@@ -122,14 +137,14 @@ export function ModelPassthroughFields({
               ))}
             </select>
           </label>
-          <p>
-            Usage reporting uses an explicit native decoder. Missing or
-            unsupported usage remains unknown; reporting does not qualify
-            financial admission. SSE measurement additionally requires
-            stream_usage.
-          </p>
           <label>
-            Allowed query parameter names
+            <span className="model-label-text">
+              Allowed query parameter names
+              <Help>
+                One exact name per line. Unlisted, duplicate, credential and
+                identity-control query parameters are refused.
+              </Help>
+            </span>
             <textarea
               rows={3}
               value={value.allowed_query_params?.join("\n") ?? ""}
@@ -145,10 +160,6 @@ export function ModelPassthroughFields({
               }
             />
           </label>
-          <p>
-            One exact name per line. Unlisted, duplicate, credential and
-            identity-control query parameters are refused.
-          </p>
           {!enabled && (
             <p role="status">
               Passthrough is disabled; this saved action cannot run.

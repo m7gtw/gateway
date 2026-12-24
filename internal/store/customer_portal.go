@@ -1188,14 +1188,16 @@ type CustomerUsageRow struct {
 	Member       string     `json:"member,omitempty"`
 	Day          *time.Time `json:"day,omitempty"`
 	// Model is the served model alias (by=model and by=day, model).
-	Model         string `json:"model,omitempty"`
-	Requests      int64  `json:"requests"`
-	InputTokens   int64  `json:"input_tokens"`
-	OutputTokens  int64  `json:"output_tokens"`
-	EstimatedUSD  string `json:"estimated_usd"`
-	ValuedKnown   int64  `json:"valued_known"`
-	ValuedPartial int64  `json:"valued_partial"`
-	ValuedUnknown int64  `json:"valued_unknown"`
+	Model           string  `json:"model,omitempty"`
+	Requests        int64   `json:"requests"`
+	InputTokens     int64   `json:"input_tokens"`
+	OutputTokens    int64   `json:"output_tokens"`
+	EstimatedUSD    string  `json:"estimated_usd"`
+	ValuedEstimated int64   `json:"valued_estimated"`
+	EstimatedShare  *string `json:"estimated_share"`
+	ValuedKnown     int64   `json:"valued_known"`
+	ValuedPartial   int64   `json:"valued_partial"`
+	ValuedUnknown   int64   `json:"valued_unknown"`
 	// ValuedCovered counts requests paid by the person's own provider plan
 	//: no dollar amount, and not an unknown one.
 	ValuedCovered int64 `json:"valued_covered"`
@@ -1236,7 +1238,7 @@ func (s *Store) CustomerUsage(ctx context.Context, f CustomerUsageFilter) (*Cust
 	if f.BudgetCharges {
 		budgetColumns, budgetJoin = ","+budgetChargeColumns, budgetChargeJoin
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+group+`,count(*),coalesce(sum(e.input_tokens),0),coalesce(sum(e.output_tokens),0),coalesce(sum(v.amount_usd) FILTER (WHERE v.state='known'),0)::text,count(*) FILTER (WHERE v.state='known'),count(*) FILTER (WHERE v.state='partial'),count(*) FILTER (WHERE v.state='unknown'),count(*) FILTER (WHERE v.state='covered'),count(*) FILTER (WHERE v.usage_id IS NULL),count(*) FILTER (WHERE e.input_tokens IS NULL OR e.output_tokens IS NULL)`+budgetColumns+` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id`+budgetJoin+` WHERE e.occurred_at>=$1 AND e.occurred_at<$2 AND e.team=$3 AND e.customer_org IS NOT NULL AND ($4='' OR e.customer_org=$4) AND ($6='' OR e.customer_member=$6) GROUP BY 1,2,3,4,5 ORDER BY `+order+` LIMIT $5`, f.From, f.To, f.Team, f.Org, maxCustomerUsageRows+1, f.Member)
+	rows, err := s.pool.Query(ctx, `SELECT `+group+`,count(*),coalesce(sum(e.input_tokens),0),coalesce(sum(e.output_tokens),0),coalesce(sum(v.amount_usd) FILTER (WHERE v.state IN ('known','estimated')),0)::text,count(*) FILTER (WHERE v.state='known'),count(*) FILTER (WHERE v.state='estimated'),(coalesce(sum(v.amount_usd) FILTER (WHERE v.state='estimated'),0)/nullif(sum(v.amount_usd),0))::text,count(*) FILTER (WHERE v.state='partial'),count(*) FILTER (WHERE v.state='unknown'),count(*) FILTER (WHERE v.state='covered'),count(*) FILTER (WHERE v.usage_id IS NULL),count(*) FILTER (WHERE e.input_tokens IS NULL OR e.output_tokens IS NULL)`+budgetColumns+` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id`+budgetJoin+` WHERE e.occurred_at>=$1 AND e.occurred_at<$2 AND e.team=$3 AND e.customer_org IS NOT NULL AND ($4='' OR e.customer_org=$4) AND ($6='' OR e.customer_member=$6) GROUP BY 1,2,3,4,5 ORDER BY `+order+` LIMIT $5`, f.From, f.To, f.Team, f.Org, maxCustomerUsageRows+1, f.Member)
 	if err != nil {
 		return nil, err
 	}
@@ -1244,7 +1246,7 @@ func (s *Store) CustomerUsage(ctx context.Context, f CustomerUsageFilter) (*Cust
 	out := &CustomerUsageReport{From: f.From.UTC(), To: f.To.UTC(), Team: f.Team, Org: f.Org, By: f.By, Rows: []CustomerUsageRow{}}
 	for rows.Next() {
 		var r CustomerUsageRow
-		dest := []any{&r.Org, &r.CustomerTeam, &r.Member, &r.Day, &r.Model, &r.Requests, &r.InputTokens, &r.OutputTokens, &r.EstimatedUSD, &r.ValuedKnown, &r.ValuedPartial, &r.ValuedUnknown, &r.ValuedCovered, &r.NotValued, &r.TokensUnknown}
+		dest := []any{&r.Org, &r.CustomerTeam, &r.Member, &r.Day, &r.Model, &r.Requests, &r.InputTokens, &r.OutputTokens, &r.EstimatedUSD, &r.ValuedKnown, &r.ValuedEstimated, &r.EstimatedShare, &r.ValuedPartial, &r.ValuedUnknown, &r.ValuedCovered, &r.NotValued, &r.TokensUnknown}
 		if f.BudgetCharges {
 			r.BudgetCharge = &BudgetChargeSummary{}
 			dest = append(dest, &r.BudgetCharge.ChargedUSD, &r.BudgetCharge.Held, &r.BudgetCharge.Charged)

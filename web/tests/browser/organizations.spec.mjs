@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -79,7 +80,9 @@ async function mock(page, { manage = true, orgAdmins = false } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Organizations", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Organizations");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Organizations",
+  );
   return { writes, team };
 }
 
@@ -93,18 +96,24 @@ test("organizations list ceilings, create restricted orgs and move teams", async
   await expect(list).toContainText("No ceiling");
   await expect(list).toContainText("No models");
   // YAML organizations change in YAML; Default cannot be deleted.
-  await expect(page.getByRole("button", { name: "Edit Platform" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: "Manage Platform", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Manage Default", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Delete Default" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Create organization" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Research");
-  await page.getByLabel("Restrict models (unchecked: no ceiling)").check();
-  const firstModel = fixtures.config.models.find((m) => !m.disabled).id;
   await page
-    .locator('[aria-label="Organization form"]')
+    .locator("summary")
+    .filter({ hasText: "Model ceiling and sign-in domains" })
+    .click();
+  await page.getByRole("checkbox", { name: /Restrict models/ }).check();
+  const firstModel = fixtures.config.models.find((m) => !m.disabled).id;
+  await formDialog(page, /^(New organization|Edit .+)$/)
     .getByLabel(firstModel, { exact: true })
     .check();
   await page.getByRole("button", { name: "Save organization" }).click();
@@ -114,6 +123,10 @@ test("organizations list ceilings, create restricted orgs and move teams", async
     path: "/organizations",
     body: { name: "Research", allowed_models: [firstModel] },
   });
+  await page
+    .locator("summary")
+    .filter({ hasText: "Team organizations" })
+    .click();
   await page
     .getByLabel(`Organization of ${team.name}`)
     .selectOption(orgs[1].id);
@@ -160,7 +173,12 @@ test("JIT e-mail domains route new users with organization admins", async ({
   page,
 }) => {
   const { writes } = await mock(page, { orgAdmins: true });
+  await page.getByRole("button", { name: "Manage Acme", exact: true }).click();
   await page.getByRole("button", { name: "Edit Acme" }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Model ceiling and sign-in domains" })
+    .click();
   await page.getByLabel("JIT e-mail domains").fill("acme.example, acme.test");
   await page.getByRole("button", { name: "Save organization" }).click();
   await expect.poll(() => writes.length).toBe(1);
@@ -176,6 +194,7 @@ test("without organization admins there is no JIT routing field", async ({
   page,
 }) => {
   await mock(page);
+  await page.getByRole("button", { name: "Manage Acme", exact: true }).click();
   await page.getByRole("button", { name: "Edit Acme" }).click();
   await expect(page.getByLabel("JIT e-mail domains")).toHaveCount(0);
 });

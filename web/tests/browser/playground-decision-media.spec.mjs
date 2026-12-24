@@ -1,5 +1,11 @@
+import {
+  playgroundAttachment,
+  openRequestCode,
+  noHorizontalScroll,
+  openPlayground,
+  choosePlaygroundDecision,
+} from "./playground-helpers.mjs";
 import { test, expect } from "./audited.mjs";
-import { noHorizontalScroll, openPlayground } from "./playground-helpers.mjs";
 
 // The Decisions tab accepts what the decision routes accept.
 const png = Buffer.from(
@@ -67,7 +73,7 @@ async function open(page, width = 1440, more = {}) {
     features: { ...features, ...more },
     bearer,
   });
-  await page.getByRole("tab", { name: "Decisions", exact: true }).click();
+  await choosePlaygroundDecision(page, "systemone");
   return r;
 }
 
@@ -76,14 +82,12 @@ for (const width of [1440, 390])
     page,
   }) => {
     const { calls } = await open(page, width);
-    await page
-      .getByLabel("Decision alias", { exact: true })
-      .selectOption("luna");
+    await choosePlaygroundDecision(page, "decisions");
     await page
       .getByLabel("Shared input", { exact: true })
       .fill("Is this damaged?");
     await page.getByLabel("Question 1 instructions").fill("Damaged?");
-    await page.getByLabel(/Attach files/).setInputFiles([
+    await playgroundAttachment(page, /Attach files/).setInputFiles([
       { name: "a.png", mimeType: "image/png", buffer: png },
       { name: "b.png", mimeType: "image/png", buffer: png },
     ]);
@@ -103,7 +107,7 @@ for (const width of [1440, 390])
     expect(sent.input[0].content[1].image_url).toMatch(
       /^data:image\/png;base64,/,
     );
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     await expect(
       page.getByRole("region", { name: "Request code" }),
     ).toContainText("data:image/png;base64,<base64 file>");
@@ -112,14 +116,12 @@ for (const width of [1440, 390])
 
 test("gemini decisions send audio and PDF blocks", async ({ page }) => {
   const { calls } = await open(page);
-  await page
-    .getByLabel("Decision alias", { exact: true })
-    .selectOption("decide");
+  await choosePlaygroundDecision(page, "gemini_decisions");
   await page
     .getByLabel("Shared input", { exact: true })
     .fill("Call and contract");
   await page.getByLabel("Question 1 instructions").fill("Does it match?");
-  await page.getByLabel(/Attach files/).setInputFiles([
+  await playgroundAttachment(page, /Attach files/).setInputFiles([
     {
       name: "call.wav",
       mimeType: "audio/wav",
@@ -156,9 +158,9 @@ for (const width of [1440, 390])
     await page.getByLabel("Question 1 type").selectOption("box");
     await expect(page.getByLabel("Question 1 options")).toHaveCount(0);
     await page.getByLabel("Question 1 instructions").fill("Locate the crack");
-    await page
-      .getByLabel(/Attach files/)
-      .setInputFiles([{ name: "mug.png", mimeType: "image/png", buffer: png }]);
+    await playgroundAttachment(page, /Attach files/).setInputFiles([
+      { name: "mug.png", mimeType: "image/png", buffer: png },
+    ]);
     await page.getByRole("button", { name: "Decide", exact: true }).click();
     const answer = page.getByRole("listitem", { name: "Answer where" });
     await expect(answer).toContainText(
@@ -187,8 +189,10 @@ test("without the flag: one image, no box, and OpenAI Decisions text only", asyn
     "Choice",
     "Score",
   ]);
-  await expect(page.getByLabel(/Attach image/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Attach image", exact: true }),
+  ).toBeVisible();
   await expect(page.getByLabel(/Attach files/)).toHaveCount(0);
-  await page.getByLabel("Decision alias", { exact: true }).selectOption("luna");
+  await choosePlaygroundDecision(page, "decisions");
   await expect(page.getByLabel(/Attach/)).toHaveCount(0);
 });

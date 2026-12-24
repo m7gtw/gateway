@@ -10,6 +10,7 @@ import (
 
 func TestHTTPServerYAMLParametersAreAccepted(t *testing.T) {
 	t.Setenv("HTTP_SERVER_TEST_KEY", "synthetic-key")
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
 	raw := `version: 1
 listen: ":8080"
 server: {read_timeout: 30s, read_header_timeout: 5s, idle_timeout: 60s}
@@ -142,6 +143,7 @@ func TestHTTPRegistryMatchesAppliedDefaults(t *testing.T) {
 // omission is the compiled default. Out-of-range values fail at load.
 func TestHTTPServerListenBacklogYAML(t *testing.T) {
 	t.Setenv("HTTP_SERVER_TEST_KEY", "synthetic-key")
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
 	load := func(server string) (*Config, error) {
 		raw := `version: 1
 listen: ":8080"

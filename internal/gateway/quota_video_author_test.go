@@ -242,7 +242,7 @@ func TestQuotaVideoAuthorUnknownCancellationAndLeasePostgres(t *testing.T) {
 		t.Fatal(cancelled.Code, cancelled.Body.String())
 	}
 	ledger, e := db.QuotaLedger(context.Background(), 10, 0)
-	if e != nil || ledger[0].State != "unknown" || ledger[0].ActualUSD != nil {
+	if e != nil || len(ledger) != 1 || ledger[0].State != "unknown" || ledger[0].ActualUSD != nil {
 		t.Fatal("cancel refunded unknown charges", ledger, e)
 	}
 	if creates.Load() != 1 {

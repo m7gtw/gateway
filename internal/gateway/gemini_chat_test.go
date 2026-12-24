@@ -60,6 +60,7 @@ func geminiChatServer(t *testing.T, base string) *Server {
 	c := s.config.Load()
 	c.Providers[0].Protocol = "gemini"
 	c.Models[0].Targets[0].Model = "gemini-3.5-flash-lite"
+	c.PriceBook[0].ModelID = c.Models[0].Targets[0].Model
 	return s
 }
 
@@ -92,7 +93,7 @@ func TestGeminiChatToolRoundTripKeepsThoughtSignature(t *testing.T) {
 		} `json:"choices"`
 	}
 	json.Unmarshal(got.Body.Bytes(), &first)
-	if got.Code != 200 || first.Choices[0].Finish != "tool_calls" {
+	if got.Code != 200 || len(first.Choices) != 1 || first.Choices[0].Finish != "tool_calls" || len(first.Choices[0].Message.ToolCalls) != 1 {
 		t.Fatalf("first turn %d %s", got.Code, got.Body.String())
 	}
 	call := first.Choices[0].Message.ToolCalls[0]
@@ -101,15 +102,15 @@ func TestGeminiChatToolRoundTripKeepsThoughtSignature(t *testing.T) {
 	}
 	// The request went to the native API under /v1beta, with system text
 	// as systemInstruction and the function declared by JSON schema.
-	if !strings.HasPrefix((*paths)[0], "/v1beta/models/gemini-3.5-flash-lite:generateContent") {
-		t.Fatalf("path %s", (*paths)[0])
+	if len(*paths) != 1 || len(*bodies) != 1 || !strings.HasPrefix((*paths)[0], "/v1beta/models/gemini-3.5-flash-lite:generateContent") {
+		t.Fatalf("calls at %v: %v", *paths, *bodies)
 	}
 	if req, _ := json.Marshal((*bodies)[0]); !strings.Contains(string(req), `"systemInstruction":{"parts":[{"text":"Be brief."}]}`) || !strings.Contains(string(req), `"parametersJsonSchema"`) {
 		t.Fatalf("request %s", req)
 	}
 	callJSON, _ := json.Marshal(map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{"id": call.ID, "type": "function", "function": map[string]string{"name": "weather", "arguments": call.Function.Arguments}}}})
 	second := chatJSON(s, `{"model":"public","tools":`+tools+`,"messages":[{"role":"user","content":"Weather in Recife?"},`+string(callJSON)+`,{"role":"tool","tool_call_id":"`+call.ID+`","content":"{\"temp\":\"29C\"}"}]}`)
-	if second.Code != 200 || !strings.Contains(second.Body.String(), "Sunny, 29C.") {
+	if second.Code != 200 || len(*bodies) != 2 || !strings.Contains(second.Body.String(), "Sunny, 29C.") {
 		t.Fatalf("second turn %d %s", second.Code, second.Body.String())
 	}
 	// Gemini 3 rejects a replayed call without its signature: it must come

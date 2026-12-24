@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 export function managedKeyCacheExampleFor(
@@ -9,7 +10,7 @@ BASE_URL=${quote(origin)}
 : "\${GATEWAY_ADMIN_TOKEN:?Set an authorized console token}"
 COOKIE_FILE=$(mktemp)
 trap 'rm -f "$COOKIE_FILE"' EXIT
-CSRF_TOKEN=$(printf '%s' "$GATEWAY_ADMIN_TOKEN" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)`;
+${consoleLogin()}`;
   const path = "/api/v1/admin/security/managed-key-cache";
   if (endpoint.method === "GET")
     return `${setup}\n# Safe policy and this-replica counters; eligibility is not database health.\ncurl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL${path}"`;
@@ -24,7 +25,7 @@ jq -e 'type=="object" and (keys|sort)==(["ttl","stale_on_database_error","max_en
 jq -n --slurpfile policy "$MANAGED_KEY_CACHE_POLICY_FILE" --argjson version "$POLICY_VERSION" --arg base "$BASE_FINGERPRINT" '{version:$version,expected_base_fingerprint:$base,managed_key_cache:$policy[0]}'`
       : `\n# Reversion restores the reviewed YAML/default policy and flushes cached snapshots.
 jq -n --argjson version "$POLICY_VERSION" --arg base "$BASE_FINGERPRINT" '{version:$version,expected_base_fingerprint:$base}'`;
-  return `${setup}${current}${payload} | curl --fail-with-body -sS -X ${endpoint.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL${path}"
+  return `${setup}${current}${payload} | curl --fail-with-body -sS -X ${endpoint.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${path}"
 # Reload after the 204 response; never infer a saved policy from a stale draft.
 curl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL${path}"`;
 }

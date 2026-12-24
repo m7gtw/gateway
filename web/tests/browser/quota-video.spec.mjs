@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 import { quotaCatalog, quotaLedger, quotaStatus } from "./quota-fixture.mjs";
 const job = () => ({
   id: "a".repeat(32),
@@ -110,8 +110,10 @@ async function setup(page, { enabled = true, delayed = false } = {}) {
       () =>
         document.querySelector(".sidebar").getBoundingClientRect().right <= 0,
     );
-  if (enabled)
+  if (enabled) {
     await page.getByRole("tab", { name: "Video jobs", exact: true }).click();
+    await openFold(page, "Submit a paid generation");
+  }
   return { requests, release: () => complete?.() };
 }
 test("video creation is explicit, bearer-only and idempotent; leaving discards credentials", async ({

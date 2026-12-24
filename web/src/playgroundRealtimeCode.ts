@@ -6,13 +6,14 @@ import {
   sessionUpdate,
 } from "./playgroundRealtimeSocket.ts";
 
-// Get code for the Realtime tab: the token is minted with the
+// Get code for the Realtime endpoint: the token is minted with the
 // key server side; only the token reaches the WebSocket.
 export function realtimeSnippet(
   language: "curl" | "python" | "typescript",
   origin: string,
   model: string,
   voice: string,
+  instructions = "",
 ) {
   const secret = JSON.stringify({
     expires_after: {
@@ -22,7 +23,7 @@ export function realtimeSnippet(
     session: { type: "realtime", model },
   });
   const update = JSON.stringify(
-    sessionUpdate({ instructions: "", voice: voice as AudioVoice | "" }),
+    sessionUpdate({ instructions, voice: voice as AudioVoice | "" }),
   );
   const ws = realtimeURL(origin, model);
   if (language === "curl")
@@ -60,7 +61,11 @@ export function realtimeSnippet(
     "})).json();",
     "// In the browser: only the token, in the subprotocol.",
     `const ws = new WebSocket(${JSON.stringify(ws)}, ["realtime", \`openai-insecure-api-key.\${token}\`]);`,
-    `ws.onopen = () => ws.send(JSON.stringify(${update}));`,
+    "ws.onopen = () => {",
+    `  ws.send(JSON.stringify(${update}));`,
+    '  ws.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Hello" }] } }));',
+    '  ws.send(JSON.stringify({ type: "response.create" }));',
+    "};",
     "ws.onmessage = (e) => console.log(JSON.parse(e.data).type);",
   ].join("\n");
 }

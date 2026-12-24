@@ -12,6 +12,7 @@ features: {}
   - id: local
     kind: virtual
     principal: application
+    team: platform
     sha256_env: REQUEST_EVENTS_KEY_HASH
     allowed_models: [model]
 providers:

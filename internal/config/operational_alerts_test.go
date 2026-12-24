@@ -36,7 +36,7 @@ func TestOperationalAlertsDefaultsAndBounds(t *testing.T) {
 			t.Fatal("operational event is not deliverable", e)
 		}
 	}
-	if !KnownFeature("operational_alerts") || editionDefault("operational_alerts") {
-		t.Fatal("operational_alerts must be a known flag, off by default")
+	if !KnownFeature("operational_alerts") || !editionDefault("operational_alerts") {
+		t.Fatal("operational_alerts must be a known flag, on by default")
 	}
 }

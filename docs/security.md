@@ -10,7 +10,7 @@ What the gateway does to protect keys, data and access, layer by layer, and what
 
 When in doubt, the gateway denies. A flag turns on a feature, but it **never grants permission**. An unknown route or role is denied, even for an admin. If the database needed to decide is down, the response is `503`, not granted access.
 
-**An administrator does not execute code on the server.** The console and the API configure providers, MCP, guardrails and alerts, but none of that starts a program or loads a plugin. The gateway only starts the `aws` and `az` CLIs, with a fixed subcommand, to read cloud credentials in development. A test in the release gate fails any new path.
+**An administrator does not execute code on the server.** The console and the API configure providers, MCP, guardrails and alerts, but none of that starts a program or loads a plugin. The gateway only starts the `aws` and `az` CLIs, with a fixed subcommand, to read cloud credentials in development. A repository check guards the process execution boundary.
 
 ## API keys
 
@@ -337,7 +337,7 @@ Full inventory: [data handled](data-inventory.md).
 | --- | --- |
 | What it does | Lets the console search committed administrative audit events: **Logs → Admin audit** and `GET /api/v1/admin/audit` |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Global admins and viewers browse the audit with filters; identity details also show their recent audit to an unscoped session with `audit:read` |
 | When off | `GET /api/v1/admin/audit` answers `404 feature_disabled` ("Audit explorer is disabled"); events are still recorded with each change |
 | Requires | `ui` (otherwise `audit_explorer requires ui`) and PostgreSQL (otherwise startup fails with `PostgreSQL is required: ...`); without the store the route answers `503 storage_unavailable`. `audit_export` requires this flag |
@@ -354,7 +354,7 @@ features:
 | --- | --- |
 | What it does | Downloads the filtered administrative audit as CSV: `GET /api/v1/admin/audit/export` |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The CSV holds up to 10,000 events and is protected against formulas |
 | When off | `GET /api/v1/admin/audit/export` answers `404 feature_disabled` ("Audit export is disabled"); browsing stays with `audit_explorer` |
 | Requires | `audit_explorer` (otherwise `audit_export requires audit_explorer`) |

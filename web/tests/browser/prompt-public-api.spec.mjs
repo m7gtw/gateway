@@ -1,5 +1,6 @@
+import { newKeyDialog, openKeyAccess } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 async function prepare(page, enabled) {
   const config = structuredClone(fixtures.config);
@@ -30,7 +31,8 @@ async function prepare(page, enabled) {
     .getByRole("button", { name: "Virtual keys", exact: true })
     .click();
   await page.getByRole("button", { name: "Create key", exact: true }).click();
-  await page.getByLabel("Route access preset").selectOption("custom");
+  await openFold(page.locator(".identity-form"), "Access");
+  await (await openKeyAccess(newKeyDialog(page))).selectOption("custom");
 }
 
 for (const width of [1440, 390]) {
@@ -61,7 +63,9 @@ for (const width of [1440, 390]) {
 test("disabled prompt API offers no credential scope", async ({ page }) => {
   await prepare(page, false);
   await expect(
-    page.locator(".identity-checks").getByText("route:models", { exact: true }),
+    newKeyDialog(page).getByRole("checkbox", {
+      name: /^List accessible models/,
+    }),
   ).toBeVisible();
   await expect(page.getByText("prompts:read", { exact: true })).toHaveCount(0);
   await expect(page.getByText("prompts:render", { exact: true })).toHaveCount(

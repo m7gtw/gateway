@@ -1,8 +1,10 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,18 +20,86 @@ import (
 // test walks the same path as real traffic and lands in the ledger.
 
 type modelTestResult struct {
-	Model       string `json:"model"`
-	Capability  string `json:"capability"`
-	OK          bool   `json:"ok"`
-	Status      int    `json:"status"`
-	LatencyMS   int64  `json:"latency_ms"`
-	Provider    string `json:"provider,omitempty"`
-	Upstream    string `json:"upstream_model,omitempty"`
-	InputTokens int64  `json:"input_tokens,omitempty"`
-	Output      int64  `json:"output_tokens,omitempty"`
-	ErrorCode   string `json:"error_code,omitempty"`
-	Error       string `json:"error,omitempty"`
-	RequestID   string `json:"request_id"`
+	Model             string             `json:"model"`
+	Capability        string             `json:"capability"`
+	OK                bool               `json:"ok"`
+	Status            int                `json:"status"`
+	LatencyMS         int64              `json:"latency_ms"`
+	Provider          string             `json:"provider,omitempty"`
+	Upstream          string             `json:"upstream_model,omitempty"`
+	InputTokens       int64              `json:"input_tokens,omitempty"`
+	Output            int64              `json:"output_tokens,omitempty"`
+	ErrorCode         string             `json:"error_code,omitempty"`
+	Error             string             `json:"error,omitempty"`
+	RequestID         string             `json:"request_id"`
+	TargetIndex       *int               `json:"target_index,omitempty"`
+	Attempts          []modelTestAttempt `json:"attempts,omitempty"`
+	AttemptsTruncated bool               `json:"attempts_truncated,omitempty"`
+}
+
+const maxModelTestAttempts = 64
+
+type modelTestAttempt struct {
+	Number   int    `json:"number"`
+	Provider string `json:"provider"`
+	Upstream string `json:"upstream_model"`
+	Status   int    `json:"status"`
+	Failed   bool   `json:"failed"`
+}
+
+type modelTestAttemptsKey struct{}
+
+type modelTestAttempts struct {
+	caller   *config.Key
+	request  string
+	attempts []modelTestAttempt
+	count    int
+}
+
+// Report the same provider attempt outcomes as the trace. Both identities
+// must match so a helper or shadow's attempts cannot enter the test result.
+func noteModelTestAttempt(ctx context.Context, request, provider, model string, status int, failed bool) {
+	test, _ := ctx.Value(modelTestAttemptsKey{}).(*modelTestAttempts)
+	if test == nil || request != test.request || ctx.Value(internalCallerKey{}) != test.caller {
+		return
+	}
+	test.count++
+	entry := modelTestAttempt{Number: test.count, Provider: provider, Upstream: model, Status: status, Failed: failed}
+	if len(test.attempts) == maxModelTestAttempts {
+		test.attempts[maxModelTestAttempts-1] = entry
+		return
+	}
+	test.attempts = append(test.attempts, entry)
+}
+
+type modelTestTargetKey struct{}
+
+type modelTestTarget struct {
+	caller   *config.Key
+	snapshot *config.Config
+	model    *config.Model
+	index    int
+	request  string
+}
+
+// Bind the selection to one in-process caller. Nested guardrails and other
+// helpers have their own caller and use their own unmodified routing.
+func modelTestTargetFor(r *http.Request) *modelTestTarget {
+	target, _ := r.Context().Value(modelTestTargetKey{}).(*modelTestTarget)
+	if target != nil && r.Context().Value(internalCallerKey{}) == target.caller && requestIDOf(r) == target.request {
+		return target
+	}
+	return nil
+}
+
+func (s *Server) resolveProbeModel(w http.ResponseWriter, r *http.Request, alias string) (*config.Model, bool) {
+	c := s.current(r)
+	model, _ := c.ResolveModel(alias)
+	if target := modelTestTargetFor(r); target != nil && (c != target.snapshot || model == nil || model.ID != target.model.ID) {
+		problem(w, 409, "model_test_target_changed", "The tested route changed. Refresh the catalog and try again.")
+		return nil, false
+	}
+	return model, true
 }
 
 func (s *Server) testModel(w http.ResponseWriter, r *http.Request) {
@@ -39,13 +109,30 @@ func (s *Server) testModel(w http.ResponseWriter, r *http.Request) {
 	c := s.current(r)
 	id := r.PathValue("id")
 	model, _ := c.ResolveModel(id)
-	if model == nil || model.ID != id {
+	if model == nil {
 		problem(w, 404, "model_not_found", "Unknown model")
 		return
 	}
 	if model.Disabled {
 		problem(w, 409, "model_disabled", "Enable the model before testing it")
 		return
+	}
+	var targetIndex *int
+	if query, err := url.ParseQuery(r.URL.RawQuery); err != nil {
+		problem(w, 400, "invalid_request", "Invalid query parameters")
+		return
+	} else if indexes, present := query["target_index"]; present {
+		n, err := strconv.ParseUint(indexes[0], 10, strconv.IntSize-1)
+		if len(indexes) != 1 || err != nil {
+			problem(w, 400, "invalid_target_index", "target_index must be a non-negative integer")
+			return
+		}
+		index := int(n)
+		if config.IsWildcardAlias(id) || model.AutoRoute != nil || index >= len(model.Targets) {
+			problem(w, 422, "invalid_target_index", "The alias has no concrete target at that index")
+			return
+		}
+		targetIndex = &index
 	}
 	capability := "chat"
 	switch {
@@ -94,8 +181,15 @@ func (s *Server) testModel(w http.ResponseWriter, r *http.Request) {
 	// A cached answer would prove nothing about the connection. The header,
 	// unlike the body field, never reaches a provider that would reject it.
 	// A helper call: an administrator's test, with no team.
-	rec := s.internalCall(asHelper(r.Context(), helperModelTest, requestIDOf(r)), "POST", path, body, caller, requestID, "X-Gateway-Cache", "bypass")
+	ctx := asHelper(r.Context(), helperModelTest, requestIDOf(r))
+	trace := &modelTestAttempts{caller: caller, request: requestID}
+	ctx = context.WithValue(ctx, modelTestAttemptsKey{}, trace)
+	if targetIndex != nil {
+		ctx = context.WithValue(ctx, modelTestTargetKey{}, &modelTestTarget{caller: caller, snapshot: c, model: model, index: *targetIndex, request: requestID})
+	}
+	rec := s.internalCall(ctx, "POST", path, body, caller, requestID, "X-Gateway-Cache", "bypass")
 	out := modelTestResult{Model: id, Capability: capability, Status: rec.Code, OK: rec.Code == 200, LatencyMS: time.Since(started).Milliseconds(), Provider: rec.Header().Get("X-Gateway-Provider"), RequestID: requestID}
+	out.Attempts, out.AttemptsTruncated = trace.attempts, trace.count > maxModelTestAttempts
 	var resp struct {
 		Model string `json:"model"`
 		Usage struct {
@@ -109,6 +203,35 @@ func (s *Server) testModel(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
 	out.Upstream, out.InputTokens, out.Output = resp.Model, resp.Usage.Prompt, resp.Usage.Completion
+	if targetIndex != nil {
+		target := model.Targets[*targetIndex]
+		out.TargetIndex, out.Provider, out.Upstream = targetIndex, target.Provider, target.Model
+		if !out.OK {
+			if provider := providerByID(c, target.Provider); provider != nil {
+				if !provider.UsesStaticSecret() && provider.AuthType() != "none" && rec.Header().Get("X-Gateway-Provider") != "" {
+					// A cloud identity can mint a credential that is not in config.
+					resp.Error.Code = ""
+					resp.Error.Message = "The provider rejected the probe."
+				}
+				// Static credentials need not look like a published API key.
+				// Remove the exact configured values before returning an error.
+				hide := func(secret, env string) {
+					if secret == "" && env != "" {
+						secret = config.Secret(env)
+					}
+					if secret != "" {
+						resp.Error.Message = strings.ReplaceAll(resp.Error.Message, secret, "[redacted]")
+						resp.Error.Code = strings.ReplaceAll(resp.Error.Code, secret, "[redacted]")
+					}
+				}
+				hide(provider.APIKey, provider.APIKeyEnv)
+				for _, credential := range provider.Credentials {
+					hide(credential.APIKey, credential.APIKeyEnv)
+				}
+			}
+			resp.Error.Code = redactCredentials(resp.Error.Code)
+		}
+	}
 	if !out.OK {
 		out.ErrorCode, out.Error = resp.Error.Code, redactCredentials(resp.Error.Message)
 		if out.ErrorCode == "" {
@@ -119,6 +242,7 @@ func (s *Server) testModel(w http.ResponseWriter, r *http.Request) {
 			out.Error = string([]rune(out.Error)[:300]) + "…"
 		}
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	corekit.WriteJSON(w, 200, out)
 }
 

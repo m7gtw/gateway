@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, revealHelp } from "./fixtures.mjs";
 const actions = ["prompts:write", "prompts:publish", "prompts:delete"];
 const entry = {
   id: "support-text",
@@ -123,6 +124,7 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const requests = await setup(page);
+    await page.getByText("Prompt delegations", { exact: true }).click();
     const panel = page.getByRole("region", {
       name: "Prompt authoring delegations",
     });
@@ -167,7 +169,9 @@ test("scoped resource actions permit owned draft edit without publication or ren
   page,
 }) => {
   const requests = await setup(page, { scoped: true });
-  await page.getByRole("button", { name: /Owned support template/ }).click();
+  await page
+    .getByRole("button", { name: "Owned support template", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Edit owned draft", exact: true }),
   ).toBeVisible();
@@ -186,7 +190,7 @@ test("scoped resource actions permit owned draft edit without publication or ren
   await page
     .getByRole("button", { name: "Edit owned draft", exact: true })
     .click();
-  const editor = page.getByRole("form", { name: "Prompt editor" });
+  const editor = formDialog(page, /^(New prompt|Edit prompt draft)$/);
   await expect(
     editor.getByRole("textbox", { name: "Owner team ID", exact: true }),
   ).toBeDisabled();
@@ -213,7 +217,9 @@ test("known scoped denial discards draft and remains readonly after page remount
   page,
 }) => {
   const requests = await setup(page, { scoped: true, denied: true });
-  await page.getByRole("button", { name: /Owned support template/ }).click();
+  await page
+    .getByRole("button", { name: "Owned support template", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Edit owned draft", exact: true })
     .click();
@@ -224,9 +230,9 @@ test("known scoped denial discards draft and remains readonly after page remount
       { exact: false },
     ),
   ).toBeVisible();
-  await expect(page.getByRole("form", { name: "Prompt editor" })).toHaveCount(
-    0,
-  );
+  await expect(
+    formDialog(page, /^(New prompt|Edit prompt draft)$/),
+  ).toHaveCount(0);
   await page.evaluate(() => {
     location.hash = "#/access";
   });
@@ -236,7 +242,9 @@ test("known scoped denial discards draft and remains readonly after page remount
   await page.evaluate(() => {
     location.hash = "#/prompts";
   });
-  await page.getByRole("button", { name: /Owned support template/ }).click();
+  await page
+    .getByRole("button", { name: "Owned support template", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Edit owned draft", exact: true }),
   ).toHaveCount(0);
@@ -247,9 +255,7 @@ test("action-only profile explains content prerequisite without fetching invento
 }) => {
   const requests = await setup(page, { scoped: true, read: false });
   await expect(
-    page.getByText("requires prompts:read and the applicable content access", {
-      exact: false,
-    }),
+    await revealHelp(page, /requires prompts:read and content access/),
   ).toBeVisible();
   expect(
     requests.some(
@@ -268,7 +274,7 @@ test("unbound builtin creator uses admitted team grant without a synthetic globa
   await page
     .getByRole("button", { name: "Create owned prompt draft", exact: true })
     .click();
-  const editor = page.getByRole("form", { name: "Prompt editor" });
+  const editor = formDialog(page, /^(New prompt|Edit prompt draft)$/);
   await editor
     .getByRole("textbox", { name: "Prompt ID", exact: true })
     .fill("new-owned");

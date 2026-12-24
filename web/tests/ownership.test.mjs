@@ -41,9 +41,10 @@ test("owner log filter is exact, typed and omitted when empty", () => {
 });
 
 test("owner column is opt-in and malformed owner fields reject the page", () => {
+  // Identity columns keep the fixed order: the chain before the request ID.
   assert.deepEqual(selectedLogColumns(["owner"], false), [
-    "request_id",
     "owner",
+    "request_id",
   ]);
   const row = {
     at: now.toISOString(),

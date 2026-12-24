@@ -25,7 +25,7 @@ The three are operator flags and can be switched in the console. They need Postg
 | --- | --- |
 | What it does | Disable and enable as the reversible action for managed keys, teams and console users: a disabled key, or every key of a disabled team, stops authenticating at once and works again with the same secret when enabled; delete stays the separate tombstone action |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The [disable and enable routes](#disable-and-enable) and the console's **Disable** / **Enable** actions work |
 | When off | The disable and enable routes answer `404 feature_disabled`; a key or team that is already disabled stays refused at authentication until it is enabled again |
 | Requires | `identity_management` (startup stops with `reversible_disable requires identity_management`) and PostgreSQL |
@@ -43,7 +43,7 @@ features:
 | --- | --- |
 | What it does | Browses the read-only tombstones of deleted keys, teams and workloads, with who deleted them |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings → Recycle bin** and `GET /api/v1/admin/recycle-bin` list the tombstones |
 | When off | `GET /api/v1/admin/recycle-bin` and restore answer `404 feature_disabled`; tombstones stay stored for audit |
 | Requires | `identity_management` and `ui` (startup stops with `recycle_bin requires identity_management and ui`) and PostgreSQL |
@@ -60,7 +60,7 @@ features:
 | --- | --- |
 | What it does | Restores a deleted key or team, or a disabled user, from the recycle bin within `trash.retention_days`, for global admins and organization admins inside their organization; audited, and a restored key always gets a new secret |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The recycle bin answers `"restore": true` and offers [Restore](#restore) |
 | When off | The list answers `"restore": false` with no `restorable_until`, and `POST /api/v1/admin/recycle-bin/{kind}/{id}/restore` answers `404 feature_disabled` |
 | Requires | `recycle_bin` and `reversible_disable` (startup stops with `trash_restore requires recycle_bin and reversible_disable`) |

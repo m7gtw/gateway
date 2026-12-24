@@ -361,8 +361,9 @@ func translationServer(t *testing.T, u *dialectUpstream, ingress, upstream strin
 	}
 	// The fixtures' admission bound: quotaServer runs this gateway on
 	// PostgreSQL.
-	c := &config.Config{Version: 1, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: gatewaytest.AdmissionTimeout, AdminTimeout: gatewaytest.AdmissionTimeout, BackgroundTimeout: gatewaytest.AdmissionTimeout}}, Features: map[string]bool{}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hash, AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
-		Providers: []config.Provider{p}, Models: []config.Model{{ID: "m", Capabilities: []string{ingress}, Targets: []config.Target{target}}}}
+	c := &config.Config{Version: 1, Storage: config.Storage{Database: config.DatabaseConfig{AdmissionTimeout: gatewaytest.AdmissionTimeout, AdminTimeout: gatewaytest.AdmissionTimeout, BackgroundTimeout: gatewaytest.AdmissionTimeout}}, Features: map[string]bool{"manual_price_catalog": true}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "test", Principal: "app", Kind: "service_account", SHA256: hash, AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
+		Providers: []config.Provider{p}, Models: []config.Model{{ID: "m", Capabilities: []string{ingress}, Targets: []config.Target{target}}},
+		PriceBook: []config.ManualPrice{gatewaytest.ManualTextPrice(p.ID, target.Model)}}
 	for _, capability := range ingressDialects {
 		c.Features[config.InferenceCapabilityFlags[capability]] = true
 	}

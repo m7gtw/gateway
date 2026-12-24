@@ -1,6 +1,12 @@
+import { Help } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { api, type Config } from "./api";
+import { playgroundLimits, playgroundTraceparent } from "./playgroundProtocol";
+import { inferenceTarget } from "./playgroundAuth";
+import { responseJourney } from "./playgroundClient";
+import { readBounded } from "./playgroundBearer";
+import { testCallMarker } from "./testCallHint";
 import type { Guardrail } from "./guardrails";
 import {
   frameworks,
@@ -47,9 +53,11 @@ function matches(row: Row) {
 export function PlaygroundCompliance({
   config,
   csrf,
+  agent,
 }: {
   config: Config;
   csrf: string;
+  agent?: { alias: string; credential: string };
 }) {
   const [guardrails, setGuardrails] = useState<Guardrail[]>([]);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -66,10 +74,19 @@ export function PlaygroundCompliance({
   const [newPrompt, setNewPrompt] = useState("");
   const [newExpected, setNewExpected] = useState<Expected>("fail");
   const stop = useRef(false);
+  const active = useRef(new Set<AbortController>());
+  useEffect(
+    () => () => {
+      stop.current = true;
+      for (const controller of active.current) controller.abort();
+    },
+    [],
+  );
   const [datasets, setDatasets] = useState<CompliancePrompt[]>([]);
   const all = useMemo(() => [...datasets, ...custom], [datasets, custom]);
   const groups = frameworks(all);
   useEffect(() => {
+    if (agent) return;
     api<{ data: Guardrail[] }>("/guardrails")
       .then((d) => {
         const active = d.data.filter((g) => !g.disabled);
@@ -77,7 +94,7 @@ export function PlaygroundCompliance({
         setChosen(active.map((g) => g.id).slice(0, 10));
       })
       .catch((e: Error) => setLoadError(e.message));
-  }, [config.version]);
+  }, [config.version, agent?.alias]);
   useEffect(() => {
     api<{ data: CompliancePrompt[] }>("/guardrails/datasets")
       .then((d) => {
@@ -90,6 +107,74 @@ export function PlaygroundCompliance({
       .catch((e: Error) => setLoadError(e.message));
   }, []);
   async function check(text: string) {
+    if (agent) {
+      const requestID = `playground-${crypto.randomUUID()}`;
+      const target = inferenceTarget("/v1/chat/completions", agent.credential);
+      const controller = new AbortController();
+      active.current.add(controller);
+      const timeout = window.setTimeout(
+        () => controller.abort(),
+        playgroundLimits.timeoutMS,
+      );
+      try {
+        const mark = testCallMarker();
+        mark(requestID);
+        const response = await fetch(target.url, {
+          method: "POST",
+          credentials: target.credentials,
+          cache: "no-store",
+          redirect: "error",
+          signal: controller.signal,
+          headers: {
+            ...target.headers,
+            "Content-Type": "application/json",
+            "X-Request-Id": requestID,
+            traceparent: playgroundTraceparent(),
+          },
+          body: JSON.stringify({
+            model: agent.alias,
+            messages: [{ role: "user", content: text }],
+            stream: false,
+          }),
+        });
+        const journey = responseJourney(response, requestID);
+        mark(journey.requestID, requestID);
+        let verdict: Verdict["verdict"] = "allowed";
+        if (response.ok) {
+          if (
+            response.headers.get("X-Gateway-Guardrails") ||
+            response.headers.get("X-Gateway-Guardrails-Output")
+          )
+            verdict = "masked";
+          await response.body?.cancel();
+        } else {
+          const raw = await readBounded(response, 8192);
+          let code: unknown;
+          try {
+            code = JSON.parse(new TextDecoder().decode(raw))?.error?.code;
+          } catch {
+            /* The status still identifies the failure. */
+          }
+          if (
+            code === "guardrail_blocked" ||
+            code === "guardrail_blocked_output"
+          )
+            verdict = "blocked";
+          else
+            throw new Error(
+              `Agent request failed (HTTP ${response.status}, request ${journey.requestID}).`,
+            );
+        }
+        return {
+          verdict,
+          results: [],
+          request_id: journey.requestID,
+        } satisfies Verdict;
+      } finally {
+        window.clearTimeout(timeout);
+        active.current.delete(controller);
+      }
+    }
     return api<Verdict>(
       "/guardrails/test",
       {
@@ -197,52 +282,65 @@ export function PlaygroundCompliance({
         className="panel playground-controls"
         aria-label="Compliance configuration"
       >
-        <div className="playground-section-title">
-          <ShieldCheck size={17} />
-          <h2>Guardrails to test</h2>
-        </div>
-        {loadError && (
-          <p className="identity-message error" role="alert">
-            {loadError}
+        {agent ? (
+          <p>
+            These tests send prompts to <strong>{agent.alias}</strong> with its
+            configured guardrails and normal costs.
           </p>
+        ) : (
+          <>
+            <div className="playground-section-title">
+              <ShieldCheck size={17} />
+              <h2 aria-label="Guardrails to test">
+                Guardrails to test
+                <Help>
+                  They run in this order, as on a request; a mask feeds the next
+                  one. Provider guardrails are billed as usual. Prompts are not
+                  stored.
+                </Help>
+              </h2>
+            </div>
+            {loadError && (
+              <p className="identity-message error" role="alert">
+                {loadError}
+              </p>
+            )}
+            {!guardrails.length && !loadError && (
+              <p className="muted">
+                No active guardrail. Create one in Guardrails first.
+              </p>
+            )}
+            <fieldset className="compliance-checks" aria-label="Guardrails">
+              {guardrails.map((g) => (
+                <label key={g.id}>
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(g.id)}
+                    disabled={
+                      running || (!chosen.includes(g.id) && chosen.length >= 10)
+                    }
+                    onChange={(e) =>
+                      setChosen((c) =>
+                        e.target.checked
+                          ? [...c, g.id]
+                          : c.filter((x) => x !== g.id),
+                      )
+                    }
+                  />
+                  <span>
+                    {g.name || g.id}
+                    <small>
+                      {g.provider
+                        ? g.provider.type.replace(/_/g, " ")
+                        : `patterns · ${g.mode}`}
+                    </small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          </>
         )}
-        {!guardrails.length && !loadError && (
-          <p className="muted">
-            No active guardrail. Create one in Guardrails first.
-          </p>
-        )}
-        <fieldset className="compliance-checks" aria-label="Guardrails">
-          {guardrails.map((g) => (
-            <label key={g.id}>
-              <input
-                type="checkbox"
-                checked={chosen.includes(g.id)}
-                disabled={
-                  running || (!chosen.includes(g.id) && chosen.length >= 10)
-                }
-                onChange={(e) =>
-                  setChosen((c) =>
-                    e.target.checked
-                      ? [...c, g.id]
-                      : c.filter((x) => x !== g.id),
-                  )
-                }
-              />
-              <span>
-                {g.name || g.id}
-                <small>
-                  {g.provider
-                    ? g.provider.type.replace(/_/g, " ")
-                    : `patterns · ${g.mode}`}
-                </small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <p className="muted">
-          They run in this order, as on a request; a mask feeds the next one.
-          Provider guardrails are billed as usual. Prompts are not stored.
-        </p>
+
         <div className="playground-section-title">
           <h2>Datasets</h2>
         </div>
@@ -367,7 +465,7 @@ export function PlaygroundCompliance({
           <div className="playground-media-actions">
             <button
               className="identity-button"
-              disabled={!quick.trim() || !chosen.length}
+              disabled={!quick.trim() || (!agent && !chosen.length)}
               onClick={() => void runQuick()}
             >
               Test
@@ -384,7 +482,7 @@ export function PlaygroundCompliance({
           <h2>Dataset run</h2>
           <button
             className="identity-button primary"
-            disabled={running || !chosen.length || !picked.length}
+            disabled={running || (!agent && !chosen.length) || !picked.length}
             onClick={() => void runBatch()}
           >
             {running ? `Running ${done.length}/${rows.length}…` : "Run tests"}
@@ -392,7 +490,10 @@ export function PlaygroundCompliance({
           {running && (
             <button
               className="identity-button"
-              onClick={() => (stop.current = true)}
+              onClick={() => {
+                stop.current = true;
+                for (const controller of active.current) controller.abort();
+              }}
             >
               Stop
             </button>

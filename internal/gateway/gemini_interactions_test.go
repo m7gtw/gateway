@@ -90,6 +90,7 @@ func newInteractionLab(t *testing.T) *interactionLab {
 	lab.c.Providers = append(lab.c.Providers, config.Provider{ID: "g", Protocol: "gemini", BaseURL: upstream.URL + "/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	lab.c.Models[0].Targets = []config.Target{{Provider: "g", Model: "gemini-3.5-flash-lite"}}
 	lab.c.Models[0].Capabilities = []string{"interactions"}
+	addTestTextPrices(lab.c, "g", "gemini-3.5-flash-lite")
 	lab.c.Features["gemini_interactions"] = true
 	if err := lab.c.Validate(); err != nil {
 		t.Fatal(err)
@@ -150,7 +151,11 @@ func TestInteractionsPassthroughAndSignedIDs(t *testing.T) {
 			t.Fatalf("%s: upstream %s model %v", path, call.uri, call.body["model"])
 		}
 		// The slice reaches the provider untouched.
-		wantJSON(t, path, call.body["input"].([]any)[1], `{"type":"document","uri":"`+fileAPIRef+`","mime_type":"application/pdf","resolution":"low","processing":{"type":"static","page_options":{"start_page":3,"end_page":4}}}`)
+		input, ok := call.body["input"].([]any)
+		if !ok || len(input) != 2 {
+			t.Fatalf("%s: expected two input members, got %v", path, call.body["input"])
+		}
+		wantJSON(t, path, input[1], `{"type":"document","uri":"`+fileAPIRef+`","mime_type":"application/pdf","resolution":"low","processing":{"type":"static","page_options":{"start_page":3,"end_page":4}}}`)
 		var answer map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &answer)
 		id, _ := answer["id"].(string)
@@ -359,16 +364,31 @@ func TestInteractionsFileDefaultsAndValuation(t *testing.T) {
 	if w.Code != 200 || w.Header().Get(fileDefaultsHeader) != "applied" {
 		t.Fatalf("defaults: %d %s %q", w.Code, w.Body.String(), w.Header().Get(fileDefaultsHeader))
 	}
-	input := lab.last(t).body["input"].([]any)
+	input, ok := lab.last(t).body["input"].([]any)
+	if !ok || len(input) != 6 {
+		t.Fatalf("expected six input members, got %v", input)
+	}
 	wantJSON(t, "pdf", input[1], `{"type":"document","data":"AAAA","mime_type":"application/pdf","resolution":"low","processing":{"type":"static","page_options":{"start_page":1,"end_page":10,"content_layers":["page_image"]}}}`)
 	wantJSON(t, "image", input[2], `{"type":"image","data":"AAAA","mime_type":"image/png","resolution":"high"}`)
 	wantJSON(t, "sheet", input[3], `{"type":"document","data":"AAAA","mime_type":"application/vnd.ms-excel","resolution":"low","processing":{"type":"static","spreadsheet_options":{"sheet_index":2}}}`)
 	wantJSON(t, "audio", input[4], `{"type":"audio","data":"AAAA","mime_type":"audio/wav"}`)
-	wantJSON(t, "tool result", input[5].(map[string]any)["result"].([]any)[0], `{"type":"document","data":"AAAA","mime_type":"application/pdf","resolution":"low","processing":{"type":"static","page_options":{"start_page":7}}}`)
+	toolResult, _ := input[5].(map[string]any)
+	documents, _ := toolResult["result"].([]any)
+	if len(documents) != 1 {
+		t.Fatalf("expected one tool result document, got %v", toolResult)
+	}
+	wantJSON(t, "tool result", documents[0], `{"type":"document","data":"AAAA","mime_type":"application/pdf","resolution":"low","processing":{"type":"static","page_options":{"start_page":7}}}`)
 
 	wantJSON(t, "text document", func() any {
-		lab.do("POST", "/v1beta/interactions", testToken, `{"model":"public","store":false,"input":[{"type":"document","data":"AAAA","mime_type":"text/plain"}]}`)
-		return lab.last(t).body["input"].([]any)[0]
+		got := lab.do("POST", "/v1beta/interactions", testToken, `{"model":"public","store":false,"input":[{"type":"document","data":"AAAA","mime_type":"text/plain"}]}`)
+		if got.Code != 200 {
+			t.Fatalf("text document: %d %s", got.Code, got.Body)
+		}
+		items, _ := lab.last(t).body["input"].([]any)
+		if len(items) != 1 {
+			t.Fatalf("expected one text document, got %v", items)
+		}
+		return items[0]
 	}(), `{"type":"document","data":"AAAA","mime_type":"text/plain"}`)
 	before := lab.count()
 	if w := lab.do("POST", "/v1beta/interactions", testToken, `{"model":"public","store":false,"input":[{"type":"document","uri":"gs://b/o"}]}`); w.Code != 422 || !strings.Contains(w.Body.String(), "file_type_required") || lab.count() != before {
@@ -458,6 +478,7 @@ func TestInteractionsRegressions(t *testing.T) {
 	lab.c.Providers = append(lab.c.Providers, config.Provider{ID: "g", Protocol: "gemini", BaseURL: upstream.URL + "/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	lab.c.Models[0].Targets = []config.Target{{Provider: "g", Model: "gemini-3.5-flash-lite"}}
 	lab.c.Models[0].Capabilities = []string{"interactions"}
+	addTestTextPrices(lab.c, "g", "gemini-3.5-flash-lite")
 	lab.c.Features["gemini_interactions"] = true
 	w := lab.do("POST", "/v1beta/interactions", testToken, `{"model":"public","input":"x"}`)
 	if w.Code != 502 || strings.Contains(w.Body.String(), interactionUpstream) || !strings.Contains(w.Body.String(), "invalid_provider_response") {
@@ -532,6 +553,7 @@ func TestInteractionsAgentsBehindTheirFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	lab.c.Models[0].Targets[0].Model = "deep-research-pro"
+	addTestTextPrices(lab.c, "g", "deep-research-pro")
 	w := lab.do("POST", "/v1beta/interactions", testToken, `{"agent":"public","input":"Research file slicing.","background":true}`)
 	if w.Code != 200 {
 		t.Fatalf("agent: %d %s", w.Code, w.Body.String())

@@ -96,6 +96,9 @@ test("verified signature is informational and the editor sends a pasted signatur
     .getByRole("button", { name: "Edit skill draft", exact: true })
     .click();
   await page
+    .getByText("Description, reader grants and signing", { exact: true })
+    .click();
+  await page
     .getByRole("textbox", { name: "Skill signature key ID", exact: true })
     .fill("publisher-1");
   await page

@@ -80,7 +80,7 @@ New operations capture the effective policy. The console shows effective values,
 | --- | --- |
 | What it does | Prospective managed key governance: enforces the [governance policy](#governance-policy) (`security.key_policy`) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Managed creation, immediate rotation and scheduled activation check the maximum expiring lifetime, the owner requirement and the required tags; a violation answers `422 key_policy_violation`, and an expiry over the maximum `400 invalid_expiry`. Existing traffic is not revoked |
 | When off | No requirement is checked; a policy can still be staged and saved |
 | Requires | `key_metadata_tags` when `required_tags` is not empty, and [`identity_ownership`](/docs/features/identity-ownership/#identity_ownership-flag) when `require_owner` is `true`; otherwise startup stops with `key policies requiring tags need key_metadata_tags` or `key policies requiring owners need identity_ownership` |
@@ -97,7 +97,7 @@ features:
 | --- | --- |
 | What it does | Static managed key metadata tags ([static key tags](#static-key-tags)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT /api/v1/admin/keys/{id}/tags` replaces a key's tags, with `keys:rotate` on the key's team and, with plans, the team's `key_metadata_tags` right |
 | When off | Existing tag metadata is preserved; a tag write answers `403 feature_disabled` |
 | Requires | Nothing else; a team plan must include the right when plans enforce tenant features |
@@ -114,7 +114,7 @@ features:
 | --- | --- |
 | What it does | Explicit credential expiry notifications ([expiry notifications](#expiry-notifications)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The lifecycle worker runs every `security.key_lifecycle.interval` and records a durable notice for each `warning_before` threshold of an explicitly expiring managed credential, delivered through [alert channels](/docs/features/alerting/) |
 | When off | No new notice is evaluated; no credential deadline or revocation changes |
 | Requires | PostgreSQL; delivery outside the console needs the alert channels' own flags and configuration |

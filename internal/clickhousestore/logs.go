@@ -49,14 +49,14 @@ func (s *Store) ListUsage(ctx context.Context, f store.LogFilter, scope store.Te
 		return page, err
 	}
 	args = append(args, f.Limit+1, f.Offset)
-	items, err := scanEvents(s, ctx, `SELECT `+eventColumns+` FROM `+s.qualified()+` WHERE `+where+` ORDER BY `+ordering+` LIMIT 1 BY id LIMIT ? OFFSET ?`, args...)
+	items, ids, err := scanEvents(s, ctx, `SELECT `+eventColumns+` FROM `+s.qualified()+` WHERE `+where+` ORDER BY `+ordering+` LIMIT 1 BY id LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return page, err
 	}
 	if len(items) > f.Limit {
 		page.HasMore, items = true, items[:f.Limit]
 	}
-	page.Items = items
+	page.Items, page.RowIDs = items, ids[:len(items)]
 	if page.HasMore && f.Offset+len(page.Items) <= 10000 {
 		page.NextOffset = f.Offset + len(page.Items)
 	} else {
@@ -110,6 +110,9 @@ func (s *Store) logWhere(ctx context.Context, f store.LogFilter, scope store.Tea
 	}
 	if f.StatusCode != 0 {
 		add("status = ?", int32(f.StatusCode)) // #nosec G115 -- filter validated as an HTTP status code
+	}
+	if f.ProjectID != "" {
+		add("project_id = ?", f.ProjectID)
 	}
 	if f.OwnerKind != "" {
 		add("owner_kind = ? AND owner_id = ?", f.OwnerKind, f.OwnerID)

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import { defaultUpdates, registryUpdatesURL } from "./registryHistory";
 import {
@@ -64,12 +65,14 @@ export function SourceProvenance({ snapshot }: { snapshot: RegistrySnapshot }) {
       aria-label="Public catalog provenance"
     >
       <div>
-        <h2>Research with the source in view.</h2>
+        <h2 aria-label="Research with the source in view.">
+          Research with the source in view.
+          <Help>
+            Source metadata is advisory. It does not certify gateway support,
+            access, availability or final billing.
+          </Help>
+        </h2>
         <p>{snapshot.method}</p>
-        <p>
-          Source metadata is advisory. It does not certify gateway support,
-          access, availability or final billing.
-        </p>
       </div>
       <div className="registry-source-grid">
         {snapshot.sources.map((source) => (
@@ -254,10 +257,13 @@ export function PublishedOffer({
           </div>
         </div>
         <div>
-          <h4>Published features</h4>
-          <p className="registry-muted">
-            Missing fields are unknown. A published “No” is preserved.
-          </p>
+          <h4 aria-label="Published features">
+            Published features
+            <Help>
+              Missing fields are unknown. A published “No” is preserved.
+            </Help>
+          </h4>
+
           {Object.keys(offer.features).length ? (
             <dl className="registry-facts">
               {Object.entries(offer.features).map(([key, value]) => (
@@ -281,12 +287,15 @@ export function PublishedOffer({
         </div>
       </div>
       <div className="registry-offer-prices">
-        <h4>Original published rates</h4>
-        <p className="registry-muted">
-          Selected published scalar rates retain native units and conditions.
-          Unpublished fees, taxes and other charges may be absent. These are
-          source list rates, not an invoice or gateway price book.
-        </p>
+        <h4 aria-label="Original published rates">
+          Original published rates
+          <Help>
+            Selected published scalar rates retain native units and conditions.
+            Unpublished fees, taxes and other charges may be absent. These are
+            source list rates, not an invoice or gateway price book.
+          </Help>
+        </h4>
+
         {offer.prices.length ? (
           <div
             className="registry-rates"

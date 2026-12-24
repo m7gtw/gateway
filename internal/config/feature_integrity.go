@@ -37,9 +37,7 @@ type FeatureIntegrity struct {
 	Class    string `json:"class"`
 	Risk     string `json:"risk,omitempty"`
 	Evidence string `json:"evidence"`
-	// NeedsDatabase: the flag records into PostgreSQL, so its safe value is
-	// the default when a database is configured; a gateway without one has
-	// nowhere to record and keeps it off (a supported mode, not a loss).
+	// NeedsDatabase marks flags whose integrity warning applies with storage.
 	NeedsDatabase bool `json:"needs_database,omitempty"`
 }
 
@@ -130,42 +128,4 @@ func onOff(v bool) string {
 		return "on"
 	}
 	return "off"
-}
-
-// integrityDefaults are the compiled defaults the integrity classes impose,
-// applied after the edition's own so no edition, plan or licence changes
-// them (equal treatment). A flag that needs a database gets its safe value
-// from applyIntegrityDatabaseDefaults instead, once the configuration knows
-// whether it has one.
-func integrityDefaults(out map[string]bool) map[string]bool {
-	for id, f := range integrityFlags {
-		if v, ok := IntegritySafeValue(id); ok && !f.NeedsDatabase {
-			out[id] = v
-		}
-	}
-	return out
-}
-
-// integrityDefault is the compiled default of an integrity flag that needs
-// no database.
-func integrityDefault(id string) (bool, bool) {
-	if integrityFlags[id].NeedsDatabase {
-		return false, false
-	}
-	return IntegritySafeValue(id)
-}
-
-// applyIntegrityDatabaseDefaults turns on, when a database is configured,
-// every integrity flag that records into it and that the configuration
-// omits. An explicit value always wins and is announced by
-// IntegrityWarnings.
-func applyIntegrityDatabaseDefaults(c *Config, declared map[string]bool, hasDatabase bool) {
-	if !hasDatabase {
-		return
-	}
-	for id, f := range integrityFlags {
-		if v, ok := IntegritySafeValue(id); ok && f.NeedsDatabase && !declared[id] {
-			c.Features[id] = v
-		}
-	}
 }

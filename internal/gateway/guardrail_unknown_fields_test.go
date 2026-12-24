@@ -81,6 +81,7 @@ func TestLocalMaskHoldsAnswerThatRepeatsFindingInUnknownField(t *testing.T) {
 	c.Models[0].Capabilities = []string{"chat", "responses"}
 	c.Models = append(c.Models, config.Model{ID: "claude", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "claude", Model: "claude-test"}}})
 	c.Keys[0].AllowedModels = []string{"public", "claude"}
+	addTestTextPrices(c, "claude", "claude-test")
 	c.Guardrails = []config.Guardrail{{ID: "pii", Name: "PII", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"output"}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)

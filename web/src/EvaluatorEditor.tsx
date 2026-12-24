@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, can, type Config, type Team } from "./api";
 import {
@@ -171,7 +173,7 @@ export function EvaluatorEditor({
   canTest: boolean;
   onCancel: () => void;
   // A draft was saved: the editor stays open on it.
-  onSaved: (ev: EvaluatorRecord) => void;
+  onSaved: (ev: EvaluatorRecord, publishing?: boolean) => void;
   onPublished: (ev: EvaluatorRecord) => void;
   onOpenTrace?: (traceID: string, spanID?: string) => void;
 }) {
@@ -324,18 +326,18 @@ export function EvaluatorEditor({
     return () => controller.abort();
   }, [full, queryScope]);
 
-  if (loadError)
+  if (loadError || !draft)
     return (
-      <div className="evaluator-editor">
-        <p className="identity-message" role="alert">
-          {loadError}
-        </p>
-        <button type="button" className="identity-button" onClick={onCancel}>
-          Back
-        </button>
-      </div>
+      <Modal title={id ? "Edit evaluator" : "New evaluator"} onClose={onCancel}>
+        {loadError ? (
+          <p className="identity-message" role="alert">
+            {loadError}
+          </p>
+        ) : (
+          <p role="status">Loading the evaluator…</p>
+        )}
+      </Modal>
     );
-  if (!draft) return <p className="muted">Loading the evaluator…</p>;
 
   const set = (patch: Partial<EvaluatorDraft>) =>
     setDraftState((d) => (d ? { ...d, ...patch } : d));
@@ -421,7 +423,7 @@ export function EvaluatorEditor({
       const ev = await save();
       if (!ev) return;
       // The draft is saved even when the publication is refused.
-      onSaved(ev);
+      onSaved(ev, true);
       const out = await api<EvaluatorRecord>(
         `/evals/evaluators/${encodeURIComponent(ev.id)}/publish`,
         { method: "POST", body: "{}" },
@@ -438,843 +440,882 @@ export function EvaluatorEditor({
   const models = draft.kind === "decision" ? decisionModels : llmModels;
 
   return (
-    <div className="evaluator-editor">
-      <header className="evaluator-head">
-        <div>
-          <h2>
-            {isNew ? "New evaluator" : `Edit ${draft.name || "evaluator"}`}
-          </h2>
-          <p className="muted">
-            {isNew
-              ? "Saving creates version 1 as a draft; nothing runs until a version is published."
-              : `Version ${saved?.version ?? "—"}${saved?.published_version !== undefined ? ` · published version ${saved.published_version}` : " · not published"}. Saving creates a new version.`}
-          </p>
-        </div>
-        <div className="identity-actions" aria-label="Editor actions">
-          <button type="button" className="identity-button" onClick={onCancel}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="identity-button"
-            disabled={busy || !!problem || managed}
-            onClick={() => void saveDraft()}
-          >
-            Save draft
-          </button>
-          {canPublish && (
-            <button
-              type="button"
-              className="identity-button primary"
-              disabled={busy || !!problem || managed}
-              onClick={() => setConfirm(true)}
-            >
-              Publish
-            </button>
-          )}
-        </div>
-      </header>
-      {managed && (
-        <p className="evaluator-note" role="note">
-          This evaluator is declared in the configuration file and is read-only
-          here.
-        </p>
-      )}
-      {!canPublish && (
-        <p className="evaluator-note" role="note">
-          Publishing needs the <code>evaluators:publish</code> permission: you
-          can save drafts, and someone with it publishes them.
-        </p>
-      )}
-      {notice.text && (
-        <div
-          className={notice.ok ? "success-banner" : "identity-message"}
-          role="status"
-        >
-          {notice.text}
-        </div>
-      )}
-      {problem && (
-        <p className="muted" role="status" aria-label="What is missing">
-          {problem}
-        </p>
-      )}
-      <div className="evaluator-editor-columns">
-        <div className="panel identity-form" aria-label="Evaluator form">
-          <div className="identity-grid">
-            {isNew && templates.length > 0 && (
-              <label className="identity-wide evals-template">
-                Start from a template
-                <select
-                  value={templateID}
-                  onChange={(e) => {
-                    setTemplateID(e.target.value);
-                    const t = templates.find((x) => x.id === e.target.value);
-                    if (t)
-                      setDraftState(applyTemplate(draft, t, judgeDefaults));
-                  }}
-                >
-                  <option value="">Blank evaluator</option>
-                  {templates
-                    .filter((t) => codeOn || t.kind !== "code")
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                </select>
-                {codeOn && (
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => setGallery(true)}
-                  >
-                    Browse the library
-                  </button>
-                )}
-                {templates.find((t) => t.id === templateID) && (
-                  <small>
-                    {templates.find((t) => t.id === templateID)!.description}
-                  </small>
-                )}
-              </label>
-            )}
-            {isNew ? (
-              <TeamSelect
-                teams={teams}
-                value={draft.team_id}
-                onChange={(team_id) => set({ team_id })}
-              />
-            ) : (
-              <label>
-                Team
-                <input
-                  value={
-                    teams.find((t) => t.id === draft.team_id)?.name ||
-                    draft.team_id
-                  }
-                  readOnly
-                />
-              </label>
-            )}
-            <label>
-              Name
-              <input
-                aria-label="Name"
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => set({ name: e.target.value })}
-              />
-              <small>
-                Also the result name and the query field{" "}
-                <code>evaluation.{draft.name.trim() || "<name>"}</code>.
-              </small>
-            </label>
-            <label className="identity-wide">
-              Description
-              <input
-                aria-label="Description"
-                value={draft.description}
-                maxLength={500}
-                onChange={(e) => set({ description: e.target.value })}
-              />
-            </label>
-          </div>
-          {isNew ? (
-            <fieldset className="evaluator-choices" aria-label="Evaluator type">
-              <legend>Type</legend>
-              {(
-                (codeOn
-                  ? ["llm_judge", "decision", "code", "rule"]
-                  : ["llm_judge", "decision", "rule"]) as EvaluatorType[]
-              ).map((kind) => (
-                <label key={kind}>
-                  <input
-                    type="radio"
-                    name="evaluator-type"
-                    checked={draft.kind === kind}
-                    disabled={
-                      (kind === "decision" && !decisionModels.length) ||
-                      (kind === "llm_judge" && !llmModels.length)
-                    }
-                    onChange={() => setKind(kind)}
-                  />
-                  <span>
-                    <strong>{typeLabels[kind]}</strong>
-                    <small>
-                      {typeHelp[kind]}
-                      {kind === "decision" && !decisionModels.length
-                        ? " No decision model is configured."
-                        : ""}
-                    </small>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          ) : (
-            <p className="muted">Type: {typeLabels[draft.kind]}</p>
-          )}
-          <div className="identity-grid">
-            {draft.kind === "rule" ? (
-              <>
-                <label>
-                  Rule
-                  <select
-                    aria-label="Rule"
-                    value={rule.type}
-                    onChange={(e) => set({ rule: { type: e.target.value } })}
-                  >
-                    {Object.entries(codeRuleTypes).map(([type, label]) => (
-                      <option key={type} value={type}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {[
-                  "exact_match",
-                  "contains",
-                  "not_contains",
-                  "json_field_equals",
-                ].includes(rule.type) && (
-                  <label>
-                    Value
-                    <input
-                      aria-label="Rule value"
-                      value={rule.value ?? ""}
-                      maxLength={2000}
-                      onChange={(e) =>
-                        set({ rule: { ...rule, value: e.target.value } })
-                      }
-                    />
-                  </label>
-                )}
-                {rule.type === "regex" && (
-                  <label>
-                    Pattern
-                    <input
-                      aria-label="Rule pattern"
-                      value={rule.pattern ?? ""}
-                      maxLength={500}
-                      onChange={(e) =>
-                        set({ rule: { ...rule, pattern: e.target.value } })
-                      }
-                    />
-                  </label>
-                )}
-                {rule.type === "json_field_equals" && (
-                  <label>
-                    Path
-                    <input
-                      aria-label="Rule path"
-                      value={rule.path ?? ""}
-                      placeholder="user.country"
-                      onChange={(e) =>
-                        set({ rule: { ...rule, path: e.target.value } })
-                      }
-                    />
-                  </label>
-                )}
-                {rule.type === "length_between" &&
-                  (["min", "max"] as const).map((f) => (
-                    <label key={f}>
-                      {f === "min" ? "Min characters" : "Max characters"}
-                      <input
-                        type="number"
-                        min={0}
-                        value={rule[f] ?? ""}
-                        onChange={(e) =>
-                          set({
-                            rule: { ...rule, [f]: Number(e.target.value) },
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                {!["json_valid", "length_between"].includes(rule.type) && (
-                  <label className="identity-check-inline">
-                    <input
-                      type="checkbox"
-                      checked={!!rule.case_insensitive}
-                      onChange={(e) =>
-                        set({
-                          rule: { ...rule, case_insensitive: e.target.checked },
-                        })
-                      }
-                    />
-                    Ignore case
-                  </label>
-                )}
-              </>
-            ) : draft.kind === "code" ? null : (
-              <label>
-                Judge route
-                <select
-                  aria-label="Judge route"
-                  value={draft.judge_model}
-                  onChange={(e) => set({ judge_model: e.target.value })}
-                >
-                  {!models.some((m) => m.id === draft.judge_model) && (
-                    <option value={draft.judge_model}>
-                      {draft.judge_model || "Choose a route"}
-                    </option>
-                  )}
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.id}
-                    </option>
-                  ))}
-                </select>
-                <small>A model alias of this gateway.</small>
-                {routePriceText(preview.data?.cost) && (
-                  <small
-                    className={
-                      preview.data?.cost?.basis === "unknown"
-                        ? "evaluator-field-warning"
-                        : undefined
-                    }
-                    role="note"
-                    aria-label="Judge route price"
-                  >
-                    {routePriceText(preview.data?.cost)}
-                  </small>
-                )}
-              </label>
-            )}
-            <label>
-              Output
-              <select
-                aria-label="Output"
-                value={draft.data_type}
-                onChange={(e) => {
-                  const data_type = e.target
-                    .value as EvaluatorDraft["data_type"];
-                  set({
-                    data_type,
-                    pass_op: data_type === "boolean" ? "eq" : "",
-                    pass_value: data_type === "boolean" ? "1" : "",
-                    pass_labels: "",
-                  });
-                }}
-              >
-                <option value="boolean">Boolean</option>
-                <option value="numeric">Numeric range</option>
-                {draft.kind !== "rule" && (
-                  <option value="categorical">Categories</option>
-                )}
-              </select>
-            </label>
-            {draft.data_type === "numeric" && (
-              <>
-                <label>
-                  Min
-                  <input
-                    type="number"
-                    value={draft.min}
-                    onChange={(e) => set({ min: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Max
-                  <input
-                    type="number"
-                    value={draft.max}
-                    onChange={(e) => set({ max: e.target.value })}
-                  />
-                </label>
-              </>
-            )}
-            {draft.data_type === "categorical" && (
-              <label className="identity-wide">
-                Categories (comma separated)
-                <input
-                  aria-label="Categories"
-                  value={draft.categories}
-                  onChange={(e) => set({ categories: e.target.value })}
-                />
-              </label>
-            )}
-            {draft.data_type === "boolean" && (
-              <label>
-                Pass criteria
-                <select
-                  aria-label="Pass criteria"
-                  value={draft.pass_op === "eq" ? draft.pass_value : ""}
-                  onChange={(e) =>
-                    set({
-                      pass_op: e.target.value ? "eq" : "",
-                      pass_value: e.target.value,
-                    })
-                  }
-                >
-                  <option value="1">true passes</option>
-                  <option value="0">false passes</option>
-                  <option value="">None (no pass or fail)</option>
-                </select>
-              </label>
-            )}
-            {draft.data_type === "numeric" && (
-              <>
-                <label>
-                  Pass criteria
-                  <select
-                    aria-label="Pass criteria"
-                    value={draft.pass_op}
-                    onChange={(e) =>
-                      set({ pass_op: e.target.value as "" | PassOp })
-                    }
-                  >
-                    <option value="">None (no pass or fail)</option>
-                    {passOps.map(([op, sign]) => (
-                      <option key={op} value={op}>
-                        score {sign}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {draft.pass_op && (
-                  <label>
-                    Pass value
-                    <input
-                      aria-label="Pass value"
-                      type="number"
-                      value={draft.pass_value}
-                      onChange={(e) => set({ pass_value: e.target.value })}
-                    />
-                  </label>
-                )}
-              </>
-            )}
-            {draft.data_type === "categorical" && (
-              <label className="identity-wide">
-                Passing categories (comma separated; empty for no pass or fail)
-                <input
-                  aria-label="Passing categories"
-                  value={draft.pass_labels}
-                  onChange={(e) => set({ pass_labels: e.target.value })}
-                />
-              </label>
-            )}
-            {!noModel(draft.kind) && (
-              <label className="identity-wide">
-                {draft.kind === "decision" ? "State" : "Prompt"} — {"{{input}}"}
-                , {"{{output}}"} and {"{{expected}}"} work as they are; a path
-                such as {"{{span.model}}"} reads the target; any other{" "}
-                {"{{name}}"} is mapped below
-                <textarea
-                  ref={promptBox}
-                  aria-label="Prompt"
-                  rows={7}
-                  value={draft.prompt}
-                  onChange={(e) => set({ prompt: e.target.value })}
-                />
-              </label>
-            )}
-          </div>
-          {draft.kind === "code" && (
-            <CodeField
-              code={draft.code}
-              scope={scope}
-              onChange={(code) => set({ code })}
-            />
-          )}
-          {draft.kind === "decision" && (
-            <DecisionBuilder
-              question={draft.question}
-              options={draft.options}
-              categories={
-                draft.data_type === "categorical"
-                  ? draft.categories
-                      .split(",")
-                      .map((c) => c.trim())
-                      .filter(Boolean)
-                  : []
-              }
-              prompt={draft.prompt}
-              onChange={(patch) => set(patch)}
-            />
-          )}
-          {!noModel(draft.kind) && (
-            <details className="evaluator-paths">
-              <summary>
-                Path variables of a {scopeLabels[scope].toLowerCase()} evaluator
-              </summary>
-              <p className="muted">
-                Click one to insert it at the prompt&apos;s cursor. The server
-                reads each from the target when the evaluator runs.
-              </p>
-              <ul aria-label="Path variables">
-                {pathVariablesFor(scope).map((p) => (
-                  <li key={p.path}>
-                    <button
-                      type="button"
-                      className="trace-chip trace-chip-link"
-                      aria-label={`Insert ${p.path}`}
-                      onClick={() => {
-                        const box = promptBox.current;
-                        const next = insertAt(
-                          draft.prompt,
-                          box?.selectionStart ?? draft.prompt.length,
-                          box?.selectionEnd ?? draft.prompt.length,
-                          p.path,
-                        );
-                        pendingCaret.current = next.caret;
-                        set({ prompt: next.text });
-                      }}
-                    >
-                      {`{{${p.path}}}`}
-                    </button>
-                    <span>{p.help}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {!noModel(draft.kind) && (
-            <>
-              <label className="identity-check-inline">
-                <input
-                  type="checkbox"
-                  checked={draft.multimodal}
-                  onChange={(e) => set({ multimodal: e.target.checked })}
-                />
-                Multimodal: send the images in the input to the judge (up to 5;
-                the judge model must accept images)
-              </label>
-              <label className="identity-check-inline">
-                <input
-                  type="checkbox"
-                  checked={draft.include_reasoning}
-                  onChange={(e) => set({ include_reasoning: e.target.checked })}
-                />
-                Include the model&apos;s reasoning: the judge also reads the
-                reasoning captured apart from the answer (needs
-                content_capture_reasoning)
-              </label>
-              <JudgeRoles
-                system={draft.system}
-                examples={draft.examples}
-                onChange={(system, examples) => set({ system, examples })}
-              />
-              {customVariables(draft.prompt).length > 0 && (
-                <VariableMapping
-                  prompt={draft.prompt}
-                  variables={draft.variables as JudgeVariables}
-                  sample={{ input: "", output: "", expected: "", metadata: "" }}
-                  onChange={(variables) => set({ variables })}
-                />
-              )}
-            </>
-          )}
-          <fieldset className="evaluator-choices" aria-label="Scope">
-            <legend>Scope</legend>
-            {(["span", "trace", "session"] as EvaluatorScope[]).map((s) => (
-              <label key={s}>
-                <input
-                  type="radio"
-                  name="evaluator-scope"
-                  checked={scope === s}
-                  disabled={draft.kind === "rule" && s !== "span"}
-                  onChange={() =>
-                    set({
-                      scope: s,
-                      idle_seconds: "",
-                      ...moveFilter(s, draft.kind),
-                    })
-                  }
-                />
-                <span>
-                  <strong>{scopeLabels[s]}</strong>
-                  <small>{scopeHelp[s]}</small>
-                </span>
-              </label>
-            ))}
-            {draft.kind === "rule" && (
-              <small>A rule checks one answer: its scope is the span.</small>
-            )}
-          </fieldset>
-          <fieldset className="evaluator-filter-field" aria-label="Filter">
-            <legend>
-              Filter — which {queryScope} the evaluator runs on (query language)
-            </legend>
-            {scope === "span" && (
-              <small className="muted" role="note" aria-label="Filter scope">
-                A span evaluator filters the span itself: <code>child.</code>{" "}
-                and <code>parent.</code> terms are for trace and session
-                evaluators.
-              </small>
-            )}
-            <QueryBar
-              scope={queryScope}
-              value={filterSeed}
-              catalogue={catalogue}
-              full={full}
-              csrf={csrf}
-              placeholder={defaultFilter(scope, draft.kind)}
-              runLabel="Apply"
-              onDraft={(filter) => set({ filter })}
-              onRun={(filter) => {
-                setFilterSeed(filter);
-                set({ filter });
-              }}
-            />
-            <section
-              className="evaluator-preview"
-              aria-label="Filter preview"
-              aria-busy={stale}
-            >
-              {!draft.team_id ? (
-                <p className="muted">
-                  Choose a team to see what this filter matches.
-                </p>
-              ) : preview.key === previewKey && preview.error ? (
-                <p className="identity-message" role="alert">
-                  {preview.error}
-                </p>
-              ) : !shown ? (
-                <p className="muted">Counting the matching traffic…</p>
-              ) : (
-                <>
-                  <dl>
-                    <div>
-                      <dt>Matches · 24 h</dt>
-                      <dd>
-                        {(shown.matches["24h"] ?? 0).toLocaleString("en")}{" "}
-                        {shown.unit}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Matches · 7 d</dt>
-                      <dd>
-                        {(shown.matches["7d"] ?? 0).toLocaleString("en")}{" "}
-                        {shown.unit}
-                        {shown.truncated ? " or more" : ""}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Sampled weekly volume</dt>
-                      <dd>{shown.sampled_weekly.toLocaleString("en")} runs</dd>
-                    </div>
-                    <div>
-                      <dt>Weekly cost</dt>
-                      <dd>
-                        {weeklyCostText(shown.cost)}
-                        {shown.cost && costBasisLabel(shown.cost) && (
-                          <small>{costBasisLabel(shown.cost)}</small>
-                        )}
-                      </dd>
-                    </div>
-                    {shown.captured_7d !== undefined && (
-                      <div>
-                        <dt>Captured for evaluation · 7 d</dt>
-                        <dd>
-                          {shown.captured_7d.toLocaleString("en")} of{" "}
-                          {(shown.matches["7d"] ?? 0).toLocaleString("en")}{" "}
-                          spans
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                  {shown.warnings.map((w) => (
-                    <p key={w} className="evaluator-warning" role="note">
-                      {w}
-                    </p>
-                  ))}
-                  <a
-                    className="link-button"
-                    href={tracesHref(shown.query_scope, shown.matching_query)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View matching traffic
-                  </a>
-                </>
-              )}
-            </section>
-          </fieldset>
-          <div className="identity-grid">
-            <label>
-              Sampling (%)
-              <input
-                aria-label="Sampling percent"
-                type="number"
-                min={0.01}
-                max={100}
-                step="any"
-                value={draft.sample_percent}
-                onChange={(e) => set({ sample_percent: e.target.value })}
-              />
-            </label>
-            <label>
-              Runs on
-              <select
-                aria-label="Runs on"
-                value={draft.runs_on}
-                onChange={(e) => set({ runs_on: e.target.value as RunsOn })}
-              >
-                {(Object.keys(runsOnLabels) as RunsOn[]).map((r) => (
-                  <option key={r} value={r}>
-                    {runsOnLabels[r]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {draft.kind === "llm_judge" && (
-              <>
-                <label>
-                  Temperature (0–2)
-                  <input
-                    aria-label="Temperature"
-                    type="number"
-                    min={0}
-                    max={2}
-                    step="0.1"
-                    placeholder="0"
-                    value={draft.temperature}
-                    onChange={(e) => set({ temperature: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Max tokens (16–8192)
-                  <input
-                    aria-label="Max tokens"
-                    type="number"
-                    min={16}
-                    max={8192}
-                    placeholder="Default"
-                    value={draft.max_tokens}
-                    onChange={(e) => set({ max_tokens: e.target.value })}
-                  />
-                </label>
-              </>
-            )}
-            {!noModel(draft.kind) && (
-              <label>
-                Daily cost ceiling (USD)
-                <input
-                  aria-label="Daily cost ceiling"
-                  inputMode="decimal"
-                  placeholder="None"
-                  value={draft.max_daily_cost_usd}
-                  onChange={(e) => set({ max_daily_cost_usd: e.target.value })}
-                />
-                <small>
-                  Past it the evaluator pauses until the next UTC day.
-                </small>
-              </label>
-            )}
-            {scope !== "span" && (
-              <label>
-                Idle window (seconds)
-                <input
-                  aria-label="Idle window"
-                  type="number"
-                  min={5}
-                  max={86400}
-                  placeholder={
-                    idleDefault === undefined
-                      ? "Default"
-                      : `${idleDefault} (default)`
-                  }
-                  value={draft.idle_seconds}
-                  onChange={(e) => set({ idle_seconds: e.target.value })}
-                />
-                <small>
-                  How long the {scope} must be quiet before it is judged.
-                </small>
-              </label>
-            )}
-          </div>
-          <label className="identity-check-inline">
-            <input
-              type="checkbox"
-              checked={draft.tracing}
-              onChange={(e) => set({ tracing: e.target.checked })}
-            />
-            Tracing: store a judge span for each run, linked to what it judged
-          </label>
-        </div>
-        <EvaluatorTestPane
-          evaluatorID={draft.id}
-          payload={payload}
-          problem={problem}
-          scope={scope}
-          targets={shown?.targets ?? []}
-          maxTargets={maxTargets}
-          canTest={canTest}
-          canListTargets={can(config, "logs:read")}
-          csrf={csrf}
-          onOpenTrace={onOpenTrace}
-          sample={sample}
-        />
-      </div>
-      {gallery && (
-        <TemplateGallery
-          templates={templates}
-          categories={categories}
-          own={own.filter((e) => !draft.team_id || e.team_id === draft.team_id)}
-          codeOn={codeOn}
-          onClose={() => setGallery(false)}
-          onScratch={(kind) => {
-            setGallery(false);
-            setTemplateID("");
-            setKind(kind);
-          }}
-          onPick={(t) => {
-            setGallery(false);
-            setTemplateID(t.copy_of ? "" : t.id);
-            setDraftState(applyTemplate(draft, t, judgeDefaults));
-            if (t.filter || t.copy_of)
-              setFilterSeed(applyTemplate(draft, t, judgeDefaults).filter);
-          }}
-        />
-      )}
-      {confirm && (
-        <Dialog
-          label={`Publish ${draft.name.trim()}`}
-          onClose={() => setConfirm(false)}
-        >
-          <p>
-            The draft is saved as a new version and that version starts running
-            on {runsOnLabels[draft.runs_on].toLowerCase()}.
-          </p>
-          <dl className="evaluator-publish-facts" aria-label="Expected volume">
-            <div>
-              <dt>Expected weekly volume</dt>
-              <dd>
-                {shown && !stale
-                  ? `${shown.sampled_weekly.toLocaleString("en")} runs (${(shown.matches["7d"] ?? 0).toLocaleString("en")} matching ${shown.unit} × ${draft.sample_percent}% sampling)`
-                  : "Not measured yet"}
-              </dd>
-            </div>
-            <div>
-              <dt>Expected weekly cost</dt>
-              <dd>
-                {shown && !stale
-                  ? weeklyCostText(shown.cost)
-                  : "Not measured yet"}
-              </dd>
-            </div>
-          </dl>
-          <div className="evaluator-dialog-foot">
+    <Modal
+      title={isNew ? "New evaluator" : `Edit ${draft.name || "evaluator"}`}
+      onClose={onCancel}
+      busy={busy}
+      wide
+      help={
+        <Help>
+          {isNew
+            ? "Saving creates version 1 as a draft; nothing runs until a version is published."
+            : `Version ${saved?.version ?? "—"}${saved?.published_version !== undefined ? ` · published version ${saved.published_version}` : " · not published"}. Saving creates a new version.`}
+        </Help>
+      }
+    >
+      <div className="evaluator-editor">
+        <header className="evaluator-head">
+          <div className="identity-actions" aria-label="Editor actions">
             <button
               type="button"
               className="identity-button"
-              onClick={() => setConfirm(false)}
+              onClick={onCancel}
             >
               Cancel
             </button>
             <button
               type="button"
-              className="identity-button primary"
-              disabled={busy}
-              onClick={() => void publish()}
+              className="identity-button"
+              disabled={busy || !!problem || managed}
+              onClick={() => void saveDraft()}
             >
-              Save and publish
+              Save draft
             </button>
+            {canPublish && (
+              <button
+                type="button"
+                className="identity-button primary"
+                disabled={busy || !!problem || managed}
+                onClick={() => setConfirm(true)}
+              >
+                Publish
+              </button>
+            )}
           </div>
-        </Dialog>
-      )}
-    </div>
+        </header>
+        {managed && (
+          <p className="evaluator-note" role="note">
+            This evaluator is declared in the configuration file and is
+            read-only here.
+          </p>
+        )}
+        {!canPublish && (
+          <p className="evaluator-note" role="note">
+            Publishing needs the <code>evaluators:publish</code> permission: you
+            can save drafts, and someone with it publishes them.
+          </p>
+        )}
+        {notice.text && (
+          <div
+            className={notice.ok ? "success-banner" : "identity-message"}
+            role="status"
+          >
+            {notice.text}
+          </div>
+        )}
+        {problem && (
+          <p className="muted" role="status" aria-label="What is missing">
+            {problem}
+          </p>
+        )}
+        <div className="evaluator-editor-columns">
+          <div className="panel identity-form" aria-label="Evaluator form">
+            <div className="identity-grid">
+              {isNew && templates.length > 0 && (
+                <label className="identity-wide evals-template">
+                  Start from a template
+                  <select
+                    value={templateID}
+                    onChange={(e) => {
+                      setTemplateID(e.target.value);
+                      const t = templates.find((x) => x.id === e.target.value);
+                      if (t)
+                        setDraftState(applyTemplate(draft, t, judgeDefaults));
+                    }}
+                  >
+                    <option value="">Blank evaluator</option>
+                    {templates
+                      .filter((t) => codeOn || t.kind !== "code")
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                  </select>
+                  {codeOn && (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => setGallery(true)}
+                    >
+                      Browse the library
+                    </button>
+                  )}
+                  {templates.find((t) => t.id === templateID) && (
+                    <small>
+                      {templates.find((t) => t.id === templateID)!.description}
+                    </small>
+                  )}
+                </label>
+              )}
+              {isNew ? (
+                <TeamSelect
+                  teams={teams}
+                  value={draft.team_id}
+                  onChange={(team_id) => set({ team_id })}
+                />
+              ) : (
+                <label>
+                  Team
+                  <input
+                    value={
+                      teams.find((t) => t.id === draft.team_id)?.name ||
+                      draft.team_id
+                    }
+                    readOnly
+                  />
+                </label>
+              )}
+              <div className="field-with-help">
+                <label>
+                  Name
+                  <input
+                    aria-label="Name"
+                    value={draft.name}
+                    maxLength={80}
+                    onChange={(e) => set({ name: e.target.value })}
+                  />
+                </label>
+                <Help>
+                  Also the result name and the query field{" "}
+                  <code>evaluation.{draft.name.trim() || "<name>"}</code>.
+                </Help>
+              </div>
+              <label className="identity-wide">
+                Description
+                <input
+                  aria-label="Description"
+                  value={draft.description}
+                  maxLength={500}
+                  onChange={(e) => set({ description: e.target.value })}
+                />
+              </label>
+            </div>
+            {isNew ? (
+              <fieldset
+                className="evaluator-choices"
+                aria-label="Evaluator type"
+              >
+                <legend>Type</legend>
+                {(
+                  (codeOn
+                    ? ["llm_judge", "decision", "code", "rule"]
+                    : ["llm_judge", "decision", "rule"]) as EvaluatorType[]
+                ).map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="radio"
+                      name="evaluator-type"
+                      checked={draft.kind === kind}
+                      disabled={
+                        (kind === "decision" && !decisionModels.length) ||
+                        (kind === "llm_judge" && !llmModels.length)
+                      }
+                      onChange={() => setKind(kind)}
+                    />
+                    <span>
+                      <strong>{typeLabels[kind]}</strong>
+                      <small>
+                        {typeHelp[kind]}
+                        {kind === "decision" && !decisionModels.length
+                          ? " No decision model is configured."
+                          : ""}
+                      </small>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <p className="muted">Type: {typeLabels[draft.kind]}</p>
+            )}
+            <div className="identity-grid">
+              {draft.kind === "rule" ? (
+                <>
+                  <label>
+                    Rule
+                    <select
+                      aria-label="Rule"
+                      value={rule.type}
+                      onChange={(e) => set({ rule: { type: e.target.value } })}
+                    >
+                      {Object.entries(codeRuleTypes).map(([type, label]) => (
+                        <option key={type} value={type}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {[
+                    "exact_match",
+                    "contains",
+                    "not_contains",
+                    "json_field_equals",
+                  ].includes(rule.type) && (
+                    <label>
+                      Value
+                      <input
+                        aria-label="Rule value"
+                        value={rule.value ?? ""}
+                        maxLength={2000}
+                        onChange={(e) =>
+                          set({ rule: { ...rule, value: e.target.value } })
+                        }
+                      />
+                    </label>
+                  )}
+                  {rule.type === "regex" && (
+                    <label>
+                      Pattern
+                      <input
+                        aria-label="Rule pattern"
+                        value={rule.pattern ?? ""}
+                        maxLength={500}
+                        onChange={(e) =>
+                          set({ rule: { ...rule, pattern: e.target.value } })
+                        }
+                      />
+                    </label>
+                  )}
+                  {rule.type === "json_field_equals" && (
+                    <label>
+                      Path
+                      <input
+                        aria-label="Rule path"
+                        value={rule.path ?? ""}
+                        placeholder="user.country"
+                        onChange={(e) =>
+                          set({ rule: { ...rule, path: e.target.value } })
+                        }
+                      />
+                    </label>
+                  )}
+                  {rule.type === "length_between" &&
+                    (["min", "max"] as const).map((f) => (
+                      <label key={f}>
+                        {f === "min" ? "Min characters" : "Max characters"}
+                        <input
+                          type="number"
+                          min={0}
+                          value={rule[f] ?? ""}
+                          onChange={(e) =>
+                            set({
+                              rule: { ...rule, [f]: Number(e.target.value) },
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                  {!["json_valid", "length_between"].includes(rule.type) && (
+                    <label className="identity-check-inline">
+                      <input
+                        type="checkbox"
+                        checked={!!rule.case_insensitive}
+                        onChange={(e) =>
+                          set({
+                            rule: {
+                              ...rule,
+                              case_insensitive: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      Ignore case
+                    </label>
+                  )}
+                </>
+              ) : draft.kind === "code" ? null : (
+                <label>
+                  Judge route
+                  <select
+                    aria-label="Judge route"
+                    value={draft.judge_model}
+                    onChange={(e) => set({ judge_model: e.target.value })}
+                  >
+                    {!models.some((m) => m.id === draft.judge_model) && (
+                      <option value={draft.judge_model}>
+                        {draft.judge_model || "Choose a route"}
+                      </option>
+                    )}
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id}
+                      </option>
+                    ))}
+                  </select>
+                  <small>A model alias of this gateway.</small>
+                  {routePriceText(preview.data?.cost) && (
+                    <small
+                      className={
+                        preview.data?.cost?.basis === "unknown"
+                          ? "evaluator-field-warning"
+                          : undefined
+                      }
+                      role="note"
+                      aria-label="Judge route price"
+                    >
+                      {routePriceText(preview.data?.cost)}
+                    </small>
+                  )}
+                </label>
+              )}
+              <label>
+                Output
+                <select
+                  aria-label="Output"
+                  value={draft.data_type}
+                  onChange={(e) => {
+                    const data_type = e.target
+                      .value as EvaluatorDraft["data_type"];
+                    set({
+                      data_type,
+                      pass_op: data_type === "boolean" ? "eq" : "",
+                      pass_value: data_type === "boolean" ? "1" : "",
+                      pass_labels: "",
+                    });
+                  }}
+                >
+                  <option value="boolean">Boolean</option>
+                  <option value="numeric">Numeric range</option>
+                  {draft.kind !== "rule" && (
+                    <option value="categorical">Categories</option>
+                  )}
+                </select>
+              </label>
+              {draft.data_type === "numeric" && (
+                <>
+                  <label>
+                    Min
+                    <input
+                      type="number"
+                      value={draft.min}
+                      onChange={(e) => set({ min: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Max
+                    <input
+                      type="number"
+                      value={draft.max}
+                      onChange={(e) => set({ max: e.target.value })}
+                    />
+                  </label>
+                </>
+              )}
+              {draft.data_type === "categorical" && (
+                <label className="identity-wide">
+                  Categories (comma separated)
+                  <input
+                    aria-label="Categories"
+                    value={draft.categories}
+                    onChange={(e) => set({ categories: e.target.value })}
+                  />
+                </label>
+              )}
+              {draft.data_type === "boolean" && (
+                <label>
+                  Pass criteria
+                  <select
+                    aria-label="Pass criteria"
+                    value={draft.pass_op === "eq" ? draft.pass_value : ""}
+                    onChange={(e) =>
+                      set({
+                        pass_op: e.target.value ? "eq" : "",
+                        pass_value: e.target.value,
+                      })
+                    }
+                  >
+                    <option value="1">true passes</option>
+                    <option value="0">false passes</option>
+                    <option value="">None (no pass or fail)</option>
+                  </select>
+                </label>
+              )}
+              {draft.data_type === "numeric" && (
+                <>
+                  <label>
+                    Pass criteria
+                    <select
+                      aria-label="Pass criteria"
+                      value={draft.pass_op}
+                      onChange={(e) =>
+                        set({ pass_op: e.target.value as "" | PassOp })
+                      }
+                    >
+                      <option value="">None (no pass or fail)</option>
+                      {passOps.map(([op, sign]) => (
+                        <option key={op} value={op}>
+                          score {sign}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {draft.pass_op && (
+                    <label>
+                      Pass value
+                      <input
+                        aria-label="Pass value"
+                        type="number"
+                        value={draft.pass_value}
+                        onChange={(e) => set({ pass_value: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </>
+              )}
+              {draft.data_type === "categorical" && (
+                <label className="identity-wide">
+                  Passing categories (comma separated; empty for no pass or
+                  fail)
+                  <input
+                    aria-label="Passing categories"
+                    value={draft.pass_labels}
+                    onChange={(e) => set({ pass_labels: e.target.value })}
+                  />
+                </label>
+              )}
+              {!noModel(draft.kind) && (
+                <label className="identity-wide">
+                  {draft.kind === "decision" ? "State" : "Prompt"} —{" "}
+                  {"{{input}}"}, {"{{output}}"} and {"{{expected}}"} work as
+                  they are; a path such as {"{{span.model}}"} reads the target;
+                  any other {"{{name}}"} is mapped below
+                  <textarea
+                    ref={promptBox}
+                    aria-label="Prompt"
+                    rows={7}
+                    value={draft.prompt}
+                    onChange={(e) => set({ prompt: e.target.value })}
+                  />
+                </label>
+              )}
+            </div>
+            {draft.kind === "code" && (
+              <CodeField
+                code={draft.code}
+                scope={scope}
+                onChange={(code) => set({ code })}
+              />
+            )}
+            {draft.kind === "decision" && (
+              <DecisionBuilder
+                question={draft.question}
+                options={draft.options}
+                categories={
+                  draft.data_type === "categorical"
+                    ? draft.categories
+                        .split(",")
+                        .map((c) => c.trim())
+                        .filter(Boolean)
+                    : []
+                }
+                prompt={draft.prompt}
+                onChange={(patch) => set(patch)}
+              />
+            )}
+            {!noModel(draft.kind) && (
+              <details className="evaluator-paths">
+                <summary>
+                  Path variables of a {scopeLabels[scope].toLowerCase()}{" "}
+                  evaluator
+                </summary>
+                <p className="muted">
+                  Click one to insert it at the prompt&apos;s cursor. The server
+                  reads each from the target when the evaluator runs.
+                </p>
+                <ul aria-label="Path variables">
+                  {pathVariablesFor(scope).map((p) => (
+                    <li key={p.path}>
+                      <button
+                        type="button"
+                        className="trace-chip trace-chip-link"
+                        aria-label={`Insert ${p.path}`}
+                        onClick={() => {
+                          const box = promptBox.current;
+                          const next = insertAt(
+                            draft.prompt,
+                            box?.selectionStart ?? draft.prompt.length,
+                            box?.selectionEnd ?? draft.prompt.length,
+                            p.path,
+                          );
+                          pendingCaret.current = next.caret;
+                          set({ prompt: next.text });
+                        }}
+                      >
+                        {`{{${p.path}}}`}
+                      </button>
+                      <span>{p.help}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {!noModel(draft.kind) && (
+              <>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={draft.multimodal}
+                    onChange={(e) => set({ multimodal: e.target.checked })}
+                  />
+                  Multimodal: send the images in the input to the judge (up to
+                  5; the judge model must accept images)
+                </label>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={draft.include_reasoning}
+                    onChange={(e) =>
+                      set({ include_reasoning: e.target.checked })
+                    }
+                  />
+                  Include the model&apos;s reasoning: the judge also reads the
+                  reasoning captured apart from the answer (needs
+                  content_capture_reasoning)
+                </label>
+                <JudgeRoles
+                  system={draft.system}
+                  examples={draft.examples}
+                  onChange={(system, examples) => set({ system, examples })}
+                />
+                {customVariables(draft.prompt).length > 0 && (
+                  <VariableMapping
+                    prompt={draft.prompt}
+                    variables={draft.variables as JudgeVariables}
+                    sample={{
+                      input: "",
+                      output: "",
+                      expected: "",
+                      metadata: "",
+                    }}
+                    onChange={(variables) => set({ variables })}
+                  />
+                )}
+              </>
+            )}
+            <fieldset className="evaluator-choices" aria-label="Scope">
+              <legend>Scope</legend>
+              {(["span", "trace", "session"] as EvaluatorScope[]).map((s) => (
+                <label key={s}>
+                  <input
+                    type="radio"
+                    name="evaluator-scope"
+                    checked={scope === s}
+                    disabled={draft.kind === "rule" && s !== "span"}
+                    onChange={() =>
+                      set({
+                        scope: s,
+                        idle_seconds: "",
+                        ...moveFilter(s, draft.kind),
+                      })
+                    }
+                  />
+                  <span>
+                    <strong>{scopeLabels[s]}</strong>
+                    <small>{scopeHelp[s]}</small>
+                  </span>
+                </label>
+              ))}
+              {draft.kind === "rule" && (
+                <small>A rule checks one answer: its scope is the span.</small>
+              )}
+            </fieldset>
+            <fieldset className="evaluator-filter-field" aria-label="Filter">
+              <legend>
+                Filter — which {queryScope} the evaluator runs on (query
+                language)
+              </legend>
+              {scope === "span" && (
+                <small className="muted" role="note" aria-label="Filter scope">
+                  A span evaluator filters the span itself: <code>child.</code>{" "}
+                  and <code>parent.</code> terms are for trace and session
+                  evaluators.
+                </small>
+              )}
+              <QueryBar
+                scope={queryScope}
+                value={filterSeed}
+                catalogue={catalogue}
+                full={full}
+                csrf={csrf}
+                placeholder={defaultFilter(scope, draft.kind)}
+                runLabel="Apply"
+                onDraft={(filter) => set({ filter })}
+                onRun={(filter) => {
+                  setFilterSeed(filter);
+                  set({ filter });
+                }}
+              />
+              <section
+                className="evaluator-preview"
+                aria-label="Filter preview"
+                aria-busy={stale}
+              >
+                {!draft.team_id ? (
+                  <p className="muted">
+                    Choose a team to see what this filter matches.
+                  </p>
+                ) : preview.key === previewKey && preview.error ? (
+                  <p className="identity-message" role="alert">
+                    {preview.error}
+                  </p>
+                ) : !shown ? (
+                  <p className="muted">Counting the matching traffic…</p>
+                ) : (
+                  <>
+                    <dl>
+                      <div>
+                        <dt>Matches · 24 h</dt>
+                        <dd>
+                          {(shown.matches["24h"] ?? 0).toLocaleString("en")}{" "}
+                          {shown.unit}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Matches · 7 d</dt>
+                        <dd>
+                          {(shown.matches["7d"] ?? 0).toLocaleString("en")}{" "}
+                          {shown.unit}
+                          {shown.truncated ? " or more" : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Sampled weekly volume</dt>
+                        <dd>
+                          {shown.sampled_weekly.toLocaleString("en")} runs
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Weekly cost</dt>
+                        <dd>
+                          {weeklyCostText(shown.cost)}
+                          {shown.cost && costBasisLabel(shown.cost) && (
+                            <small>{costBasisLabel(shown.cost)}</small>
+                          )}
+                        </dd>
+                      </div>
+                      {shown.captured_7d !== undefined && (
+                        <div>
+                          <dt>Captured for evaluation · 7 d</dt>
+                          <dd>
+                            {shown.captured_7d.toLocaleString("en")} of{" "}
+                            {(shown.matches["7d"] ?? 0).toLocaleString("en")}{" "}
+                            spans
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                    {shown.warnings.map((w) => (
+                      <p key={w} className="evaluator-warning" role="note">
+                        {w}
+                      </p>
+                    ))}
+                    <a
+                      className="link-button"
+                      href={tracesHref(shown.query_scope, shown.matching_query)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View matching traffic
+                    </a>
+                  </>
+                )}
+              </section>
+            </fieldset>
+            <div className="identity-grid">
+              <label>
+                Sampling (%)
+                <input
+                  aria-label="Sampling percent"
+                  type="number"
+                  min={0.01}
+                  max={100}
+                  step="any"
+                  value={draft.sample_percent}
+                  onChange={(e) => set({ sample_percent: e.target.value })}
+                />
+              </label>
+              <label>
+                Runs on
+                <select
+                  aria-label="Runs on"
+                  value={draft.runs_on}
+                  onChange={(e) => set({ runs_on: e.target.value as RunsOn })}
+                >
+                  {(Object.keys(runsOnLabels) as RunsOn[]).map((r) => (
+                    <option key={r} value={r}>
+                      {runsOnLabels[r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {draft.kind === "llm_judge" && (
+                <>
+                  <label>
+                    Temperature (0–2)
+                    <input
+                      aria-label="Temperature"
+                      type="number"
+                      min={0}
+                      max={2}
+                      step="0.1"
+                      placeholder="0"
+                      value={draft.temperature}
+                      onChange={(e) => set({ temperature: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Max tokens (16–8192)
+                    <input
+                      aria-label="Max tokens"
+                      type="number"
+                      min={16}
+                      max={8192}
+                      placeholder="Default"
+                      value={draft.max_tokens}
+                      onChange={(e) => set({ max_tokens: e.target.value })}
+                    />
+                  </label>
+                </>
+              )}
+              {!noModel(draft.kind) && (
+                <div className="field-with-help">
+                  <label>
+                    Daily cost ceiling (USD)
+                    <input
+                      aria-label="Daily cost ceiling"
+                      inputMode="decimal"
+                      placeholder="None"
+                      value={draft.max_daily_cost_usd}
+                      onChange={(e) =>
+                        set({ max_daily_cost_usd: e.target.value })
+                      }
+                    />
+                  </label>
+                  <Help>
+                    Past it the evaluator pauses until the next UTC day.
+                  </Help>
+                </div>
+              )}
+              {scope !== "span" && (
+                <div className="field-with-help">
+                  <label>
+                    Idle window (seconds)
+                    <input
+                      aria-label="Idle window"
+                      type="number"
+                      min={5}
+                      max={86400}
+                      placeholder={
+                        idleDefault === undefined
+                          ? "Default"
+                          : `${idleDefault} (default)`
+                      }
+                      value={draft.idle_seconds}
+                      onChange={(e) => set({ idle_seconds: e.target.value })}
+                    />
+                  </label>
+                  <Help>
+                    How long the {scope} must be quiet before it is judged.
+                  </Help>
+                </div>
+              )}
+            </div>
+            <label className="identity-check-inline">
+              <input
+                type="checkbox"
+                checked={draft.tracing}
+                onChange={(e) => set({ tracing: e.target.checked })}
+              />
+              Tracing: store a judge span for each run, linked to what it judged
+            </label>
+          </div>
+          <EvaluatorTestPane
+            evaluatorID={draft.id}
+            payload={payload}
+            problem={problem}
+            scope={scope}
+            targets={shown?.targets ?? []}
+            maxTargets={maxTargets}
+            canTest={canTest}
+            canListTargets={can(config, "logs:read")}
+            csrf={csrf}
+            onOpenTrace={onOpenTrace}
+            sample={sample}
+          />
+        </div>
+        {gallery && (
+          <TemplateGallery
+            templates={templates}
+            categories={categories}
+            own={own.filter(
+              (e) => !draft.team_id || e.team_id === draft.team_id,
+            )}
+            codeOn={codeOn}
+            onClose={() => setGallery(false)}
+            onScratch={(kind) => {
+              setGallery(false);
+              setTemplateID("");
+              setKind(kind);
+            }}
+            onPick={(t) => {
+              setGallery(false);
+              setTemplateID(t.copy_of ? "" : t.id);
+              setDraftState(applyTemplate(draft, t, judgeDefaults));
+              if (t.filter || t.copy_of)
+                setFilterSeed(applyTemplate(draft, t, judgeDefaults).filter);
+            }}
+          />
+        )}
+        {confirm && (
+          <Dialog
+            label={`Publish ${draft.name.trim()}`}
+            onClose={() => setConfirm(false)}
+          >
+            <p>
+              The draft is saved as a new version and that version starts
+              running on {runsOnLabels[draft.runs_on].toLowerCase()}.
+            </p>
+            <dl
+              className="evaluator-publish-facts"
+              aria-label="Expected volume"
+            >
+              <div>
+                <dt>Expected weekly volume</dt>
+                <dd>
+                  {shown && !stale
+                    ? `${shown.sampled_weekly.toLocaleString("en")} runs (${(shown.matches["7d"] ?? 0).toLocaleString("en")} matching ${shown.unit} × ${draft.sample_percent}% sampling)`
+                    : "Not measured yet"}
+                </dd>
+              </div>
+              <div>
+                <dt>Expected weekly cost</dt>
+                <dd>
+                  {shown && !stale
+                    ? weeklyCostText(shown.cost)
+                    : "Not measured yet"}
+                </dd>
+              </div>
+            </dl>
+            <div className="evaluator-dialog-foot">
+              <button
+                type="button"
+                className="identity-button"
+                onClick={() => setConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="identity-button primary"
+                disabled={busy}
+                onClick={() => void publish()}
+              >
+                Save and publish
+              </button>
+            </div>
+          </Dialog>
+        )}
+      </div>
+    </Modal>
   );
 }

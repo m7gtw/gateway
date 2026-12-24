@@ -209,6 +209,8 @@ func TestModerationGuardrailRunsThroughTheAliasAsTheCaller(t *testing.T) {
 	c := s.config.Load()
 	c.Features["guardrails"] = true
 	c.Models = append(c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
+	addTestTextPrices(c, "a", "omni-moderation-latest")
+	addTestTextPrices(c, "a", "omni-moderation-latest")
 	// The guardrail covers every alias, the moderation alias included, and
 	// the key may not call that alias itself.
 	guard := config.Guardrail{ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}
@@ -223,8 +225,8 @@ func TestModerationGuardrailRunsThroughTheAliasAsTheCaller(t *testing.T) {
 	if got := chat("plan a picnic"); got.Code != 200 || chats.Load() != 1 || moderations.Load() != 1 {
 		t.Fatalf("benign: %d %s chats=%d moderations=%d", got.Code, got.Body, chats.Load(), moderations.Load())
 	}
-	if !strings.Contains(moderationBodies[0], `"model":"omni-moderation-latest"`) || !strings.Contains(moderationBodies[0], "plan a picnic") {
-		t.Fatalf("moderation request %s", moderationBodies[0])
+	if len(moderationBodies) != 1 || !strings.Contains(moderationBodies[0], `"model":"omni-moderation-latest"`) || !strings.Contains(moderationBodies[0], "plan a picnic") {
+		t.Fatalf("moderation requests %v", moderationBodies)
 	}
 	if got := chat("I will hurt him"); got.Code != 400 || !strings.Contains(got.Body.String(), "guardrail_blocked") || chats.Load() != 1 {
 		t.Fatalf("flagged text passed: %d %s", got.Code, got.Body)
@@ -418,6 +420,7 @@ func TestModerationGuardrailWithoutFlaggedField(t *testing.T) {
 	c := s.config.Load()
 	c.Features["guardrails"] = true
 	c.Models = append(c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "mistral-moderation-latest"}}})
+	addTestTextPrices(c, "a", "mistral-moderation-latest")
 	c.Guardrails = []config.Guardrail{{ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	chat := func(text string) int {
 		body, _ := json.Marshal(map[string]any{"model": "public", "messages": []map[string]string{{"role": "user", "content": text}}})
@@ -505,6 +508,7 @@ func TestModerationGuardrailIgnoresTheCallersTeamCeilingPostgres(t *testing.T) {
 	c.Features["guardrails"], c.Features["team_policy_enforcement"] = true, true
 	c.Keys[0].Team = "platform"
 	c.Models = append(c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
+	addTestTextPrices(c, "a", "omni-moderation-latest")
 	c.TeamPolicies = []config.TeamPolicy{{Team: "platform", AllowedModels: []string{"public"}, Scopes: []string{"route:chat"}}}
 	c.Guardrails = []config.Guardrail{{ID: "moderation", Name: "Moderation", Mode: "block", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"plan a picnic"}]}`)

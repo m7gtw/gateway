@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { formatUSD } from "./format";
@@ -146,10 +147,10 @@ export function CustomerSpend({
   return (
     <section className="cost-customers" aria-label="Spend by customer">
       <div className="analysis-section-head">
-        <h3>Spend by customer organization</h3>
-        <span className="muted">
-          Requests that named a customer through a trusted key
-        </span>
+        <h3 aria-label="Spend by customer organization">
+          Spend by customer organization
+          <Help>Requests that named a customer through a trusted key</Help>
+        </h3>
       </div>
       {error ? (
         <p role="alert">{error}</p>
@@ -200,11 +201,13 @@ export function PricingCoverage({ query }: { query: URLSearchParams }) {
   return (
     <section className="cost-customers" aria-label="Pricing coverage">
       <div className="analysis-section-head">
-        <h3>Pricing coverage</h3>
-        <span className="muted">
-          Answered model calls by whether their cost could be computed; the
-          estimate above counts the complete ones
-        </span>
+        <h3 aria-label="Pricing coverage">
+          Pricing coverage
+          <Help>
+            Answered model calls by whether their cost could be computed; the
+            estimate above counts the complete ones
+          </Help>
+        </h3>
       </div>
       {error ? (
         <p role="alert">{error}</p>

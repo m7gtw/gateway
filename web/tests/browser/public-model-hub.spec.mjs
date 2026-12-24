@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 const entry = {
   id: "shared-chat",
@@ -174,7 +175,8 @@ async function editor(page, { enabled = true, hub = undefined } = {}) {
     return route.fulfill({ json: { data: [], items: [] } });
   });
   await page.goto("/ui#/models");
-  await page.getByRole("button", { name: "Edit routing" }).first().click();
+  await editModel(page);
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Advanced");
   return { config, saved: () => saved };
 }
 test("publication editor preserves dormant metadata on unrelated save", async ({
@@ -223,9 +225,9 @@ for (const width of [1440, 390])
       path: `test-results/public-model-publication-${width}.png`,
     });
     expect(
-      await page
-        .locator(".editor")
-        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+      await formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
     ).toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
     await expect.poll(() => state.saved()).toBeTruthy();
@@ -279,7 +281,8 @@ test("explicit unpublish uses only reviewed version and refuses conflicts withou
   conflict = false;
   state.config.version += 1;
   await page.reload();
-  await page.getByRole("button", { name: "Edit routing" }).first().click();
+  await editModel(page);
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Advanced");
   await expect(page.getByLabel("Public title", { exact: true })).toHaveValue(
     "Published",
   );

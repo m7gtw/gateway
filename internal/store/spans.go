@@ -647,8 +647,8 @@ type chargeLineCost struct {
 // attempt costs its own line, or the whole valuation when the request made
 // one send. Unknown is never zero.
 func resolveSpanCosts(ctx context.Context, tx pgx.Tx, rows []SpanRow) (int, error) {
-	var ids, teams []string
-	seen := map[[2]string]bool{}
+	var ids, teams, organizations []string
+	seen := map[[3]string]bool{}
 	since := time.Now()
 	for _, r := range rows {
 		if r.CostResolved || r.RequestID == "" || r.Kind != SpanKindRequest && r.Kind != SpanKindProviderAttempt {
@@ -657,30 +657,30 @@ func resolveSpanCosts(ctx context.Context, tx pgx.Tx, rows []SpanRow) (int, erro
 		if r.StartedAt.Before(since) {
 			since = r.StartedAt
 		}
-		k := [2]string{r.RequestID, r.TeamID}
+		k := [3]string{r.RequestID, r.TeamID, r.OrganizationID}
 		if !seen[k] {
 			seen[k] = true
-			ids, teams = append(ids, r.RequestID), append(teams, r.TeamID)
+			ids, teams, organizations = append(ids, r.RequestID), append(teams, r.TeamID), append(organizations, r.OrganizationID)
 		}
 	}
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	q, err := tx.Query(ctx, `SELECT DISTINCT ON (e.request_id,e.team) e.request_id,e.team,e.id,coalesce(v.state,''),v.amount_usd::text,
+	q, err := tx.Query(ctx, `SELECT DISTINCT ON (e.request_id,e.team,k.organization_id) e.request_id,e.team,k.organization_id,e.id,coalesce(v.state,''),v.amount_usd::text,
  (SELECT json_object_agg(l.attempt,json_build_object('s',l.state,'u',l.amount_usd::text,'i',l.input_tokens,'o',l.output_tokens)) FROM gateway_usage_charge_lines l WHERE l.usage_id=e.id)
  FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id
- JOIN unnest($1::text[],$2::text[]) AS k(request_id,team) ON k.request_id=e.request_id AND k.team=e.team
- WHERE e.occurred_at >= $3::timestamptz - interval '1 minute'
- ORDER BY e.request_id,e.team,e.occurred_at DESC,e.id DESC`, ids, teams, since)
+ JOIN unnest($1::text[],$2::text[],$3::text[]) AS k(request_id,team,organization_id) ON k.request_id=e.request_id AND k.team=e.team AND k.organization_id=coalesce(e.organization_id,'')
+ WHERE e.occurred_at >= $4::timestamptz - interval '1 minute'
+ ORDER BY e.request_id,e.team,k.organization_id,e.occurred_at DESC,e.id DESC`, ids, teams, organizations, since)
 	if err != nil {
 		return 0, err
 	}
-	costs := map[[2]string]*usageCost{}
+	costs := map[[3]string]*usageCost{}
 	for q.Next() {
-		var rid, team string
+		var rid, team, organization string
 		c := &usageCost{}
 		var lines []byte
-		if err := q.Scan(&rid, &team, &c.id, &c.state, &c.amount, &lines); err != nil {
+		if err := q.Scan(&rid, &team, &organization, &c.id, &c.state, &c.amount, &lines); err != nil {
 			q.Close()
 			return 0, err
 		}
@@ -698,7 +698,7 @@ func resolveSpanCosts(ctx context.Context, tx pgx.Tx, rows []SpanRow) (int, erro
 				}
 			}
 		}
-		costs[[2]string{rid, team}] = c
+		costs[[3]string{rid, team, organization}] = c
 	}
 	q.Close()
 	if err := q.Err(); err != nil {
@@ -709,7 +709,7 @@ func resolveSpanCosts(ctx context.Context, tx pgx.Tx, rows []SpanRow) (int, erro
 		if r.CostResolved || r.Kind != SpanKindRequest && r.Kind != SpanKindProviderAttempt || r.RequestID == "" {
 			continue
 		}
-		applyUsageCost(r, costs[[2]string{r.RequestID, r.TeamID}])
+		applyUsageCost(r, costs[[3]string{r.RequestID, r.TeamID, r.OrganizationID}])
 	}
 	return len(ids), nil
 }
@@ -745,9 +745,6 @@ func applyUsageCost(r *SpanRow, c *usageCost) {
 		if r.OutputTokens == nil {
 			r.OutputTokens = l.OutputTokens
 		}
-		if l.State != "known" {
-			r.CostUSD = nil
-		}
 		return
 	}
 	if len(c.lines) == 0 {
@@ -765,14 +762,14 @@ func ApplyRequestLedger(rows []SpanRow, o *UsageRecordObserver) {
 	c := &usageCost{id: o.UsageID}
 	if v := o; v.Valued {
 		c.state, c.amount = v.State, v.AmountUSD
-		if c.state != "known" {
+		if c.state != "known" && c.state != usagerepo.ValuationEstimated {
 			c.amount = nil
 		}
 		if len(v.Lines) > 0 {
 			c.lines = make(map[int16]chargeLineCost, len(v.Lines))
 			for _, l := range v.Lines {
 				line := chargeLineCost{State: l.State, Amount: l.AmountUSD, InputTokens: l.InputTokens, OutputTokens: l.OutputTokens}
-				if line.State != "known" {
+				if line.State != "known" && line.State != usagerepo.ValuationEstimated {
 					line.Amount = nil
 				}
 				c.lines[int16(l.Attempt)] = line // #nosec G115 -- attempts are 1-100 by the charge line bound
@@ -800,6 +797,8 @@ func requestCost(c *usageCost) (string, *string) {
 	switch c.state {
 	case "known":
 		return "known", c.amount
+	case usagerepo.ValuationEstimated:
+		return usagerepo.ValuationEstimated, c.amount
 	case "":
 		return "unknown", nil
 	case usagerepo.ValuationCovered:
@@ -811,7 +810,8 @@ func requestCost(c *usageCost) (string, *string) {
 	var known []string
 	all := len(c.lines) > 0
 	for _, l := range c.lines {
-		if l.State == "known" && l.Amount != nil {
+		if l.Amount != nil {
+			all = all && l.State == "known"
 			known = append(known, *l.Amount)
 		} else {
 			all = false
@@ -851,8 +851,10 @@ func mergeCostState(a, b string) string {
 		return b
 	case b == "" || b == "none":
 		return a
-	case a == b && (a == "known" || a == "unknown"):
+	case a == b:
 		return a
+	case (a == "known" && b == "estimated") || (a == "estimated" && b == "known"):
+		return "estimated"
 	}
 	return "partial"
 }
@@ -1293,7 +1295,7 @@ RETURNING t.team_id,t.trace_id,(t.xmax=0)`
 // missing, a helper call while this is an application request, or later.
 const betterRoot = `(EXCLUDED.root_span_id IS NOT NULL AND (t.root_span_id IS NULL OR (t.root_origin='helper' AND EXCLUDED.root_origin<>'helper') OR (EXCLUDED.first_at<t.first_at AND (EXCLUDED.root_origin<>'helper' OR t.root_origin='helper'))))`
 
-const mergedCostStateSQL = `CASE WHEN t.cost_state='none' THEN EXCLUDED.cost_state WHEN EXCLUDED.cost_state='none' THEN t.cost_state WHEN t.cost_state=EXCLUDED.cost_state AND t.cost_state IN('known','unknown') THEN t.cost_state ELSE 'partial' END`
+const mergedCostStateSQL = `CASE WHEN t.cost_state='none' THEN EXCLUDED.cost_state WHEN EXCLUDED.cost_state='none' THEN t.cost_state WHEN t.cost_state=EXCLUDED.cost_state THEN t.cost_state WHEN t.cost_state IN('known','estimated') AND EXCLUDED.cost_state IN('known','estimated') THEN 'estimated' ELSE 'partial' END`
 
 // sessionSummaryUpsert adds a batch's sessions to the summaries, one row
 // per team, organization and session (migration 281): a team
@@ -1544,12 +1546,13 @@ func (s *Store) ReadTrace(ctx context.Context, traceID string, teams []string) (
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `SELECT `+spanSelectColumns+`,retained FROM (
- SELECT copy_id,`+spanColumnNames+`,false AS retained FROM gateway_spans WHERE trace_id=$1 AND `+spanTeamScope+`
+	visible := ` FROM (
+ SELECT copy_id,` + spanColumnNames + `,false AS retained FROM gateway_spans WHERE trace_id=$1 AND ` + spanTeamScope + `
  UNION ALL
- SELECT r.copy_id,r.`+strings.ReplaceAll(spanColumnNames, ",", ",r.")+`,true FROM gateway_spans_retained r WHERE r.trace_id=$1 AND `+teamScopeRows("r.team_id", "r.organization_id", "$2")+`
+ SELECT r.copy_id,r.` + strings.ReplaceAll(spanColumnNames, ",", ",r.") + `,true FROM gateway_spans_retained r WHERE r.trace_id=$1 AND ` + teamScopeRows("r.team_id", "r.organization_id", "$2") + `
    AND NOT EXISTS(SELECT 1 FROM gateway_spans g WHERE g.trace_id=r.trace_id AND g.span_id=r.span_id AND g.started_at=r.started_at)
-) s ORDER BY started_at,span_id LIMIT $3`, traceID, teams, SpanTraceLimit+1)
+) s`
+	rows, err := tx.Query(ctx, `SELECT `+spanSelectColumns+`,usage_id,retained`+visible+` ORDER BY started_at,span_id LIMIT $3`, traceID, teams, SpanTraceLimit+1)
 	if err != nil {
 		return out, err
 	}
@@ -1560,7 +1563,7 @@ func (s *Store) ReadTrace(ctx context.Context, traceID string, teams []string) (
 		var retained bool
 		if err := rows.Scan(&r.TraceID, &r.SpanID, &r.ParentSpanID, &r.TraceSource, &r.CallerTraceID, &r.CallerParentSpanID, &r.RequestID, &r.Attempt, &r.Kind, &r.Subkind, &r.Name, &r.Origin, &r.StartedAt, &r.DurationUS, &r.Status, &r.HTTPStatus, &r.ErrorCode,
 			&r.Model, &r.Provider, &r.ProviderModel, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.ReasoningTokens, &r.CostState, &r.CostUSD, &r.KeyID, &r.Principal, &r.SessionID, &r.EndUser,
-			&r.CustomerOrg, &r.CustomerTeam, &r.CustomerMember, &tags, &r.CaptureID, &attrs, &events, &links, &r.WrittenAt, &r.TeamID, &r.OrganizationID, &retained); err != nil {
+			&r.CustomerOrg, &r.CustomerTeam, &r.CustomerMember, &tags, &r.CaptureID, &attrs, &events, &links, &r.WrittenAt, &r.TeamID, &r.OrganizationID, &r.UsageID, &retained); err != nil {
 			rows.Close()
 			return out, err
 		}
@@ -1582,15 +1585,28 @@ func (s *Store) ReadTrace(ctx context.Context, traceID string, teams []string) (
 	if len(out.Spans) > SpanTraceLimit {
 		out.Spans, out.Truncated = out.Spans[:SpanTraceLimit], true
 	}
-	// A summary counts one team's spans: shown only when the reader's
-	// spans all belong to one team, so no other team's step is counted.
+	// The stored summary predates organization-specific trace keys. A team
+	// can reuse a trace ID after moving. Compare its aggregate span count
+	// with the authorized rows before returning the aggregate to a scoped
+	// reader. Complete visible traces can be folded from those rows instead.
 	if len(teamSet) == 1 {
 		for team := range teamSet {
 			sum, err := readTraceSummary(ctx, tx, team, traceID, teams != nil)
-			if err == nil {
-				out.Summary = &sum
-			} else if !errors.Is(err, pgx.ErrNoRows) {
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return out, err
+			}
+			visibleCount := len(out.Spans)
+			if err == nil && teams != nil && out.Truncated {
+				if countErr := tx.QueryRow(ctx, `SELECT count(*)`+visible, traceID, teams).Scan(&visibleCount); countErr != nil {
+					return out, countErr
+				}
+			}
+			if err == nil && (teams == nil || sum.Spans == visibleCount) {
+				out.Summary = &sum
+			} else if teams != nil && !out.Truncated {
+				if scoped, ok := FoldTraceSummary(RebuildTraceDeltas(append([]SpanRow(nil), out.Spans...))); ok {
+					out.Summary = &scoped
+				}
 			}
 		}
 	}

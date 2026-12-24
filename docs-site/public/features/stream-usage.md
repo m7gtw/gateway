@@ -26,7 +26,7 @@ features:
 | --- | --- |
 | What it does | Extracts explicitly reported usage from bounded native SSE parsers |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `true` when omitted (compiled default, its data-integrity value); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Streamed calls record proven input and output counters; no byte, extra call, retry or queue is added; observation limits are 256 KiB per event (of its structure, not of its text), 32 MiB and 100,000 events per stream |
 | When off | Streamed calls have no tokens in the history; `models[].stream_usage: inject` is still validated but not applied |
 | Requires | Nothing else; operator control. `quota_streaming`, `stream_settle_on_disconnect` and `stream_settle_overrides` require it |
@@ -186,7 +186,7 @@ features:
 | --- | --- |
 | What it does | When the client of a measured stream disconnects, keeps reading the provider's answer to its end, without writing to the client, so the usage is measured and the reservation settles |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The provider generates and bills the whole answer; the read is bounded as described under **Bounds** below |
 | When off | The provider connection is closed when the client leaves; the stream is not measured and its reservation stays held as `unknown`. A key or alias set to `on` still settles while [`stream_settle_overrides`](#per-key-and-per-alias) is on |
 | Requires | `stream_usage`; operator control |
@@ -257,7 +257,7 @@ So a key set to `on` settles on every alias, even one set to `off`, and a key se
 | --- | --- |
 | What it does | Reads the per key and per alias `stream_settle_on_disconnect` overrides (`on`, `off`, `inherit`); the key wins over the alias, the alias over the global flag |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A key or alias set to `on` settles its abandoned streams even with the global flag off; one set to `off` cuts the provider even with the global flag on |
 | When off | Stored overrides are kept but not read; the global `stream_settle_on_disconnect` flag decides for every stream |
 | Requires | `stream_usage`; operator control |

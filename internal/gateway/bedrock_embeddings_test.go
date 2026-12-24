@@ -21,7 +21,7 @@ import (
 // fakeBedrockEmbeddings checks the SigV4 signature like the real service and
 // answers Titan (one text, vector derived from its length) and Cohere (a
 // batch, vector derived from each text) with the token count header.
-func fakeBedrockEmbeddings(t *testing.T, throttleTitanText string) (*httptest.Server, *[]string, *atomic.Int64) {
+func fakeBedrockEmbeddings(t *testing.T, throttleTitanText string) (*httptest.Server, func() []string, *atomic.Int64) {
 	t.Helper()
 	var mu sync.Mutex
 	var bodies []string
@@ -63,7 +63,11 @@ func fakeBedrockEmbeddings(t *testing.T, throttleTitanText string) (*httptest.Se
 		json.NewEncoder(w).Encode(map[string]any{"id": "x", "response_type": "embeddings_by_type", "embeddings": map[string]any{"float": vectors}})
 	}))
 	t.Cleanup(srv.Close)
-	return srv, &bodies, &calls
+	return srv, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), bodies...)
+	}, &calls
 }
 
 func bedrockEmbeddingServer(t *testing.T, upstream, model string) *Server {
@@ -78,6 +82,7 @@ func bedrockEmbeddingServer(t *testing.T, upstream, model string) *Server {
 	p.Protocol, p.APIKeyEnv = "bedrock", ""
 	p.Auth = &config.ProviderAuth{Type: "aws_sigv4", Region: "us-east-1", Credential: "container"}
 	c.Models[0].Targets[0].Model = model
+	addTestTextPrices(c, p.ID, model)
 	c.Models[0].Capabilities = []string{"embeddings"}
 	env := map[string]string{"AWS_CONTAINER_CREDENTIALS_FULL_URI": agent.URL}
 	s.cloudAuth.env = cloudauth.Env{Getenv: func(k string) string { return env[k] }}
@@ -105,13 +110,14 @@ type embeddingsResponse struct {
 }
 
 func TestBedrockTitanEmbeddingsKeepOrderAndUsage(t *testing.T) {
-	upstream, bodies, _ := fakeBedrockEmbeddings(t, "")
+	upstream, recorded, _ := fakeBedrockEmbeddings(t, "")
 	s := bedrockEmbeddingServer(t, upstream.URL, "amazon.titan-embed-text-v2:0")
 	inputs := []string{"a", "bb", "ccc", "dddd", "eeeee", "ffffff", "ggggggg", "hhhhhhhh", "iiiiiiiii", "jjjjjjjjjj"}
 	raw, _ := json.Marshal(map[string]any{"model": "public", "input": inputs, "dimensions": 512})
 	got := embed(s, string(raw))
-	if got.Code != 200 {
-		t.Fatal(got.Code, got.Body.String())
+	bodies := recorded()
+	if got.Code != 200 || len(bodies) != len(inputs) {
+		t.Fatalf("status %d after %d calls, want %d: %s", got.Code, len(bodies), len(inputs), got.Body.String())
 	}
 	var out embeddingsResponse
 	json.Unmarshal(got.Body.Bytes(), &out)
@@ -122,17 +128,17 @@ func TestBedrockTitanEmbeddingsKeepOrderAndUsage(t *testing.T) {
 	for i, d := range out.Data {
 		var v []float64
 		json.Unmarshal(d.Embedding, &v)
-		if d.Index != i || v[0] != float64(len(inputs[i])) {
+		if d.Index != i || len(v) != 2 || v[0] != float64(len(inputs[i])) {
 			t.Fatalf("item %d: index %d vector %v", i, d.Index, v)
 		}
 	}
-	if !strings.Contains((*bodies)[0], "/model/amazon.titan-embed-text-v2:0/invoke") || !strings.Contains((*bodies)[0], `"dimensions":512`) {
-		t.Fatalf("titan request %s", (*bodies)[0])
+	if !strings.Contains(bodies[0], "/model/amazon.titan-embed-text-v2:0/invoke") || !strings.Contains(bodies[0], `"dimensions":512`) {
+		t.Fatalf("titan request %s", bodies[0])
 	}
 }
 
 func TestBedrockCohereEmbeddingsBatchAndBase64(t *testing.T) {
-	upstream, bodies, calls := fakeBedrockEmbeddings(t, "")
+	upstream, recorded, calls := fakeBedrockEmbeddings(t, "")
 	s := bedrockEmbeddingServer(t, upstream.URL, "cohere.embed-multilingual-v3")
 	inputs := make([]string, 100)
 	for i := range inputs {
@@ -140,11 +146,12 @@ func TestBedrockCohereEmbeddingsBatchAndBase64(t *testing.T) {
 	}
 	raw, _ := json.Marshal(map[string]any{"model": "public", "input": inputs, "input_type": "search_query", "encoding_format": "base64"})
 	got := embed(s, string(raw))
-	if got.Code != 200 || calls.Load() != 2 {
+	bodies := recorded()
+	if got.Code != 200 || calls.Load() != 2 || len(bodies) != 2 {
 		t.Fatalf("status %d after %d calls: %s", got.Code, calls.Load(), got.Body.String())
 	}
-	if !strings.Contains((*bodies)[0], `"input_type":"search_query"`) || strings.Count((*bodies)[0], `"x`) != 96 {
-		t.Fatalf("first batch must carry 96 texts and the input type: %.200s", (*bodies)[0])
+	if !strings.Contains(bodies[0], `"input_type":"search_query"`) || strings.Count(bodies[0], `"x`) != 96 {
+		t.Fatalf("first batch must carry 96 texts and the input type: %.200s", bodies[0])
 	}
 	var out embeddingsResponse
 	json.Unmarshal(got.Body.Bytes(), &out)
@@ -161,13 +168,18 @@ func TestBedrockCohereEmbeddingsBatchAndBase64(t *testing.T) {
 }
 
 func TestBedrockCohereV4OutputDimension(t *testing.T) {
-	upstream, bodies, _ := fakeBedrockEmbeddings(t, "")
+	upstream, recorded, _ := fakeBedrockEmbeddings(t, "")
 	s := bedrockEmbeddingServer(t, upstream.URL, "cohere.embed-v4:0")
-	if got := embed(s, `{"model":"public","input":"x","dimensions":1536}`); got.Code != 200 || !strings.Contains((*bodies)[0], `"output_dimension":1536`) {
-		t.Fatalf("%d %s / %s", got.Code, got.Body.String(), (*bodies)[0])
+	got := embed(s, `{"model":"public","input":"x","dimensions":1536}`)
+	bodies := recorded()
+	if got.Code != 200 || len(bodies) != 1 {
+		t.Fatalf("status %d after %d calls, want one: %s", got.Code, len(bodies), got.Body.String())
 	}
-	if got := embed(s, `{"model":"public","input":"x","dimensions":2048}`); got.Code != 422 {
-		t.Fatalf("invalid v4 dimension = %d", got.Code)
+	if !strings.Contains(bodies[0], `"output_dimension":1536`) {
+		t.Fatalf("cohere request %s", bodies[0])
+	}
+	if got := embed(s, `{"model":"public","input":"x","dimensions":2048}`); got.Code != 422 || len(recorded()) != 1 {
+		t.Fatalf("invalid v4 dimension returned %d after %d calls: %s", got.Code, len(recorded()), got.Body.String())
 	}
 }
 

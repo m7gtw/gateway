@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,8 +23,8 @@ func (r rewriteHost) RoundTrip(req *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(out)
 }
 
-// An accepted Runway job is valued at the catalog's price per
-// second for the seconds it renders; a refused one is not valued.
+// An accepted Runway job is valued for the seconds it renders. An ambiguous
+// submission is estimated from the requested duration and stays indeterminate.
 func TestMediaVideoJobValuedOnAcceptancePostgres(t *testing.T) {
 	status := http.StatusOK
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -64,13 +65,14 @@ func TestMediaVideoJobValuedOnAcceptancePostgres(t *testing.T) {
 		t.Fatalf("create %d %s", w.Code, w.Body)
 	}
 	status = http.StatusTooManyRequests
-	if w := videoAuthorCall(s, "POST", "/v1/videos/generations", videoAuthorBody, "media_video_valued_refused"); w.Code != http.StatusBadGateway {
-		t.Fatalf("refused create %d %s", w.Code, w.Body)
+	if w := videoAuthorCall(s, "POST", "/v1/videos/generations", videoAuthorBody, "media_video_valued_ambiguous"); w.Code != http.StatusBadGateway {
+		t.Fatalf("ambiguous create %d %s", w.Code, w.Body)
 	}
 	var rows []store.ValuationRow
+	filter := store.Filter{From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour)}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		report, e := db.UsageValuations(context.Background(), store.Filter{From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour)}, 0, 10)
+		report, e := db.UsageValuations(context.Background(), filter, 0, 10)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -88,7 +90,16 @@ func TestMediaVideoJobValuedOnAcceptancePostgres(t *testing.T) {
 	if !ok || accepted.State != "known" || accepted.Reason != "media_unit_estimate" || accepted.AmountUSD == nil || *accepted.AmountUSD != "0.600000000000000000000000" {
 		t.Fatalf("accepted job valuation %+v", rows)
 	}
-	if refused, ok := byStatus[http.StatusBadGateway]; !ok || refused.State == "known" || refused.AmountUSD != nil {
-		t.Fatalf("refused job valued %+v", rows)
+	ambiguous, ok := byStatus[http.StatusBadGateway]
+	if !ok || ambiguous.State != "estimated" || ambiguous.Reason != "media_units_estimate" ||
+		ambiguous.AmountUSD == nil || *ambiguous.AmountUSD != "0.600000000000000000000000" ||
+		!slices.Contains(ambiguous.Basis, "Inferred per_video_second quantity: 5") {
+		t.Fatalf("ambiguous job valuation %+v", rows)
+	}
+	receipts, err := db.DurableUsage(context.Background(), store.DurableUsageFilter{
+		Filter: filter, InternalEventID: ambiguous.EventID, Limit: 1,
+	})
+	if err != nil || len(receipts.Items) != 1 || receipts.Items[0].State != "indeterminate" || receipts.Items[0].FinalizedAt == nil {
+		t.Fatalf("ambiguous submission lost its durable observation: %+v %v", receipts, err)
 	}
 }

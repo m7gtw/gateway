@@ -1,3 +1,5 @@
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { originRows } from "./requestOrigin";
 import { featureAvailable } from "./featureAccess";
 import { UsageTagBreakdown } from "./UsageTagBreakdown";
@@ -270,6 +272,18 @@ export function AnalyticsPage({
       to: report.to,
     });
   }
+  const keyNames = useMemo(
+    () => new Map(config.keys.map((key) => [key.id, key.principal])),
+    [config.keys],
+  );
+  const showDiagnostics =
+    featureAvailable(config, "analytics_rollups") ||
+    (featureAvailable(config, "stage_denominators") &&
+      !["team_viewer", "team_admin", "user"].includes(
+        config.admin_role || "",
+      )) ||
+    featureAvailable(config, "analytics_store_usage") ||
+    featureAvailable(config, "analytics_store_request_logs");
   const s = report?.summary,
     previous = featureAvailable(config, "analytics_comparison")
       ? report?.previous_summary
@@ -277,33 +291,16 @@ export function AnalyticsPage({
     coverage = s ? tokenCoverage(s.token_reports, s.calls) : null;
   return (
     <div className="analytics-experience">
-      <div className="page-heading">
+      <div className="page-heading" id="usage-view-heading">
         <div>
-          <div className="eyebrow violet">OBSERVABILITY / USAGE</div>
-          <h1>Usage</h1>
-          <p>
+          <PageTitle title="Usage">
             Demand, performance and cost across your gateway. Start with the
             summary, then compare models, providers and consumers.
-          </p>
+          </PageTitle>
         </div>
         <div className="analysis-heading-actions">
-          {featureAvailable(config, "analytics_export") && (
-            <AnalyticsExport
-              report={report}
-              principal={applied.principal}
-              model={applied.model}
-              team={applied.team}
-              organization={organization}
-              provider={applied.provider}
-              keyID={applied.key_id}
-              operation={applied.operation}
-              tags={applied.tags}
-              tagDimension={applied.tag_dimension}
-              disabled={loading}
-            />
-          )}
           <button
-            className="identity-button"
+            className="identity-button primary"
             aria-label="Refresh analytics"
             disabled={loading}
             onClick={reload}
@@ -315,7 +312,10 @@ export function AnalyticsPage({
       </div>
       {!featureAvailable(config, "usage_analytics") ||
       !can(config, "analytics:read") ? (
-        <Empty label="Usage analytics is disabled or unavailable for this role" />
+        <Empty
+          label="Usage analytics is disabled or unavailable for this role"
+          compact
+        />
       ) : (
         <>
           <AnalyticsFilterForm
@@ -329,15 +329,6 @@ export function AnalyticsPage({
             initial={initial}
             wholeOrganization={wholeOrganization}
           />
-          {whole && !!config.feature_access && (
-            <div className="analysis-empty-note" role="status">
-              <strong>Feature plans apply to each tab.</strong>
-              <span>
-                The totals cover every team of your organization. A tab whose
-                feature is missing from a team's plan leaves that team out.
-              </span>
-            </div>
-          )}
           {refusal === "team" && (
             <div className="analysis-empty-note" role="status">
               <strong>The organization total is not available.</strong>
@@ -358,50 +349,6 @@ export function AnalyticsPage({
               </span>
             </div>
           )}
-          {featureAvailable(config, "analytics_rollups") && (
-            <DailyRollups
-              config={config}
-              team={applied.team}
-              organization={organization}
-            />
-          )}
-          {featureAvailable(config, "stage_denominators") &&
-            !["team_viewer", "team_admin", "user"].includes(
-              config.admin_role || "",
-            ) && <StageCoverage config={config} />}
-          <AnalyticsStoreStatus config={config} />
-          {featureAvailable(config, "analytics_saved_views") && (
-            <SavedViews
-              config={config}
-              csrf={csrf}
-              applied={applied}
-              active={activeView}
-              onOpen={(view) => {
-                const next = filtersFromDefinition(view.definition, initial);
-                setActiveView(view);
-                setDraft(next);
-                apply(next);
-              }}
-              onClose={() => setActiveView(null)}
-            />
-          )}
-          {activeView && report && !loading && !error && (
-            <ViewDashboard
-              view={activeView}
-              report={report}
-              onFocus={(field, value) => {
-                const next = { ...applied, [field]: value };
-                setDraft(next);
-                apply(next);
-              }}
-              onInspect={logsOpen && !whole ? inspect : undefined}
-            />
-          )}
-
-          {!!config.features.evaluation_monitors &&
-            can(config, "monitors:read") && (
-              <MonitorsStrip version={config.version} />
-            )}
           <div
             className="analysis-tabs"
             role="tablist"
@@ -439,8 +386,22 @@ export function AnalyticsPage({
           <section
             role="tabpanel"
             id="analytics-content"
+            data-records
             aria-labelledby={"analytics-tab-" + tab.replaceAll(" ", "-")}
           >
+            {activeView && report && !loading && !error && (
+              <ViewDashboard
+                view={activeView}
+                report={report}
+                onFocus={(field, value) => {
+                  const next = { ...applied, [field]: value };
+                  setDraft(next);
+                  apply(next);
+                }}
+                onInspect={logsOpen && !whole ? inspect : undefined}
+              />
+            )}
+
             {tab === "Quality" && qualityOn ? (
               <QualityPanel
                 config={config}
@@ -479,6 +440,12 @@ export function AnalyticsPage({
                     {time(report.from)} — {time(report.to)} ·{" "}
                     {Intl.DateTimeFormat().resolvedOptions().timeZone}
                     {whole ? " · all teams of your organization" : ""}
+                    {whole && !!config.feature_access && (
+                      <Help>
+                        Totals cover the entire organization. Each tab includes
+                        the teams whose feature plans grant access to that tab.
+                      </Help>
+                    )}
                   </span>
                   <span>
                     {loading
@@ -495,10 +462,9 @@ export function AnalyticsPage({
                 </div>
                 {s!.requests === 0 && (
                   <div className="analysis-empty-note" role="status">
-                    <strong>No persisted requests in this selection.</strong>
                     <span>
-                      Try a wider range or remove a filter. Missing events are
-                      not evidence of zero gateway traffic.
+                      No persisted requests. Try a wider range or clear a
+                      filter.
                     </span>
                   </div>
                 )}
@@ -597,6 +563,7 @@ export function AnalyticsPage({
                       />
                     )}
                     <AnalyticsBreakdown
+                      keyNames={keyNames}
                       report={report}
                       onFilter={(field, value) => {
                         const next = { ...applied, [field]: value };
@@ -612,13 +579,15 @@ export function AnalyticsPage({
                         aria-label="Requests by origin"
                       >
                         <div className="analysis-section-head">
-                          <h2>By origin</h2>
-                          <span className="muted">
-                            Every call by how it entered: the application, the
-                            Playground, the gateway's own judges, experiments
-                            and helper calls. Helper calls and fallback attempts
-                            are not requests of their own.
-                          </span>
+                          <h2 aria-label="By origin">
+                            By origin
+                            <Help>
+                              Every call by how it entered: the application, the
+                              Playground, the gateway's own judges, experiments
+                              and helper calls. Helper calls and fallback
+                              attempts are not requests of their own.
+                            </Help>
+                          </h2>
                         </div>
                         <div className="analysis-status-grid">
                           {originRows(report).map((item) => (
@@ -719,10 +688,10 @@ export function AnalyticsPage({
                         aria-label="HTTP response distribution"
                       >
                         <div className="analysis-section-head">
-                          <h2>HTTP response distribution</h2>
-                          <span className="muted">
-                            Codes alone do not establish root cause
-                          </span>
+                          <h2 aria-label="HTTP response distribution">
+                            HTTP response distribution
+                            <Help>Codes alone do not establish root cause</Help>
+                          </h2>
                         </div>
                         <div className="analysis-status-grid">
                           {(report.by_status || []).map((item) => (
@@ -749,6 +718,7 @@ export function AnalyticsPage({
                       </section>
                     )}
                     <AnalyticsBreakdown
+                      keyNames={keyNames}
                       report={report}
                       onFilter={(field, value) => {
                         const next = { ...applied, [field]: value };
@@ -764,14 +734,17 @@ export function AnalyticsPage({
                   <>
                     <div className="analysis-story-heading">
                       <div className="eyebrow">USAGE OWNERSHIP</div>
-                      <h2>Follow usage back to the workload.</h2>
-                      <p>
-                        Compare teams, principals and keys within your
-                        authorized scope. A principal identifies the calling
-                        workload; it is not a console user.
-                      </p>
+                      <h2 aria-label="Follow usage back to the workload.">
+                        Follow usage back to the workload.
+                        <Help>
+                          Compare teams, principals and keys within your
+                          authorized scope. A principal identifies the calling
+                          workload; it is not a console user.
+                        </Help>
+                      </h2>
                     </div>
                     <AnalyticsBreakdown
+                      keyNames={keyNames}
                       report={report}
                       consumers
                       onFilter={(field, value) => {
@@ -841,6 +814,11 @@ export function AnalyticsPage({
                   featureAvailable(config, "usage_valuation") && (
                     <UsageValuationPanel
                       report={report}
+                      revalue={
+                        featureAvailable(config, "usage_revaluation") &&
+                        can(config, "valuation:revalue")
+                      }
+                      csrf={csrf}
                       principal={applied.principal}
                       model={applied.model}
                       team={applied.team}
@@ -865,17 +843,18 @@ export function AnalyticsPage({
                   )}
                 <UsageTagBreakdown report={report} />
                 <div className="analysis-footer">
-                  <p>
-                    Only persisted metadata is analyzed. No prompt or response
-                    content is stored here. Estimates and reported counters may
-                    be incomplete.
-                  </p>
-                  {featureAvailable(config, "metadata_retention") && (
-                    <p role="note">
-                      Retention can remove earlier metadata. Empty intervals do
-                      not prove that no requests occurred.
-                    </p>
-                  )}
+                  <span>
+                    Measurement details
+                    <Help>
+                      Only persisted metadata is analyzed. Estimates and
+                      reported counters may be incomplete.
+                      {featureAvailable(config, "metadata_retention") &&
+                        " Retention can remove earlier metadata."}
+                      {logsOpen &&
+                        whole &&
+                        " To inspect requests in logs, open a team’s requests from its row in the Usage tab."}
+                    </Help>
+                  </span>
                   {logsOpen && !whole && (
                     <button
                       className="identity-button"
@@ -883,12 +862,6 @@ export function AnalyticsPage({
                     >
                       Inspect this selection in logs <ArrowRight size={14} />
                     </button>
-                  )}
-                  {logsOpen && whole && (
-                    <p role="note">
-                      The request log reads one team at a time: open a team's
-                      requests from its row in the Usage tab.
-                    </p>
                   )}
                   {onInspectTraces && (
                     <button
@@ -902,6 +875,63 @@ export function AnalyticsPage({
               </>
             )}
           </section>
+          {!!config.features.evaluation_monitors &&
+            can(config, "monitors:read") && (
+              <MonitorsStrip version={config.version} />
+            )}
+          {featureAvailable(config, "analytics_export") && (
+            <AnalyticsExport
+              report={report}
+              principal={applied.principal}
+              model={applied.model}
+              team={applied.team}
+              organization={organization}
+              provider={applied.provider}
+              keyID={applied.key_id}
+              operation={applied.operation}
+              tags={applied.tags}
+              tagDimension={applied.tag_dimension}
+              disabled={loading}
+            />
+          )}
+          {showDiagnostics && (
+            <details className="feature-group panel analysis-fold">
+              <summary>Analytics storage and coverage</summary>
+              {featureAvailable(config, "analytics_rollups") && (
+                <DailyRollups
+                  config={config}
+                  team={applied.team}
+                  organization={organization}
+                />
+              )}
+              {featureAvailable(config, "stage_denominators") &&
+                !["team_viewer", "team_admin", "user"].includes(
+                  config.admin_role || "",
+                ) && <StageCoverage config={config} />}
+              <AnalyticsStoreStatus config={config} />
+            </details>
+          )}
+          {featureAvailable(config, "analytics_saved_views") && (
+            <details className="feature-group panel analysis-fold">
+              <summary>Saved views</summary>
+              <SavedViews
+                config={config}
+                csrf={csrf}
+                applied={applied}
+                active={activeView}
+                onOpen={(view) => {
+                  const next = filtersFromDefinition(view.definition, initial);
+                  setActiveView(view);
+                  setDraft(next);
+                  apply(next);
+                  document
+                    .getElementById("usage-view-heading")
+                    ?.scrollIntoView({ block: "start" });
+                }}
+                onClose={() => setActiveView(null)}
+              />
+            </details>
+          )}
         </>
       )}
     </div>

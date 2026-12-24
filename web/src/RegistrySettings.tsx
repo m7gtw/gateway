@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -134,8 +135,13 @@ export function RegistrySettings({
   }
   if (!allowed) return null;
   return (
-    <details className="registry-policy">
-      <summary>Public registry source policy</summary>
+    <details className="feature-group catalog-fold registry-policy">
+      <summary>
+        <strong>Public registry source policy</strong>
+        <small>
+          Where registry data is fetched from and how long it is kept
+        </small>
+      </summary>
       <p>
         Defaults: fetch timeout 30s; cache TTL 15m. Changes apply to new fetches
         and cache lookups, without a restart.
@@ -191,25 +197,27 @@ export function RegistrySettings({
               <input type="checkbox" checked disabled /> Community cost map
               (required)
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={draft.sources.modelsdev}
-                disabled={!writable}
-                onChange={(e) =>
-                  setDraft((value) => ({
-                    ...value,
-                    sources: { cost_map: true, modelsdev: e.target.checked },
-                  }))
-                }
-              />{" "}
-              models.dev exact-name and release metadata
-            </label>
-            <small>
-              Effective source policy: {settings.sources.sources}. Only fixed
-              public endpoints are fetched; no configured account or provider
-              secret is published.
-            </small>
+            <div className="heading-with-help">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.sources.modelsdev}
+                  disabled={!writable}
+                  onChange={(e) =>
+                    setDraft((value) => ({
+                      ...value,
+                      sources: { cost_map: true, modelsdev: e.target.checked },
+                    }))
+                  }
+                />{" "}
+                models.dev exact-name and release metadata
+              </label>
+              <Help>
+                Effective source policy: {settings.sources.sources}. Only fixed
+                public endpoints are fetched; no configured account or provider
+                secret is published.
+              </Help>
+            </div>
           </div>
           <p>
             Settings version {settings.version}.{" "}

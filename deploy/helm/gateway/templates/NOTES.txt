@@ -1,13 +1,13 @@
 {{- /*
 After an install or upgrade, how to check the deployed image. A
 published release image (ghcr.io) gets the exact cosign commands, with the
-identity pinned to the release workflow at this version's tag and the version
+identity pinned to the delivery workflow on main and the version
 annotation, so an older signed image under a moved tag fails them.
 */ -}}
 {{- $image := include "gateway.image" . -}}
 {{- $version := include "gateway.imageVersion" . -}}
 {{- $verification := .Values.imageVerification -}}
-{{- $identity := printf "%s@refs/tags/v%s" $verification.releaseWorkflow $version -}}
+{{- $identity := include "gateway.releaseIdentity" . -}}
 {{- $issuer := "https://token.actions.githubusercontent.com" -}}
 {{ include "gateway.fullname" . }} is deployed in namespace {{ .Release.Namespace }} with the image
   {{ $image }}
@@ -22,8 +22,8 @@ The version {{ $version }} below is the chart's appVersion: when the digest is
 another version's, set image.tag to that version too.
 {{- end }}
 
-Verify that the release workflow signed it (cosign 3.x; releases are signed
-from the first public release on):
+For v0.1.10 and later, verify that the delivery workflow signed the image
+(cosign 3.x). For v0.1.9 and earlier, use the command in RELEASED.md for that release.
 
   cosign verify \
     --certificate-identity '{{ $identity }}' \
@@ -42,7 +42,8 @@ The build provenance, with the GitHub CLI:
 
   gh attestation verify oci://{{ $image }} \
     --repo {{ include "gateway.releaseRepository" . }} \
-    --cert-identity '{{ $identity }}' --deny-self-hosted-runners
+    --signer-workflow '{{ include "gateway.releaseSignerWorkflow" . }}' \
+    --source-ref {{ include "gateway.releaseSourceRef" . }} --deny-self-hosted-runners
 {{- else }}
 
 This image is not a published release image, so it carries no release

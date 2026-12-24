@@ -1,6 +1,11 @@
+import {
+  chooseKeyModel,
+  fillKeyPrincipal,
+  newKeyDialog,
+} from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { openManage } from "./row-menu.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { keySetting, openKeySettings } from "./row-menu.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { scrollBelow } from "./page-scroll.mjs";
 
@@ -126,6 +131,11 @@ async function open(
           truncated: false,
         },
       });
+    if (
+      path === "/keys" &&
+      new URL(req.url()).searchParams.get("source") === "yaml"
+    )
+      return route.fulfill({ json: { data: [key] } });
     if (req.method() !== "GET") return route.fulfill({ status: 403, json: {} });
     return route.fulfill({
       json:
@@ -146,13 +156,17 @@ async function open(
   });
   await page.goto("/ui/#/keys");
   await page.locator(".app-shell").waitFor();
-  // A declared key in the paginated inventory has one action and no menu.
-  if (!(paginated && source === "yaml")) await openManage(page, key.alias);
-  await page
-    .getByRole("button", {
-      name: `Source restrictions of ${paginated && source === "yaml" ? key.id : key.alias}`,
+  if (source === "yaml" && paginated) {
+    await openFold(page.locator(".keys-settings"), "Key settings");
+    const bootstrap = page.getByRole("region", {
+      name: "Declarative bootstrap keys",
       exact: true,
-    })
+    });
+    await expect(bootstrap).toContainText("1 source CIDR restriction");
+    await bootstrap.getByRole("button", { name: key.id, exact: true }).click();
+  }
+  await keySetting(await openKeySettings(page, key.alias), "Source networks")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   return {
     panel: page.getByRole("region", {
@@ -303,23 +317,21 @@ test("invalid source CIDRs never send and observed denial cannot renew editing",
   await panel
     .getByRole("button", { name: "Close source restrictions", exact: true })
     .click();
-  await openManage(page, "Network application");
-  await page
-    .getByRole("button", {
-      name: "Source restrictions of Network application",
-      exact: true,
-    })
+  await keySetting(
+    await openKeySettings(page, "Network application"),
+    "Source networks",
+  )
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await expect(panel).toContainText("read only");
   await expect(panel.locator("textarea")).toHaveCount(0);
   allow();
   await page.reload();
-  await openManage(page, "Network application");
-  await page
-    .getByRole("button", {
-      name: "Source restrictions of Network application",
-      exact: true,
-    })
+  await keySetting(
+    await openKeySettings(page, "Network application"),
+    "Source networks",
+  )
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await expect(
     panel.getByLabel("Allowed source CIDRs", { exact: true }),
@@ -364,16 +376,26 @@ test("key creation sends canonical source CIDRs while enforcement is staged", as
   await panel
     .getByRole("button", { name: "Close source restrictions", exact: true })
     .click();
-  await page.getByRole("button", { name: "Create key", exact: true }).click();
-  await page.getByLabel("Alias", { exact: true }).fill("Scoped creation");
-  await page.getByLabel("Principal", { exact: true }).fill("source-app");
   await page
+    .locator(".key-detail")
+    .getByRole("button", { name: "Virtual keys", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Create key", exact: true }).click();
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Scoped creation");
+  await fillKeyPrincipal(newKeyDialog(page), "source-app");
+  await newKeyDialog(page)
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(fixtures.teams[0].id);
-  await page
+  await chooseKeyModel(newKeyDialog(page), fixtures.config.models[0].id);
+  await openFold(newKeyDialog(page), "Restrictions");
+  await newKeyDialog(page)
     .getByLabel("Allowed source CIDRs", { exact: true })
     .fill("198.51.100.15/24");
-  await page.getByRole("button", { name: "Generate key", exact: true }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   await expect
     .poll(() => writes.filter((w) => w.method === "POST").length)
     .toBe(1);
@@ -389,11 +411,6 @@ test("paginated inventory preserves the declared-key source policy inspector", a
     source: "yaml",
     paginated: true,
   });
-  const bootstrap = page.getByRole("region", {
-    name: "Declarative bootstrap keys",
-    exact: true,
-  });
-  await expect(bootstrap).toContainText("1 source CIDR restriction");
   await expect(panel).toContainText("192.0.2.0/24");
   await expect(panel).toContainText("managed in YAML");
   await expect(panel.locator("textarea")).toHaveCount(0);

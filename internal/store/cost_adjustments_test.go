@@ -2,10 +2,11 @@ package store
 
 import (
 	"errors"
-	"github.com/m7gtw/gateway/internal/config"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 // The discount applies first, then the margin; the worked
@@ -33,11 +34,14 @@ func TestCostAdjustmentsOnValuation(t *testing.T) {
 	if v := EvaluateUsage(e, &onlyFee, ""); *v.AmountUSD != "1.250000000000000000000000" {
 		t.Fatalf("fee only %s", *v.AmountUSD)
 	}
-	// A partial valuation has no total to adjust.
+	// Value the measured input and estimated output before applying the adjustments.
 	partial := e
 	partial.OutputTokens = nil
-	if v := EvaluateUsage(partial, &adjusted, ""); v.State != "partial" || v.AmountUSD != nil {
-		t.Fatalf("partial %+v", v)
+	partial.EstimatedOutput = 250_000
+	if v := EvaluateUsage(partial, &adjusted, ""); v.State != "estimated" || v.Reason != "token_count_estimate" ||
+		v.BaseAmountUSD == nil || *v.BaseAmountUSD != "0.800000000000000000000000" ||
+		v.AmountUSD == nil || *v.AmountUSD != "0.837000000000000000000000" {
+		t.Fatalf("estimated with adjustments %+v", v)
 	}
 }
 

@@ -386,7 +386,7 @@ var alertScanPostgres = AlertScanDialect{
 			"p50_latency_ms": "(percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms))::float8",
 			"p95_latency_ms": "(percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms))::float8",
 			"p99_latency_ms": "(percentile_cont(0.99) WITHIN GROUP (ORDER BY e.duration_ms))::float8",
-			"spend_usd":      "(sum(v.amount_usd) FILTER (WHERE v.state='known'))::float8",
+			"spend_usd":      "(sum(v.amount_usd) FILTER (WHERE v.state IN ('known','estimated')))::float8",
 			"total_tokens":   "coalesce(sum(coalesce(e.input_tokens,0)+coalesce(e.output_tokens,0)),0)::float8",
 			// Over the requests whose measurement split is proven
 			// (v149); NULL, never zero, when the window has none.

@@ -1,4 +1,5 @@
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 // Alias-level choice of who asks a Chat Completions stream for its usage.
 // Shown while stream metering is on, or when a stored value would
@@ -18,18 +19,21 @@ export function ModelStreamUsageField({
   if (!chat && !model.stream_usage) return null;
   return (
     <fieldset className="target-routing" aria-label="Stream usage">
-      <legend>Stream usage</legend>
-      <p>
-        A Chat Completions stream reports its tokens only when the request sets{" "}
-        <code>stream_options.include_usage</code>. Inject asks the provider for
-        them when the client did not, so budgets, TPM, cost and request events
-        see the tokens, and removes the usage from the client&apos;s stream.
-      </p>
-      <small>
-        {enabled
-          ? "Stream usage metering enabled"
-          : "Stream usage metering disabled; the stored choice is inactive"}
-      </small>
+      <legend>
+        Stream usage
+        <Help>
+          A Chat Completions stream reports its tokens only when the request
+          sets <code>stream_options.include_usage</code>. Inject asks the
+          provider for them when the client did not, so budgets, TPM, cost and
+          request events see the tokens, and removes the usage from the
+          client&apos;s stream.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Stream usage metering disabled; the stored choice is inactive"}
+        </small>
+      )}
       <label>
         Usage of streamed chat
         <select

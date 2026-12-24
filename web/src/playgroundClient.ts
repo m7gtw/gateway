@@ -1,10 +1,15 @@
+import { readBounded } from "./playgroundBearer.ts";
+import { testCallMarker } from "./testCallHint.ts";
 import { inferenceTarget } from "./playgroundAuth.ts";
 import { optionHeaders } from "./playgroundOptionsWire.ts";
 import { validInferenceCredential } from "./inferenceCredential.ts";
 import {
   PlaygroundError,
   playgroundLimits,
+  playgroundTraceparent,
   reportedCount,
+  playgroundFailures,
+  unsupportedPlaygroundResponse,
 } from "./playgroundProtocol.ts";
 import { readPlaygroundStream } from "./playgroundStream.ts";
 import { base64Bytes, pcm16ToWav, type AudioVoice } from "./playgroundAudio.ts";
@@ -88,6 +93,7 @@ export type PlaygroundReply = {
   finishReason?: "stop" | "length" | "content_filter" | "tool_calls";
   // The gateway's valued cost (X-Gateway-Cost-USD), only when it sent one.
   costHeader?: string;
+  costState?: string;
   // Tool calls the model requested from the offered tools.
   toolCalls?: ToolCall[];
   // A spoken answer: WAV bytes and the transcript.
@@ -122,7 +128,7 @@ export function checkTurnInput(input: {
   key: string;
   model: string;
   messages: PlaygroundMessage[];
-  maxTokens: number;
+  maxTokens?: number;
   requestID: string;
   system?: string;
   temperature?: number | null;
@@ -133,9 +139,10 @@ export function checkTurnInput(input: {
     !input.model.trim() ||
     input.model.length > 256 ||
     /[\r\n\x00]/.test(input.model) ||
-    !Number.isInteger(input.maxTokens) ||
-    input.maxTokens < 16 ||
-    input.maxTokens > 512 ||
+    (input.maxTokens !== undefined &&
+      (!Number.isInteger(input.maxTokens) ||
+        input.maxTokens < 16 ||
+        input.maxTokens > 512)) ||
     input.messages.length === 0 ||
     input.messages.length > playgroundLimits.messages ||
     !validTurns(input.messages) ||
@@ -172,7 +179,7 @@ export async function sendPlaygroundChat(
     key: string;
     model: string;
     messages: PlaygroundMessage[];
-    maxTokens: number;
+    maxTokens?: number;
     requestID: string;
     signal: AbortSignal;
     stream?: boolean;
@@ -197,6 +204,8 @@ export async function sendPlaygroundChat(
   checkTurnInput(input);
   input.signal.throwIfAborted();
   const target = inferenceTarget("/v1/chat/completions", input.key);
+  const mark = testCallMarker();
+  mark(input.requestID);
   const response = await fetcher(target.url, {
     method: "POST",
     credentials: target.credentials,
@@ -208,6 +217,7 @@ export async function sendPlaygroundChat(
       ...target.headers,
       "Content-Type": "application/json",
       "X-Request-Id": input.requestID,
+      traceparent: playgroundTraceparent(),
       ...optionHeaders(input.headers),
     },
     body: JSON.stringify({
@@ -241,17 +251,16 @@ export async function sendPlaygroundChat(
       store: false,
     }),
   });
+  const returnedID = response.headers.get("X-Request-Id");
+  if (!input.signal.aborted && returnedID) mark(returnedID, input.requestID);
   // Provider error bodies may contain sensitive diagnostics. Never render them.
   if (!response.ok) {
     await response.body?.cancel();
     const messages: Record<number, string> = {
-      401: "The gateway key is invalid, expired or revoked.",
+      ...playgroundFailures,
       403: "This key or its team policy does not allow the selected model and chat route.",
       404: "The model alias or chat route is unavailable.",
-      413: "The request exceeds the gateway input limit.",
       422: "The gateway refused a parameter or option this alias does not support, before any provider call.",
-      429: "A request limit was reached. Wait before trying again.",
-      503: "The gateway or configured provider is temporarily unavailable.",
     };
     throw new PlaygroundError(
       messages[response.status] ??
@@ -299,35 +308,9 @@ export async function sendPlaygroundChat(
       .includes("application/json")
   ) {
     await response.body?.cancel();
-    throw new PlaygroundError(
-      "The provider returned an unsupported response format.",
-    );
+    throw new PlaygroundError(unsupportedPlaygroundResponse);
   }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > playgroundLimits.responseBytes) {
-        await reader.cancel();
-        throw new PlaygroundError(
-          "The response exceeded the playground display limit.",
-        );
-      }
-      chunks.push(part.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  const body = await readBounded(response, playgroundLimits.responseBytes);
   let value: Record<string, any>;
   try {
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
@@ -384,6 +367,7 @@ export async function sendPlaygroundChat(
     ...(toolCalls ? { toolCalls } : {}),
     ...(audioData ? { audio: { transcript, wav: audioData } } : {}),
     costHeader: costFromHeader(response.headers.get("X-Gateway-Cost-USD")),
+    costState: response.headers.get("X-Gateway-Cost-State") ?? undefined,
   };
 }
 

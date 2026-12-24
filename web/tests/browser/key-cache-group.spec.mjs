@@ -1,3 +1,4 @@
+import { keySetting, openKeySettings } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -73,11 +74,8 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Virtual keys", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: `Cache group of ${key.alias}` })
+    await keySetting(await openKeySettings(page, key.alias), "Cache group")
+      .getByRole("button", { name: "Edit", exact: true })
       .click();
     const panel = page.getByRole("region", {
       name: `Cache group of ${key.alias}`,
@@ -101,9 +99,10 @@ for (const width of [1440, 390])
       .toEqual({ version: 0, cache_group: "ci/checkout-suite" });
     await expect(panel.getByRole("alert")).toContainText("Saved");
     await expect(input).toHaveValue("ci/checkout-suite");
-    // One setting panel at a time: opening another replaces this one.
+    // Close the modal before editing another setting.
     await page
-      .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
+      .getByRole("dialog", { name: `Cache group · ${key.alias}` })
+      .getByRole("button", { name: "Close", exact: true })
       .click();
     await page.route(`**/api/v1/admin/keys/${key.id}/cache-only`, (route) =>
       route.fulfill({
@@ -116,8 +115,8 @@ for (const width of [1440, 390])
         },
       }),
     );
-    await page
-      .getByRole("button", { name: `Cache-only of ${key.alias}` })
+    await keySetting(await openKeySettings(page, key.alias), "Cache-only")
+      .getByRole("button", { name: "Edit", exact: true })
       .click();
     await expect(
       page.getByRole("region", { name: `Cache-only of ${key.alias}` }),
@@ -153,11 +152,8 @@ test("the server's refusal of a name is shown, and nothing is saved", async ({
         }),
   );
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: `Cache group of ${key.alias}` })
+  await keySetting(await openKeySettings(page, key.alias), "Cache group")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const panel = page.getByRole("region", {
     name: `Cache group of ${key.alias}`,
@@ -192,11 +188,8 @@ test("a stored group says it is inactive while cache_groups is off", async ({
     }),
   );
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: `Cache group of ${key.alias}` })
+  await keySetting(await openKeySettings(page, key.alias), "Cache group")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const panel = page.getByRole("region", {
     name: `Cache group of ${key.alias}`,
@@ -223,10 +216,6 @@ test("the key action is hidden without the chat answer cache", async ({
   const key = fixtures.keys[0];
   await openConsole(page, { semantic_cache: false });
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: `Cache group of ${key.alias}` }),
-  ).toHaveCount(0);
+  const settings = await openKeySettings(page, key.alias);
+  await expect(keySetting(settings, "Cache group")).toHaveCount(0);
 });

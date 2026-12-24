@@ -322,7 +322,7 @@ func (c *Config) ValidateMCPExecution() error {
 	if x.ProtocolVersion == "" && len(x.Servers) == 0 && len(x.AllowedOrigins) == 0 && len(x.AllowedPrivateCIDRs) == 0 && !x.AllowLoopbackHTTP && !c.Features["mcp_execution"] {
 		return nil
 	}
-	if !validMCPProtocolPolicy(x.ProtocolVersion) {
+	if x.ProtocolVersion != "" && !validMCPProtocolPolicy(x.ProtocolVersion) {
 		return fmt.Errorf("mcp_execution protocol_version must be 2025-11-25, 2026-07-28 or auto")
 	}
 	if c.Features["mcp_execution"] && !c.Features["mcp_registry"] {

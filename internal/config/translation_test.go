@@ -6,7 +6,7 @@ import (
 )
 
 func bedrockConfig(p Provider) *Config {
-	return &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
+	return &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
 		Providers: []Provider{p}, Models: []Model{{ID: "m", Targets: []Target{{Provider: p.ID, Model: "amazon.nova-micro-v1:0"}}}}}
 }
 
@@ -64,7 +64,7 @@ func TestBedrockCustomEndpoint(t *testing.T) {
 func TestTargetAPI(t *testing.T) {
 	t.Setenv("K", "k")
 	base := func(api string, caps ...string) *Config {
-		return &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
+		return &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
 			Providers: []Provider{{ID: "o", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKeyEnv: "K"}, {ID: "an", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKeyEnv: "K"}},
 			Models:    []Model{{ID: "m", Capabilities: caps, Targets: []Target{{Provider: "o", Model: "gpt-5", API: api}}}}}
 	}
@@ -117,7 +117,7 @@ func TestTranslatedIngressCapabilities(t *testing.T) {
 	}
 	for name, p := range providers {
 		for _, capability := range []string{"messages", "responses", "generate_content"} {
-			c := &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
+			c := &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
 				Providers: []Provider{p}, Models: []Model{{ID: "m", Capabilities: []string{capability}, Targets: []Target{{Provider: "p", Model: "model-1"}}}}}
 			if err := c.Validate(); err != nil {
 				t.Errorf("%s %s rejected: %v", name, capability, err)
@@ -131,7 +131,7 @@ func TestTranslatedIngressCapabilities(t *testing.T) {
 	// SageMaker and OCI stay chat only: their encoders were not proven
 	// against the ingress routes.
 	t.Setenv("OCI", "x")
-	sm := &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}},
+	sm := &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}),
 		Providers: []Provider{{ID: "p", Protocol: "sagemaker", BaseURL: "https://runtime.sagemaker.us-east-1.amazonaws.com", Auth: &ProviderAuth{Type: "aws_sigv4", Region: "us-east-1"}}},
 		Models:    []Model{{ID: "m", Capabilities: []string{"messages"}, Targets: []Target{{Provider: "p", Model: "endpoint-1"}}}}}
 	if err := sm.Validate(); err == nil {

@@ -71,7 +71,9 @@ func entitlementsInTx(ctx context.Context, tx pgx.Tx, base config.PlanEntitlemen
 	if err != nil {
 		return out, err
 	}
-	rows, err = tx.Query(ctx, `SELECT b.team_id,b.body,b.is_override,b.version FROM gateway_team_entitlements b JOIN gateway_teams t ON t.id=b.team_id WHERE t.deleted_at IS NULL ORDER BY b.team_id LIMIT 5001`)
+	// Retained bindings still configure admission and need to be visible
+	// to the global administrators who can revert them.
+	rows, err = tx.Query(ctx, `SELECT team_id,body,is_override,version FROM gateway_team_entitlements ORDER BY team_id LIMIT 5001`)
 	if err != nil {
 		return out, err
 	}

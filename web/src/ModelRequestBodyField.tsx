@@ -1,4 +1,5 @@
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 // Bounds of models[].max_request_body_mib, as the server validates.
 export const minRequestBodyMiB = 1;
@@ -26,7 +27,16 @@ export function ModelRequestBodyField({
   return (
     <div>
       <label className="editor-label" htmlFor="model-max-request-body">
-        Request body limit (MiB)
+        <span className="model-label-text">
+          Request body limit (MiB)
+          <Help>
+            {minRequestBodyMiB}–{maxRequestBodyMiB} MiB on every inference route
+            of this alias, for example a vision alias that receives base64
+            images. A larger body is refused with 413 before any provider call.
+            Empty inherits network.max_request_body_mib, or 1 MiB for chat and 8
+            MiB for the other routes when that is not set.
+          </Help>
+        </span>
       </label>
       <input
         id="model-max-request-body"
@@ -45,13 +55,6 @@ export function ModelRequestBodyField({
           onChange(next);
         }}
       />
-      <p className="feature-help">
-        {minRequestBodyMiB}–{maxRequestBodyMiB} MiB on every inference route of
-        this alias, for example a vision alias that receives base64 images. A
-        larger body is refused with 413 before any provider call. Empty inherits
-        network.max_request_body_mib, or 1 MiB for chat and 8 MiB for the other
-        routes when that is not set.
-      </p>
     </div>
   );
 }

@@ -45,6 +45,7 @@ func TestStabilityImages(t *testing.T) {
 	c.Providers[0].Protocol, c.Providers[0].APIKeyEnv, c.Providers[0].Auth = "stability", "TEST_STABILITY_KEY", nil
 	c.Models[0].Capabilities = []string{"images"}
 	c.Models[0].Targets[0].Model = "core"
+	addTestMediaPrices(c, "a", "per_image", "core", "sd3.5-large", "dall-e-3")
 	draw := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+testToken)

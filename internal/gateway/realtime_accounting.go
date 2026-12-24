@@ -13,6 +13,8 @@ import (
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/tokenestimate"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 )
 
 // Realtime accounting: every response of a session is admitted
@@ -57,6 +59,7 @@ type rtResponse struct {
 	mark        int64
 	internalID  string // usage event and durable receipt ID
 	reservation *store.QuotaReservation
+	valuation   *valuationAttempt
 	durable     *durableReceipt
 	sent        bool
 	// refused: the gateway refused a response the provider started on its
@@ -303,7 +306,15 @@ func (rs *rtSession) addText(n int) {
 
 // addItem counts a conversation item: audio parts by their duration, the
 // rest by its encoded size.
+func (rs *rtSession) addValuationText(raw json.RawMessage) {
+	count := tokenestimate.Count(rs.quotaBase.UpstreamModel, string(valuationText(nil, raw)))
+	rs.mu.Lock()
+	rs.estimatedTextInput = min(rs.estimatedTextInput+count, 100_000_000)
+	rs.mu.Unlock()
+}
+
 func (rs *rtSession) addItem(raw json.RawMessage) {
+	rs.addValuationText(raw)
 	var item struct {
 		Content []json.RawMessage `json:"content"`
 	}
@@ -346,11 +357,24 @@ func (rs *rtSession) admit(override *int64, overrideSet bool, eventID string) (*
 		return nil, &rtRefusal{code: "session_closing", message: "The session is closing; no new response is admitted", server: true}
 	}
 	in, out := rs.estimate(override, overrideSet)
+	textInput := rs.estimatedTextInput
 	rs.seq++
 	resp := &rtResponse{seq: rs.seq, eventID: eventID, started: time.Now(), mark: rs.newInput, internalID: corekit.RandomHex(16)}
 	rs.mu.Unlock()
 	c := rs.s.config.Load()
 	s := rs.s
+	if c.Features["usage_valuation"] || rs.cfg.Features["durable_usage"] {
+		provider, model := rs.quotaBase.ProviderID, rs.quotaBase.UpstreamModel
+		pricingConfig := c
+		feeds := s.cachedValuationFeeds(c)
+		if rs.usage != nil && !targetPriceable(c, rs.quotaBase.Model, config.Target{Provider: provider, Model: model}, "realtime", feeds) && rs.usage.valuationFeeds != nil {
+			pricingConfig, feeds = rs.cfg, rs.usage.valuationFeeds
+		}
+		rate, reason, _ := resolveValuationRate(pricingConfig, rs.quotaBase.Model, provider, model, "realtime", feeds)
+		resp.valuation = &valuationAttempt{rate: rate, reason: reason, provider: provider, model: model, inputBound: textInput,
+			evidence: estimateEvidenceFromFeeds(pricingConfig, provider, model, "realtime", feeds)}
+	}
+
 	ctx, cancel := rs.s.admissionContext(context.Background())
 	defer cancel()
 	ctx = telemetry.ContextWithSpan(ctx, telemetry.FromContext(rs.r.Context()))
@@ -415,6 +439,7 @@ func (rs *rtSession) admit(override *int64, overrideSet bool, eventID string) (*
 		if in > realtimeMaxInputEstimate {
 			a.ProfileError = "input_limit"
 		}
+		s.captureBudgetEstimate(c, &a, "realtime")
 		reservation, err := s.quotaRepository().ReserveQuota(ctx, c.Quotas, a)
 		if err != nil {
 			rs.setEnforced()
@@ -443,6 +468,12 @@ func (rs *rtSession) admit(override *int64, overrideSet bool, eventID string) (*
 			}
 		}
 		if reservation != nil {
+			if resp.valuation != nil && reservation.Rate != nil {
+				resp.valuation.awaitingApproval = reservation.Rate.Estimated
+			}
+			if resp.valuation != nil && reservation.Rate != nil && !reservation.Rate.Estimated {
+				resp.valuation.evidence.Approved = usagerepo.ApprovedRateSnapshot(*reservation.Rate)
+			}
 			rs.setEnforced()
 			resp.reservation = reservation
 		}
@@ -450,15 +481,20 @@ func (rs *rtSession) admit(override *int64, overrideSet bool, eventID string) (*
 	if rs.cfg.Features["durable_usage"] {
 		e := rs.event(resp, 0)
 		var err error = errNoStorage
+		recoveryEstimate := resp.valuation.recoveryEstimate()
+		if recoveryEstimate == nil {
+			rs.releaseReservation(resp)
+			return nil, &rtRefusal{code: "model_price_required", message: "The model alias requires a price before the response can be sent"}
+		}
 		if s.usageRepository() != nil {
-			err = s.usageRepository().BeginDurableUsage(ctx, resp.internalID, e)
+			err = s.usageRepository().BeginDurableUsage(ctx, resp.internalID, e, recoveryEstimate)
 		}
 		if err != nil {
 			s.log.ErrorContext(rs.r.Context(), "durable_receipt_failed", "realtime_session_id", rs.id, "error", err)
 			rs.releaseReservation(resp)
 			return nil, &rtRefusal{code: "durable_usage_unavailable", message: "Durable receipt unavailable; the response was not sent", server: true}
 		}
-		resp.durable = &durableReceipt{requestContext: context.Background(), release: s.durableLeases.hold(rs.r.Context(), resp.internalID)}
+		resp.durable = &durableReceipt{requestContext: context.Background(), release: s.durableLeases.hold(rs.r.Context(), resp.internalID), recoveryEstimate: recoveryEstimate}
 	}
 	return resp, nil
 }
@@ -487,7 +523,7 @@ func (rs *rtSession) releaseReservation(resp *rtResponse) {
 func (rs *rtSession) event(resp *rtResponse, status int) store.UsageEvent {
 	span := telemetry.FromContext(rs.r.Context())
 	u := rs.usage
-	e := store.UsageEvent{At: resp.started, RequestID: span.RequestID, TraceID: span.TraceID, Principal: u.principal, KeyID: u.keyID, Team: u.team, Organization: u.organization, Operation: "realtime", Model: u.model, Provider: u.provider, Status: status, DurationMS: time.Since(resp.started).Milliseconds(), Tags: config.CloneUsageTags(u.tags), TagSources: config.CloneUsageTags(u.tagSources), OwnerKind: u.ownerKind, OwnerID: u.ownerID, EndUser: u.endUser, SessionID: u.sessionID, FeedbackKey: u.feedbackKey, RequestedModel: u.requestedModel}
+	e := store.UsageEvent{At: resp.started, RequestID: span.RequestID, TraceID: span.TraceID, Principal: u.principal, KeyID: u.keyID, Team: u.team, Organization: u.organization, ProjectID: u.projectID, KeyCreatedBy: u.keyCreatedBy, Operation: "realtime", Model: u.model, Provider: u.provider, Status: status, DurationMS: time.Since(resp.started).Milliseconds(), Tags: config.CloneUsageTags(u.tags), TagSources: config.CloneUsageTags(u.tagSources), OwnerKind: u.ownerKind, OwnerID: u.ownerID, EndUser: u.endUser, SessionID: u.sessionID, FeedbackKey: u.feedbackKey, RequestedModel: u.requestedModel}
 	applyAttribution(&e, u)
 	applyOriginLinks(&e, rs.cfg, rs.r, u)
 	return e
@@ -531,7 +567,9 @@ func (rs *rtSession) settle(resp *rtResponse, o rtOutcome) {
 		}
 	}
 	if d := resp.durable; d != nil {
-		if resp.sent {
+		// A provider error tied to response.create can prove the response
+		// never started, even though the frame was sent.
+		if resp.sent && !o.released {
 			d.attemptStarted()
 		}
 		switch {
@@ -552,6 +590,13 @@ func (rs *rtSession) settle(resp *rtResponse, o rtOutcome) {
 		// The usage write has its own bound: the quota settlement above
 		// may have spent the admission context's.
 		ru := &usageState{durable: resp.durable, internalEventID: resp.internalID}
+		if resp.sent {
+			ru.valuation = resp.valuation
+			if ru.valuation != nil && o.usage != nil {
+				audio := o.usage.split
+				ru.valuation.tokens = &config.QuotaTokens{Input: o.usage.input, Output: o.usage.output, Media: config.QuotaMediaTokens{InputAudio: audio.AudioInput, OutputAudio: audio.AudioOutput}}
+			}
+		}
 		wctx, wcancel := s.usageWriteContext(context.Background())
 		wcancel = s.watchStep(wctx, "usage_write", wcancel)
 		err := s.recordUsage(wctx, e, ru, c)
@@ -562,7 +607,7 @@ func (rs *rtSession) settle(resp *rtResponse, o rtOutcome) {
 			if !errors.Is(err, errNoStorage) {
 				// A measured response is not lost to a slow database: the
 				// deferred writer writes it later, keyed on the response's
-				// internal ID, or keeps it with an unknown cost.
+				// internal ID, or keeps the receipt's recovery estimate.
 				charge := resp.sent || o.usage != nil || resp.reservation != nil || resp.durable != nil
 				s.usageRetries().addUsage(e.RequestID, charge, func(ctx context.Context) error {
 					wctx, wcancel := s.usageWriteContext(ctx)

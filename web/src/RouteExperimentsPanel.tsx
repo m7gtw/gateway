@@ -1,3 +1,7 @@
+import { Modal } from "./Modal";
+import { EvalsAction } from "./EvalsEmpty";
+import { RowMenu } from "./RowMenu";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Square, Trash2 } from "lucide-react";
 import { api, can, number, type Config } from "./api";
@@ -156,24 +160,32 @@ export function RouteExperimentsPanel({
     );
   const r = open?.readout;
   return (
-    <div className="quality-panel" data-testid="route-experiments-panel">
+    <div
+      className="quality-panel"
+      data-testid="route-experiments-panel"
+      data-records
+    >
       <div className="analysis-section-head">
-        <h2>Route experiments</h2>
-        <span className="muted">
-          Score the stable and canary sides of a canary alias by an evaluator of
-          your team: pass rate, errors, cost and tokens per trace, with the
-          canary&apos;s lift.
-        </span>
+        <h2 aria-label="Route experiments">
+          Route experiments
+          <Help>
+            Score the stable and canary sides of a canary alias by an evaluator
+            of your team: pass rate, errors, cost and tokens per trace, with the
+            canary&apos;s lift.
+          </Help>
+        </h2>
       </div>
       {canManage && !draft && (
-        <button
-          type="button"
-          className="identity-button"
-          onClick={startDraft}
-          disabled={aliases.length === 0 || writable.length === 0}
-        >
-          <Plus size={15} /> New experiment
-        </button>
+        <EvalsAction>
+          <button
+            type="button"
+            className="identity-button"
+            onClick={startDraft}
+            disabled={aliases.length === 0 || writable.length === 0}
+          >
+            <Plus size={15} /> New experiment
+          </button>
+        </EvalsAction>
       )}
       {canManage && aliases.length === 0 && (
         <p className="muted">No alias has a canary policy yet.</p>
@@ -184,159 +196,180 @@ export function RouteExperimentsPanel({
         </p>
       )}
       {draft && (
-        <section className="panel" aria-label="New route experiment">
-          <div className="route-form">
-            <label>
-              Team
-              <select
-                value={draft.team_id}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    team_id: e.target.value,
-                    evaluator_id:
-                      evaluators.find((x) => x.team_id === e.target.value)
-                        ?.id ?? "",
+        <Modal
+          title="New route experiment"
+          onClose={() => setDraft(null)}
+          busy={busy}
+        >
+          {message && (
+            <p role="alert" className="identity-message">
+              {message}
+            </p>
+          )}
+          <section>
+            <div className="route-form">
+              <label>
+                Team
+                <select
+                  value={draft.team_id}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      team_id: e.target.value,
+                      evaluator_id:
+                        evaluators.find((x) => x.team_id === e.target.value)
+                          ?.id ?? "",
+                    })
+                  }
+                >
+                  {writable.map((id) => (
+                    <option key={id} value={id}>
+                      {teamName(id)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Name
+                <input
+                  value={draft.name}
+                  maxLength={120}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                Canary alias
+                <select
+                  value={draft.alias}
+                  onChange={(e) =>
+                    setDraft({ ...draft, alias: e.target.value })
+                  }
+                >
+                  {aliases.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Evaluator
+                <select
+                  value={draft.evaluator_id}
+                  onChange={(e) =>
+                    setDraft({ ...draft, evaluator_id: e.target.value })
+                  }
+                >
+                  <option value="">Choose one</option>
+                  {evaluators
+                    .filter((x) => x.team_id === draft.team_id)
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Minimum judged traces per side
+                <input
+                  type="number"
+                  min={5}
+                  max={100000}
+                  value={draft.min_samples}
+                  onChange={(e) =>
+                    setDraft({ ...draft, min_samples: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Maximum pass-rate drop (points)
+                <input
+                  type="number"
+                  min={0.01}
+                  max={100}
+                  step="any"
+                  value={draft.max_drop}
+                  onChange={(e) =>
+                    setDraft({ ...draft, max_drop: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Window (minutes)
+                <input
+                  type="number"
+                  min={5}
+                  max={10080}
+                  value={draft.window_minutes}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      window_minutes: Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <div className="heading-with-help">
+                <label>
+                  <span>
+                    <input
+                      type="checkbox"
+                      checked={draft.guarded_rollback}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          guarded_rollback: e.target.checked,
+                        })
+                      }
+                    />{" "}
+                    Guarded rollback
+                  </span>
+                </label>
+                <Help>
+                  Rolls the canary back when its pass rate falls more than the
+                  maximum drop below stable. The operator must turn on canary
+                  auto-rollback for the alias.
+                </Help>
+              </div>
+            </div>
+            {problem && <p role="alert">{problem}</p>}
+            <div className="identity-actions">
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy || !!problem}
+                onClick={() =>
+                  act(async () => {
+                    const out = await api<RouteExperiment>(
+                      "/route-experiments",
+                      {
+                        method: "POST",
+                        body: JSON.stringify({
+                          ...draft,
+                          name: draft.name.trim(),
+                        }),
+                      },
+                      csrf,
+                    );
+                    setDraft(null);
+                    load();
+                    openOne(out);
                   })
                 }
               >
-                {writable.map((id) => (
-                  <option key={id} value={id}>
-                    {teamName(id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={120}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Canary alias
-              <select
-                value={draft.alias}
-                onChange={(e) => setDraft({ ...draft, alias: e.target.value })}
+                Start experiment
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setDraft(null)}
               >
-                {aliases.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Evaluator
-              <select
-                value={draft.evaluator_id}
-                onChange={(e) =>
-                  setDraft({ ...draft, evaluator_id: e.target.value })
-                }
-              >
-                <option value="">Choose one</option>
-                {evaluators
-                  .filter((x) => x.team_id === draft.team_id)
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              Minimum judged traces per side
-              <input
-                type="number"
-                min={5}
-                max={100000}
-                value={draft.min_samples}
-                onChange={(e) =>
-                  setDraft({ ...draft, min_samples: Number(e.target.value) })
-                }
-              />
-            </label>
-            <label>
-              Maximum pass-rate drop (points)
-              <input
-                type="number"
-                min={0.01}
-                max={100}
-                step="any"
-                value={draft.max_drop}
-                onChange={(e) =>
-                  setDraft({ ...draft, max_drop: Number(e.target.value) })
-                }
-              />
-            </label>
-            <label>
-              Window (minutes)
-              <input
-                type="number"
-                min={5}
-                max={10080}
-                value={draft.window_minutes}
-                onChange={(e) =>
-                  setDraft({ ...draft, window_minutes: Number(e.target.value) })
-                }
-              />
-            </label>
-            <label>
-              <span>
-                <input
-                  type="checkbox"
-                  checked={draft.guarded_rollback}
-                  onChange={(e) =>
-                    setDraft({ ...draft, guarded_rollback: e.target.checked })
-                  }
-                />{" "}
-                Guarded rollback
-              </span>
-              <small>
-                Rolls the canary back when its pass rate falls more than the
-                maximum drop below stable. The operator must turn on canary
-                auto-rollback for the alias.
-              </small>
-            </label>
-          </div>
-          {problem && <p role="alert">{problem}</p>}
-          <div className="identity-actions">
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy || !!problem}
-              onClick={() =>
-                act(async () => {
-                  const out = await api<RouteExperiment>(
-                    "/route-experiments",
-                    {
-                      method: "POST",
-                      body: JSON.stringify({
-                        ...draft,
-                        name: draft.name.trim(),
-                      }),
-                    },
-                    csrf,
-                  );
-                  setDraft(null);
-                  load();
-                  openOne(out);
-                })
-              }
-            >
-              Start experiment
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setDraft(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </section>
+                Cancel
+              </button>
+            </div>
+          </section>
+        </Modal>
       )}
       {list.data.length === 0 ? (
         <div className="analysis-empty-note" role="status">
@@ -353,6 +386,7 @@ export function RouteExperimentsPanel({
                 <th>Status</th>
                 <th>Window</th>
                 <th>Guarded</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -366,18 +400,30 @@ export function RouteExperimentsPanel({
                     >
                       {x.name}
                     </button>
-                    <small> team {teamName(x.team_id)}</small>
+                    <small title={x.team_id}>{teamName(x.team_id)}</small>
                   </td>
                   <td data-label="Alias">{x.alias}</td>
                   <td data-label="Evaluator">
                     {x.evaluator_name || x.evaluator_id}
                   </td>
                   <td data-label="Status">
-                    {routeStatusLabels[x.status] ?? x.status}
+                    <span className="trace-chip">
+                      {routeStatusLabels[x.status] ?? x.status}
+                    </span>
                   </td>
                   <td data-label="Window">{windowText(x.window_minutes)}</td>
                   <td data-label="Guarded">
                     {x.guarded_rollback ? "Yes" : "No"}
+                  </td>
+                  <td data-label="Actions">
+                    <RowMenu label={`Manage ${x.name}`}>
+                      <button
+                        className="identity-link"
+                        onClick={() => openOne(x)}
+                      >
+                        Open experiment
+                      </button>
+                    </RowMenu>
                   </td>
                 </tr>
               ))}

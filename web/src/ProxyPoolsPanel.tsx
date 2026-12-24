@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import "./providerNetwork.css";
@@ -64,14 +65,17 @@ export function ProxyPoolsPanel({ refresh }: { refresh: string }) {
   return (
     <section className="panel proxy-pools-panel" aria-label="Proxy pools">
       <div className="panel-head">
-        <h3>Proxy pools</h3>
+        <h3 aria-label="Proxy pools">
+          Proxy pools
+          <Help>
+            Pools are defined in the YAML (proxy_pools); a provider requires one
+            in its network policy. Health is passive and per replica:
+            consecutive connection failures eject a member for the cooldown. A
+            call is never sent directly when no member can connect.
+          </Help>
+        </h3>
       </div>
-      <p className="feature-help">
-        Pools are defined in the YAML (proxy_pools); a provider requires one in
-        its network policy. Health is passive and per replica: consecutive
-        connection failures eject a member for the cooldown. A call is never
-        sent directly when no member can connect.
-      </p>
+
       {error && (
         <p className="error-banner" role="alert">
           {error}

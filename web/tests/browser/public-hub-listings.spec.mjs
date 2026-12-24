@@ -193,16 +193,19 @@ for (const width of [1440, 390])
     const open = page.getByRole("link", { name: "Open public hub" });
     await expect(open).toHaveAttribute("href", "/hub");
     await expect(open).toHaveAttribute("target", "_blank");
-    await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
+    await expect(page.getByText("Chat", { exact: true })).toBeVisible();
     const sections = page.getByRole("tablist", { name: "AI hub sections" });
     await sections.getByRole("tab", { name: "MCP servers" }).click();
     await expect(page.getByText("Public listing on")).toBeVisible();
-    const toggle = page.getByLabel("Publish docs to hub");
-    await expect(toggle).not.toBeChecked();
+    const row = page
+      .locator(".identity-row")
+      .filter({ has: page.getByRole("button", { name: "Manage docs" }) });
+    await expect(row).toContainText("Private");
     await noOverflow(page);
-    await toggle.click();
+    await row.getByRole("button", { name: "Manage docs" }).click();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect.poll(() => writes.length).toBe(1);
-    await expect(toggle).toBeChecked();
+    await expect(row).toContainText("Listed publicly");
     // Only the toggled item changes; its reviewed text and the others stay.
     expect(writes[0].csrf).toBe("ai-hub-test");
     expect(writes[0].body).toEqual({
@@ -215,6 +218,7 @@ for (const width of [1440, 390])
         skills: [{ id: "release-notes", published: true }],
       },
     });
+    await page.getByText("Public preview", { exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Documentation search" }),
     ).toBeVisible();
@@ -252,7 +256,9 @@ test("console AI hub is read-only without models:manage", async ({ page }) => {
     .getByRole("tablist", { name: "AI hub sections" })
     .getByRole("tab", { name: "Agents" })
     .click();
-  await expect(page.getByLabel("Publish helper to hub")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Manage helper" })).toHaveCount(
+    0,
+  );
 });
 
 test("console AI hub explains unreadable, truncated and non-executable candidates", async ({
@@ -296,7 +302,6 @@ test("console AI hub explains unreadable, truncated and non-executable candidate
     page.getByText("Showing the first 1 of 250 skills."),
   ).toBeVisible();
   await sections.getByRole("tab", { name: "MCP servers" }).click();
-  await page.getByLabel("Publish docs to hub").isVisible();
   await expect(page.getByText("not_executable")).toBeVisible();
   reason = "skills_unreadable_for_role";
   await page.reload();
@@ -416,6 +421,7 @@ for (const width of [1440, 390])
       return route.fulfill({ json: { data: [], items: [] } });
     });
     await page.goto("/ui#/ai_hub");
+    await page.getByText("Hub settings and links", { exact: true }).click();
     const panel = page.getByRole("region", {
       name: "Skill listing cache policy",
     });
@@ -500,6 +506,7 @@ test("leaving the hub cancels a pending policy mutation without a late reload", 
     return route.fulfill({ json: { data: [], items: [] } });
   });
   await page.goto("/ui#/ai_hub");
+  await page.getByText("Hub settings and links", { exact: true }).click();
   const panel = page.getByRole("region", {
     name: "Skill listing cache policy",
   });

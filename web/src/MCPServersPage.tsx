@@ -1,3 +1,8 @@
+import { Modal } from "./Modal";
+import { useAccessColumns } from "./AccessListTools";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { MCPCatalog, catalogServerID } from "./MCPCatalog";
 import { MCPDiscoveryHistory } from "./MCPDiscoveryHistory";
@@ -7,7 +12,6 @@ import {
 } from "./MCPArgumentConditions";
 import { FlaskConical, Plus, ShieldCheck, Upload, X } from "lucide-react";
 import { api, can, time, type Config, type Team } from "./api";
-import { Empty } from "./components";
 import "./mcpServers.css";
 import "./mcpConnections.css";
 import "./mcpExecution.css";
@@ -109,6 +113,10 @@ export function MCPServersPage({
   // reviewed base snapshot.
   const history = Boolean(config.features.mcp_discovery_history);
   const argumentConditions = Boolean(config.features.mcp_argument_conditions);
+  const columns = useAccessColumns(config.admin_user_id || "", "mcp-servers", [
+    "Approved tools",
+    "Review",
+  ]);
   const [items, setItems] = useState<Managed[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [message, setMessageState] = useState({ text: "", ok: true });
@@ -245,32 +253,17 @@ export function MCPServersPage({
   }
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name || id;
   return (
-    <div className="mcp-servers-page">
+    <div className="mcp-servers-page mcp-managed-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">GOVERNANCE / MCP</div>
-          <h1>MCP servers</h1>
-          <p>
+          <PageTitle title="MCP servers">
             Add or import remote MCP servers. Test records a snapshot of their
             tools; nothing runs until you approve tools of that snapshot for
             explicit teams. A tool whose schema changes afterwards is
             quarantined until reviewed again.
-          </p>
+          </PageTitle>
         </div>
-        <span className="count-pill">
-          {items.length} server{items.length === 1 ? "" : "s"}
-        </span>
-      </div>
-      {message.text && (
-        <div
-          className={message.ok ? "success-banner" : "identity-message"}
-          role="status"
-        >
-          {message.text}
-        </div>
-      )}
-      {canManage && !draft && importing === null && !openapi && (
-        <div className="identity-actions">
+        {canManage && (
           <button
             className="identity-button primary"
             onClick={() => {
@@ -285,526 +278,521 @@ export function MCPServersPage({
           >
             <Plus size={16} /> Add server
           </button>
-          <button className="identity-button" onClick={() => setImporting("")}>
-            <Upload size={16} /> Import mcp.json
-          </button>
-          {config.features.mcp_openapi_tools && (
-            <button
-              className="identity-button"
-              onClick={() =>
-                setOpenAPI({
-                  id: "",
-                  name: "",
-                  base_url: "https://",
-                  auth: "none",
-                  security_scheme: "",
-                  spec: "",
-                })
-              }
-            >
-              <Upload size={16} /> Import OpenAPI
-            </button>
-          )}
-          {config.features.mcp_catalog && (
-            <button
-              className="identity-button"
-              aria-expanded={discover}
-              onClick={() => setDiscover(!discover)}
-            >
-              Discover
-            </button>
-          )}
+        )}
+      </div>
+      {message.text && (
+        <div
+          className={message.ok ? "success-banner" : "identity-message"}
+          role="status"
+        >
+          {message.text}
         </div>
-      )}
-      {discover && canManage && (
-        <MCPCatalog
-          onUse={(entry) => {
-            const remote = entry.remotes[0];
-            setDraft({
-              id: catalogServerID(entry),
-              name: entry.title.slice(0, 80),
-              endpoint_url: remote.url,
-              auth: "none",
-            });
-            setNeeds(
-              remote.headers.length
-                ? `The registry lists ${remote.headers
-                    .map(
-                      (h) =>
-                        `${h.name}${h.required ? " (required)" : ""}${h.secret ? ", a secret" : ""}`,
-                    )
-                    .join("; ")}. Add it as the team's credential after saving.`
-                : "",
-            );
-          }}
-        />
       )}
       {draft && (
-        <div className="panel identity-form" aria-label="MCP server form">
-          <div className="panel-head">
-            <h3>New MCP server</h3>
-            <button
-              className="icon-button"
-              aria-label="Close server form"
-              onClick={() => setDraft(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            <label>
-              ID
-              <input
-                value={draft.id}
-                maxLength={64}
-                placeholder="docs"
-                onChange={(e) => setDraft({ ...draft, id: e.target.value })}
-              />
-            </label>
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label className="identity-wide">
-              Endpoint URL
-              <input
-                value={draft.endpoint_url}
-                maxLength={2048}
-                onChange={(e) =>
-                  setDraft({ ...draft, endpoint_url: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Authentication
-              <select
-                value={draft.auth}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    auth: e.target.value as Managed["auth"],
-                  })
-                }
-              >
-                <option value="none">None</option>
-                {config.features.mcp_user_oauth && (
-                  <option value="per_user_oauth">
-                    Each user's own OAuth account
-                  </option>
-                )}
-              </select>
-            </label>
-          </div>
-          <div className="identity-form-foot">
-            <span>
-              {needs ? `${needs} ` : ""}Saved as a draft; it does not run yet
-            </span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !draft.id || !draft.name.trim()}
-              onClick={async () => {
-                const ok = await run(
-                  () =>
-                    post("/mcp/managed-servers", {
-                      ...draft,
-                      name: draft.name.trim(),
-                    }),
-                  () => `${draft.id} saved as draft`,
-                );
-                if (ok !== undefined) setDraft(null);
-              }}
-            >
-              Save draft
-            </button>
-          </div>
-        </div>
-      )}
-      {openapi && (
-        <div className="panel identity-form" aria-label="Import OpenAPI">
-          <div className="panel-head">
-            <h3>Import OpenAPI document</h3>
-            <button
-              className="icon-button"
-              aria-label="Close OpenAPI import"
-              onClick={() => setOpenAPI(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          {config.mcp_execution && (
-            <p className="insight-meta" aria-label="OpenAPI source limits">
-              Boot limits (mcp_execution.openapi, restart required to change): a
-              document up to {config.mcp_execution.openapi.max_spec_bytes} bytes
-              and {config.mcp_execution.openapi.max_operations} operations; a
-              call answer up to{" "}
-              {config.mcp_execution.openapi.max_response_bytes} bytes within{" "}
-              {config.mcp_execution.openapi.request_timeout_seconds} s.
+        <Modal
+          title="New MCP server"
+          onClose={() => setDraft(null)}
+          busy={busy}
+          help={<Help>Saved as a draft; it does not run yet.</Help>}
+        >
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
             </p>
           )}
-          <div className="identity-grid">
-            <label>
-              Source ID
-              <input
-                value={openapi.id}
-                maxLength={64}
-                placeholder="billing-api"
-                onChange={(e) => setOpenAPI({ ...openapi, id: e.target.value })}
-              />
-            </label>
-            <label>
-              Source name
-              <input
-                value={openapi.name}
-                maxLength={80}
-                onChange={(e) =>
-                  setOpenAPI({ ...openapi, name: e.target.value })
-                }
-              />
-            </label>
-            <label className="identity-wide">
-              API base URL
-              <input
-                value={openapi.base_url}
-                maxLength={2048}
-                onChange={(e) =>
-                  setOpenAPI({ ...openapi, base_url: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Credential
-              <select
-                value={openapi.auth}
-                onChange={(e) =>
-                  setOpenAPI({
-                    ...openapi,
-                    auth: e.target.value as OpenAPIDraft["auth"],
-                    security_scheme:
-                      e.target.value === "none" ? "" : openapi.security_scheme,
-                  })
-                }
-              >
-                <option value="none">None</option>
-                {config.features.mcp_team_credentials && (
-                  <option value="team_credential">Per-team credential</option>
-                )}
-              </select>
-            </label>
-            {openapi.auth === "team_credential" && (
-              <label>
-                Security scheme
-                <input
-                  value={openapi.security_scheme}
-                  maxLength={128}
-                  placeholder="bearerAuth"
-                  onChange={(e) =>
-                    setOpenAPI({ ...openapi, security_scheme: e.target.value })
-                  }
-                />
-              </label>
-            )}
-          </div>
-          <label className="guardrail-text">
-            OpenAPI 3.0 or 3.1 document (JSON or YAML; never fetched by URL)
-            <textarea
-              rows={10}
-              value={openapi.spec}
-              spellCheck={false}
-              onChange={(e) => setOpenAPI({ ...openapi, spec: e.target.value })}
-            />
-          </label>
-          <div className="identity-form-foot">
-            <span>
-              Generated tools are drafts; each needs your approval, and non-GET
-              methods an explicit side-effect acknowledgement
-            </span>
-            <button
-              className="identity-button primary"
-              disabled={
-                busy ||
-                !openapi.id ||
-                !openapi.name.trim() ||
-                !openapi.spec.trim()
-              }
-              onClick={async () => {
-                const r = await run(
-                  () =>
-                    post("/mcp/openapi-sources", {
-                      ...openapi,
-                      name: openapi.name.trim(),
-                    }) as Promise<{
-                      operations: { unsupported?: string[] }[];
-                      diagnostics: string[];
-                    }>,
-                  (x) =>
-                    `${openapi.id}: ${x.operations.filter((o) => !o.unsupported?.length).length} of ${x.operations.length} operation(s) generated as draft tools` +
-                    (x.diagnostics.length
-                      ? `; ${x.diagnostics.join("; ")}`
-                      : ""),
-                );
-                if (r !== undefined) setOpenAPI(null);
-              }}
-            >
-              <Upload size={15} /> Generate draft tools
-            </button>
-          </div>
-        </div>
-      )}
-      {importing !== null && (
-        <div className="panel identity-form" aria-label="Import mcp.json">
-          <div className="panel-head">
-            <h3>Import mcp.json</h3>
-            <button
-              className="icon-button"
-              aria-label="Close import"
-              onClick={() => setImporting(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <label className="guardrail-text">
-            Claude Desktop or Cursor configuration (remote servers become
-            drafts; local commands are refused)
-            <textarea
-              rows={8}
-              value={importing}
-              onChange={(e) => setImporting(e.target.value)}
-              placeholder='{"mcpServers": {"docs": {"url": "https://docs.example.com/mcp"}}}'
-            />
-          </label>
-          <div className="identity-form-foot">
-            <span>Nothing becomes executable on import</span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !importing.trim()}
-              onClick={async () => {
-                let parsed: unknown;
-                try {
-                  parsed = JSON.parse(importing);
-                } catch {
-                  setMessage("The configuration is not valid JSON");
-                  return;
-                }
-                const r = await run(
-                  () =>
-                    post("/mcp/managed-servers/import", parsed) as Promise<{
-                      imported: unknown[];
-                      skipped: { name: string; reason: string }[];
-                      errors: { name: string; reason: string }[];
-                    }>,
-                  (x) =>
-                    `Imported ${x.imported.length} as draft(s)` +
-                    (x.skipped.length
-                      ? `; skipped ${x.skipped.map((s) => s.name).join(", ")} (local command)`
-                      : "") +
-                    (x.errors.length
-                      ? `; errors: ${x.errors.map((e) => `${e.name}: ${e.reason}`).join("; ")}`
-                      : ""),
-                );
-                if (r !== undefined) setImporting(null);
-              }}
-            >
-              <Upload size={15} /> Import as drafts
-            </button>
-          </div>
-        </div>
-      )}
-      {review && (
-        <div className="panel identity-form" aria-label="Tool review">
-          <div className="panel-head">
-            <h3>Review {review.server.name}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close review"
-              onClick={() => setReview(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          {!review.server.latest_snapshot ? (
-            <p className="mcp-review-hint">
-              Test the server first to record its tools.
-            </p>
-          ) : (
-            <>
-              <p className="mcp-review-hint">
-                Snapshot #{review.server.latest_snapshot.id} from{" "}
-                {time(review.server.latest_snapshot.captured_at)}. Only checked
-                teams can call a tool; unchecked tools never run.
-              </p>
-              {config.features.mcp_apps && (
-                <p className="mcp-review-hint">
-                  MCP Apps is on: tests and calls declare it to the server,
-                  which may list other tools than without it. After turning
-                  mcp_apps on or off, test and review again.
-                </p>
-              )}
-              {history && (
-                <MCPDiscoveryHistory
-                  serverID={review.server.id}
-                  latest={review.server.latest_snapshot.id}
-                  approved={review.server.approved_snapshot}
-                />
-              )}
-              <div className="mcp-review-tools">
-                {review.server.latest_snapshot.tools.map((tool) => (
-                  <fieldset key={tool.name} className="mcp-review-tool">
-                    <legend>
-                      <code>{tool.name}</code>
-                      {review.server.approvals.find(
-                        (a) =>
-                          a.name === tool.name &&
-                          a.schema_sha256 !== tool.schema_sha256,
-                      ) && <span className="status-off">Schema changed</span>}
-                    </legend>
-                    {tool.description && <small>{tool.description}</small>}
-                    {tool.findings?.length ? (
-                      <small
-                        className="status-off"
-                        aria-label={`Scan findings for ${tool.name}`}
-                      >
-                        Scan findings:{" "}
-                        {tool.findings
-                          .map((f) => findingLabels[f] || f)
-                          .join(", ")}
-                        . Read the tool's full description at its server before
-                        you approve it: only the first 300 characters are shown
-                        here.
-                      </small>
-                    ) : null}
-                    {review.mapping?.[tool.name] && (
-                      <small className="mcp-hash">
-                        {review.mapping[tool.name].method} {review.base_url}
-                        {review.mapping[tool.name].path}
-                        {review.mapping[tool.name].read_only
-                          ? " · read-only"
-                          : " · changes data"}
-                        {review.mapping[tool.name].credential
-                          ? " · sends the team credential"
-                          : ""}
-                        {review.mapping[tool.name].unsupported?.length
-                          ? ` · ${review.mapping[tool.name].unsupported!.join("; ")}`
-                          : ""}
-                      </small>
-                    )}
-                    <small className="mcp-hash">
-                      schema {tool.schema_sha256.slice(0, 12)}
-                    </small>
-                    {tool.unsupported ? (
-                      <small className="status-off">
-                        Not offered: its input schema uses constructs the
-                        gateway does not validate (combinators, references or
-                        formats)
-                      </small>
-                    ) : (
-                      <div className="identity-checks">
-                        {teams.map((t) => (
-                          <label key={t.id}>
-                            <input
-                              type="checkbox"
-                              aria-label={`Allow ${t.name} to call ${tool.name}`}
-                              checked={(
-                                review.grants[tool.name] || []
-                              ).includes(t.id)}
-                              onChange={(e) => {
-                                const current = review.grants[tool.name] || [];
-                                setReview({
-                                  ...review,
-                                  grants: {
-                                    ...review.grants,
-                                    [tool.name]: e.target.checked
-                                      ? [...current, t.id]
-                                      : current.filter((x) => x !== t.id),
-                                  },
-                                });
-                              }}
-                            />
-                            {t.name}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                    {!tool.unsupported &&
-                      (argumentConditions ||
-                        (review.conditions[tool.name]?.length ?? 0) > 0) && (
-                        <MCPArgumentConditions
-                          tool={tool.name}
-                          enabled={argumentConditions}
-                          conditions={review.conditions[tool.name] || []}
-                          onChange={(next) =>
-                            setReview({
-                              ...review,
-                              conditions: {
-                                ...review.conditions,
-                                [tool.name]: next,
-                              },
-                            })
-                          }
-                        />
-                      )}
-                  </fieldset>
-                ))}
+          <div className="identity-form">
+            <div className="panel-head">
+              <div className="panel-head-actions">
+                <button
+                  className="identity-button primary"
+                  disabled={busy || !draft.id || !draft.name.trim()}
+                  onClick={async () => {
+                    const ok = await run(
+                      () =>
+                        post("/mcp/managed-servers", {
+                          ...draft,
+                          name: draft.name.trim(),
+                        }),
+                      () => `${draft.id} saved as draft`,
+                    );
+                    if (ok !== undefined) setDraft(null);
+                  }}
+                >
+                  Save draft
+                </button>
               </div>
-              <label className="guardrail-text">
-                Review notes
+            </div>
+            <div className="identity-grid">
+              <label>
+                ID
                 <input
-                  value={review.notes}
-                  maxLength={500}
+                  value={draft.id}
+                  maxLength={64}
+                  placeholder="docs"
+                  onChange={(e) => setDraft({ ...draft, id: e.target.value })}
+                />
+              </label>
+              <label>
+                Name
+                <input
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label className="identity-wide">
+                Endpoint URL
+                <input
+                  value={draft.endpoint_url}
+                  maxLength={2048}
                   onChange={(e) =>
-                    setReview({ ...review, notes: e.target.value })
+                    setDraft({ ...draft, endpoint_url: e.target.value })
                   }
                 />
               </label>
-              {sideEffects && (
-                <label className="mcp-execution-consent">
-                  <input
-                    type="checkbox"
-                    checked={review.acknowledge}
-                    onChange={(e) =>
-                      setReview({ ...review, acknowledge: e.target.checked })
-                    }
-                  />
-                  I acknowledge that approved non-GET tools change data in this
-                  API when called; calls are never retried
-                </label>
-              )}
-              <div className="identity-form-foot">
-                <span>Approval pins each tool to the reviewed schema</span>
+              <label>
+                Authentication
+                <select
+                  value={draft.auth}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      auth: e.target.value as Managed["auth"],
+                    })
+                  }
+                >
+                  <option value="none">None</option>
+                  {config.features.mcp_user_oauth && (
+                    <option value="per_user_oauth">
+                      Each user's own OAuth account
+                    </option>
+                  )}
+                </select>
+              </label>
+            </div>
+            {needs && <p role="note">{needs}</p>}
+          </div>
+        </Modal>
+      )}
+      {openapi && (
+        <Modal
+          title="Import OpenAPI document"
+          onClose={() => setOpenAPI(null)}
+          busy={busy}
+          help={
+            config.mcp_execution && (
+              <Help>
+                <span aria-label="OpenAPI source limits">
+                  Boot limits (mcp_execution.openapi, restart required to
+                  change): a document up to{" "}
+                  {config.mcp_execution.openapi.max_spec_bytes} bytes and{" "}
+                  {config.mcp_execution.openapi.max_operations} operations; a
+                  call answer up to{" "}
+                  {config.mcp_execution.openapi.max_response_bytes} bytes within{" "}
+                  {config.mcp_execution.openapi.request_timeout_seconds} s.
+                </span>
+              </Help>
+            )
+          }
+        >
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="panel-head">
+              <div className="panel-head-actions">
                 <button
                   className="identity-button primary"
                   disabled={
                     busy ||
-                    !Object.values(review.grants).some((g) => g.length) ||
-                    (sideEffects && !review.acknowledge)
+                    !openapi.id ||
+                    !openapi.name.trim() ||
+                    !openapi.spec.trim()
                   }
-                  onClick={() => void approve()}
+                  onClick={async () => {
+                    const r = await run(
+                      () =>
+                        post("/mcp/openapi-sources", {
+                          ...openapi,
+                          name: openapi.name.trim(),
+                        }) as Promise<{
+                          operations: { unsupported?: string[] }[];
+                          diagnostics: string[];
+                        }>,
+                      (x) =>
+                        `${openapi.id}: ${x.operations.filter((o) => !o.unsupported?.length).length} of ${x.operations.length} operation(s) generated as draft tools` +
+                        (x.diagnostics.length
+                          ? `; ${x.diagnostics.join("; ")}`
+                          : ""),
+                    );
+                    if (r !== undefined) setOpenAPI(null);
+                  }}
                 >
-                  <ShieldCheck size={15} /> Approve
+                  <Upload size={15} /> Generate draft tools
                 </button>
               </div>
-            </>
-          )}
-        </div>
+            </div>
+
+            <div className="identity-grid">
+              <label>
+                Source ID
+                <input
+                  value={openapi.id}
+                  maxLength={64}
+                  placeholder="billing-api"
+                  onChange={(e) =>
+                    setOpenAPI({ ...openapi, id: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Source name
+                <input
+                  value={openapi.name}
+                  maxLength={80}
+                  onChange={(e) =>
+                    setOpenAPI({ ...openapi, name: e.target.value })
+                  }
+                />
+              </label>
+              <label className="identity-wide">
+                API base URL
+                <input
+                  value={openapi.base_url}
+                  maxLength={2048}
+                  onChange={(e) =>
+                    setOpenAPI({ ...openapi, base_url: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Credential
+                <select
+                  value={openapi.auth}
+                  onChange={(e) =>
+                    setOpenAPI({
+                      ...openapi,
+                      auth: e.target.value as OpenAPIDraft["auth"],
+                      security_scheme:
+                        e.target.value === "none"
+                          ? ""
+                          : openapi.security_scheme,
+                    })
+                  }
+                >
+                  <option value="none">None</option>
+                  {config.features.mcp_team_credentials && (
+                    <option value="team_credential">Per-team credential</option>
+                  )}
+                </select>
+              </label>
+              {openapi.auth === "team_credential" && (
+                <label>
+                  Security scheme
+                  <input
+                    value={openapi.security_scheme}
+                    maxLength={128}
+                    placeholder="bearerAuth"
+                    onChange={(e) =>
+                      setOpenAPI({
+                        ...openapi,
+                        security_scheme: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+              )}
+            </div>
+            <label className="guardrail-text">
+              OpenAPI 3.0 or 3.1 document (JSON or YAML; never fetched by URL)
+              <textarea
+                rows={10}
+                value={openapi.spec}
+                spellCheck={false}
+                onChange={(e) =>
+                  setOpenAPI({ ...openapi, spec: e.target.value })
+                }
+              />
+            </label>
+            <p>
+              Approve the draft tools and acknowledge side effects for non-GET
+              methods.
+            </p>
+          </div>
+        </Modal>
       )}
+      {importing !== null && (
+        <Modal
+          title="Import mcp.json"
+          onClose={() => setImporting(null)}
+          busy={busy}
+          help={<Help>Nothing becomes executable on import.</Help>}
+        >
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="panel-head">
+              <div className="panel-head-actions">
+                <button
+                  className="identity-button primary"
+                  disabled={busy || !importing.trim()}
+                  onClick={async () => {
+                    let parsed: unknown;
+                    try {
+                      parsed = JSON.parse(importing);
+                    } catch {
+                      setMessage("The configuration is not valid JSON");
+                      return;
+                    }
+                    const r = await run(
+                      () =>
+                        post("/mcp/managed-servers/import", parsed) as Promise<{
+                          imported: unknown[];
+                          skipped: { name: string; reason: string }[];
+                          errors: { name: string; reason: string }[];
+                        }>,
+                      (x) =>
+                        `Imported ${x.imported.length} as draft(s)` +
+                        (x.skipped.length
+                          ? `; skipped ${x.skipped.map((s) => s.name).join(", ")} (local command)`
+                          : "") +
+                        (x.errors.length
+                          ? `; errors: ${x.errors.map((e) => `${e.name}: ${e.reason}`).join("; ")}`
+                          : ""),
+                    );
+                    if (r !== undefined) setImporting(null);
+                  }}
+                >
+                  <Upload size={15} /> Import as drafts
+                </button>
+              </div>
+            </div>
+            <label className="guardrail-text">
+              Claude Desktop or Cursor configuration (remote servers become
+              drafts; local commands are refused)
+              <textarea
+                rows={8}
+                value={importing}
+                onChange={(e) => setImporting(e.target.value)}
+                placeholder='{"mcpServers": {"docs": {"url": "https://docs.example.com/mcp"}}}'
+              />
+            </label>
+          </div>
+        </Modal>
+      )}
+      {review && (
+        <Modal
+          title={`Review ${review.server.name}`}
+          onClose={() => setReview(null)}
+          busy={busy}
+          wide
+        >
+          {!message.ok && message.text && <p role="alert">{message.text}</p>}
+          <div className="panel identity-form" aria-label="Tool review">
+            <div className="panel-head">
+              <h3>Review {review.server.name}</h3>
+              <button
+                className="icon-button"
+                aria-label="Close review"
+                onClick={() => setReview(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {!review.server.latest_snapshot ? (
+              <p className="mcp-review-hint">
+                Test the server first to record its tools.
+              </p>
+            ) : (
+              <>
+                <p className="mcp-review-hint">
+                  Snapshot #{review.server.latest_snapshot.id} from{" "}
+                  {time(review.server.latest_snapshot.captured_at)}. Only
+                  checked teams can call a tool; unchecked tools never run.
+                </p>
+                {config.features.mcp_apps && (
+                  <p className="mcp-review-hint">
+                    MCP Apps is on: tests and calls declare it to the server,
+                    which may list other tools than without it. After turning
+                    mcp_apps on or off, test and review again.
+                  </p>
+                )}
+                {history && (
+                  <MCPDiscoveryHistory
+                    serverID={review.server.id}
+                    latest={review.server.latest_snapshot.id}
+                    approved={review.server.approved_snapshot}
+                  />
+                )}
+                <div className="mcp-review-tools">
+                  {review.server.latest_snapshot.tools.map((tool) => (
+                    <fieldset key={tool.name} className="mcp-review-tool">
+                      <legend>
+                        <code>{tool.name}</code>
+                        {review.server.approvals.find(
+                          (a) =>
+                            a.name === tool.name &&
+                            a.schema_sha256 !== tool.schema_sha256,
+                        ) && <span className="status-off">Schema changed</span>}
+                      </legend>
+                      {tool.description && <small>{tool.description}</small>}
+                      {tool.findings?.length ? (
+                        <small
+                          className="status-off"
+                          aria-label={`Scan findings for ${tool.name}`}
+                        >
+                          Scan findings:{" "}
+                          {tool.findings
+                            .map((f) => findingLabels[f] || f)
+                            .join(", ")}
+                          . Read the tool's full description at its server
+                          before you approve it: only the first 300 characters
+                          are shown here.
+                        </small>
+                      ) : null}
+                      {review.mapping?.[tool.name] && (
+                        <small className="mcp-hash">
+                          {review.mapping[tool.name].method} {review.base_url}
+                          {review.mapping[tool.name].path}
+                          {review.mapping[tool.name].read_only
+                            ? " · read-only"
+                            : " · changes data"}
+                          {review.mapping[tool.name].credential
+                            ? " · sends the team credential"
+                            : ""}
+                          {review.mapping[tool.name].unsupported?.length
+                            ? ` · ${review.mapping[tool.name].unsupported!.join("; ")}`
+                            : ""}
+                        </small>
+                      )}
+                      <small className="mcp-hash">
+                        schema {tool.schema_sha256.slice(0, 12)}
+                      </small>
+                      {tool.unsupported ? (
+                        <small className="status-off">
+                          Not offered: its input schema uses constructs the
+                          gateway does not validate (combinators, references or
+                          formats)
+                        </small>
+                      ) : (
+                        <div className="identity-checks">
+                          {teams.map((t) => (
+                            <label key={t.id}>
+                              <input
+                                type="checkbox"
+                                aria-label={`Allow ${t.name} to call ${tool.name}`}
+                                checked={(
+                                  review.grants[tool.name] || []
+                                ).includes(t.id)}
+                                onChange={(e) => {
+                                  const current =
+                                    review.grants[tool.name] || [];
+                                  setReview({
+                                    ...review,
+                                    grants: {
+                                      ...review.grants,
+                                      [tool.name]: e.target.checked
+                                        ? [...current, t.id]
+                                        : current.filter((x) => x !== t.id),
+                                    },
+                                  });
+                                }}
+                              />
+                              {t.name}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      {!tool.unsupported &&
+                        (argumentConditions ||
+                          (review.conditions[tool.name]?.length ?? 0) > 0) && (
+                          <MCPArgumentConditions
+                            tool={tool.name}
+                            enabled={argumentConditions}
+                            conditions={review.conditions[tool.name] || []}
+                            onChange={(next) =>
+                              setReview({
+                                ...review,
+                                conditions: {
+                                  ...review.conditions,
+                                  [tool.name]: next,
+                                },
+                              })
+                            }
+                          />
+                        )}
+                    </fieldset>
+                  ))}
+                </div>
+                <label className="guardrail-text">
+                  Review notes
+                  <input
+                    value={review.notes}
+                    maxLength={500}
+                    onChange={(e) =>
+                      setReview({ ...review, notes: e.target.value })
+                    }
+                  />
+                </label>
+                {sideEffects && (
+                  <label className="mcp-execution-consent">
+                    <input
+                      type="checkbox"
+                      checked={review.acknowledge}
+                      onChange={(e) =>
+                        setReview({ ...review, acknowledge: e.target.checked })
+                      }
+                    />
+                    I acknowledge that approved non-GET tools change data in
+                    this API when called; calls are never retried
+                  </label>
+                )}
+                <div className="identity-form-foot">
+                  <span>Approval pins each tool to the reviewed schema</span>
+                  <button
+                    className="identity-button primary"
+                    disabled={
+                      busy ||
+                      !Object.values(review.grants).some((g) => g.length) ||
+                      (sideEffects && !review.acknowledge)
+                    }
+                    onClick={() => void approve()}
+                  >
+                    <ShieldCheck size={15} /> Approve
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
+      {!!items.length && <div className="list-toolbar">{columns.menu}</div>}
       {!items.length ? (
-        <Empty label="No MCP servers added from the console" />
+        <p className="table-note" data-records>
+          No MCP servers added from the console.
+        </p>
       ) : (
-        <div className="panel identity-list" aria-label="MCP server results">
+        <div
+          className="panel identity-list"
+          aria-label="MCP server results"
+          data-records
+        >
           <div className="identity-list-head">
             <span>SERVER</span>
             <span>STATUS</span>
-            <span>APPROVED TOOLS</span>
-            <span>REVIEW</span>
+            <span hidden={columns.hide(0)}>APPROVED TOOLS</span>
+            <span hidden={columns.hide(1)}>REVIEW</span>
             <span></span>
           </div>
           {items.map((m) => (
             <div className="identity-row" key={m.id}>
               <div>
-                <strong>{m.name}</strong>
+                <strong title={m.id}>{m.name}</strong>
                 <small>
                   {m.id} · {m.endpoint_url} ·{" "}
                   {m.auth === "per_user_oauth"
@@ -833,7 +821,7 @@ export function MCPServersPage({
                   </small>
                 )}
               </span>
-              <span className="identity-scopes">
+              <span className="identity-scopes" hidden={columns.hide(0)}>
                 {m.approvals.length
                   ? m.approvals
                       .map(
@@ -843,112 +831,184 @@ export function MCPServersPage({
                       .join("; ")
                   : "None"}
               </span>
-              <span>
+              <span hidden={columns.hide(1)}>
                 {m.reviewed_by
                   ? `${m.reviewed_by}${m.reviewed_at ? ` · ${time(m.reviewed_at)}` : ""}`
                   : "Not reviewed"}
                 {m.review_notes && <small>{m.review_notes}</small>}
               </span>
-              <span>
-                {canManage &&
-                  m.status !== "disabled" &&
-                  m.kind !== "openapi" && (
+              <span className="mcp-server-actions">
+                <RowMenu label={`Manage ${m.id}`}>
+                  {canManage &&
+                    m.status !== "disabled" &&
+                    m.kind !== "openapi" && (
+                      <button
+                        className="identity-link"
+                        disabled={busy}
+                        aria-label={`Test ${m.id}`}
+                        onClick={() =>
+                          void run(
+                            () =>
+                              post(
+                                `/mcp/managed-servers/${encodeURIComponent(m.id)}/test`,
+                              ) as Promise<{
+                                tools: SnapshotTool[];
+                                mcp_apps_declared?: boolean;
+                              }>,
+                            (r) =>
+                              `${m.id}: ${r.tools.length} tool(s) recorded in a new snapshot` +
+                              (r.mcp_apps_declared
+                                ? " (MCP Apps declared)"
+                                : ""),
+                          )
+                        }
+                      >
+                        <FlaskConical size={14} /> Test
+                      </button>
+                    )}
+                  {canManage && m.status !== "disabled" && (
                     <button
                       className="identity-link"
                       disabled={busy}
-                      aria-label={`Test ${m.id}`}
+                      aria-label={`Review ${m.id}`}
+                      onClick={() => openReview(m)}
+                    >
+                      Review
+                    </button>
+                  )}
+                  {canManage &&
+                    ["draft", "pending_review", "active"].includes(
+                      m.status,
+                    ) && (
+                      <button
+                        className="identity-link"
+                        disabled={busy}
+                        aria-label={`Reject ${m.id}`}
+                        onClick={() =>
+                          void run(
+                            () =>
+                              post(
+                                `/mcp/managed-servers/${encodeURIComponent(m.id)}/reject`,
+                                { version: m.version },
+                              ),
+                            () => `${m.id} rejected`,
+                          )
+                        }
+                      >
+                        Reject
+                      </button>
+                    )}
+                  {canManage && m.status !== "disabled" && (
+                    <button
+                      className="identity-link"
+                      disabled={busy}
+                      aria-label={`Disable ${m.id}`}
                       onClick={() =>
                         void run(
                           () =>
                             post(
-                              `/mcp/managed-servers/${encodeURIComponent(m.id)}/test`,
-                            ) as Promise<{
-                              tools: SnapshotTool[];
-                              mcp_apps_declared?: boolean;
-                            }>,
-                          (r) =>
-                            `${m.id}: ${r.tools.length} tool(s) recorded in a new snapshot` +
-                            (r.mcp_apps_declared ? " (MCP Apps declared)" : ""),
+                              `/mcp/managed-servers/${encodeURIComponent(m.id)}/disable`,
+                              { version: m.version },
+                            ),
+                          () => `${m.id} disabled`,
                         )
                       }
                     >
-                      <FlaskConical size={14} /> Test
+                      Disable
                     </button>
                   )}
-                {canManage && m.status !== "disabled" && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    aria-label={`Review ${m.id}`}
-                    onClick={() => openReview(m)}
-                  >
-                    Review
-                  </button>
-                )}
-                {canManage &&
-                  ["draft", "pending_review", "active"].includes(m.status) && (
+                  {canManage && m.status !== "active" && (
                     <button
                       className="identity-link"
                       disabled={busy}
-                      aria-label={`Reject ${m.id}`}
-                      onClick={() =>
-                        void run(
-                          () =>
-                            post(
-                              `/mcp/managed-servers/${encodeURIComponent(m.id)}/reject`,
-                              { version: m.version },
-                            ),
-                          () => `${m.id} rejected`,
-                        )
-                      }
+                      aria-label={`Delete ${m.id}`}
+                      onClick={() => {
+                        if (window.confirm(`Delete ${m.name}?`))
+                          void run(
+                            () =>
+                              post(
+                                `/mcp/managed-servers/${encodeURIComponent(m.id)}`,
+                                { version: m.version },
+                                "DELETE",
+                              ),
+                            () => `${m.id} deleted`,
+                          );
+                      }}
                     >
-                      Reject
+                      Delete
                     </button>
                   )}
-                {canManage && m.status !== "disabled" && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    aria-label={`Disable ${m.id}`}
-                    onClick={() =>
-                      void run(
-                        () =>
-                          post(
-                            `/mcp/managed-servers/${encodeURIComponent(m.id)}/disable`,
-                            { version: m.version },
-                          ),
-                        () => `${m.id} disabled`,
-                      )
-                    }
-                  >
-                    Disable
-                  </button>
-                )}
-                {canManage && m.status !== "active" && (
-                  <button
-                    className="identity-link"
-                    disabled={busy}
-                    aria-label={`Delete ${m.id}`}
-                    onClick={() => {
-                      if (window.confirm(`Delete ${m.name}?`))
-                        void run(
-                          () =>
-                            post(
-                              `/mcp/managed-servers/${encodeURIComponent(m.id)}`,
-                              { version: m.version },
-                              "DELETE",
-                            ),
-                          () => `${m.id} deleted`,
-                        );
-                    }}
-                  >
-                    Delete
-                  </button>
-                )}
+                </RowMenu>
               </span>
             </div>
           ))}
         </div>
+      )}
+      {canManage && (
+        <details className="feature-group">
+          <summary>Import and discover servers</summary>
+          {!draft && importing === null && !openapi && (
+            <div className="identity-actions">
+              <button
+                className="identity-button"
+                onClick={() => setImporting("")}
+              >
+                <Upload size={16} /> Import mcp.json
+              </button>
+              {config.features.mcp_openapi_tools && (
+                <button
+                  className="identity-button"
+                  onClick={() =>
+                    setOpenAPI({
+                      id: "",
+                      name: "",
+                      base_url: "https://",
+                      auth: "none",
+                      security_scheme: "",
+                      spec: "",
+                    })
+                  }
+                >
+                  <Upload size={16} /> Import OpenAPI
+                </button>
+              )}
+              {config.features.mcp_catalog && (
+                <button
+                  className="identity-button"
+                  aria-expanded={discover}
+                  onClick={() => setDiscover(!discover)}
+                >
+                  Discover
+                </button>
+              )}
+            </div>
+          )}
+          {discover && (
+            <MCPCatalog
+              onUse={(entry) => {
+                const remote = entry.remotes[0];
+                setDraft({
+                  id: catalogServerID(entry),
+                  name: entry.title.slice(0, 80),
+                  endpoint_url: remote.url,
+                  auth: "none",
+                });
+                setNeeds(
+                  remote.headers.length
+                    ? `The registry lists ${remote.headers
+                        .map(
+                          (h) =>
+                            `${h.name}${h.required ? " (required)" : ""}${h.secret ? ", a secret" : ""}`,
+                        )
+                        .join(
+                          "; ",
+                        )}. Add it as the team's credential after saving.`
+                    : "",
+                );
+              }}
+            />
+          )}
+        </details>
       )}
     </div>
   );

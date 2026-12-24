@@ -1,3 +1,8 @@
+import { useAccessColumns } from "./AccessListTools";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { PromptDelegationsPanel } from "./PromptDelegationsPanel";
 import { promptAuthority } from "./promptDelegations";
 import { configParameterCatalog } from "./parameterCatalog.ts";
@@ -47,6 +52,7 @@ function AdminPromptRegistryPage({
     linked ? { id: linked.id, team: linked.team } : null,
   );
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<PromptKey | null>(null);
   const [detail, setDetail] = useState<PromptDetail | null>(null);
   const [versions, setVersions] = useState<PromptRevision[]>([]);
   const [inspected, setInspected] = useState<PromptVersion | null>(null);
@@ -210,7 +216,7 @@ function AdminPromptRegistryPage({
       promptMutationBody(
         prompt,
         {
-          ...(detail
+          ...(detail && !creating
             ? promptGuard(detail.entry)
             : { version: 0, expected_base_fingerprint: "" }),
         },
@@ -219,6 +225,7 @@ function AdminPromptRegistryPage({
       true,
     );
     setCreating(false);
+    setEditing(null);
     setSelected({ id, team: prompt.team });
   }
   function publish(revision: number) {
@@ -263,16 +270,19 @@ function AdminPromptRegistryPage({
           setError(cause.message);
       });
   }
+  const columns = useAccessColumns(config?.admin_user_id || "", "prompts", [
+    "Owner",
+    "Usage and YAML",
+  ]);
+  const teams = useTeamNames();
   return (
     <div className="prompts-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">GOVERNANCE / CONFIGURED TEXT</div>
-          <h1>Prompt registry</h1>
-          <p>
+          <PageTitle title="Prompt registry">
             Review, version and publish reusable text independently from
             inference traffic.
-          </p>
+          </PageTitle>
         </div>
         {writable && (
           <button
@@ -280,7 +290,7 @@ function AdminPromptRegistryPage({
             disabled={busy}
             onClick={() => {
               setCreating(true);
-              setSelected(null);
+              setEditing(null);
               setError("");
             }}
           >
@@ -302,16 +312,33 @@ function AdminPromptRegistryPage({
         </section>
       ) : (
         <>
+          {creating && (
+            <PromptEditor
+              key={`new:${!!config?.features.prompt_json_schema}:${writable}`}
+              prompt={newPrompt()}
+              existing={false}
+              writable={writable}
+              busy={busy}
+              onSave={save}
+              onCancel={() => setCreating(false)}
+              typedEnabled={!!config?.features.prompt_json_schema}
+              rolesEnabled={!!config?.features.prompt_tracking}
+            />
+          )}
           <section
             className="panel prompt-inventory"
             aria-label="Prompt inventory"
+            data-records
           >
             <header>
               <div>
-                <h2>Configured templates</h2>
-                <p>
-                  Metadata only · up to 50 per page · 1,000 retained IDs maximum
-                </p>
+                <h2 aria-label="Configured templates">
+                  Configured templates
+                  <Help>
+                    Metadata only · up to 50 per page · 1,000 retained IDs
+                    maximum
+                  </Help>
+                </h2>
               </div>
               <button
                 className="identity-button"
@@ -320,13 +347,8 @@ function AdminPromptRegistryPage({
               >
                 Refresh prompts
               </button>
+              {inventory?.items.length ? columns.menu : null}
             </header>
-            {config &&
-              (config.features.prompt_delegation_management ||
-                config.features.prompt_scoped_write ||
-                config.features.prompt_scoped_publish) && (
-                <PromptDelegationsPanel config={config} csrf={csrf} />
-              )}
             {!inventory?.items.length ? (
               <p>
                 {loading
@@ -334,40 +356,75 @@ function AdminPromptRegistryPage({
                   : "No templates on this page. Create a draft or declare prompts in YAML."}
               </p>
             ) : (
-              <ul>
-                {inventory.items.map((entry) => (
-                  <li key={`${entry.team}/${entry.id}`}>
-                    <button
-                      className={`prompt-select ${samePrompt(selected, entry) && !creating ? "is-selected" : ""}`}
-                      disabled={busy}
-                      onClick={() => {
-                        setSelected({ id: entry.id, team: entry.team });
-                        setCreating(false);
-                      }}
+              <div className="identity-list prompt-rows">
+                {inventory.items.map((entry) => {
+                  const open = () => {
+                    setSelected({ id: entry.id, team: entry.team });
+                    setCreating(false);
+                    setEditing(null);
+                  };
+                  return (
+                    <div
+                      className="identity-row"
+                      key={`${entry.team}/${entry.id}`}
                     >
-                      <strong>{entry.name || entry.id}</strong>
-                      <code>{entry.id}</code>
-                      <span>
-                        {entry.source} · resource v{entry.version} · draft{" "}
-                        {entry.current_revision || "YAML"} · published{" "}
-                        {entry.published_revision ?? "none"}
+                      <div>
+                        <button
+                          className="identity-link"
+                          title={entry.id}
+                          aria-current={
+                            (samePrompt(selected, entry) && !creating) ||
+                            undefined
+                          }
+                          disabled={busy}
+                          onClick={open}
+                        >
+                          {entry.name || entry.id}
+                        </button>
+                        <small>
+                          {entry.source} · resource v{entry.version} · draft{" "}
+                          {entry.current_revision || "YAML"}
+                        </small>
+                      </div>
+                      <span title={entry.team} hidden={columns.hide(0)}>
+                        {teams[entry.team] || entry.team}
+                        {!entry.owner_active && " · inactive"}
                       </span>
-                      <small>
-                        Owner: {entry.team} ·{" "}
-                        {entry.owner_active ? "active" : "inactive"}
-                        {entry.deleted
-                          ? " · deleted"
-                          : entry.disabled
-                            ? " · disabled"
-                            : ""}
-                        {entry.base_changed ? " · YAML base changed" : ""}
+                      <span hidden={columns.hide(1)}>
                         {entry.requests_7d !== undefined &&
-                          ` · ${entry.requests_7d} requests in 7 days`}
-                      </small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                          `${entry.requests_7d} requests in 7 days`}
+                        {entry.base_changed && <small>YAML base changed</small>}
+                      </span>
+                      <span
+                        className={
+                          entry.deleted ||
+                          entry.disabled ||
+                          entry.published_revision == null
+                            ? "status-off"
+                            : "status-on"
+                        }
+                      >
+                        {entry.deleted
+                          ? "Deleted"
+                          : entry.disabled
+                            ? "Disabled"
+                            : entry.published_revision == null
+                              ? "Unpublished"
+                              : `Published ${entry.published_revision}`}
+                      </span>
+                      <RowMenu label={`Manage ${entry.name || entry.id}`}>
+                        <button
+                          className="identity-link"
+                          disabled={busy}
+                          onClick={open}
+                        >
+                          Open prompt
+                        </button>
+                      </RowMenu>
+                    </div>
+                  );
+                })}
+              </div>
             )}
             <footer>
               <span>Page {Math.floor(offset / 50) + 1}</span>
@@ -394,18 +451,7 @@ function AdminPromptRegistryPage({
               Prompt operation unavailable: {error}
             </p>
           )}
-          {creating ? (
-            <PromptEditor
-              key={`new:${!!config?.features.prompt_json_schema}:${writable}`}
-              prompt={newPrompt()}
-              existing={false}
-              writable={writable}
-              busy={busy}
-              onSave={save}
-              typedEnabled={!!config?.features.prompt_json_schema}
-              rolesEnabled={!!config?.features.prompt_tracking}
-            />
-          ) : detail ? (
+          {detail && (
             <>
               <section className="panel prompt-lifecycle">
                 <h2>{detail.entry.name} · publication</h2>
@@ -463,19 +509,37 @@ function AdminPromptRegistryPage({
                       </button>
                     </>
                   )}
+                  <button
+                    className="identity-button"
+                    disabled={busy}
+                    onClick={() =>
+                      setEditing({
+                        id: detail.entry.id,
+                        team: detail.entry.team,
+                      })
+                    }
+                  >
+                    {writable && detail.entry.owner_active
+                      ? "Edit prompt draft"
+                      : "View prompt draft"}
+                  </button>
                 </div>
               </section>
               <div className="prompt-workspace">
-                <PromptEditor
-                  key={`${detail.entry.team}/${detail.entry.id}:${detail.entry.version}:${reload}:${schemaValid}:${!!config?.features.prompt_json_schema}:${writable}`}
-                  prompt={detail.prompt}
-                  existing
-                  writable={writable && detail.entry.owner_active}
-                  busy={busy}
-                  onSave={save}
-                  typedEnabled={!!config?.features.prompt_json_schema}
-                  rolesEnabled={!!config?.features.prompt_tracking}
-                />
+                {editing?.id === detail.entry.id &&
+                  editing.team === detail.entry.team && (
+                    <PromptEditor
+                      key={`${detail.entry.team}/${detail.entry.id}:${detail.entry.version}:${reload}:${schemaValid}:${!!config?.features.prompt_json_schema}:${writable}`}
+                      prompt={detail.prompt}
+                      existing
+                      writable={writable && detail.entry.owner_active}
+                      busy={busy}
+                      onSave={save}
+                      onCancel={() => setEditing(null)}
+                      typedEnabled={!!config?.features.prompt_json_schema}
+                      rolesEnabled={!!config?.features.prompt_tracking}
+                    />
+                  )}
                 <div className="prompt-side">
                   <PromptHistory
                     entry={detail.entry}
@@ -553,17 +617,16 @@ function AdminPromptRegistryPage({
                   />
                 )}
             </>
-          ) : (
-            <section className="panel prompt-notice">
-              <h2>
-                {loading ? "Loading reviewed content…" : "Select a template"}
-              </h2>
-              <p>
-                Selecting a template explicitly loads its configured content.
-                Runtime preview values stay only in the current page.
-              </p>
-            </section>
           )}
+          {config &&
+            (config.features.prompt_delegation_management ||
+              config.features.prompt_scoped_write ||
+              config.features.prompt_scoped_publish) && (
+              <details className="feature-group">
+                <summary>Prompt delegations</summary>
+                <PromptDelegationsPanel config={config} csrf={csrf} />
+              </details>
+            )}
         </>
       )}
     </div>
@@ -592,12 +655,11 @@ export function PromptRegistryPage(props: {
     );
   return (
     <section className="prompt-registry">
-      <h1>Prompt registry</h1>
-      <p>
-        Prompt reading is unavailable for this access context. Console editing
-        requires prompts:read and the applicable content access; a delegated
-        write or publication action does not grant that access.
-      </p>
+      <PageTitle title="Prompt registry">
+        Console editing requires prompts:read and content access. A delegated
+        write or publication action does not grant read access.
+      </PageTitle>
+      <p className="table-note">Prompt registry access is unavailable.</p>
     </section>
   );
 }

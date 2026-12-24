@@ -39,8 +39,11 @@ func (c *Config) ValidateLicense() error {
 		return errors.New("enterprise_trial requires enterprise_license")
 	}
 	if c.Features["license_management"] {
-		if !c.Features["enterprise_license"] || !c.Features["ui"] || !c.providerEncryptionKeyValid() {
-			return errors.New("license_management requires enterprise_license, ui and control encryption")
+		if !c.Features["enterprise_license"] || !c.Features["ui"] {
+			return errors.New("license_management requires enterprise_license and ui")
+		}
+		if !c.providerEncryptionKeyValid() {
+			return errors.New("license_management requires a 32-byte control encryption key in hex or base64")
 		}
 	}
 	if c.Features["enterprise_license"] && !c.License.captured {

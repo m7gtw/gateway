@@ -300,8 +300,8 @@ func TestBodyCostOnEveryBufferedRouteFamily(t *testing.T) {
 			}
 			c.Server.ResponseHeaders.BodyCost = true
 
-			// Unknown cost (no price): absent, never 0.
-			c.PriceBook = nil
+			// With valuation off, the body and headers omit the cost.
+			c.Features["usage_valuation"] = false
 			if resp, body = post(); body != tc.answer || resp.Header.Get(bodyCostHeader) != "" || answerCost(resp) != "" || resp.ContentLength != int64(len(body)) {
 				t.Fatalf("unknown: %s header %q cost %q", body, resp.Header.Get(bodyCostHeader), answerCost(resp))
 			}
@@ -357,13 +357,15 @@ func TestBodyCostOnAGuardrailRewrittenAnswer(t *testing.T) {
 	}
 }
 
-// The exact cache stores the provider's answer, never the member: a hit has
-// no known cost and is served byte-identical, without the header.
+// The exact cache stores the provider's answer. A hit can add its own
+// known-zero cost, and disabling body cost exposes the original bytes.
 func TestBodyCostIsNotStoredInTheExactCache(t *testing.T) {
-	tc := bodyCostRoutes()[4]
-	if tc.capability != "embeddings" {
-		t.Fatal("route table order changed")
+	routes := bodyCostRoutes()
+	i := slices.IndexFunc(routes, func(route bodyCostRoute) bool { return route.capability == "embeddings" })
+	if i < 0 {
+		t.Fatal("missing embeddings route")
 	}
+	tc := routes[i]
 	answer := tc.answer
 	s, _ := bodyCostGateway(t, tc, &answer)
 	c := s.config.Load()
@@ -383,8 +385,14 @@ func TestBodyCostIsNotStoredInTheExactCache(t *testing.T) {
 		t.Fatalf("miss: %v %s", miss.Header(), miss.Body)
 	}
 	hit := send()
-	if hit.Header().Get("X-Gateway-Cache") != "hit" || hit.Body.String() != tc.answer || hit.Header().Get(bodyCostHeader) != "" || hit.Header().Get(costHeader) != "" {
+	want := strings.TrimSuffix(tc.answer, "}") + `,"gateway_cost_usd":"0"}`
+	if hit.Header().Get("X-Gateway-Cache") != "hit" || hit.Body.String() != want || hit.Header().Get(bodyCostHeader) != streamCostMember || hit.Header().Get(costHeader) != "0" {
 		t.Fatalf("hit: %v %s", hit.Header(), hit.Body)
+	}
+	c.Server.ResponseHeaders.BodyCost = false
+	hit = send()
+	if hit.Header().Get("X-Gateway-Cache") != "hit" || hit.Body.String() != tc.answer || hit.Header().Get(bodyCostHeader) != "" || answerCost(hit.Result()) != "0" {
+		t.Fatalf("hit without body cost: %v %s", hit.Header(), hit.Body)
 	}
 }
 
@@ -414,8 +422,11 @@ func TestBodyCostAndInProcessReaders(t *testing.T) {
 	// A replay is a new request of the operator's: it has the member, and
 	// the text the replay returns is the provider's, unchanged.
 	replayed, err := s.replayDispatch(context.Background(), httptest.NewRequest("POST", "/api/v1/admin/requests/orig-1/replay", nil), "platform", "orig-1", "/v1/chat/completions", []byte(request))
-	if err != nil || replayed.Code != 200 || replayed.Header().Get(bodyCostHeader) != streamCostMember {
-		t.Fatalf("replay: %v %d %s %v", err, replayed.Code, replayed.Body, replayed.Header())
+	if err != nil || replayed == nil {
+		t.Fatalf("replay did not return a response: %v", err)
+	}
+	if replayed.Code != 200 || replayed.Header().Get(bodyCostHeader) != streamCostMember {
+		t.Fatalf("replay: %d %s %v", replayed.Code, replayed.Body, replayed.Header())
 	}
 	if got := answerText("chat", replayed.Body.Bytes()); got != "ok" || got != answerText("chat", []byte(answer)) {
 		t.Fatalf("replay text %q", got)

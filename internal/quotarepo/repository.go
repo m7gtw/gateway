@@ -20,11 +20,9 @@ type Repository interface {
 	ImportQuotaBilling(ctx context.Context, v config.QuotaBillingImport, expected int64, requestID string) (QuotaFinanceImportResult, error)
 	PruneQuotaCounters(ctx context.Context) (int64, error)
 	PruneRPM(ctx context.Context) error
-	QuotaAccounts(ctx context.Context) ([]QuotaAccount, error)
 	QuotaAlert(ctx context.Context, id string) (QuotaAlert, error)
 	QuotaAlerts(ctx context.Context, limit, offset int) ([]QuotaAlert, error)
 	QuotaApplies(ctx context.Context, base config.QuotaConfig, a QuotaAdmission) (bool, error)
-	QuotaAttributions(ctx context.Context) ([]QuotaAttribution, error)
 	QuotaCatalog(ctx context.Context, base config.QuotaConfig) (QuotaCatalog, error)
 	QuotaFinanceEvidence(ctx context.Context, id string) (map[string]any, error)
 	QuotaFinanceReport(ctx context.Context, importID string, limit, offset int) (map[string]any, error)
@@ -52,8 +50,6 @@ type Repository interface {
 	SettleQuotaUnits(ctx context.Context, id, unit string, count *int64, known, noAttempt bool) error
 	UpdateQuotaVideo(ctx context.Context, j QuotaVideoJob, state, providerID, proof string) (QuotaVideoJob, error)
 	UpsertQuotaPolicy(ctx context.Context, base config.QuotaConfig, p config.QuotaPolicy, version int64, fingerprint, requestID string) (int64, error)
-	WriteQuotaAccount(ctx context.Context, v QuotaAccount, request string) (QuotaAccount, error)
-	WriteQuotaAttribution(ctx context.Context, v QuotaAttribution, request string) (QuotaAttribution, error)
 }
 
 // Prechecker is an optional Repository capability: a read-only answer to

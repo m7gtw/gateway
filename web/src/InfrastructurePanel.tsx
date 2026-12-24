@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { readAdmissionSettings } from "./admissionSettings";
 import type { InfrastructureSnapshot } from "./api";
 import { otlpStatus } from "./otlpStatus";
@@ -100,15 +101,18 @@ export function InfrastructurePanel({
         aria-label="Infrastructure configuration"
       >
         <div className="panel-head">
-          <h3>Infrastructure</h3>
+          <h3 aria-label="Infrastructure">
+            Infrastructure
+            <Help>
+              Infrastructure settings require a rollout; enabled stream timeout
+              management applies to new streams at runtime. Local and hosted
+              services use the same contracts. Endpoints, credentials and
+              mounted secret paths are private.
+            </Help>
+          </h3>
           <span className="badge">Effective settings</span>
         </div>
-        <p className="feature-help">
-          Infrastructure settings require a rollout; enabled stream timeout
-          management applies to new streams at runtime. Local and hosted
-          services use the same contracts. Endpoints, credentials and mounted
-          secret paths are private.
-        </p>
+
         <div className="settings-list">
           <div className="setting-row">
             <div>

@@ -1,5 +1,6 @@
+import { fillKeyPrincipal, newKeyDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 
 function pageOf(items, params, total = items.length) {
   const limit = Number(params.get("limit") || 25);
@@ -34,7 +35,7 @@ async function mount(page, config, handler) {
               : { data: [] },
     });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/keys");
   if (page.viewportSize().width < 800)
     await page
       .getByRole("button", { name: "Open navigation", exact: true })
@@ -45,7 +46,7 @@ async function mount(page, config, handler) {
     .click();
 }
 
-test("review: managed pagination and filters never hide declarative bootstrap identities", async ({
+test("declarative keys use authorized YAML metadata alongside the managed inventory", async ({
   page,
 }) => {
   const config = structuredClone(fixtures.config);
@@ -62,6 +63,22 @@ test("review: managed pagination and filters never hide declarative bootstrap id
   ];
   const legacy = [];
   await mount(page, config, async (route, path, params) => {
+    if (path === "/keys" && params.get("source") === "yaml") {
+      await route.fulfill({
+        json: {
+          data: config.keys.map((key) => ({
+            ...key,
+            alias: key.id,
+            source: "yaml",
+            project_id: "research",
+            project_name: "Research",
+            organization_name: "Platform",
+            created_by: "yaml",
+          })),
+        },
+      });
+      return true;
+    }
     if (["/keys", "/teams"].includes(path)) legacy.push(path);
     if (path !== "/keys/page") return false;
     await route.fulfill({ json: pageOf([], params) });
@@ -70,6 +87,7 @@ test("review: managed pagination and filters never hide declarative bootstrap id
   await expect(
     page.getByText("0–0 of 0 matching records", { exact: true }),
   ).toBeVisible();
+  await openFold(page.locator(".keys-settings"), "Key settings");
   await expect(
     page
       .getByRole("region", { name: "Declarative bootstrap keys" })
@@ -84,9 +102,9 @@ test("review: managed pagination and filters never hide declarative bootstrap id
   await expect(
     page.getByText("0–0 of 0 matching records", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("bootstrap-review", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("bootstrap-review", { exact: true })).toHaveCount(
+    0,
+  );
   expect(legacy).toEqual([]);
 });
 
@@ -181,12 +199,16 @@ test("review: remote team picker preserves policy in restricted key creation pay
       exact: true,
     })
     .check();
-  await page.getByLabel("Alias", { exact: true }).fill("restricted-review");
-  await page.getByLabel("Principal", { exact: true }).fill("review-owner");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("restricted-review");
+  await fillKeyPrincipal(newKeyDialog(page), "review-owner");
   await expect(
-    page.getByRole("button", { name: "Generate key", exact: true }),
+    newKeyDialog(page).getByRole("button", { name: "Create key", exact: true }),
   ).toBeEnabled();
-  await page.getByRole("button", { name: "Generate key", exact: true }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   await expect(
     page.getByText("Copy your new key now", { exact: true }),
   ).toBeVisible();
@@ -238,6 +260,18 @@ test("review: denied inventory does not retain a previous global bootstrap snaps
     },
   ];
   await mount(page, config, async (route, path, params) => {
+    if (path === "/keys" && params.get("source") === "yaml") {
+      await route.fulfill({
+        json: {
+          data: config.keys.map((key) => ({
+            ...key,
+            alias: key.id,
+            source: "yaml",
+          })),
+        },
+      });
+      return true;
+    }
     if (path !== "/keys/page") return false;
     if (params.get("search") === "downgraded") {
       await route.fulfill({
@@ -251,6 +285,7 @@ test("review: denied inventory does not retain a previous global bootstrap snaps
     } else await route.fulfill({ json: pageOf([], params) });
     return true;
   });
+  await openFold(page.locator(".keys-settings"), "Key settings");
   await expect(
     page.getByText("previous-global-bootstrap", { exact: true }),
   ).toBeVisible();
@@ -329,10 +364,12 @@ test("review: denied team picker invalidates an already selected key owner", asy
       exact: true,
     })
     .check();
-  await page.getByLabel("Alias", { exact: true }).fill("review-selection");
-  await page.getByLabel("Principal", { exact: true }).fill("review-owner");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("review-selection");
+  await fillKeyPrincipal(newKeyDialog(page), "review-owner");
   await expect(
-    page.getByRole("button", { name: "Generate key", exact: true }),
+    newKeyDialog(page).getByRole("button", { name: "Create key", exact: true }),
   ).toBeEnabled();
   await page
     .getByRole("searchbox", { name: "Available teams search", exact: true })
@@ -345,7 +382,7 @@ test("review: denied team picker invalidates an already selected key owner", asy
     page.getByRole("button", { name: "Remove previous-owner", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Generate key", exact: true }),
+    newKeyDialog(page).getByRole("button", { name: "Create key", exact: true }),
   ).toBeDisabled();
 });
 
@@ -398,6 +435,9 @@ test("review: deleting the last team on a page returns to the surviving page", a
     page.getByText("26–26 of 26 matching records", { exact: true }),
   ).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Manage Review page team 25", exact: true })
+    .click();
   await page.getByRole("button", { name: "Delete team", exact: true }).click();
   await expect(
     page.getByText("1–25 of 25 matching records", { exact: true }),
@@ -502,3 +542,106 @@ for (const width of [1440, 390]) {
     });
   }
 }
+
+test("virtual key list shares analytics and retains per-key bulk failures", async ({
+  page,
+}) => {
+  const config = structuredClone(fixtures.config);
+  config.features.identity_inventory = false;
+  config.features.usage_valuation = true;
+  config.keys = [];
+  const records = fixtures.keys.slice(0, 2).map((record, index) => ({
+    ...record,
+    expires_at: undefined,
+    created_at: index === 0 ? "2026-10-23T15:00:00Z" : "2026-10-22T15:00:00Z",
+  }));
+  const failed = records[0];
+  const requests = [];
+  const revocations = [];
+  await mount(page, config, async (route, path, params) => {
+    if (path === "/keys") {
+      await route.fulfill({ json: { data: records } });
+      return true;
+    }
+    if (path === "/analytics/query") {
+      if (params.get("group_by") !== "key_id") {
+        await route.fulfill({
+          json: { columns: [], rows: [], truncated: false },
+        });
+        return true;
+      }
+      requests.push(params);
+      await route.fulfill({
+        json: {
+          columns: [
+            "bucket",
+            "key_id",
+            "requests",
+            "cost_usd",
+            "unpriced_requests",
+          ],
+          rows: [["2026-10-23T00:00+00:00", failed.id, 2, "0.00012", 1]],
+          truncated: false,
+        },
+      });
+      return true;
+    }
+    if (path.startsWith("/keys/") && path.endsWith("/revoke")) {
+      const id = path.split("/")[2];
+      revocations.push(id);
+      if (id === failed.id) {
+        await route.fulfill({
+          status: 409,
+          json: { error: { message: "Key changed" } },
+        });
+      } else {
+        const record = records.find((key) => key.id === id);
+        record.revoked_at = "2026-10-23T16:00:00Z";
+        await route.fulfill({ status: 204 });
+      }
+      return true;
+    }
+    return false;
+  });
+
+  await expect(page.getByRole("cell", { name: /1 unpriced/ })).toHaveAttribute(
+    "title",
+    /0\.00012/,
+  );
+  expect(requests).toHaveLength(1);
+  expect(requests[0].get("group_by")).toBe("key_id");
+  expect(requests[0].get("bucket")).toBe("day");
+
+  await page.getByText("Columns", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Key ID", exact: true }).check();
+  await expect(
+    page.getByRole("columnheader", { name: "Key ID" }),
+  ).toBeVisible();
+  await page.getByText("Columns", { exact: true }).click();
+
+  await page
+    .getByRole("combobox", { name: "Key status", exact: true })
+    .selectOption("active");
+  await expect(page).toHaveURL(/#\/keys\?status=active$/);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Select all visible keys" }).check();
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Key changed" }),
+  ).toContainText(failed.id);
+  expect(revocations).toEqual(records.map((key) => key.id));
+  expect(requests).toHaveLength(1);
+
+  await page.reload();
+  await expect(
+    page.getByRole("combobox", { name: "Key status", exact: true }),
+  ).toHaveValue("active");
+  await expect(
+    page.getByRole("columnheader", { name: "Key ID" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Open key Expired research/ }),
+  ).toHaveCount(0);
+});

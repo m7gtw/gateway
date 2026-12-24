@@ -93,6 +93,8 @@ See [Layout and spacing](layout-and-spacing.md#elevation-and-glass) for how the 
 | `--color-panel-tint` | `#08141f47` | `#ffffff42` | Rim-lit panel tint for prose over the background (the documentation site's cards). |
 | `--color-fill-on` | `#ffffff14` | `#0b2a3614` | Selected segment, active item, hovered control. |
 | `--color-fill-hover` | `#ffffff0f` | `#0b2a360a` | Hovered table row: fainter than fill-on, so the faintest text keeps 4.5:1 on it. |
+| `--color-menu-item-hover` | `#ffffff0f` | `#ffffff0f` | Hovered or focused choice in a floating menu. |
+| `--color-menu-item-active` | `#ffffff12` | `#ffffff12` | The active choice in the command palette. |
 | `--color-field` | `#ffffff08` | `#ffffff73` | Quiet fill of a panel nested in a panel (glass is never nested in glass). |
 | `--color-field-cyan` | `#29bfd4b3` | `#5fd8e8cc` | Background field: the cyan blob. |
 | `--color-field-blue` | `#3f6fe8a6` | `#8fb0ffb3` | Background field: the blue blob. |
@@ -112,10 +114,12 @@ See [Layout and spacing](layout-and-spacing.md#elevation-and-glass) for how the 
 | `--color-console-line` | `#c1e2f017` | `#c1e2f017` | Hairline inside the dark rail. |
 | `--color-console-line-strong` | `#c1e2f02e` | `#c1e2f02e` | Stronger hairline inside the dark rail. |
 | `--color-console-fill-on` | `#ffffff14` | `#ffffff14` | Active item inside the dark rail. |
+| `--color-console-fill-quiet` | `#ffffff08` | `#ffffff08` | Quiet fill of the search control inside the dark rail. |
 | `--color-console-ring` | `#c1e2f040` | `#c1e2f040` | Half-pixel ring around the dark rail. |
 | `--color-console-status-ok` | `#7be0b0` | `#7be0b0` | status-ok inside the dark rail, in both themes. |
 | `--color-console-status-warning` | `#ffb38a` | `#ffb38a` | status-warning inside the dark rail. |
 | `--color-console-status-error` | `#fca5a5` | `#fca5a5` | status-error inside the dark rail. |
+| `--color-console-sign-out` | `#f87171` | `#f87171` | Sign-out action and its border inside the dark rail. |
 | `--color-shadow` | `#000000` | `#000000` | Drop shadows under raised panels, menus and dialogs, through its alpha variants. |
 <!-- /design-tokens:color-glass -->
 
@@ -128,6 +132,7 @@ See [Layout and spacing](layout-and-spacing.md#elevation-and-glass) for how the 
 | `--color-line-strong` | `#c1e2f02e` | `#0b2a3633` | Borders of menus, drawers and secondary buttons. |
 | `--color-line-field` | `#c1e2f073` | `#6c838d` | Field borders: 3:1 against every ground a field sits on, so the control is visible. |
 | `--color-line-contrast` | `#748794` | `#49616c` | Borders that must meet 3:1 against the page (site file trees, rules). |
+| `--color-control-chevron` | `#8b95a7` | `#8b95a7` | Trailing arrow on selects and toolbar menus. |
 <!-- /design-tokens:color-border -->
 
 `--color-line-field` exists because a field and the panel around it have nearly the same background: a hairline would leave the field invisible, so field borders meet 3:1 against every ground a field sits on (the page, a panel and the field's own opaque `--color-surface` fill).
@@ -597,6 +602,18 @@ Every pair below is checked in each theme by `python3 scripts/design-tokens.py c
 | `chart-usage-1` on `glass` (over `bg`) | light | 6.03:1 | 3:1 | pass | Chart series usage 1 on the console panel (graphic) |
 | `chart-usage-2` on `glass` (over `bg`) | dark | 6.63:1 | 3:1 | pass | Chart series usage 2 on the console panel (graphic) |
 | `chart-usage-2` on `glass` (over `bg`) | light | 3.86:1 | 3:1 | pass | Chart series usage 2 on the console panel (graphic) |
+| `chart-home-trend-errors` on `glass` | dark | 5.16:1 | 3:1 | pass | Home request trend errors on the console panel |
+| `chart-home-trend-errors` on `glass` | light | 4.58:1 | 3:1 | pass | Home request trend errors on the console panel |
+| `chart-home-errors-1` on `glass` | dark | 5.65:1 | 3:1 | pass | Home top error codes, slot 1 on the console panel |
+| `chart-home-errors-1` on `glass` | light | 3.91:1 | 3:1 | pass | Home top error codes, slot 1 on the console panel |
+| `chart-home-errors-2` on `glass` | dark | 5.84:1 | 3:1 | pass | Home top error codes, slot 2 on the console panel |
+| `chart-home-errors-3` on `glass` | dark | 6.43:1 | 3:1 | pass | Home top error codes, slot 3 on the console panel |
+| `chart-home-errors-4` on `glass` | dark | 7.03:1 | 3:1 | pass | Home top error codes, slot 4 on the console panel |
+| `chart-home-errors-5` on `glass` | dark | 5.24:1 | 3:1 | pass | Home top error codes, slot 5 on the console panel |
+| `chart-home-errors-2` on `glass` | light | 2.73:1 | 3:1 | exception: the bar repeats the visible error code and count | Home top error codes, slot 2 on the console panel |
+| `chart-home-errors-3` on `glass` | light | 2.40:1 | 3:1 | exception: the bar repeats the visible error code and count | Home top error codes, slot 3 on the console panel |
+| `chart-home-errors-4` on `glass` | light | 1.95:1 | 3:1 | exception: the bar repeats the visible error code and count | Home top error codes, slot 4 on the console panel |
+| `chart-home-errors-5` on `glass` | light | 2.41:1 | 3:1 | exception: the bar repeats the visible error code and count | Home top error codes, slot 5 on the console panel |
 | `chart-eval-runs-1` on `glass` (over `bg`) | dark | 5.33:1 | 3:1 | pass | Chart series eval-runs 1 on the console panel (graphic) |
 | `chart-eval-runs-1` on `glass` (over `bg`) | light | 4.18:1 | 3:1 | pass | Chart series eval-runs 1 on the console panel (graphic) |
 | `chart-eval-runs-2` on `glass` (over `bg`) | dark | 5.00:1 | 3:1 | pass | Chart series eval-runs 2 on the console panel (graphic) |

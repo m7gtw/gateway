@@ -4,13 +4,16 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fixtures } from "./browser/fixtures.mjs";
 import { trustedParameterCatalog } from "../src/parameterCatalog.ts";
-const inferenceFlags = fixtures.config.inference_capability_flags;
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 import {
-  endpoints,
-  exampleFor,
-  endpointState,
-  keyRouteScopes,
-} from "../src/endpointCatalog.ts";
+  keyRouteCatalogFrom,
+  keyRouteScopes as scopesFromRoutes,
+} from "../src/keyRouteScopes.ts";
+
+const inferenceFlags = fixtures.config.inference_capability_flags;
+const keyRoutes = keyRouteCatalogFrom(endpoints);
+const keyRouteScopes = (config) => scopesFromRoutes(config, keyRoutes);
 
 test("endpoint explorer covers every OpenAPI operation", () => {
   const yaml = readFileSync(
@@ -26,9 +29,51 @@ test("endpoint explorer covers every OpenAPI operation", () => {
     if (method) declared.add(`${method[1].toUpperCase()} ${path}`);
   }
   assert.deepEqual(
-    new Set(endpoints.map((e) => `${e.method} ${e.path}`)),
-    declared,
+    endpoints.map((e) => `${e.method} ${e.path}`).sort(),
+    [...declared].sort(),
   );
+});
+
+test("key ownership example sends the current managed key timestamp", () => {
+  const endpoint = endpoints.find(
+    (e) =>
+      e.method === "PATCH" && e.path === "/api/v1/admin/keys/{id}/ownership",
+  );
+  const example = exampleFor(
+    endpoint,
+    { version: 99, models: [], features: { identity_management: true } },
+    "http://localhost:8080",
+  );
+  assert.match(
+    example,
+    /KEY_UPDATED_AT=.*\/api\/v1\/admin\/keys.*\.updated_at/,
+  );
+  assert.match(example, /updated_at:\$stamp\[0\]/);
+  assert.match(example, /-X PATCH .*\/keys\/\$KEY_ID\/ownership/);
+  assert.doesNotMatch(example, /CONTROL_VERSION/);
+});
+
+test("event webhook examples use endpoint versions rather than the control version", () => {
+  const path = "/api/v1/admin/event-webhooks/{id}";
+  for (const [method, route] of [
+    ["DELETE", path],
+    ["POST", path + "/rotate"],
+  ]) {
+    const endpoint = endpoints.find(
+      (e) => e.method === method && e.path === route,
+    );
+    const example = exampleFor(
+      endpoint,
+      { version: 99, models: [], features: { event_webhooks: true } },
+      "http://localhost:8080",
+    );
+    assert.match(
+      example,
+      /VERSION=.*\/event-webhooks\/\$WEBHOOK_ID.*jq -er \.version/,
+    );
+    assert.match(example, /--argjson version "\$VERSION"/);
+    assert.doesNotMatch(example, /CONTROL_VERSION/);
+  }
 });
 
 test("console user update example uses the user's own optimistic version", () => {
@@ -246,6 +291,23 @@ test("examples include credentials, request body, and multipart file", () => {
     ),
     "No model configured",
   );
+});
+
+test("a staged inference example keeps the selected model literal in its JSON body", () => {
+  const endpoint = endpoints.find((e) => e.path === "/v1/chat/completions");
+  const model = "test-'\"{{version}}";
+  const example = exampleFor(
+    JSON.parse(JSON.stringify(endpoint)),
+    { models: [{ id: model, targets: [] }], features: {} },
+    "http://localhost:8080",
+  );
+  const argument = example.match(/^\s*--data-raw (.+)$/m)?.[1];
+  assert.ok(argument);
+  const result = spawnSync("bash", ["-c", `printf '%s' ${argument}`], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).model, model);
 });
 
 test("provider curl uses current version and an environment credential", () => {

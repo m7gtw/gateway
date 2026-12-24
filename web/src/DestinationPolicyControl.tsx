@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -211,16 +212,19 @@ export function DestinationPolicyControl({
                 <dd>{data.source}</dd>
               </div>
               <div>
-                <dt>Effective destinations</dt>
+                <dt>
+                  Effective destinations
+                  <Help>
+                    Changes apply to new completions after each replica
+                    refreshes. Accepted old batches drain to their old
+                    destinations; delivery is bounded and best effort. Status
+                    counters below belong to each worker generation.
+                  </Help>
+                </dt>
                 <dd>{data.effective.length}</dd>
               </div>
             </dl>
-            <p className="feature-help">
-              Changes apply to new completions after each replica refreshes.
-              Accepted old batches drain to their old destinations; delivery is
-              bounded and best effort. Status counters below belong to each
-              worker generation.
-            </p>
+
             <details>
               <summary>
                 Approved connection templates ({data.templates.length}) · trust

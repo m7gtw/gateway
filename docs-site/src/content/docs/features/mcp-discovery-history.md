@@ -20,7 +20,7 @@ Boot (YAML) servers have their own read-only history behind `mcp_boot_discovery_
 | --- | --- |
 | What it does | Versioned discovery history of console-managed servers: snapshot provenance, a diff between any two snapshots and immutable grant revisions; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the three history routes are served, approvals need the [reviewed base](#explicit-review-before-grant-changes), and every approval appends a grant revision. The flag adds no network call: history is read from PostgreSQL |
 | When off | the history routes answer `404 feature_disabled` and `base_snapshot_id` is ignored; snapshots are still recorded |
 | Requires | `mcp_connect` |
@@ -160,7 +160,7 @@ The scan is a list of known phrasings, not a judge: a description written to avo
 | --- | --- |
 | What it does | Scans each MCP tool's name and whole description when a listing is recorded for review, and shows what matched (detector names) in the review screen; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | recorded snapshots carry `findings` per tool; the diff has `findings_changed`; the console's review shows them. No network call, and no work on a tool call that finds no drift |
 | When off | no listing is scanned and new snapshots carry no findings; findings already stored stay in their snapshots |
 | Requires | `mcp_execution` |
@@ -183,7 +183,7 @@ A boot server's trust and grants are reviewed in YAML, so its history is evidenc
 | --- | --- |
 | What it does | Records snapshots of boot (YAML) servers when their listed tools change, readable and comparable through two read-only routes; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | health checks append snapshots as described below; checks are the only writers and the flag adds no network call |
 | When off | no boot snapshot is recorded and the two routes answer `404 feature_disabled` |
 | Requires | `mcp_health_checks` |

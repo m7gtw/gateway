@@ -1,13 +1,9 @@
 ---
 title: "Catalog review and price archive"
-description: "With catalog_review, nothing the gateway reads from a public catalog or a provider's model list takes effect by itself. You import a catalog as a draft, revi..."
+description: "Use catalog_review to import a catalog as a draft, review new, changed and removed entries, and approve changes in an append-only archive. Effective approval..."
 ---
 
-With `catalog_review`, nothing the gateway reads from a public catalog or a provider's model list takes effect by itself. You import a catalog as a **draft**, review the diff (new, changed and removed models and prices) and approve it, whole or entry by entry.
-
-- Only approved prices value usage and feed cost routing.
-- Only approved models are served through a [wildcard alias](/docs/features/access-control/).
-- Approved prices go to an **append-only archive** with an effective date: a new price never edits the old one, and the old one is archived automatically with its effective window.
+Use `catalog_review` to import a catalog as a **draft**, review new, changed and removed entries, and approve changes in an append-only archive. Effective approvals take precedence over published prices. Once a connection has an effective model decision, its [wildcard aliases](/docs/features/access-control/) serve only approved targets. The archive keeps each price and its effective window.
 
 ## How to turn it on
 
@@ -15,11 +11,11 @@ With `catalog_review`, nothing the gateway reads from a public catalog or a prov
 
 | Field | Value |
 | --- | --- |
-| What it does | Imports models.dev, the cost map, OpenRouter, DeepInfra and provider model lists as reviewed drafts with a diff; a catalog price, or a model behind a wildcard alias, takes effect only after an administrator approves it, into an append-only archive with effective dates |
+| What it does | Reviews imported catalog changes and archives approved prices and wildcard model decisions with effective dates |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
-| When on | The catalogs' vote is not applied: only approved prices value usage and feed cost routing, and only approved models are served through a wildcard alias; the `/api/v1/admin/catalog/` routes answer and **Settings & sources → Catalog review** appears |
-| When off | The catalog routes answer `404 feature_disabled` ("Catalog review is disabled"); automatic pricing votes again; the archive and drafts stay in the database and nothing reads them |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | Effective archive prices override published rates. Reviewed connections serve approved wildcard targets. The `/api/v1/admin/catalog/` routes and **Settings & sources → Catalog review** are available |
+| When off | The catalog routes answer `404 feature_disabled`. Automatic pricing uses the manual price book and published catalogs. Drafts and decisions stay in the database |
 | Requires | [`automatic_price_catalog`](/docs/features/automatic-pricing/#automatic_price_catalog-flag) and PostgreSQL; otherwise validation refuses the configuration with `catalog_review requires automatic_price_catalog`, and without a database the routes answer `503 storage_unavailable` ("Catalog review storage unavailable") |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/catalog_review` when `feature_management` is on |
 
@@ -30,19 +26,16 @@ features:
   external_model_catalog: true
   automatic_price_catalog: true
   price_source_modelsdev: true   # or price_source_cost_map, for those sources
-  catalog_review: true           # off by default; requires PostgreSQL
+  catalog_review: true          # requires PostgreSQL
 ```
 
 `catalog_review` requires `automatic_price_catalog` and a database. It is an operator flag and can be switched in the console under **Settings & sources**.
 
 What changes when it is on:
 
-- [Automatic pricing](/docs/features/automatic-pricing/) does not apply the catalogs' vote. A target with an approved price shows `source: catalog_review`, `confidence: approved` and its `effective_from`; without one it is `unknown` with `reason: price_not_approved`. Unknown is never zero.
-- The [manual price book](/docs/features/pricing/) wins over an approved rate, as over any automatic price, and prices a target without one; a provider whose own documentation says it is free keeps that price (it is compiled data, not an import) unless a manual entry names the model.
-- Drafts carry text rates (USD per million input and output tokens). Media unit prices from catalogs are not imported, so a media alias is priced by the manual price book while the flag is on.
-- A model reached through a wildcard alias such as `groq/*` is served, and listed by `GET /v1/models`, only when that exact model is approved for its connection. Declared aliases need no approval: you wrote them.
-
-With the flag off, the archive and drafts stay in the database and nothing reads them.
+- A target with an approved price shows `source: catalog_review`, `confidence: approved` and its `effective_from`. A retirement removes that exact price. The [manual price book](/docs/features/pricing/) has the highest precedence.
+- [Automatic pricing](/docs/features/automatic-pricing/) uses published rates before a price decision takes effect. Drafts carry text rates in USD per million input and output tokens. Media aliases use published media rates or an applicable manual entry.
+- The first effective model decision begins review for its connection. From then on, a wildcard such as `groq/*` serves and lists only approved targets for that connection. Exact aliases keep their declared targets.
 
 ## Review a draft in the console
 

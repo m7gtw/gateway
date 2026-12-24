@@ -1,5 +1,9 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  playgroundCatalogFixture,
+  usePlaygroundKey,
+} from "./playground-helpers.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // The fixtures are synthetic and block every unexpected mutation.
 const key = "synthetic-review-inference-key";
@@ -60,7 +64,7 @@ async function menu(page, name) {
       .toBeLessThanOrEqual(1);
   }
 }
-async function mock(page, config, handler = () => null) {
+async function mock(page, config, handler = () => null, hash = "") {
   const requests = [],
     errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -83,6 +87,8 @@ async function mock(page, config, handler = () => null) {
         status: 405,
         json: { error: { message: "Review fixture blocks writes" } },
       });
+    if (path === "/playground/catalog")
+      return route.fulfill({ json: playgroundCatalogFixture(config) });
     return route.fulfill({
       json:
         path === "/session"
@@ -98,7 +104,7 @@ async function mock(page, config, handler = () => null) {
                   : { items: [], has_more: false, next_offset: 0 },
     });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/" + hash);
   await expect(page.locator(".content h1")).toBeVisible();
   return { requests, errors };
 }
@@ -136,8 +142,8 @@ async function controlledStream(page) {
 }
 async function startStream(page) {
   await menu(page, "Playground");
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(key);
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-default");
+  await usePlaygroundKey(page, key);
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-default");
   await page
     .getByLabel("Message", { exact: true })
     .fill("Synthetic review question");
@@ -165,9 +171,7 @@ for (const width of [1440, 390])
       .poll(() => page.evaluate(() => window.__reviewCancels))
       .toBe(1);
     await menu(page, "Playground");
-    await expect(
-      page.getByLabel("Gateway inference key", { exact: true }),
-    ).toHaveValue("");
+    await expect(page.locator("#playground-key")).toHaveCount(0);
     await expect(page.getByRole("log")).not.toContainText(
       "UNSAVED_PRIVATE_PARTIAL",
     );
@@ -216,9 +220,7 @@ test("playground: logout and changed role/membership cannot recover a pending co
     .getByRole("button", { name: "Open console", exact: false })
     .click();
   await menu(page, "Playground");
-  await expect(
-    page.getByLabel("Gateway inference key", { exact: true }),
-  ).toHaveValue("");
+  await expect(page.locator("#playground-key")).toHaveCount(0);
   await expect(
     page.getByRole("checkbox", { name: "Stream text response" }),
   ).toHaveCount(0);
@@ -246,6 +248,9 @@ test("tag defaults: null blocks send; unknown/duplicate JSON reaches server inta
     },
   );
   await menu(page, "Usage tags");
+  await page
+    .getByRole("button", { name: "Edit tag policy", exact: true })
+    .click();
   const editor = page.getByLabel("Allowed values policy JSON", { exact: true });
   await expect(editor).toHaveValue(JSON.stringify(policy.effective, null, 2));
   await editor.fill("null");
@@ -283,11 +288,19 @@ for (const enabled of [false, true])
   }) => {
     const config = configuration();
     config.features.usage_tag_defaults = enabled;
-    const { requests, errors } = await mock(page, config);
-    await menu(page, "Usage tags");
+    const { requests, errors } = await mock(
+      page,
+      config,
+      undefined,
+      "#/usage_tags",
+    );
+    await openFold(page, "Tag policy and request metadata");
     await expect(page.locator(".usage-tag-facts")).toContainText(
       `Team defaults: ${enabled ? "Enabled" : "Disabled"}`,
     );
+    await page
+      .getByRole("button", { name: "Edit tag policy", exact: true })
+      .click();
     await expect(page.getByLabel("Allowed values policy JSON")).toHaveValue(
       JSON.stringify(policy.effective, null, 2),
     );
@@ -335,6 +348,10 @@ test("entitlements: prompt right is selectable and serialized without inventing 
     },
   );
   await menu(page, "Plans & entitlements");
+  await page
+    .locator('tr:has(strong[title="review"])')
+    .getByRole("button", { name: /^Manage / })
+    .click();
   await page
     .getByRole("button", { name: "Edit plan review", exact: true })
     .click();
@@ -495,7 +512,7 @@ test("scoped prompt: enabling the plan ceiling invalidates pending pre-ceiling c
   });
   await menu(page, "Prompt registry");
   await page
-    .getByRole("button", { name: /Review prompt · review-prompt/ })
+    .getByRole("button", { name: "Review prompt", exact: true })
     .click();
   await entered;
   // A synthetic props update uses the owning React state queue. There is no

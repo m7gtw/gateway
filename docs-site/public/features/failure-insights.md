@@ -14,7 +14,7 @@ Usage → Insights answers two questions about a time range: what did we pay for
 | --- | --- |
 | What it does | Turns on Usage → Insights, `GET /insights/wasted-spend`, `GET /insights/failures` and the triage status of failure groups |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The console shows Usage → Insights and the three routes on this page answer. Both reads are queries over the valuation ledger and the stored spans; no model is called. A triage status and its note are stored per failure group |
 | When off | The routes on this page answer `404 feature_disabled`. Nothing else changes with the flag off |
 | Requires | `usage_valuation` and `span_store`. A tenant read: with plan entitlements a team's plan must include it |

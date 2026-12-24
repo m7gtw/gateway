@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup, modelRow } from "./fixtures.mjs";
 
 // GitOps: with the file as the source of truth, declared objects are
 // read-only and the dry run is reviewed before an apply sends its digest.
@@ -88,11 +88,22 @@ for (const width of [1440, 390]) {
     ).toBeVisible();
     await navigate(page, "Model catalog");
     await expect(page.getByText("YAML-owned").first()).toBeVisible();
-    // chat-default is declared: no edit; research-embedding is not.
-    await expect(
-      page.getByRole("button", { name: "Edit routing" }),
-    ).toHaveCount(2);
+    // The declared model stays read-only. Both other rows can be edited.
+    for (const id of ["chat-default", "research-embedding", "disabled-chat"]) {
+      const manage = modelRow(page, id).getByRole("button", {
+        name: `Manage ${id}`,
+        exact: true,
+      });
+      await manage.click();
+      const edit = page.getByRole("button", {
+        name: "Edit routing",
+        exact: true,
+      });
+      await expect(edit).toHaveCount(id === "chat-default" ? 0 : 1);
+      await page.keyboard.press("Escape");
+    }
     await navigate(page, "Settings & sources");
+    await openSettingsGroup(page, "Cost attribution");
     const panel = page.getByRole("region", { name: "Source of truth" });
     await panel.getByRole("button", { name: "Dry run" }).click();
     const dry = panel.getByRole("region", { name: "Dry run" });

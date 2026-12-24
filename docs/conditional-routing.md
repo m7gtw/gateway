@@ -41,7 +41,7 @@ Team/key-only conditions do not need usage tags. Conditions with tags use the sa
 | --- | --- |
 | What it does | Typed target eligibility (`targets[].when`) from the authenticated key, its team and admitted usage tags |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each request is served only by targets whose conditions match, or that have none; with no eligible target the answer is `403 no_target_for_conditions` |
 | When off | An alias that declares conditions answers `503 conditional_routing_disabled` before cache or provider; aliases without conditions route normally; stored conditions are kept and can still be edited |
 | Requires | [`usage_tags`](usage-tags.md#usage_tags-flag) for conditions on tags (without it such an alias answers `503 conditional_routing_tags_unavailable`); nothing else for key and team conditions. Editing in the console needs `admin_model_editor` and `models:manage`. The flag does not grant any permission |
@@ -122,7 +122,7 @@ Each target says both sides on purpose. A target without a condition stays eligi
 | --- | --- |
 | What it does | Typed request conditions on target eligibility (`targets[].when.request`): tools, images, stream and the output limit above or up to a number |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A target with `when.request` serves only the requests that match it, on Chat Completions, Messages and Responses |
 | When off | An alias that declares `when.request` answers `503 request_attribute_routing_disabled` before cache or provider, also when it is looked at as the home of a new stored object; other aliases are unchanged; stored conditions are kept and can still be edited |
 | Requires | [`conditional_routing`](#conditional_routing-flag) (the configuration fails to load with `request_attribute_routing requires conditional_routing`). Editing in the console needs what conditional routing needs |

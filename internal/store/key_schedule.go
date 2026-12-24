@@ -141,6 +141,9 @@ func (s *Store) PrepareManagedKeyRotation(ctx context.Context, in PrepareManaged
 	if e != nil {
 		return out, e
 	}
+	if e = touchLockedManagedKey(ctx, tx, in.KeyID); e != nil {
+		return out, e
+	}
 	if e = keyScheduleAudit(ctx, tx, "key.rotation.prepare", in.KeyID, in.RequestID); e != nil {
 		return out, e
 	}
@@ -201,6 +204,9 @@ func (s *Store) ConfirmManagedKeyRotation(ctx context.Context, in ConfirmManaged
 	if e != nil {
 		return out, e
 	}
+	if e = touchLockedManagedKey(ctx, tx, in.KeyID); e != nil {
+		return out, e
+	}
 	if e = keyScheduleAudit(ctx, tx, "key.rotation.confirm", in.KeyID, in.RequestID); e != nil {
 		return out, e
 	}
@@ -235,11 +241,22 @@ func (s *Store) CancelManagedKeyRotation(ctx context.Context, id string, version
 	if e != nil {
 		return out, e
 	}
+	if e = touchLockedManagedKey(ctx, tx, id); e != nil {
+		return out, e
+	}
 	if e = keyScheduleAudit(ctx, tx, "key.rotation.cancel", id, requestID); e != nil {
 		return out, e
 	}
 	return out, tx.Commit(ctx)
 }
+
+// touchLockedManagedKey records a change stored in a rotation or credential
+// row. The caller already holds the key row lock.
+func touchLockedManagedKey(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET updated_at=clock_timestamp() WHERE id=$1`, id)
+	return err
+}
+
 func keyScheduleAudit(ctx context.Context, tx pgx.Tx, action, id, request string) error {
 	_, e := tx.Exec(ctx, `INSERT INTO gateway_identity_audit(action,target_id,actor,request_id)VALUES($1,$2,$3,$4)`, action, id, auditActor(ctx), request)
 	return e

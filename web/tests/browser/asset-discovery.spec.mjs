@@ -89,6 +89,10 @@ for (const width of [1440, 390])
       });
     });
     await open(page, { width });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Asset discovery$/ })
+      .click();
     const panel = page.getByRole("region", { name: "Private asset discovery" });
     await panel.getByLabel("Discovery inference key").fill(fakeKey);
     await panel.getByLabel("Asset search").fill("forecast");
@@ -114,6 +118,9 @@ for (const width of [1440, 390])
 test("asset discovery is hidden when the flag is off", async ({ page }) => {
   await open(page, { enabled: false });
   await expect(
-    page.getByRole("region", { name: "Private asset discovery" }),
+    page.getByRole("region", {
+      name: "Private asset discovery",
+      includeHidden: true,
+    }),
   ).toHaveCount(0);
 });

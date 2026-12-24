@@ -182,6 +182,9 @@ func (c *Config) ValidateSAML() error {
 		if e := c.Admin.SAML.Validate(); e != nil {
 			return e
 		}
+		if c.Features["saml_login"] && c.Admin.SAML.RequireEncryptedAssertions && !c.Features["saml_encrypted_assertions"] {
+			return errors.New("admin.saml.require_encrypted_assertions requires saml_encrypted_assertions")
+		}
 		// With JIT a first login creates the binding; without it an
 		// empty map would let nobody sign in.
 		if len(c.Admin.SAML.SubjectUsers) == 0 && !c.Features["federated_jit"] {

@@ -1134,8 +1134,8 @@ func (s *Store) EvaluatorVersionLedger(ctx context.Context, team, evaluatorID st
   WHERE e.principal='eval:evaluator:'||$2 AND e.team=$1 AND e.occurred_at>=$3 AND starts_with(e.request_id,'evaluator.'||$2||'.v')`+scope+`
 ), val AS (
  SELECT src.version,src.input_tokens,src.output_tokens,src.duration_ms,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=src.id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=src.id AND l.state IN ('known','estimated')) END AS known
  FROM src LEFT JOIN gateway_usage_valuations v ON v.usage_id=src.id WHERE src.version IS NOT NULL
 )
 SELECT version,count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),sum(input_tokens)::bigint,sum(output_tokens)::bigint,COALESCE(avg(duration_ms),0)::float8 FROM val GROUP BY version`, team, evaluatorID, since)

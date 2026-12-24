@@ -11,7 +11,8 @@ import { readRankingRow, readRankingsSnapshot } from "../src/modelRankings.ts";
 import { readRegistrySnapshot } from "../src/publicRegistry.ts";
 import { qualityResponse } from "./registryQualityFixtures.mjs";
 import { metadata } from "./registryFixtures.mjs";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 test("public general-quality URL preserves exact source organization and canonical pagination", () => {
   const q = { q: "original", organization: "Published Lab", offset: 50 },
     url = new URL(registryQualityURL(q), "http://localhost");

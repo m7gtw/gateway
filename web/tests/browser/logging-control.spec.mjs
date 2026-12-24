@@ -1,5 +1,10 @@
+import {
+  featureRow,
+  fixtures,
+  openSettingsGroup,
+  controlHeight,
+} from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
 
 async function open(
   page,
@@ -126,6 +131,7 @@ async function open(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Observability");
   if (width < 768) {
     await expect(nav).toHaveAttribute("aria-expanded", "false");
     await expect
@@ -214,7 +220,7 @@ for (const width of [1440, 390]) {
     });
     expect(css.background).not.toBe("rgb(255, 255, 255)");
     expect(css.border).toBe("solid");
-    expect(css.height).toBeGreaterThanOrEqual(40);
+    expect(css.height).toBeGreaterThanOrEqual(await controlHeight(page));
     await panel.scrollIntoViewIfNeeded();
     await panel.screenshot({
       path: testInfo.outputPath(`logging-${width}.png`),
@@ -363,9 +369,7 @@ test("late logging reads cannot resurrect a draft after feature off/on", async (
     .getByRole("button", { name: "Reload current logging", exact: true })
     .click();
   await expect.poll(() => !!state.held()).toBe(true);
-  const flag = page
-    .locator(".settings-list .setting-row")
-    .filter({ has: page.getByText("logging management", { exact: true }) });
+  const flag = await featureRow(page, "logging management");
   await flag.getByRole("button", { name: "Disable", exact: true }).click();
   await expect(state.panel).toHaveCount(0);
   await flag.getByRole("button", { name: "Enable", exact: true }).click();

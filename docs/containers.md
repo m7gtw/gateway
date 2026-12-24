@@ -10,7 +10,7 @@ Containers are the sandboxes where the Responses code interpreter (and the hoste
 | --- | --- |
 | What it does | Serves the OpenAI Containers API (`/v1/containers` and container files) with an ownership table per team: lists show only the caller's containers, and Responses may only use, or reuse through input items, containers of the caller's owner |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | containers behave as described below; under a budget, creating a container is priced at its approved per-container rate; TPM does not count it |
 | When off | `/v1/containers` answers `404 feature_disabled`, and Responses passes containers through without checking the owner |
 | Requires | `openai_responses` and PostgreSQL |

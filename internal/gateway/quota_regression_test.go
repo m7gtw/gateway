@@ -347,6 +347,7 @@ func TestQuotaReviewEndToEndUnknownProviderAndFlagBoundaryWithPostgres(t *testin
 	defer upstream.Close()
 	s, _ := adminFixture(t)
 	s.base.Providers[0].ID = "provider"
+	s.base.PriceBook[0].ProviderID = "provider"
 	s.base.Providers[0].BaseURL = upstream.URL + "/v1"
 	s.base.Models[0].Targets[0].Provider = "provider"
 	for _, flag := range []string{"budget_limits", "tpm_limits", "quota_management", "durable_usage"} {
@@ -531,7 +532,7 @@ func TestQuotaReviewCrashRecoveryRetentionAndDuplicateIngressPreserveBalanceWith
 			t.Fatal(err)
 		}
 		event := store.UsageEvent{At: time.Now().Add(-10 * 24 * time.Hour), RequestID: "same-client-correlation-id", Principal: "synthetic", KeyID: "review_key", Team: "review_team", Operation: "chat", Model: "public", Provider: "provider", Status: 200}
-		if err := db.BeginDurableUsage(ctx, reviewQuotaAdmission(id).ID, event); err != nil {
+		if err := db.BeginDurableUsage(ctx, reviewQuotaAdmission(id).ID, event, nil); err != nil {
 			t.Fatal(err)
 		}
 		if id == 1 {
@@ -626,7 +627,7 @@ func TestQuotaReviewSwitchBudgetPeriodCannotEraseCommittedUSDWithPostgres(t *tes
 	}
 }
 
-func TestQuotaReviewSampleFlagsRemainOptInAndRequireDurability(t *testing.T) {
+func TestQuotaReviewSampleFlagsDefaultOnAndRequireDurability(t *testing.T) {
 	for name, value := range map[string]string{
 		"OPENAI_API_KEY":                  "synthetic-provider",
 		"GATEWAY_DATABASE_URL":            "postgres://synthetic",
@@ -643,8 +644,8 @@ func TestQuotaReviewSampleFlagsRemainOptInAndRequireDurability(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, flag := range []string{"budget_limits", "tpm_limits", "quota_management"} {
-		if c.Features[flag] || !config.KnownFeature(flag) {
-			t.Fatalf("new quota feature must be known and opt-in: %s", flag)
+		if !c.FeatureRequested(flag) || !config.KnownFeature(flag) {
+			t.Fatalf("quota feature must be known and default on: %s", flag)
 		}
 	}
 	if config.RuntimeMutableFeature("budget_limits") || config.RuntimeMutableFeature("tpm_limits") || !config.RuntimeMutableFeature("quota_management") {

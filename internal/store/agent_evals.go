@@ -448,8 +448,8 @@ const agentTrialsQuery = `WITH it AS (
  SELECT it.run_id,it.item_id,true,e.id,e.request_id,e.input_tokens,e.output_tokens,e.duration_ms FROM it JOIN gateway_usage_events e ON e.trace_id=it.judge_trace_id AND e.team=it.team_id AND e.occurred_at>=$3::timestamptz-interval '1 second'
 ), val AS (
  SELECT ev.run_id,ev.item_id,ev.judge,ev.request_id,ev.input_tokens,ev.output_tokens,ev.duration_ms,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state IN ('known','estimated')) END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.id
 ), led AS (
  SELECT run_id,item_id,judge,count(*) AS requests,count(*) FILTER (WHERE state IS DISTINCT FROM 'known') AS unvalued,COALESCE(sum(known),0)::text AS amount,count(known) AS valued,count(DISTINCT request_id) AS calls,COALESCE(sum(input_tokens),0)::bigint AS input_tokens,COALESCE(sum(output_tokens),0)::bigint AS output_tokens,COALESCE(sum(duration_ms),0)::bigint AS duration_ms

@@ -155,6 +155,9 @@ func TestQuotaReleaseReviewRealDTOShapes(t *testing.T) {
 	schemas := spec["components"].(map[string]any)["schemas"].(map[string]any)
 	for _, subject := range []string{"key", "team", "model", "user", "project", "organization"} {
 		policy := config.QuotaPolicy{ID: "review_policy", Subject: subject, SubjectID: "review_subject", TPM: 1}
+		if subject == "project" {
+			policy.SubjectID = "review_team/review_subject"
+		}
 		if err := config.ValidateQuotaConfig(config.QuotaConfig{Policies: []config.QuotaPolicy{policy}}); err != nil {
 			t.Fatal(err)
 		}

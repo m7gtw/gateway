@@ -23,6 +23,13 @@
       manifests that are pushed. OUT_DIR/image.json records the index digest,
       each platform's manifest digest and each archive's SHA-256.
 
+  platform ARCHIVE PLATFORM OUT_ARCHIVE
+      Prepares the OCI and Docker archive views of one native build.
+
+  combine SOURCE_DIR OUT_DIR
+      Builds the release index from two scanned platform archives without
+      changing their manifests or blobs, and writes its image.json record.
+
   verify ARCHIVE DIGEST [--record image.json]
       Fails unless the archive's single index has DIGEST, every blob matches
       its digest, and (with --record) the platform manifests are the scanned
@@ -37,6 +44,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -122,31 +130,85 @@ def descriptor_blob(blobs, descriptor):
     return blobs[digest]
 
 
+def write_layout(path, files, blobs):
+    members = list(files.items())
+    members.extend(("blobs/sha256/" + digest.removeprefix("sha256:"), data)
+                   for digest, data in sorted(blobs.items()))
+    with tarfile.open(path, "w", format=tarfile.PAX_FORMAT) as tar:
+        for name, data in members:
+            info = tarfile.TarInfo(name)
+            info.size, info.mode, info.mtime = len(data), 0o644, 0
+            tar.addfile(info, io.BytesIO(data))
+
+
+def index_bytes(descriptors, annotations=None):
+    body = {"schemaVersion": 2, "mediaType": INDEX, "manifests": descriptors}
+    if annotations:
+        body["annotations"] = annotations
+    return json.dumps(body, separators=(",", ":")).encode()
+
+
 def platform_archive(path, files, blobs, descriptor):
     manifest = json.loads(descriptor_blob(blobs, descriptor))
     needed = [descriptor, manifest["config"], *manifest["layers"]]
     for item in needed:
         descriptor_blob(blobs, item)
-    index = {"schemaVersion": 2, "mediaType": INDEX,
-             "manifests": [{k: descriptor[k] for k in ("mediaType", "digest", "size", "platform")}]}
-    with tarfile.open(path, "w", format=tarfile.PAX_FORMAT) as tar:
-        def add(name, data):
-            info = tarfile.TarInfo(name)
-            info.size, info.mode, info.mtime = len(data), 0o644, 0
-            tar.addfile(info, io.BytesIO(data))
-        add("oci-layout", files["oci-layout"])
-        add("index.json", json.dumps(index, separators=(",", ":")).encode())
-        # Trivy's --input reads a tar only as a Docker archive, so the same
-        # blobs are also described by a manifest.json, as `docker save`
-        # writes next to the OCI layout.
-        add("manifest.json", json.dumps([{
-            "Config": "blobs/sha256/" + manifest["config"]["digest"].removeprefix("sha256:"),
-            "RepoTags": None,
-            "Layers": ["blobs/sha256/" + layer["digest"].removeprefix("sha256:") for layer in manifest["layers"]],
-        }], separators=(",", ":")).encode())
-        for digest in sorted({item["digest"] for item in needed}):
-            add("blobs/sha256/" + digest.removeprefix("sha256:"), blobs[digest])
+    # Trivy's --input needs the Docker archive view of the same blobs.
+    docker_manifest = [{
+        "Config": "blobs/sha256/" + manifest["config"]["digest"].removeprefix("sha256:"),
+        "RepoTags": None,
+        "Layers": ["blobs/sha256/" + layer["digest"].removeprefix("sha256:") for layer in manifest["layers"]],
+    }]
+    write_layout(path, {"oci-layout": files["oci-layout"],
+                        "index.json": index_bytes([{k: descriptor[k] for k in ("mediaType", "digest", "size", "platform")}]),
+                        "manifest.json": json.dumps(docker_manifest, separators=(",", ":")).encode()},
+                 {item["digest"]: blobs[item["digest"]] for item in needed})
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def native_descriptor(files, blobs, platform):
+    entries = json.loads(files["index.json"])["manifests"]
+    if len(entries) == 1 and entries[0]["mediaType"] == INDEX:
+        entries = json.loads(descriptor_blob(blobs, entries[0]))["manifests"]
+    if len(entries) != 1 or entries[0]["mediaType"] != MANIFEST:
+        raise ReleaseError(f"expected exactly one native manifest for {platform}")
+    entry = entries[0]
+    manifest = json.loads(descriptor_blob(blobs, entry))
+    config = json.loads(descriptor_blob(blobs, manifest["config"]))
+    if f'{config["os"]}/{config["architecture"]}' != platform:
+        raise ReleaseError(f"image config is not for {platform}")
+    os_name, arch = platform.split("/")
+    declared = entry.get("platform", {})
+    if declared and (declared.get("os"), declared.get("architecture")) != (os_name, arch):
+        raise ReleaseError(f"image descriptor is not for {platform}")
+    return {**entry, "platform": {**declared, "os": os_name, "architecture": arch}}
+
+
+def combine(source, out):
+    """Assemble the native legs without rebuilding or changing their digests."""
+    entries, all_blobs, platforms = [], {}, {}
+    for platform in PLATFORMS:
+        path = source / (platform.replace("/", "-") + ".oci.tar")
+        files, blobs = read_layout(path)
+        entry = native_descriptor(files, blobs, platform)
+        entries.append({k: entry[k] for k in ("mediaType", "digest", "size", "platform")})
+        all_blobs.update(blobs)
+        platforms[platform] = {"manifest_digest": entry["digest"], "archive": path.name,
+                               "archive_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    # The registry links a new package to its repository from the index's
+    # source annotation (each platform image carries the same label).
+    source_url = os.environ.get("SOURCE_URL", "")
+    index = index_bytes(entries, {"org.opencontainers.image.source": source_url} if source_url else None)
+    digest = "sha256:" + hashlib.sha256(index).hexdigest()
+    all_blobs[digest] = index
+    out.mkdir(parents=True, exist_ok=True)
+    archive = out / "image.oci.tar"
+    write_layout(archive, {"oci-layout": files["oci-layout"], "index.json": index_bytes([
+        {"mediaType": INDEX, "digest": digest, "size": len(index)}])}, all_blobs)
+    record = {"index_digest": digest, "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+              "platforms": platforms}
+    verify(archive, digest, record)
+    (out / "image.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def split(archive, out):
@@ -242,6 +304,13 @@ def main(argv=None):
     s = sub.add_parser("split")
     s.add_argument("archive", type=Path)
     s.add_argument("out", type=Path)
+    n = sub.add_parser("platform", help="prepare one native build for the release scanner")
+    n.add_argument("archive", type=Path)
+    n.add_argument("platform", choices=PLATFORMS)
+    n.add_argument("out", type=Path)
+    m = sub.add_parser("combine", help="assemble an OCI index from both scanned native archives")
+    m.add_argument("source", type=Path)
+    m.add_argument("out", type=Path)
     p = sub.add_parser("private", help="fail unless an anonymous client is refused")
     p.add_argument("--registry", required=True)
     p.add_argument("--repository", required=True)
@@ -264,6 +333,11 @@ def main(argv=None):
         elif args.command == "private":
             status = private(args.registry, args.repository)
             print(f"{args.registry}/{args.repository}: anonymous access refused ({status})")
+        elif args.command == "platform":
+            files, blobs = read_layout(args.archive)
+            platform_archive(args.out, files, blobs, native_descriptor(files, blobs, args.platform))
+        elif args.command == "combine":
+            combine(args.source, args.out)
         else:
             print(json.dumps(split(args.archive, args.out), indent=2, sort_keys=True))
     except (ReleaseError, OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:

@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { editableControls, openSettingsGroup, fixtures } from "./fixtures.mjs";
 import { scrollBelow } from "./page-scroll.mjs";
 async function setup(
   page,
@@ -92,6 +92,7 @@ async function setup(
     });
   });
   await page.goto("/ui/#/configuration");
+  if (role !== "operator") await openSettingsGroup(page, "Gateway");
   await page.locator(".app-shell").waitFor();
   return {
     panel: page.getByRole("region", {
@@ -114,7 +115,7 @@ for (const width of [1440, 390])
     await expect(panel).toContainText("No administrative source restriction");
     await expect(panel).toContainText("Structured stdout and OTLP only");
     await expect(panel).toContainText("does not persist client IPs in SQL");
-    await expect(panel.locator("input,button,textarea")).toHaveCount(0);
+    await expect(editableControls(panel)).toHaveCount(0);
     await panel.evaluate(scrollBelow, 88);
     expect(
       await page.evaluate(

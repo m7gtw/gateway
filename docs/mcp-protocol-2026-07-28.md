@@ -21,7 +21,7 @@ The gateway speaks it in all three of its MCP roles:
 | --- | --- |
 | What it does | Turns on the dual-era ingress and the upstream revision policy below; an operator control |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the ingress serves the revisions in `mcp_execution.ingress.protocol_versions`, and upstreams are spoken to per `mcp_execution.protocol_version`; the negotiated revision is recorded per operation |
 | When off | nothing changes: the ingress serves 2025-11-25 only and every upstream is spoken to with 2025-11-25, whatever the configuration says |
 | Requires | `mcp_execution` |

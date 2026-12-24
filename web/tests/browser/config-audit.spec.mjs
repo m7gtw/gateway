@@ -1,5 +1,13 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  featureRow,
+  fixtures,
+  openSettingsGroup,
+  editModel,
+  openFold,
+  openFlagGroup,
+} from "./fixtures.mjs";
 
 // Console parity for parameters the API already accepted (auto routing),
 // the discounts and margins editor, and the default-on flags.
@@ -83,12 +91,7 @@ test("auto routing edits prompt length, route descriptions, boundaries and keywo
   });
   await go(page, "Model catalog");
   const edit = async (id) => {
-    await page
-      .locator(".model-card")
-      .filter({ hasText: id })
-      .first()
-      .getByRole("button", { name: /Edit routing/ })
-      .click();
+    await editModel(page, id);
     return page.getByRole("group", { name: "Auto routing" });
   };
   let fields = await edit("auto");
@@ -150,6 +153,7 @@ test("discounts and margins are edited, saved with the version and reverted", as
     },
   });
   await go(page, "Settings & sources");
+  await openSettingsGroup(page, "Cost attribution");
   const panel = page.getByRole("region", { name: "Discounts and margins" });
   await expect(panel).toContainText("YAML");
   await expect(panel).toContainText("Every provider (global)");
@@ -206,6 +210,7 @@ test("an exemption (a provider row of 0) survives editing another row; duplicate
     },
   });
   await go(page, "Settings & sources");
+  await openSettingsGroup(page, "Cost attribution");
   const panel = page.getByRole("region", { name: "Discounts and margins" });
   await panel.getByRole("button", { name: "Edit", exact: true }).click();
   await panel.getByLabel("Margin % of row 1").fill("25");
@@ -243,12 +248,7 @@ test("one-per-line boxes keep a typed newline", async ({ page }) => {
     config: { models: [...fixtures.config.models, smart] },
   });
   await go(page, "Model catalog");
-  await page
-    .locator(".model-card")
-    .filter({ hasText: "smart" })
-    .first()
-    .getByRole("button", { name: /Edit routing/ })
-    .click();
+  await editModel(page, "smart");
   const box = page
     .getByRole("group", { name: "Auto routing" })
     .getByLabel(/Keywords/);
@@ -268,6 +268,7 @@ test("a new strategy starts with empty boxes", async ({ page }) => {
   await open(page);
   await go(page, "Model catalog");
   await page.getByRole("button", { name: "Add model", exact: true }).click();
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Auto routing");
   const fields = page.getByRole("group", { name: "Auto routing" });
   await fields
     .getByLabel("Route by prompt meaning instead of fixed targets")
@@ -327,6 +328,8 @@ test("default-on flags turned off hide their controls; the catalog labels defaul
   await go(page, "Providers");
   await expect(page.getByRole("tab", { name: "Integrations" })).toHaveCount(0);
   await go(page, "Settings & sources");
+  await openFlagGroup(page, "Developer");
+  await openFlagGroup(page, "Observability");
   const docsFlag = page.locator(".setting-row", { hasText: "docs site" });
   await expect(docsFlag).toContainText("Default (not in the YAML)");
   const bootFlag = page.locator(".setting-row", { hasText: "otlp logs" });
@@ -362,6 +365,7 @@ for (const status of [401, 403, 404, 409, 422])
       },
     });
     await go(page, "Settings & sources");
+    await openSettingsGroup(page, "Cost attribution");
     const panel = page.getByRole("region", { name: "Discounts and margins" });
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await panel.getByLabel("Discount % of row 1").fill("12.345678901234567");
@@ -420,14 +424,15 @@ test("observed configuration denial invalidates a pending adjustment save", asyn
     },
   });
   await go(page, "Settings & sources");
+  await openSettingsGroup(page, "Cost attribution");
   const panel = page.getByRole("region", { name: "Discounts and margins" });
   await panel.getByRole("button", { name: "Edit", exact: true }).click();
   await panel.getByLabel("Discount % of row 1").fill("12");
   await panel.getByRole("button", { name: "Save adjustments" }).click();
   await expect.poll(() => Boolean(held)).toBe(true);
-  await page
-    .locator(".setting-row")
-    .filter({ has: page.getByText("skill registry", { exact: true }) })
+  await (
+    await featureRow(page, "skill registry")
+  )
     .getByRole("button", { name: "Disable", exact: true })
     .click();
   await expect(panel).toHaveCount(0);
@@ -461,6 +466,7 @@ for (const width of [1440, 390])
       },
     });
     await go(page, "Settings & sources");
+    await openSettingsGroup(page, "Cost attribution");
     const panel = page.getByRole("region", { name: "Discounts and margins" });
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await panel.getByRole("button", { name: "Add row" }).click();
@@ -509,6 +515,7 @@ test("partial stale cost override warning does not claim YAML replaced valid ent
     },
   });
   await go(page, "Settings & sources");
+  await openSettingsGroup(page, "Cost attribution");
   const panel = page.getByRole("region", { name: "Discounts and margins" });
   await expect(panel).toContainText("Console override");
   await expect(panel.getByRole("alert")).toContainText(

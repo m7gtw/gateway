@@ -1,12 +1,9 @@
+import { Modal } from "./Modal";
+import { EvalsAction } from "./EvalsEmpty";
+import { RowMenu } from "./RowMenu";
+import { Help } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  BellOff,
-  FlaskConical,
-  Pencil,
-  Plus,
-  Send,
-  Trash2,
-} from "lucide-react";
+import { FlaskConical, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { docsHref } from "./docsSite.ts";
 import { EvaluationSettings } from "./EvaluationSettings";
@@ -405,7 +402,7 @@ export function MonitorsPanel({
   const guide = docsHref(docsRoot, "features/evaluation-monitors/");
   return (
     <div className="monitors-panel" data-testid="monitors-panel">
-      <div className="panel monitors-head">
+      <div className="panel monitors-head" data-records-filter>
         <div
           className="monitors-summary"
           role="group"
@@ -424,13 +421,15 @@ export function MonitorsPanel({
           ))}
         </div>
         {list.can_manage && !draft && (
-          <button
-            type="button"
-            className="identity-button primary"
-            onClick={() => startNew("evaluation_pass_rate")}
-          >
-            <Plus size={14} /> New monitor
-          </button>
+          <EvalsAction>
+            <button
+              type="button"
+              className="identity-button primary"
+              onClick={() => startNew("evaluation_pass_rate")}
+            >
+              <Plus size={14} /> New monitor
+            </button>
+          </EvalsAction>
         )}
       </div>
       {!list.features.alert_channels && (
@@ -450,600 +449,635 @@ export function MonitorsPanel({
         </div>
       )}
       {draft && (
-        <div
-          className="panel identity-form monitors-editor"
-          aria-label="Monitor form"
+        <Modal
+          title={draft.id ? "Edit monitor" : "New monitor"}
+          onClose={() => setDraft(null)}
+          busy={busy}
+          wide
         >
-          <div className="panel-head">
-            <h2>{draft.id ? "Edit monitor" : "New monitor"}</h2>
-          </div>
-          <p className="monitors-sentence" data-testid="monitor-sentence">
-            {draftSentence(draft, evaluatorName)}
-          </p>
-          <div className="identity-grid">
-            <label>
-              <span className="identity-field-title">Watch</span>
-              <select
-                aria-label="Monitor type"
-                value={draft.type}
-                onChange={(e) =>
-                  edit(withMonitorType(draft, e.target.value as MonitorType))
-                }
-              >
-                {list.types.map((t) => (
-                  <option
-                    key={t}
-                    value={t}
-                    disabled={
-                      (t === "span_query" && !list.features.span_query) ||
-                      (t === "trace_latency" && !list.features.trace_latency)
-                    }
-                  >
-                    {monitorTypeLabels[t]}
-                    {t === "span_query" && !list.features.span_query
-                      ? " (needs trace_query and span_store)"
-                      : t === "trace_latency" && !list.features.trace_latency
-                        ? " (needs span_store)"
-                        : ""}
-                  </option>
-                ))}
-              </select>
-              <small>{monitorTypeHelp[draft.type]}</small>
-            </label>
-            <label>
-              <span className="identity-field-title">Team</span>
-              <select
-                aria-label="Team"
-                value={draft.team_id}
-                disabled={!!draft.id}
-                onChange={(e) =>
-                  edit({
-                    ...draft,
-                    team_id: e.target.value,
-                    evaluator_id: "",
-                    evaluation: "",
-                    channels: [],
-                  })
-                }
-              >
-                <option value="">Choose a team</option>
-                {writableTeams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-                {draft.team_id &&
-                  !writableTeams.some((t) => t.id === draft.team_id) && (
-                    <option value={draft.team_id}>
-                      {teamName(draft.team_id)}
-                    </option>
-                  )}
-              </select>
-              <small>
-                The monitor reads only this team&apos;s results and spans.
-              </small>
-            </label>
-            {!traceMonitorType(draft.type) && (
+          {error && (
+            <p role="alert" className="identity-message">
+              {error}
+            </p>
+          )}
+          <div className="identity-form monitors-editor">
+            <p className="monitors-sentence" data-testid="monitor-sentence">
+              {draftSentence(draft, evaluatorName)}
+            </p>
+            <div className="identity-grid">
               <label>
-                <span className="identity-field-title">Evaluation</span>
+                <span className="identity-field-title">Watch</span>
                 <select
-                  aria-label="Evaluation"
-                  value={draft.evaluator_id || draft.evaluation}
-                  onChange={(e) => {
-                    const ev = teamEvaluators.find(
-                      (x) => x.id === e.target.value,
-                    );
-                    edit({
-                      ...draft,
-                      evaluator_id: ev?.id ?? "",
-                      evaluation: ev?.name ?? e.target.value,
-                    });
-                  }}
+                  aria-label="Monitor type"
+                  value={draft.type}
+                  onChange={(e) =>
+                    edit(withMonitorType(draft, e.target.value as MonitorType))
+                  }
                 >
-                  <option value="">Choose an evaluation</option>
-                  {teamEvaluators.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.name}
+                  {list.types.map((t) => (
+                    <option
+                      key={t}
+                      value={t}
+                      disabled={
+                        (t === "span_query" && !list.features.span_query) ||
+                        (t === "trace_latency" && !list.features.trace_latency)
+                      }
+                    >
+                      {monitorTypeLabels[t]}
+                      {t === "span_query" && !list.features.span_query
+                        ? " (needs trace_query and span_store)"
+                        : t === "trace_latency" && !list.features.trace_latency
+                          ? " (needs span_store)"
+                          : ""}
                     </option>
                   ))}
-                  {draft.evaluation && !draft.evaluator_id && (
-                    <option value={draft.evaluation}>{draft.evaluation}</option>
-                  )}
                 </select>
-                {draft.type !== "evaluator_health" && (
-                  <input
-                    aria-label="Evaluation name"
-                    placeholder="or the name of API results or feedback"
-                    value={draft.evaluator_id ? "" : draft.evaluation}
+                <small>{monitorTypeHelp[draft.type]}</small>
+              </label>
+              <div className="field-with-help">
+                <label>
+                  <span className="identity-field-title">Team</span>
+                  <select
+                    aria-label="Team"
+                    value={draft.team_id}
+                    disabled={!!draft.id}
                     onChange={(e) =>
                       edit({
                         ...draft,
+                        team_id: e.target.value,
                         evaluator_id: "",
-                        evaluation: e.target.value,
+                        evaluation: "",
+                        channels: [],
                       })
                     }
-                  />
-                )}
-              </label>
-            )}
-            {draft.type === "evaluation_count" && (
-              <>
-                <label>
-                  <span className="identity-field-title">Count results</span>
-                  <select
-                    aria-label="Assessment"
-                    value={draft.assessment}
-                    onChange={(e) =>
-                      edit({ ...draft, assessment: e.target.value })
-                    }
                   >
-                    <option value="fail">that failed</option>
-                    <option value="pass">that passed</option>
-                    <option value="none">with no assessment</option>
-                    <option value="any">of any assessment</option>
-                  </select>
-                </label>
-                <label>
-                  <span className="identity-field-title">With the label</span>
-                  <input
-                    aria-label="Label"
-                    placeholder="any label"
-                    value={draft.value}
-                    onChange={(e) => edit({ ...draft, value: e.target.value })}
-                  />
-                  <small>
-                    One label of a boolean or categorical evaluation; empty
-                    counts every label.
-                  </small>
-                </label>
-              </>
-            )}
-            {draft.type === "evaluator_health" && (
-              <label>
-                <span className="identity-field-title">Alert when</span>
-                <select
-                  aria-label="Health state"
-                  value={draft.value}
-                  onChange={(e) => edit({ ...draft, value: e.target.value })}
-                >
-                  <option value="degraded">degraded or blocked</option>
-                  <option value="blocked">blocked only</option>
-                </select>
-                <small>
-                  Degraded: at least 5% of the judged results of the last 24
-                  hours ended in an error. Blocked: a rule of the evaluator is
-                  paused.
-                </small>
-              </label>
-            )}
-            {draft.type === "span_query" && (
-              <SpanQueryBuilder
-                draft={draft}
-                evaluators={teamEvaluators}
-                edit={edit}
-                limit={list.limits.query_bytes}
-              />
-            )}
-            {draft.type === "trace_latency" && (
-              <label className="identity-wide">
-                <span className="identity-field-title">
-                  Traces matching (optional)
-                </span>
-                <input
-                  aria-label="Trace query"
-                  placeholder="model:chat-default"
-                  value={draft.query}
-                  maxLength={list.limits.query_bytes}
-                  onChange={(e) => edit({ ...draft, query: e.target.value })}
-                />
-                <small>
-                  The traces whose average duration is watched, in the query
-                  language of the trace explorer; empty watches every trace of
-                  the team.
-                </small>
-              </label>
-            )}
-            {!traceMonitorType(draft.type) &&
-              draft.type !== "evaluator_health" && (
-                <label className="identity-wide">
-                  <span className="identity-field-title">
-                    Only for traffic matching (optional)
-                  </span>
-                  <input
-                    aria-label="Population query"
-                    placeholder="model:chat-default"
-                    value={draft.query}
-                    maxLength={list.limits.query_bytes}
-                    onChange={(e) => edit({ ...draft, query: e.target.value })}
-                  />
-                  <small>
-                    Narrows the judged traffic by model, key, session and
-                    end_user, in the query language.
-                  </small>
-                </label>
-              )}
-            {draft.type !== "evaluator_health" && (
-              <>
-                <label>
-                  <span className="identity-field-title">Alert when it</span>
-                  <span className="monitors-inline">
-                    <select
-                      aria-label="Comparison"
-                      value={draft.comparison}
-                      onChange={(e) =>
-                        edit({ ...draft, comparison: e.target.value })
-                      }
-                    >
-                      {Object.keys(comparisonWords).map((c) => (
-                        <option key={c} value={c}>
-                          {comparisonWords[c]} ({comparisonSymbols[c]})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      aria-label="Threshold"
-                      inputMode="decimal"
-                      value={draft.threshold}
-                      onChange={(e) =>
-                        edit({ ...draft, threshold: e.target.value })
-                      }
-                    />
-                    <span className="monitors-unit">
-                      {draft.type === "evaluation_pass_rate"
-                        ? "%"
-                        : draft.type === "evaluation_judge_cost"
-                          ? "USD"
-                          : draft.type === "trace_latency"
-                            ? "ms"
-                            : ""}
-                    </span>
-                  </span>
-                </label>
-                <label>
-                  <span className="identity-field-title">
-                    Warn at (optional)
-                  </span>
-                  <input
-                    aria-label="Warning threshold"
-                    inputMode="decimal"
-                    value={draft.warning}
-                    onChange={(e) =>
-                      edit({ ...draft, warning: e.target.value })
-                    }
-                  />
-                  <small>Crossed before the alert threshold.</small>
-                </label>
-                <label>
-                  <span className="identity-field-title">Over the last</span>
-                  <select
-                    aria-label="Window"
-                    value={draft.window}
-                    onChange={(e) => edit({ ...draft, window: e.target.value })}
-                  >
-                    {[...new Set([...windowChoices, draft.window])].map((w) => (
-                      <option key={w} value={w}>
-                        {w}
+                    <option value="">Choose a team</option>
+                    {writableTeams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
                       </option>
                     ))}
+                    {draft.team_id &&
+                      !writableTeams.some((t) => t.id === draft.team_id) && (
+                        <option value={draft.team_id}>
+                          {teamName(draft.team_id)}
+                        </option>
+                      )}
                   </select>
                 </label>
-              </>
-            )}
-            <label>
-              <span className="identity-field-title">Check every</span>
-              <select
-                aria-label="Every"
-                value={draft.every}
-                onChange={(e) => edit({ ...draft, every: e.target.value })}
-              >
-                {[...new Set([...everyChoices, draft.every])].map((w) => (
-                  <option key={w} value={w}>
-                    {w}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(draft.type === "evaluation_pass_rate" ||
-              draft.type === "trace_latency") && (
-              <label>
-                <span className="identity-field-title">
-                  {draft.type === "trace_latency"
-                    ? "With at least (traces)"
-                    : "With at least (results)"}
-                </span>
-                <input
-                  aria-label="Minimum count"
-                  inputMode="numeric"
-                  value={draft.min_count}
-                  onChange={(e) =>
-                    edit({ ...draft, min_count: e.target.value })
-                  }
-                />
-                <small>
-                  {draft.type === "trace_latency"
-                    ? "A window with fewer traces is not judged."
-                    : "A window with fewer pass or fail results is not judged."}
-                </small>
-              </label>
-            )}
-            {draft.type !== "evaluator_health" && (
-              <label>
-                <span className="identity-field-title">
-                  When there is not enough data
-                </span>
-                <select
-                  aria-label="No data"
-                  value={draft.no_data}
-                  onChange={(e) => edit({ ...draft, no_data: e.target.value })}
-                >
-                  <option value="keep">keep the current state</option>
-                  <option value="ok">read it as OK</option>
-                  <option value="alert">alert</option>
-                </select>
-              </label>
-            )}
-            <label>
-              <span className="identity-field-title">Name</span>
-              <input
-                aria-label="Name"
-                value={draft.name}
-                maxLength={200}
-                onChange={(e) => edit({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              <span className="identity-field-title">Severity</span>
-              <select
-                aria-label="Severity"
-                value={draft.severity}
-                onChange={(e) => edit({ ...draft, severity: e.target.value })}
-              >
-                <option value="info">info</option>
-                <option value="warning">warning</option>
-                <option value="critical">critical</option>
-              </select>
-            </label>
-            <label>
-              <span className="identity-field-title">Notify again</span>
-              <select
-                aria-label="Renotify"
-                value={draft.renotify}
-                onChange={(e) => edit({ ...draft, renotify: e.target.value })}
-              >
-                {renotifyChoices.map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-                {draft.renotify &&
-                  !renotifyChoices.some(([v]) => v === draft.renotify) && (
-                    <option value={draft.renotify}>
-                      Every {draft.renotify}
-                    </option>
-                  )}
-              </select>
-              <small>While the monitor stays in warning or alert.</small>
-            </label>
-            <label className="identity-check-inline">
-              <input
-                type="checkbox"
-                checked={draft.disabled}
-                onChange={(e) => edit({ ...draft, disabled: e.target.checked })}
-              />
-              Paused (not checked)
-            </label>
-            <div className="identity-wide">
-              <span className="identity-field-title">Send to</span>
-              <div
-                className="identity-checks"
-                role="group"
-                aria-label="Channels"
-              >
-                {(channels ?? []).map((ch) => (
-                  <label key={ch.id} className="identity-check-inline">
+                <Help>
+                  The monitor reads only this team&apos;s results and spans.
+                </Help>
+              </div>
+              {!traceMonitorType(draft.type) && (
+                <label>
+                  <span className="identity-field-title">Evaluation</span>
+                  <select
+                    aria-label="Evaluation"
+                    value={draft.evaluator_id || draft.evaluation}
+                    onChange={(e) => {
+                      const ev = teamEvaluators.find(
+                        (x) => x.id === e.target.value,
+                      );
+                      edit({
+                        ...draft,
+                        evaluator_id: ev?.id ?? "",
+                        evaluation: ev?.name ?? e.target.value,
+                      });
+                    }}
+                  >
+                    <option value="">Choose an evaluation</option>
+                    {teamEvaluators.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.name}
+                      </option>
+                    ))}
+                    {draft.evaluation && !draft.evaluator_id && (
+                      <option value={draft.evaluation}>
+                        {draft.evaluation}
+                      </option>
+                    )}
+                  </select>
+                  {draft.type !== "evaluator_health" && (
                     <input
-                      type="checkbox"
-                      checked={draft.channels.includes(ch.id)}
+                      aria-label="Evaluation name"
+                      placeholder="or the name of API results or feedback"
+                      value={draft.evaluator_id ? "" : draft.evaluation}
                       onChange={(e) =>
                         edit({
                           ...draft,
-                          channels: e.target.checked
-                            ? [...draft.channels, ch.id]
-                            : draft.channels.filter((c) => c !== ch.id),
+                          evaluator_id: "",
+                          evaluation: e.target.value,
                         })
                       }
                     />
-                    {ch.name} <small>({ch.kind})</small>
-                    {!ch.recovered && <small> alerts only</small>}
-                    {!ch.alert && <small> recoveries only</small>}
+                  )}
+                </label>
+              )}
+              {draft.type === "evaluation_count" && (
+                <>
+                  <label>
+                    <span className="identity-field-title">Count results</span>
+                    <select
+                      aria-label="Assessment"
+                      value={draft.assessment}
+                      onChange={(e) =>
+                        edit({ ...draft, assessment: e.target.value })
+                      }
+                    >
+                      <option value="fail">that failed</option>
+                      <option value="pass">that passed</option>
+                      <option value="none">with no assessment</option>
+                      <option value="any">of any assessment</option>
+                    </select>
                   </label>
-                ))}
-                {draft.channels
-                  .filter((id) => !(channels ?? []).some((c) => c.id === id))
-                  .map((id) => (
-                    <label key={id} className="identity-check-inline">
+                  <div className="field-with-help">
+                    <label>
+                      <span className="identity-field-title">
+                        With the label
+                      </span>
+                      <input
+                        aria-label="Label"
+                        placeholder="any label"
+                        value={draft.value}
+                        onChange={(e) =>
+                          edit({ ...draft, value: e.target.value })
+                        }
+                      />
+                    </label>
+                    <Help>
+                      One label of a boolean or categorical evaluation; empty
+                      counts every label.
+                    </Help>
+                  </div>
+                </>
+              )}
+              {draft.type === "evaluator_health" && (
+                <div className="field-with-help">
+                  <label>
+                    <span className="identity-field-title">Alert when</span>
+                    <select
+                      aria-label="Health state"
+                      value={draft.value}
+                      onChange={(e) =>
+                        edit({ ...draft, value: e.target.value })
+                      }
+                    >
+                      <option value="degraded">degraded or blocked</option>
+                      <option value="blocked">blocked only</option>
+                    </select>
+                  </label>
+                  <Help>
+                    Degraded: at least 5% of the judged results of the last 24
+                    hours ended in an error. Blocked: a rule of the evaluator is
+                    paused.
+                  </Help>
+                </div>
+              )}
+              {draft.type === "span_query" && (
+                <SpanQueryBuilder
+                  draft={draft}
+                  evaluators={teamEvaluators}
+                  edit={edit}
+                  limit={list.limits.query_bytes}
+                />
+              )}
+              {draft.type === "trace_latency" && (
+                <div className="field-with-help identity-wide">
+                  <label className="identity-wide">
+                    <span className="identity-field-title">
+                      Traces matching (optional)
+                    </span>
+                    <input
+                      aria-label="Trace query"
+                      placeholder="model:chat-default"
+                      value={draft.query}
+                      maxLength={list.limits.query_bytes}
+                      onChange={(e) =>
+                        edit({ ...draft, query: e.target.value })
+                      }
+                    />
+                  </label>
+                  <Help>
+                    The traces whose average duration is watched, in the query
+                    language of the trace explorer; empty watches every trace of
+                    the team.
+                  </Help>
+                </div>
+              )}
+              {!traceMonitorType(draft.type) &&
+                draft.type !== "evaluator_health" && (
+                  <div className="field-with-help identity-wide">
+                    <label className="identity-wide">
+                      <span className="identity-field-title">
+                        Only for traffic matching (optional)
+                      </span>
+                      <input
+                        aria-label="Population query"
+                        placeholder="model:chat-default"
+                        value={draft.query}
+                        maxLength={list.limits.query_bytes}
+                        onChange={(e) =>
+                          edit({ ...draft, query: e.target.value })
+                        }
+                      />
+                    </label>
+                    <Help>
+                      Narrows the judged traffic by model, key, session and
+                      end_user, in the query language.
+                    </Help>
+                  </div>
+                )}
+              {draft.type !== "evaluator_health" && (
+                <>
+                  <label>
+                    <span className="identity-field-title">Alert when it</span>
+                    <span className="monitors-inline">
+                      <select
+                        aria-label="Comparison"
+                        value={draft.comparison}
+                        onChange={(e) =>
+                          edit({ ...draft, comparison: e.target.value })
+                        }
+                      >
+                        {Object.keys(comparisonWords).map((c) => (
+                          <option key={c} value={c}>
+                            {comparisonWords[c]} ({comparisonSymbols[c]})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        aria-label="Threshold"
+                        inputMode="decimal"
+                        value={draft.threshold}
+                        onChange={(e) =>
+                          edit({ ...draft, threshold: e.target.value })
+                        }
+                      />
+                      <span className="monitors-unit">
+                        {draft.type === "evaluation_pass_rate"
+                          ? "%"
+                          : draft.type === "evaluation_judge_cost"
+                            ? "USD"
+                            : draft.type === "trace_latency"
+                              ? "ms"
+                              : ""}
+                      </span>
+                    </span>
+                  </label>
+                  <label>
+                    <span className="identity-field-title">
+                      Warn at (optional)
+                    </span>
+                    <input
+                      aria-label="Warning threshold"
+                      inputMode="decimal"
+                      value={draft.warning}
+                      onChange={(e) =>
+                        edit({ ...draft, warning: e.target.value })
+                      }
+                    />
+                    <small>Crossed before the alert threshold.</small>
+                  </label>
+                  <label>
+                    <span className="identity-field-title">Over the last</span>
+                    <select
+                      aria-label="Window"
+                      value={draft.window}
+                      onChange={(e) =>
+                        edit({ ...draft, window: e.target.value })
+                      }
+                    >
+                      {[...new Set([...windowChoices, draft.window])].map(
+                        (w) => (
+                          <option key={w} value={w}>
+                            {w}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                </>
+              )}
+              <label>
+                <span className="identity-field-title">Check every</span>
+                <select
+                  aria-label="Every"
+                  value={draft.every}
+                  onChange={(e) => edit({ ...draft, every: e.target.value })}
+                >
+                  {[...new Set([...everyChoices, draft.every])].map((w) => (
+                    <option key={w} value={w}>
+                      {w}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(draft.type === "evaluation_pass_rate" ||
+                draft.type === "trace_latency") && (
+                <div className="field-with-help">
+                  <label>
+                    <span className="identity-field-title">
+                      {draft.type === "trace_latency"
+                        ? "With at least (traces)"
+                        : "With at least (results)"}
+                    </span>
+                    <input
+                      aria-label="Minimum count"
+                      inputMode="numeric"
+                      value={draft.min_count}
+                      onChange={(e) =>
+                        edit({ ...draft, min_count: e.target.value })
+                      }
+                    />
+                  </label>
+                  <Help>
+                    {draft.type === "trace_latency"
+                      ? "A window with fewer traces is not judged."
+                      : "A window with fewer pass or fail results is not judged."}
+                  </Help>
+                </div>
+              )}
+              {draft.type !== "evaluator_health" && (
+                <label>
+                  <span className="identity-field-title">
+                    When there is not enough data
+                  </span>
+                  <select
+                    aria-label="No data"
+                    value={draft.no_data}
+                    onChange={(e) =>
+                      edit({ ...draft, no_data: e.target.value })
+                    }
+                  >
+                    <option value="keep">keep the current state</option>
+                    <option value="ok">read it as OK</option>
+                    <option value="alert">alert</option>
+                  </select>
+                </label>
+              )}
+              <label>
+                <span className="identity-field-title">Name</span>
+                <input
+                  aria-label="Name"
+                  value={draft.name}
+                  maxLength={200}
+                  onChange={(e) => edit({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                <span className="identity-field-title">Severity</span>
+                <select
+                  aria-label="Severity"
+                  value={draft.severity}
+                  onChange={(e) => edit({ ...draft, severity: e.target.value })}
+                >
+                  <option value="info">info</option>
+                  <option value="warning">warning</option>
+                  <option value="critical">critical</option>
+                </select>
+              </label>
+              <label>
+                <span className="identity-field-title">Notify again</span>
+                <select
+                  aria-label="Renotify"
+                  value={draft.renotify}
+                  onChange={(e) => edit({ ...draft, renotify: e.target.value })}
+                >
+                  {renotifyChoices.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                  {draft.renotify &&
+                    !renotifyChoices.some(([v]) => v === draft.renotify) && (
+                      <option value={draft.renotify}>
+                        Every {draft.renotify}
+                      </option>
+                    )}
+                </select>
+                <small>While the monitor stays in warning or alert.</small>
+              </label>
+              <label className="identity-check-inline">
+                <input
+                  type="checkbox"
+                  checked={draft.disabled}
+                  onChange={(e) =>
+                    edit({ ...draft, disabled: e.target.checked })
+                  }
+                />
+                Paused (not checked)
+              </label>
+              <div className="identity-wide">
+                <span className="identity-field-title">Send to</span>
+                <div
+                  className="identity-checks"
+                  role="group"
+                  aria-label="Channels"
+                >
+                  {(channels ?? []).map((ch) => (
+                    <label key={ch.id} className="identity-check-inline">
                       <input
                         type="checkbox"
-                        checked
-                        onChange={() =>
+                        checked={draft.channels.includes(ch.id)}
+                        onChange={(e) =>
                           edit({
                             ...draft,
-                            channels: draft.channels.filter((c) => c !== id),
+                            channels: e.target.checked
+                              ? [...draft.channels, ch.id]
+                              : draft.channels.filter((c) => c !== ch.id),
                           })
                         }
                       />
-                      {id} <small>(no longer open to this team)</small>
+                      {ch.name} <small>({ch.kind})</small>
+                      {!ch.recovered && <small> alerts only</small>}
+                      {!ch.alert && <small> recoveries only</small>}
                     </label>
                   ))}
+                  {draft.channels
+                    .filter((id) => !(channels ?? []).some((c) => c.id === id))
+                    .map((id) => (
+                      <label key={id} className="identity-check-inline">
+                        <input
+                          type="checkbox"
+                          checked
+                          onChange={() =>
+                            edit({
+                              ...draft,
+                              channels: draft.channels.filter((c) => c !== id),
+                            })
+                          }
+                        />
+                        {id} <small>(no longer open to this team)</small>
+                      </label>
+                    ))}
+                </div>
+                {draftTeam && channels && channels.length === 0 && (
+                  <p className="monitors-note" role="note">
+                    {delivery
+                      ? "No alert channel is open to this team for monitor events. "
+                      : "Alert channels are off on this gateway. "}
+                    A channel receives a monitor&apos;s events when it
+                    subscribes to evaluation_monitor_alert or
+                    evaluation_monitor_recovered and lists the team (or its
+                    organization).{" "}
+                    <a href={channelsHref}>Configure alert channels</a>
+                  </p>
+                )}
+                {!draftTeam && (
+                  <small>Choose a team to see the channels open to it.</small>
+                )}
               </div>
-              {draftTeam && channels && channels.length === 0 && (
-                <p className="monitors-note" role="note">
-                  {delivery
-                    ? "No alert channel is open to this team for monitor events. "
-                    : "Alert channels are off on this gateway. "}
-                  A channel receives a monitor&apos;s events when it subscribes
-                  to evaluation_monitor_alert or evaluation_monitor_recovered
-                  and lists the team (or its organization).{" "}
-                  <a href={channelsHref}>Configure alert channels</a>
-                </p>
-              )}
-              {!draftTeam && (
-                <small>Choose a team to see the channels open to it.</small>
-              )}
             </div>
-          </div>
-          {problem && (
-            <p className="monitors-problem" role="status">
-              {problem}
-            </p>
-          )}
-          <div className="identity-form-foot">
-            <button
-              type="button"
-              className="identity-button"
-              onClick={() => {
-                setDraft(null);
-                setBacktested(null);
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy || !!problem}
-              onClick={backtest}
-            >
-              <FlaskConical size={14} /> Backtest {list.limits.backtest_days} d
-            </button>
-            <button
-              type="button"
-              className="identity-button primary"
-              disabled={busy || !!problem}
-              onClick={save}
-            >
-              {draft.id ? "Save monitor" : "Create monitor"}
-            </button>
-          </div>
-          {backtested && (
-            <div
-              className="monitors-backtest"
-              data-testid="monitor-backtest"
-              role="status"
-            >
-              <strong>
-                In the last {list.limits.backtest_days} days this monitor would
-                have alerted {backtested.backtest.alerts}{" "}
-                {backtested.backtest.alerts === 1 ? "time" : "times"}
-                {backtested.backtest.warnings > 0
-                  ? `, warned ${backtested.backtest.warnings} ${backtested.backtest.warnings === 1 ? "time" : "times"}`
-                  : ""}{" "}
-                and recovered {backtested.backtest.recoveries}{" "}
-                {backtested.backtest.recoveries === 1 ? "time" : "times"}.
-              </strong>
-              <small>
-                {backtested.backtest.steps} checks, one every {draft.every}
-                {backtested.backtest.no_data_steps > 0
-                  ? `; ${backtested.backtest.no_data_steps} without enough results`
-                  : ""}
-                {backtested.backtest.read_store
-                  ? `; read from ${backtested.backtest.read_store.replace("+", " and ").replace(/_/g, " ")}`
-                  : ""}
-                . Nothing was stored or sent.
-              </small>
-              {backtested.backtest.note && (
-                <small>{backtested.backtest.note}</small>
-              )}
-              <BacktestChart
-                type={draft.type}
-                backtest={backtested.backtest}
-                threshold={
-                  draft.type === "evaluation_pass_rate"
-                    ? Number(draft.threshold) / 100
-                    : draft.type === "evaluator_health"
-                      ? draft.value === "blocked"
-                        ? 2
-                        : 1
-                      : Number(draft.threshold)
-                }
-                warning={
-                  draft.warning.trim()
-                    ? draft.type === "evaluation_pass_rate"
-                      ? Number(draft.warning) / 100
-                      : Number(draft.warning)
-                    : undefined
-                }
-              />
-              {backtested.backtest.transitions.length > 0 && (
-                <ul className="monitors-transitions-brief">
-                  {backtested.backtest.transitions.slice(-8).map((t) => (
-                    <li key={t.at + t.to}>
-                      <time title={utcTitle(t.at)}>{localTime(t.at)}</time>:{" "}
-                      {monitorStateLabels[t.from]} → {monitorStateLabels[t.to]}{" "}
-                      at {monitorValueText(draft.type, t.value)} ({t.count}{" "}
-                      counted)
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <details>
-                <summary>What a webhook channel receives</summary>
-                <pre className="monitors-code" data-testid="monitor-example">
-                  {JSON.stringify(backtested.example_payload, null, 2)}
-                </pre>
-              </details>
+            {problem && (
+              <p className="monitors-problem" role="status">
+                {problem}
+              </p>
+            )}
+            <div className="identity-form-foot">
+              <button
+                type="button"
+                className="identity-button"
+                onClick={() => {
+                  setDraft(null);
+                  setBacktested(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy || !!problem}
+                onClick={backtest}
+              >
+                <FlaskConical size={14} /> Backtest {list.limits.backtest_days}{" "}
+                d
+              </button>
+              <button
+                type="button"
+                className="identity-button primary"
+                disabled={busy || !!problem}
+                onClick={save}
+              >
+                {draft.id ? "Save monitor" : "Create monitor"}
+              </button>
             </div>
-          )}
-        </div>
+            {backtested && (
+              <div
+                className="monitors-backtest"
+                data-testid="monitor-backtest"
+                role="status"
+              >
+                <strong>
+                  In the last {list.limits.backtest_days} days this monitor
+                  would have alerted {backtested.backtest.alerts}{" "}
+                  {backtested.backtest.alerts === 1 ? "time" : "times"}
+                  {backtested.backtest.warnings > 0
+                    ? `, warned ${backtested.backtest.warnings} ${backtested.backtest.warnings === 1 ? "time" : "times"}`
+                    : ""}{" "}
+                  and recovered {backtested.backtest.recoveries}{" "}
+                  {backtested.backtest.recoveries === 1 ? "time" : "times"}.
+                </strong>
+                <small>
+                  {backtested.backtest.steps} checks, one every {draft.every}
+                  {backtested.backtest.no_data_steps > 0
+                    ? `; ${backtested.backtest.no_data_steps} without enough results`
+                    : ""}
+                  {backtested.backtest.read_store
+                    ? `; read from ${backtested.backtest.read_store.replace("+", " and ").replace(/_/g, " ")}`
+                    : ""}
+                  . Nothing was stored or sent.
+                </small>
+                {backtested.backtest.note && (
+                  <small>{backtested.backtest.note}</small>
+                )}
+                <BacktestChart
+                  type={draft.type}
+                  backtest={backtested.backtest}
+                  threshold={
+                    draft.type === "evaluation_pass_rate"
+                      ? Number(draft.threshold) / 100
+                      : draft.type === "evaluator_health"
+                        ? draft.value === "blocked"
+                          ? 2
+                          : 1
+                        : Number(draft.threshold)
+                  }
+                  warning={
+                    draft.warning.trim()
+                      ? draft.type === "evaluation_pass_rate"
+                        ? Number(draft.warning) / 100
+                        : Number(draft.warning)
+                      : undefined
+                  }
+                />
+                {backtested.backtest.transitions.length > 0 && (
+                  <ul className="monitors-transitions-brief">
+                    {backtested.backtest.transitions.slice(-8).map((t) => (
+                      <li key={t.at + t.to}>
+                        <time title={utcTitle(t.at)}>{localTime(t.at)}</time>:{" "}
+                        {monitorStateLabels[t.from]} →{" "}
+                        {monitorStateLabels[t.to]} at{" "}
+                        {monitorValueText(draft.type, t.value)} ({t.count}{" "}
+                        counted)
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <details>
+                  <summary>What a webhook channel receives</summary>
+                  <pre className="monitors-code" data-testid="monitor-example">
+                    {JSON.stringify(backtested.example_payload, null, 2)}
+                  </pre>
+                </details>
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
       {list.monitors.length === 0 && !draft && (
-        <div className="evals-empty" role="note" aria-label="No monitors yet">
-          <p className="evals-empty-title">No monitors yet</p>
-          <p>
-            A monitor watches an evaluator&apos;s pass rate, a count of its
-            results, its judge spend, a count of spans matching a query or an
-            evaluator&apos;s health, and tells a channel when it crosses a
-            threshold and when it recovers. First{" "}
-            <a href={channelsHref}>choose where alerts should go</a>, then
-            create a monitor.
-            {guide && (
-              <>
-                {" "}
-                <a href={guide} target="_blank" rel="noreferrer">
-                  Read the guide
-                </a>
-              </>
-            )}
-          </p>
-        </div>
+        <p className="table-note" role="note" aria-label="No monitors yet">
+          No monitors yet.{" "}
+          <a href={channelsHref}>Choose where alerts should go</a>.
+          {guide && (
+            <>
+              {" "}
+              <a href={guide} target="_blank" rel="noreferrer">
+                Read the guide
+              </a>
+            </>
+          )}
+        </p>
       )}
       {list.monitors.length > 0 && shown.length === 0 && (
-        <p className="muted">
+        <p className="muted" role="status">
           No monitor is {monitorStateLabels[filter]?.toLowerCase()} now.
         </p>
       )}
-      <EvaluationSettings part="monitors" />
-      <div className="monitors-list">
+      <div className="panel identity-list monitors-list" data-records>
         {shown.map((m) => (
           <article
             key={m.id}
-            className={`panel monitors-card ${stateClass[monitorStateOf(m)]}`}
+            className="identity-row monitors-row"
             aria-label={`Monitor ${m.name}`}
           >
-            <header>
-              <MonitorStateChip state={monitorStateOf(m)} />
-              <h3>{m.name}</h3>
-              <span className="monitors-meta">
+            <div>
+              <strong>{m.name}</strong>
+              <small title={m.team_id}>
                 {monitorTypeLabels[m.type]} · {teamName(m.team_id)}
                 {m.source === "yaml" ? " · declared in YAML" : ""}
-                {m.state.muted_until
-                  ? ` · muted until ${localTime(m.state.muted_until)}`
-                  : ""}
-              </span>
-            </header>
-            <p>{monitorSentence(m)}</p>
-            <p className="monitors-status">{monitorStatusText(m)}</p>
-            <div className="monitors-actions">
+              </small>
+            </div>
+            <span>{monitorSentence(m)}</span>
+            <span>{monitorStatusText(m)}</span>
+            <span>
+              <MonitorStateChip state={monitorStateOf(m)} />
+              {m.state.muted_until && (
+                <small>muted until {localTime(m.state.muted_until)}</small>
+              )}
+            </span>
+            <RowMenu label={`Manage ${m.name}`}>
               {consoleHash(m.link) && (
                 <a className="identity-link" href={consoleHash(m.link)}>
                   Matching traces
@@ -1088,31 +1122,23 @@ export function MonitorsPanel({
                     Unmute
                   </button>
                 ) : (
-                  <label className="monitors-mute">
-                    <BellOff size={12} />
-                    <select
-                      aria-label={`Mute ${m.name}`}
-                      value=""
+                  muteChoices.map(([duration, label]) => (
+                    <button
+                      key={duration}
+                      className="identity-link"
                       disabled={busy}
-                      onChange={(e) => {
-                        const duration = e.target.value;
-                        if (!duration) return;
+                      onClick={() =>
                         void act(async () => {
                           await send(`/monitors/${m.id}/mute`, "POST", {
                             duration,
                           });
                           return "Monitor muted: it keeps being checked and sends nothing.";
-                        });
-                      }}
+                        })
+                      }
                     >
-                      <option value="">Mute…</option>
-                      {muteChoices.map(([v, label]) => (
-                        <option key={v} value={v}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      Mute for {label}
+                    </button>
+                  ))
                 ))}
               {m.can_manage && (
                 <button
@@ -1138,7 +1164,7 @@ export function MonitorsPanel({
                   <Trash2 size={12} /> Delete
                 </button>
               )}
-            </div>
+            </RowMenu>
             {open?.monitor.id === m.id && (
               <div className="monitors-detail" data-testid="monitor-detail">
                 {open.transitions.length === 0 ? (
@@ -1229,6 +1255,7 @@ export function MonitorsPanel({
           </article>
         ))}
       </div>
+      <EvaluationSettings part="monitors" />
     </div>
   );
 }
@@ -1288,43 +1315,51 @@ function SpanQueryBuilder({
           <option value="any">exists</option>
         </select>
       </label>
-      <label>
-        <span className="identity-field-title">Count</span>
-        <select
-          aria-label="Count spans or traces"
-          value={draft.counts}
-          onChange={(e) =>
-            edit({ ...draft, counts: e.target.value as MonitorDraft["counts"] })
-          }
-        >
-          <option value="">
-            Decided by the query ({spanMonitorCounts({ ...draft, counts: "" })})
-          </option>
-          <option value="spans">Spans</option>
-          <option value="traces">Traces</option>
-        </select>
-        <small>
+      <div className="field-with-help">
+        <label>
+          <span className="identity-field-title">Count</span>
+          <select
+            aria-label="Count spans or traces"
+            value={draft.counts}
+            onChange={(e) =>
+              edit({
+                ...draft,
+                counts: e.target.value as MonitorDraft["counts"],
+              })
+            }
+          >
+            <option value="">
+              Decided by the query (
+              {spanMonitorCounts({ ...draft, counts: "" })})
+            </option>
+            <option value="spans">Spans</option>
+            <option value="traces">Traces</option>
+          </select>
+        </label>
+        <Help>
           Traces are counted from their summaries and may be selected by the
           trace aggregates trace.spans, trace.llm_calls, trace.tool_calls,
           trace.errors and trace.tokens (trace.tokens&gt;500).
-        </small>
-      </label>
-      <label className="identity-wide">
-        <span className="identity-field-title">Query</span>
-        <input
-          aria-label="Query"
-          placeholder="fell_back:true model:chat-default"
-          value={draft.query}
-          maxLength={limit}
-          onChange={(e) => edit({ ...draft, query: e.target.value })}
-        />
-        <small>
+        </Help>
+      </div>
+      <div className="field-with-help identity-wide">
+        <label className="identity-wide">
+          <span className="identity-field-title">Query</span>
+          <input
+            aria-label="Query"
+            placeholder="fell_back:true model:chat-default"
+            value={draft.query}
+            maxLength={limit}
+            onChange={(e) => edit({ ...draft, query: e.target.value })}
+          />
+        </label>
+        <Help>
           The spans counted, in the query language of the Traces screen: any
           span field, evaluation results (evaluation.name.assessment:fail),
           guardrail.blocked:true, status:error. The builder above and this field
           write each other.
-        </small>
-      </label>
+        </Help>
+      </div>
     </>
   );
 }

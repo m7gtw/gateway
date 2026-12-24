@@ -397,7 +397,8 @@ func proxyPoolServer(t *testing.T, base string, pool config.ProxyPool, flag bool
 	t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 	hash := sha256.Sum256([]byte(testToken))
 	// Pools are boot trust: New captures them with the provider profiles.
-	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "provider_network": true, "proxy_pools": flag}, ProxyPools: []config.ProxyPool{pool}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: base, APIKeyEnv: "TEST_PROVIDER_KEY", Network: &config.ProviderNetwork{ProxyPool: pool.ID}}}, Models: []config.Model{{ID: "public", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}}}}
+	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "provider_network": true, "proxy_pools": flag}, ProxyPools: []config.ProxyPool{pool}, Keys: []config.Key{{ID: "test", Team: "platform", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: base, APIKeyEnv: "TEST_PROVIDER_KEY", Network: &config.ProviderNetwork{ProxyPool: pool.ID}}}, Models: []config.Model{{ID: "public", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}}}}
+	addTestTextPrices(c, "a", "upstream-model")
 	s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(s.CloseIdleConnections)
 	if err := s.ValidateNetwork(); err != nil {

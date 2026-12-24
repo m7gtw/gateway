@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { httpBootSettings, readHTTPBootSettings } from "./bootSettings";
 import { healthcheckTargetStatus } from "./healthcheckTarget";
 import "./BootSettingsTable.css";
@@ -21,15 +22,18 @@ export function BootSettingsTable({
   return (
     <section className="panel boot-settings-panel" aria-label="Boot settings">
       <div className="panel-head">
-        <h3>Boot settings</h3>
+        <h3 aria-label="Boot settings">
+          Boot settings
+          <Help>
+            Applied to this replica at startup. Changes require a rollout.
+            Request reading and idle connections have separate budgets from
+            response generation. The listen backlog takes effect on Windows
+            only; Linux and macOS keep their kernel limit (somaxconn).
+          </Help>
+        </h3>
         <span className="badge">HTTP server</span>
       </div>
-      <p className="feature-help boot-settings-help">
-        Applied to this replica at startup. Changes require a rollout. Request
-        reading and idle connections have separate budgets from response
-        generation. The listen backlog takes effect on Windows only; Linux and
-        macOS keep their kernel limit (somaxconn).
-      </p>
+
       <table className="boot-settings-table">
         <caption className="boot-settings-caption">
           Applied HTTP server settings
@@ -77,14 +81,19 @@ export function BootSettingsTable({
         className="boot-settings-healthcheck"
         aria-labelledby="startup-healthcheck-heading"
       >
-        <h4 id="startup-healthcheck-heading">Startup healthcheck selection</h4>
+        <h4
+          id="startup-healthcheck-heading"
+          aria-label="Startup healthcheck selection"
+        >
+          Startup healthcheck selection
+          <Help>
+            Destination private; not a health result. Roll out changes to update
+            this startup summary. The healthcheck command resolves its own
+            environment and configuration file when invoked.
+          </Help>
+        </h4>
         <p className="boot-settings-healthcheck-status">
           {healthcheckTargetStatus(healthcheckTarget)}
-        </p>
-        <p className="feature-help">
-          Destination private; not a health result. Roll out changes to update
-          this startup summary. The healthcheck command resolves its own
-          environment and configuration file when invoked.
         </p>
       </section>
     </section>

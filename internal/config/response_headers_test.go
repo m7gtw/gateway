@@ -12,6 +12,7 @@ import (
 // YAML, and is refused without cost, like stream_cost.
 func TestResponseHeadersBodyCostRequiresCost(t *testing.T) {
 	t.Setenv("RESPONSE_HEADERS_TEST_KEY", "synthetic-key")
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
 	load := func(headers string) (*Config, error) {
 		raw := `version: 1
 listen: ":8080"

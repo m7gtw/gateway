@@ -533,7 +533,11 @@ for want in '      authorization:' '        type: Bearer' '          name: "prom
 done
 # The install notes warn when an Ingress routes /metrics and the gateway
 # YAML leaves metrics_auth off, and stay quiet when it is on or not routed.
-metrics_open=$(helm install gateway "$chart" --dry-run=client --namespace m7gtw --set ingress.enabled=true --set 'ingress.hosts[0].host=gw.example.test' --set 'ingress.hosts[0].paths[0].path=/')
+# The shipped configuration turns features.metrics_auth on: an Ingress over
+# / is then no warning. An external ConfigMap is never read, so it warns.
+metrics_default=$(helm install gateway "$chart" --dry-run=client --namespace m7gtw --set ingress.enabled=true --set 'ingress.hosts[0].host=gw.example.test' --set 'ingress.hosts[0].paths[0].path=/')
+if printf '%s\n' "$metrics_default" | grep -Fq 'WARNING: the Ingress routes /metrics'; then echo 'notes warn about /metrics although the shipped configuration authenticates it' >&2; exit 1; fi
+metrics_open=$(helm install gateway "$chart" --dry-run=client --namespace m7gtw --set ingress.enabled=true --set 'ingress.hosts[0].host=gw.example.test' --set 'ingress.hosts[0].paths[0].path=/' --set gateway.existingConfigMap=gateway-config)
 printf '%s\n' "$metrics_open" | grep -Fq 'WARNING: the Ingress routes /metrics' || { echo 'notes do not warn about an unauthenticated /metrics on the Ingress' >&2; exit 1; }
 metrics_auth_config=$(mktemp)
 sed 's/^  metrics_auth: false/  metrics_auth: true/' "$chart/files/gateway.yaml" >"$metrics_auth_config"
@@ -680,8 +684,8 @@ rm -f "$probe_config"
 # combinations in one file). Both must keep rendering, and together they must
 # render every template: a new optional template needs its switch there.
 # The image verification policy is opt-in, pinned to the release
-# workflow at a version tag, and only for a registry image; NOTES.txt prints
-# the cosign commands for a published image with the identity at its tag.
+# workflow on main, and only for a registry image. NOTES.txt prints
+# the verification commands for a published image with that identity.
 fails 'imageVerification.policy kyverno verifies a published release image' --set imageVerification.policy=kyverno
 fails 'imageVerification' --set imageVerification.policy=sigstore
 fails 'imageVerification' --set imageVerification.failureAction=Warn
@@ -692,7 +696,7 @@ helm template gateway "$chart" --namespace m7gtw $published --set imageVerificat
 for want in 'kind: ClusterPolicy' 'name: m7gtw-gateway-gateway-verify-image' 'namespaces: ["m7gtw"]' \
   '- "ghcr.io/m7gtw/gateway:*"' '- "ghcr.io/m7gtw/gateway@*"' 'type: SigstoreBundle' 'failureAction: Enforce' \
   'mutateDigest: true' '- type: https://slsa.dev/provenance/v1' \
-  "subjectRegExp: '^https://github\\.com/m7gtw/gateway/\\.github/workflows/release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$'"; do
+  "subjectRegExp: '^https://github\.com/m7gtw/gateway/\.github/workflows/deliver\.yml@refs/heads/main\$'"; do
   grep -Fq -- "$want" "$custom_render" || { echo "Kyverno image policy lacks $want" >&2; exit 1; }
 done
 if helm template gateway "$chart" --namespace m7gtw $published | grep -Fq 'kind: ClusterPolicy'; then
@@ -702,18 +706,19 @@ notes() { helm install gateway "$chart" --namespace m7gtw --dry-run=client "$@" 
 notes >"$custom_render"
 grep -Fq 'This image is not a published release image' "$custom_render" || { echo 'NOTES.txt: no local-image note' >&2; exit 1; }
 if grep -Fq 'cosign verify' "$custom_render"; then echo 'NOTES.txt prints cosign for a local image' >&2; exit 1; fi
-notes --set image.repository=ghcr.io/m7gtw/gateway --set image.tag=0.0.2 >"$custom_render"
+notes --set image.repository=ghcr.io/m7gtw/gateway --set image.tag=v0.1.10 >"$custom_render"
 for want in 'WARNING: the image is deployed by tag' \
-  "--certificate-identity 'https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.0.2'" \
-  '--certificate-oidc-issuer https://token.actions.githubusercontent.com' '-a org.opencontainers.image.version=0.0.2' \
-  'ghcr.io/m7gtw/gateway:0.0.2' 'cosign verify-attestation --type cyclonedx' '--repo m7gtw/gateway' \
+  "--certificate-identity 'https://github.com/m7gtw/gateway/.github/workflows/deliver.yml@refs/heads/main'" \
+  '--certificate-oidc-issuer https://token.actions.githubusercontent.com' '-a org.opencontainers.image.version=0.1.10' \
+  'ghcr.io/m7gtw/gateway:v0.1.10' 'cosign verify-attestation --type cyclonedx' '--repo m7gtw/gateway' \
+  "--signer-workflow 'm7gtw/gateway/.github/workflows/deliver.yml'" '--source-ref refs/heads/main' \
   '--deny-self-hosted-runners'; do
   grep -Fq -- "$want" "$custom_render" || { echo "NOTES.txt lacks $want" >&2; exit 1; }
 done
 # shellcheck disable=SC2086
 notes $published --set imageVerification.policy=kyverno >"$custom_render"
 if grep -Fq 'WARNING' "$custom_render"; then echo 'NOTES.txt warns about a digest deployment' >&2; exit 1; fi
-for want in "refs/tags/v$(awk '/^appVersion:/ {print $2}' "$chart/Chart.yaml")'" 'ghcr.io/m7gtw/gateway@sha256:' 'The Kyverno ClusterPolicy' \
+for want in "refs/heads/main'" 'ghcr.io/m7gtw/gateway@sha256:' 'The Kyverno ClusterPolicy' \
   "is the chart's appVersion" 'the migration Job of a first install'; do
   grep -Fq -- "$want" "$custom_render" || { echo "NOTES.txt (by digest) lacks $want" >&2; exit 1; }
 done

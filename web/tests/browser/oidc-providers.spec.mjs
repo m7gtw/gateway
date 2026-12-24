@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { oidcCatalog } from "../oidcProvidersFixtures.mjs";
@@ -62,6 +63,10 @@ async function open(
     return route.fulfill({ json: data });
   });
   await page.goto("/ui/#/users");
+  await page
+    .locator("summary")
+    .filter({ hasText: "Named OIDC providers" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Console users", exact: true }),
   ).toBeVisible();
@@ -147,14 +152,16 @@ test("known management denial discards access drafts and cannot rearm from same-
       { exact: false },
     ),
   ).toBeVisible();
-  await expect(
-    page.getByRole("form", { name: "Named OIDC access policy" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, "Named OIDC access policy")).toHaveCount(0);
   await page.evaluate(() => (location.hash = "#/access"));
   await expect(
     page.getByRole("heading", { name: "API reference", exact: true }),
   ).toBeVisible();
   await page.evaluate(() => (location.hash = "#/users"));
+  await page
+    .locator("summary")
+    .filter({ hasText: "Named OIDC providers" })
+    .click();
   await page
     .getByRole("button", { name: "Review OIDC work", exact: true })
     .click();

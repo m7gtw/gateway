@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 
 test("detail availability requires its own flag, inventory, resource and action", () => {
   for (const [resource, feature, action] of [

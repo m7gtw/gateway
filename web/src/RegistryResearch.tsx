@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import {
@@ -84,11 +85,13 @@ export function RegistryResearchFilters({
     >
       <div className="registry-filter-heading">
         <div>
-          <h2>Refine the source offers.</h2>
-          <p>
-            All criteria must match the same original offer. Missing facts stay
-            unknown; a published No is different from an absent field.
-          </p>
+          <h2 aria-label="Refine the source offers.">
+            Refine the source offers.
+            <Help>
+              All criteria must match the same original offer. Missing facts
+              stay unknown; a published No is different from an absent field.
+            </Help>
+          </h2>
         </div>
         <span className="registry-tag">Public source filters</span>
       </div>

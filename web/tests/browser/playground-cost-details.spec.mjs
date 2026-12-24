@@ -40,11 +40,11 @@ for (const width of [1440, 390])
         return r;
       },
     });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByLabel("Stream text response").check();
     await page.getByLabel("Message", { exact: true }).fill("Hi");
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(conversation(page)).toContainText("Cost: US$ 0.0000420");
+    await expect(conversation(page)).toContainText("Cost: US$0.000042");
     expect(
       adminCalls.filter(
         (c) => c.path.startsWith("/requests/") || c.path === "/valuation",
@@ -105,10 +105,10 @@ for (const width of [1440, 390])
           ? chatAnswer("Retried", {}, { "X-Request-Id": "req-retry" })
           : undefined,
     });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByLabel("Message", { exact: true }).fill("Hi");
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(conversation(page)).toContainText("Cost: US$ 0.000017");
+    await expect(conversation(page)).toContainText("Cost: US$0.000017");
     const lines = conversation(page).getByLabel("Charge lines");
     await expect(lines).toContainText(
       "Send 1: a/upstream-model, provider_error 503, US$ 0",
@@ -156,7 +156,7 @@ test("a record whose valuation is unknown says why; lines stay hidden without th
         ? chatAnswer("x", {}, { "X-Request-Id": "req-x" })
         : undefined,
   });
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(conversation(page)).toContainText(
@@ -185,7 +185,7 @@ test("a provider's own gateway_cost_usd is not trusted without the gateway's hea
       return r;
     },
   });
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Stream text response").check();
   await page.getByLabel("Message", { exact: true }).fill("Hi");
   await page.getByRole("button", { name: "Send message" }).click();

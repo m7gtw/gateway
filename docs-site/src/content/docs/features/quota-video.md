@@ -15,7 +15,7 @@ Without the flag, video routes to other providers keep working as passthrough, w
 | --- | --- |
 | What it does | Durable Runway text-to-video reservations, with jobs that only their key and team can observe |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with a Runway target is served as a job: `POST /v1/videos/generations` answers `202` with `X-Gateway-Video-Job`, the `/v1/video-jobs` routes answer, and each job reserves budget in seconds of video, recorded in PostgreSQL before it is sent |
 | When off | Video routes to other providers keep working as passthrough, with no budget; an alias with a Runway target answers `404 feature_disabled` ("Runway video jobs require quota_video") before any call; the `/v1/video-jobs` routes answer `404 feature_disabled` ("Asynchronous video jobs are disabled") |
 | Requires | [`quota_media`](/docs/features/quota-protocols/#quota_media-flag), [`durable_usage`](/docs/features/durable-usage/#durable_usage-flag) and `video_generation`; otherwise validation refuses the configuration with `quota_video requires quota_media, durable_usage and video_generation`. Without job storage the routes answer `503 video_storage_unavailable`. `video_job_owner` requires this flag |

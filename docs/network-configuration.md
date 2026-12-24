@@ -86,7 +86,7 @@ models:
 | --- | --- |
 | What it does | Activates `models[].attempt_timeout`: how long each provider attempt may take to start answering before the next target is tried, inside the operation's total deadline |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with `attempt_timeout` ends an attempt whose response headers do not arrive in time and tries its next target (never the same one again, since a second copy could be billed twice), or answers `504` sooner; the attempt is logged and its span stored with `timeout_kind: attempt` |
 | When off | Every attempt waits under the total deadline; a stored `attempt_timeout` is kept, validated and inactive |
 | Requires | Nothing else; the value only acts on aliases that set `attempt_timeout` |
@@ -184,7 +184,7 @@ The flag defaults to false. Disabled mode preserves the existing slot/body lifec
 | --- | --- |
 | What it does | Lets an admitted stream move into bounded detached relay room and release its inference slot, while its input body and translator reservations stay held |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Relay budgets (`max_relay_streams`, `max_relay_buffer_mib`) are sized at startup, automatically or explicitly; `max_buffered_request_mib: 0` sizes the body budget automatically; a full relay room leaves the stream on its generation slot |
 | When off | The existing slot/body lifecycle: a stream holds its generation slot to the end, `max_buffered_request_mib: 0` means the legacy 256 MiB, the new infrastructure fields are null and the console shows Disabled |
 | Requires | Nothing else; with fully automatic budgets, a memory share that cannot fit 8 MiB input plus 16 MiB relay stops startup before listening |

@@ -232,3 +232,243 @@ func TestAlertChannelOutboxPostgres(t *testing.T) {
 		}
 	}
 }
+
+func TestEventWebhooksPostgres(t *testing.T) {
+	const endpointPath = "/api/v1/admin/event-webhooks"
+	const deliveriesPath = "/api/v1/admin/event-webhook-deliveries"
+	receiver := &alertReceiver{statuses: []int{503, 204, 422, 204}}
+	hook := httptest.NewServer(receiver)
+	defer hook.Close()
+	s, _, admin := ownershipFixture(t, "http://localhost:12345/v1")
+	csrf := strings.Split(admin, ".")[1]
+	t.Setenv("TEST_EVENT_WEBHOOK_KEY", strings.Repeat("37", 32))
+	for _, c := range []*config.Config{s.base, s.config.Load()} {
+		c.Storage.ProviderEncryptionKeyEnv = "TEST_EVENT_WEBHOOK_KEY"
+		c.Alerting.AllowLoopbackHTTP = true
+	}
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		return adminProviderRequest(s, method, path, admin, csrf, body)
+	}
+	createBody := func(target string) string {
+		raw, err := json.Marshal(map[string]any{"version": 0, "url": target, "events": []string{"key.created"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	mustStatus := func(response *httptest.ResponseRecorder, status int) {
+		t.Helper()
+		if response.Code != status {
+			t.Fatalf("status = %d, want %d: %s", response.Code, status, response.Body.String())
+		}
+	}
+	mustStatus(request("GET", endpointPath, ""), 404)
+	mustStatus(request("PUT", endpointPath+"/hook", createBody(hook.URL)), 404)
+	for _, c := range []*config.Config{s.base, s.config.Load()} {
+		c.Features[config.EventWebhooksFlag] = true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := s.RefreshControl(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mustStatus(request("PUT", endpointPath+"/blocked", createBody("http://example.com/hooks")), 422)
+	created := request("PUT", endpointPath+"/hook", createBody(hook.URL+"/private-path"))
+	mustStatus(created, 201)
+	var output struct {
+		Endpoint      struct{ Version int64 }
+		SigningSecret string `json:"signing_secret"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &output); err != nil || len(output.SigningSecret) != 64 || output.Endpoint.Version != 1 {
+		t.Fatal("missing one-time secret or initial version")
+	}
+	if !strings.Contains(created.Header().Get("Cache-Control"), "no-store") {
+		t.Fatal("one-time secret response may be cached")
+	}
+	listed := request("GET", endpointPath+"/hook", "")
+	mustStatus(listed, 200)
+	if strings.Contains(listed.Body.String(), output.SigningSecret) || strings.Contains(listed.Body.String(), "private-path") {
+		t.Fatal("lookup returned endpoint credentials")
+	}
+	mustStatus(request("PUT", endpointPath+"/hook", createBody(hook.URL)), 409)
+	stale := request("PUT", endpointPath+"/hook", `{"version":2,"events":["key.created"],"enabled":false}`)
+	mustStatus(stale, 409)
+
+	conn, err := pgx.Connect(ctx, os.Getenv("TEST_OWNERSHIP_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	var ciphertext []byte
+	err = conn.QueryRow(ctx, `SELECT secret_ciphertext FROM gateway_event_webhook_endpoints WHERE id='hook'`).Scan(&ciphertext)
+	if err != nil || len(ciphertext) == 0 || strings.Contains(string(ciphertext), output.SigningSecret) {
+		t.Fatal("secret not stored as ciphertext", err)
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO gateway_identity_audit(occurred_at,action,target_id,actor,request_id)
+VALUES(clock_timestamp(),'key.create','event-key','actor','webhook-source-request')`); err != nil {
+		t.Fatal(err)
+	}
+	readDeliveries := func(path string) []eventWebhookDeliveryView {
+		t.Helper()
+		result := request("GET", deliveriesPath+path, "")
+		mustStatus(result, 200)
+		var body struct{ Items []eventWebhookDeliveryView }
+		if err := json.Unmarshal(result.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Items
+	}
+	// One source row becomes one delivery. A retryable failure is persisted.
+	s.runEventWebhookDispatch(ctx)
+	rows := readDeliveries("?endpoint=hook&event=key.created&status=pending")
+	if len(rows) != 1 || rows[0].Attempts != 1 || rows[0].LastHTTPStatus == nil || *rows[0].LastHTTPStatus != 503 {
+		t.Fatalf("unexpected retryable delivery: %+v", rows)
+	}
+	eventID := rows[0].EventID
+	var backoff bool
+	if err := conn.QueryRow(ctx, `SELECT next_attempt_at=updated_at+interval '30 seconds' OR
+ next_attempt_at BETWEEN updated_at+interval '29 seconds' AND updated_at+interval '31 seconds'
+FROM gateway_alert_deliveries WHERE channel_id='event-webhook:hook' AND alert_id=$1`, eventID).Scan(&backoff); err != nil || !backoff {
+		t.Fatal("first retry should be scheduled after 30 seconds", err)
+	}
+	s.runEventWebhookDispatch(ctx)
+	if receiver.count() != 1 {
+		t.Fatal("duplicated or retried before due")
+	}
+	// A flag change pauses delivery while preserving input and queued state.
+	s.config.Load().Features[config.EventWebhooksFlag] = false
+	mustStatus(request("GET", deliveriesPath, ""), 404)
+	if _, err := conn.Exec(ctx, `UPDATE gateway_alert_deliveries SET next_attempt_at=clock_timestamp() WHERE channel_id='event-webhook:hook' AND alert_id=$1`, eventID); err != nil {
+		t.Fatal(err)
+	}
+	s.runEventWebhookDispatch(ctx)
+	if receiver.count() != 1 {
+		t.Fatal("flag off transmitted a queued delivery")
+	}
+	s.config.Load().Features[config.EventWebhooksFlag] = true
+	s.runEventWebhookDispatch(ctx)
+	rows = readDeliveries("?endpoint=hook&event=key.created&status=delivered")
+	if len(rows) != 1 || rows[0].EventID != eventID || rows[0].Attempts != 2 || receiver.count() != 2 {
+		t.Fatalf("unexpected recorded redelivery: %+v", rows)
+	}
+	verify := func(i int, event, secret string) {
+		t.Helper()
+		receiver.mu.Lock()
+		defer receiver.mu.Unlock()
+		req, body := receiver.requests[i], receiver.bodies[i]
+		signature := strings.Split(req.Header.Get("X-Gateway-Signature"), ",")
+		if len(signature) != 2 || !strings.HasPrefix(signature[0], "t=") {
+			t.Fatal("invalid signature header structure")
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(strings.TrimPrefix(signature[0], "t=") + "."))
+		mac.Write(body)
+		if signature[1] != "v1="+hex.EncodeToString(mac.Sum(nil)) || req.Header.Get("X-Gateway-Event") != event {
+			t.Fatal("signature or event header did not match the wire body")
+		}
+		var payload eventWebhookMessage
+		if err := json.Unmarshal(body, &payload); err != nil || payload.Type != event || payload.ID == "" || payload.CreatedAt.IsZero() || payload.Data == nil {
+			t.Fatal("invalid event envelope")
+		}
+		if event == "key.created" && (payload.Data["key_id"] != "event-key" || req.Header.Get("X-Request-Id") != "webhook-source-request") {
+			t.Fatal("key identity or correlation was lost")
+		}
+	}
+	verify(0, "key.created", output.SigningSecret)
+	verify(1, "key.created", output.SigningSecret)
+	receiver.mu.Lock()
+	stable := receiver.requests[0].Header.Get("Idempotency-Key") == receiver.requests[1].Header.Get("Idempotency-Key") &&
+		string(receiver.bodies[0]) == string(receiver.bodies[1])
+	receiver.mu.Unlock()
+	if !stable {
+		t.Fatal("redelivery changed its identity or immutable body")
+	}
+	rotated := request("POST", endpointPath+"/hook/rotate", `{"version":1}`)
+	mustStatus(rotated, 200)
+	var rotation struct {
+		SigningSecret string `json:"signing_secret"`
+	}
+	if err := json.Unmarshal(rotated.Body.Bytes(), &rotation); err != nil || len(rotation.SigningSecret) != 64 || rotation.SigningSecret == output.SigningSecret {
+		t.Fatal("rotation did not issue a fresh signing secret")
+	}
+	mustStatus(request("POST", endpointPath+"/hook/rotate", `{"version":1}`), 409)
+	mustStatus(request("POST", endpointPath+"/hook/test", ""), 202)
+	s.runEventWebhookDispatch(ctx)
+	verify(2, "webhook.test", rotation.SigningSecret)
+	rows = readDeliveries("?endpoint=hook&event=webhook.test&status=failed")
+	if len(rows) != 1 || rows[0].Attempts != 1 || rows[0].LastHTTPStatus == nil || *rows[0].LastHTTPStatus != 422 {
+		t.Fatalf("permanent failure not recorded: %+v", rows)
+	}
+	retryPath := endpointPath + "/hook/deliveries/" + rows[0].EventID + "/retry"
+	mustStatus(request("POST", retryPath, ""), 202)
+	mustStatus(request("POST", retryPath, ""), 409)
+	s.runEventWebhookDispatch(ctx)
+	verify(3, "webhook.test", rotation.SigningSecret)
+	if rows = readDeliveries("?endpoint=hook&event=webhook.test&status=delivered"); len(rows) != 1 {
+		t.Fatalf("manual retry did not complete: %+v", rows)
+	}
+	mustStatus(request("PUT", endpointPath+"/ssrf", createBody("https://169.254.169.254/check")), 201)
+	mustStatus(request("POST", endpointPath+"/ssrf/test", ""), 202)
+	s.runEventWebhookDispatch(ctx)
+	rows = readDeliveries("?endpoint=ssrf&status=failed")
+	if len(rows) != 1 || rows[0].LastErrorClass != "destination_rejected" || rows[0].LastHTTPStatus != nil {
+		t.Fatalf("link-local egress must be rejected before HTTP: %+v", rows)
+	}
+	mustStatus(request("DELETE", endpointPath+"/hook", `{"version":2}`), 204)
+	mustStatus(request("GET", endpointPath+"/hook", ""), 404)
+	if rows = readDeliveries("?endpoint=hook"); len(rows) != 2 {
+		t.Fatalf("deletion discarded delivery history: %+v", rows)
+	}
+	t.Setenv("TEST_YAML_EVENT_WEBHOOK_SECRET", strings.Repeat("42", 24))
+	startDisabled := false
+	s.base.EventWebhooks.Endpoints = []config.EventWebhookDeclaration{{
+		ID: "bootstrap", URL: hook.URL, Events: []string{"key.created"},
+		Enabled: &startDisabled, SigningSecretEnv: "TEST_YAML_EVENT_WEBHOOK_SECRET",
+	}}
+	s.runEventWebhookDispatch(ctx)
+	s.runEventWebhookDispatch(ctx)
+	seeded := request("GET", endpointPath+"/bootstrap", "")
+	mustStatus(seeded, 200)
+	if body := seeded.Body.String(); !strings.Contains(body, `"source":"yaml"`) || !strings.Contains(body, `"enabled":false`) || !strings.Contains(body, `"version":1`) {
+		t.Fatal("YAML bootstrap was not idempotent")
+	}
+	declared := &s.base.EventWebhooks.Endpoints[0]
+	declared.Version = 1
+	declared.Events = []string{"key.revoked"}
+	s.runEventWebhookDispatch(ctx)
+	s.runEventWebhookDispatch(ctx)
+	configured := request("GET", endpointPath+"/bootstrap", "")
+	mustStatus(configured, 200)
+	if body := configured.Body.String(); !strings.Contains(body, `"events":["key.revoked"]`) || !strings.Contains(body, `"version":2`) {
+		t.Fatal("versioned YAML update was not applied once")
+	}
+	s.base.EventWebhooks.Endpoints[0] = config.EventWebhookDeclaration{ID: "bootstrap", Version: 2, Delete: true}
+	s.runEventWebhookDispatch(ctx)
+	s.runEventWebhookDispatch(ctx)
+	mustStatus(request("GET", endpointPath+"/bootstrap", ""), 404)
+}
+
+func TestEventWebhookOperatorBoundaryPostgres(t *testing.T) {
+	lab := newTenantLab(t, "http://localhost:12345/v1")
+	editLiveConfig(lab.s, func(c *config.Config) {
+		c.Features[config.EventWebhooksFlag] = true
+	})
+	for _, user := range []struct {
+		cookie string
+		csrf   string
+	}{
+		{lab.orgAdmin, lab.orgAdminCSRF},
+		{lab.acmeUser, lab.acmeUserCSRF},
+		{lab.globexUser, lab.globexUserCSRF},
+	} {
+		for _, path := range []string{"/event-webhooks", "/event-webhook-deliveries"} {
+			if got := lab.do(user.cookie, user.csrf, "GET", "/api/v1/admin"+path, ""); got.Code != 403 {
+				t.Fatalf("tenant session read gateway-wide %s: %d", path, got.Code)
+			}
+		}
+		if got := lab.do(user.cookie, user.csrf, "POST", "/api/v1/admin/event-webhooks/ops/test", ""); got.Code != 403 {
+			t.Fatalf("tenant session used a gateway-wide endpoint: %d", got.Code)
+		}
+	}
+}

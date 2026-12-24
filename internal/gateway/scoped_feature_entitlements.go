@@ -34,6 +34,10 @@ type organizationFeatureReader interface {
 	OrganizationFeatureRights(context.Context, config.PlanEntitlementsConfig, string) (map[string]bool, error)
 }
 
+type scopedPlanReader interface {
+	ScopedPlanRights(context.Context, config.PlanEntitlementsConfig, []string, string) (map[string][]string, map[string]bool, error)
+}
+
 func scopedReadFeatures(r *http.Request) []string {
 	permission := controlRoutePermissions[r.Pattern]
 	rights := []string{}
@@ -72,6 +76,8 @@ func scopedReadFeatures(r *http.Request) []string {
 		rights = append(rights, "usage_analytics", config.CustomDashboardsFlag)
 	}
 	switch r.Pattern {
+	case "POST /api/admin/valuation/revalue/preview", "POST /api/admin/valuation/revalue":
+		rights = append(rights, "usage_analytics", "usage_revaluation")
 	case "POST /api/admin/analytics/views", "PUT /api/admin/analytics/views/{id}", "DELETE /api/admin/analytics/views/{id}":
 		// Saving or sharing a view is part of the analytics
 		// product for a team plan, like reading it.
@@ -179,24 +185,26 @@ func (s *Server) scopedFeatureAccess(ctx context.Context, r *http.Request, sessi
 	}
 	ctx, cancel := s.adminStoreContext(ctx, 2*time.Second)
 	defer cancel()
-	rows, err := reader.TeamFeatureAccess(ctx, s.current(r).EntitlementPolicy(), session.TeamIDs)
+	policy := s.current(r).EntitlementPolicy()
+	var rows map[string][]string
+	var orgRights map[string]bool
+	var err error
+	if combined, ok := reader.(scopedPlanReader); ok && session.OrganizationID != "" {
+		rows, orgRights, err = combined.ScopedPlanRights(ctx, policy, session.TeamIDs, session.OrganizationID)
+	} else {
+		rows, err = reader.TeamFeatureAccess(ctx, policy, session.TeamIDs)
+		if orgs, ok := reader.(organizationFeatureReader); ok && err == nil && session.OrganizationID != "" {
+			orgRights, err = orgs.OrganizationFeatureRights(ctx, policy, session.OrganizationID)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
-	access := &scopedFeatureRights{teams: map[string]map[string]bool{}}
+	access := &scopedFeatureRights{teams: map[string]map[string]bool{}, organization: orgRights}
 	for team, rights := range rows {
 		access.teams[team] = map[string]bool{}
 		for _, right := range rights {
 			access.teams[team][right] = true
-		}
-	}
-	if session.OrganizationID != "" {
-		// Fails closed: no organization plan, no read by organization.
-		access.organization = map[string]bool{}
-		if orgs, ok := s.identityRepository().(organizationFeatureReader); ok {
-			if access.organization, err = orgs.OrganizationFeatureRights(ctx, s.current(r).EntitlementPolicy(), session.OrganizationID); err != nil {
-				return nil, err
-			}
 		}
 	}
 	return access, nil

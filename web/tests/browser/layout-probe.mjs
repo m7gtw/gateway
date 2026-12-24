@@ -8,7 +8,8 @@ import fs from "node:fs";
 // With `{ deep: true }` (the layout audit) it also reports a control a
 // reader cannot reach (`outside`), text cut off by an ancestor's box (`cut`),
 // text that runs out of its own box (`spill`), and text or a control drawn
-// under a neighbour of the same layer (`covered`).
+// under a neighbour of the same layer (`covered`). It also checks control
+// heights, inline Help alignment and panel edges in the same row.
 //
 // What it does not see, so a spec must not lean on it for these: text over a
 // gradient or an image (skipped, the label of a primary button among them),
@@ -35,6 +36,10 @@ export function everything(fixtures) {
     /features\??\.([a-z_0-9]+)|featureAvailable\(\s*\w+,\s*"([a-z_0-9]+)"/g,
   ))
     config.features[match[1] || match[2]] = true;
+  const pageFlags = source.match(/const pageFeatures\b[^=]+=(\s*\{[^}]+\})/);
+  for (const [, flag] of (pageFlags?.[1] ?? "").matchAll(/: "([a-z_0-9]+)"/g))
+    config.features[flag] = true;
+  config.features.span_store = true;
   for (const match of source.matchAll(/can\(\s*\w+,\s*"([a-z_]+:[a-z_]+)"/g))
     if (!config.permissions.includes(match[1]))
       config.permissions.push(match[1]);
@@ -248,6 +253,52 @@ export function probeLayout(options) {
   out.contrast = [...new Set(out.contrast)];
   if (!deep) return out;
 
+  // Check the first visible records surface through each of its wrappers.
+  // Tabs choose the surface, and overlays do not take space in the page flow.
+  out.recordsOrder = [];
+  const content = document.querySelector(".content");
+  const records =
+    content && [...content.querySelectorAll("[data-records]")].find(visible);
+  const beforeRecords = [
+    ".page-heading",
+    "[role=tablist]",
+    "[role=alert]",
+    "[role=status]",
+    "[role=note]",
+    ".identity-message",
+    ".error-banner",
+    ".success-banner",
+    "[data-records-filter]",
+    ".list-toolbar",
+    ".filter-panel",
+    ".access-list-tools",
+    ".target-probes",
+    "dialog",
+    ".modal-backdrop",
+    ".drawer-backdrop",
+  ].join(", ");
+  // A wrapper is allowed when everything it shows is allowed (a tab strip
+  // around its tablist, a header row of notices).
+  const allowedAbove = (el) => {
+    if (el.matches(beforeRecords)) return true;
+    const shownKids = [...el.children].filter(visible);
+    return shownKids.length > 0 && shownKids.every(allowedAbove);
+  };
+  for (
+    let node = records;
+    node && node !== content;
+    node = node.parentElement
+  ) {
+    for (
+      let prior = node.previousElementSibling;
+      prior;
+      prior = prior.previousElementSibling
+    ) {
+      if (visible(prior) && !allowedAbove(prior))
+        out.recordsOrder.push(`${name(prior)} precedes ${name(records)}`);
+    }
+  }
+
   // The deep checks of the layout audit.
   out.outside = [];
   out.sideways = [];
@@ -300,6 +351,133 @@ export function probeLayout(options) {
       "button, a[href], input, select, textarea, summary, [role='tab'], [role='menuitem'], [role='button'], [role='switch']",
     ),
   ].filter((el) => shown(el) && el.type !== "hidden");
+  const flexRow = (s) =>
+    s.display.includes("flex") && s.flexDirection.startsWith("row");
+  const grid = (s) => s.display.includes("grid");
+  const sideBySide = (a, b) => a.right <= b.left + 1 || b.right <= a.left + 1;
+  const controlRows = new Map();
+  for (const el of controls) {
+    if (
+      el.matches(
+        "textarea, input:is([type='checkbox'], [type='radio'], [type='range']), select:is([multiple], [size]:not([size='1'])), [role='switch']",
+      ) ||
+      (el.matches("a[href]") &&
+        (css(el).display === "inline" ||
+          !el.matches(
+            ".identity-button, .primary, .secondary, .ghost, .link-button, [role='button'], [role='tab'], [role='menuitem']",
+          )))
+    )
+      continue;
+    const rect = el.getBoundingClientRect();
+    const help = el.matches(".help-tip-button");
+    const center = rect.top + rect.height / 2;
+    // Walk through labels, menu triggers and nested button groups. A row
+    // compares only controls belonging to different items in that row.
+    for (let item = el; item.parentElement; item = item.parentElement) {
+      if (css(item).position === "absolute" || css(item).position === "fixed")
+        break;
+      const row = item.parentElement;
+      const style = css(row);
+      if (flexRow(style) || grid(style)) {
+        if (!controlRows.has(row)) controlRows.set(row, []);
+        controlRows.get(row).push({ el, item, rect, center, help });
+      }
+      if (
+        !flexRow(style) &&
+        !row.matches("label, details, .help-tip, .row-menu") &&
+        style.display !== "contents"
+      )
+        break;
+    }
+  }
+  const heights = new Set();
+  for (const items of controlRows.values()) {
+    for (let i = 0; i < items.length; i++)
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        if (a.item === b.item || !sideBySide(a.rect, b.rect)) continue;
+        const offset = Math.abs(a.center - b.center);
+        // Help icons are measured against what they annotate, below.
+        if (a.help || b.help) continue;
+        if (offset <= 2 && Math.abs(a.rect.height - b.rect.height) > 1) {
+          heights.add(
+            `${name(a.el)} (${a.rect.height.toFixed(1)}px) × ${name(b.el)} (${b.rect.height.toFixed(1)}px)${where(a.el)}`,
+          );
+        }
+      }
+  }
+  out.controlHeight = [...heights];
+  // Measure the annotated control or caption. A caption may be a text
+  // node, including the text inside a display:contents field label.
+  out.helpAlignment = [];
+  const caption = document.createRange();
+  const captionRects = (node) => {
+    if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+      caption.selectNodeContents(node);
+      return [...caption.getClientRects()].filter((rect) => rect.width > 1);
+    }
+    if (node instanceof HTMLLabelElement && css(node).display === "contents")
+      return [...node.childNodes]
+        .filter((child) => !child.matches?.("input, select, textarea"))
+        .flatMap(captionRects);
+    if (node instanceof HTMLElement && shown(node))
+      return [node.getBoundingClientRect()];
+    return [];
+  };
+  for (const icon of controls.filter((el) => el.matches(".help-tip-button"))) {
+    if (!shown(icon)) continue;
+    const item = icon.closest(".help-tip") ?? icon;
+    const label = item.parentElement?.matches(".field-with-help")
+      ? item.parentElement.querySelector(":scope > label")
+      : null;
+    let peer = label ?? item.previousSibling;
+    let boxes = [];
+    for (; peer; peer = peer.previousSibling) {
+      boxes = captionRects(peer);
+      if (boxes.length) break;
+    }
+    if (!peer || !boxes.length) continue;
+    const r = icon.getBoundingClientRect();
+    const centre = (boxes[0].top + boxes.at(-1).bottom) / 2;
+    const offset = Math.abs(r.top + r.height / 2 - centre);
+    const annotated =
+      peer.nodeType === Node.TEXT_NODE ? peer.parentElement : peer;
+    if (offset > 2)
+      out.helpAlignment.push(
+        `${name(icon)} is ${offset.toFixed(1)}px off centre from ${name(annotated)}${where(icon)}`,
+      );
+  }
+
+  out.panelAlignment = [];
+  const panelRows = new Map();
+  for (const el of document.querySelectorAll(
+    ".panel, [data-layout-panel], article, [class$='-panel'], [class*='-panel '], [class$='-card'], [class*='-card ']",
+  )) {
+    const row = el.parentElement;
+    if (!row || (!grid(css(row)) && !flexRow(css(row)))) continue;
+    if (el.getAttribute("data-free-height")?.trim() || !shown(el)) continue;
+    if (["absolute", "fixed"].includes(css(el).position)) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.height < 100) continue;
+    if (!panelRows.has(row)) panelRows.set(row, []);
+    panelRows.get(row).push({ el, rect });
+  }
+  for (const panels of panelRows.values())
+    for (let i = 0; i < panels.length; i++)
+      for (let j = i + 1; j < panels.length; j++) {
+        const a = panels[i];
+        const b = panels[j];
+        const offset = Math.abs(a.rect.bottom - b.rect.bottom);
+        if (
+          sideBySide(a.rect, b.rect) &&
+          Math.abs(a.rect.top - b.rect.top) <= 2 &&
+          offset > 2
+        )
+          out.panelAlignment.push(
+            `${name(a.el)} × ${name(b.el)} end ${offset.toFixed(1)}px apart${where(a.el)}`,
+          );
+      }
   for (const el of controls) {
     const r = el.getBoundingClientRect();
     let fixed = false;
@@ -751,6 +929,10 @@ export async function auditLayout(page) {
     "cut",
     "spill",
     "overlap",
+    "controlHeight",
+    "helpAlignment",
+    "panelAlignment",
+    "recordsOrder",
     "covered",
     "outside",
     "contrast",

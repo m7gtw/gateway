@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, type Config } from "./api";
 import {
@@ -176,11 +178,13 @@ export function OIDCProvidersPanel({
     >
       <header className="panel-head">
         <div>
-          <h2>Named OIDC providers</h2>
-          <p>
-            Independent trusted issuers linked to existing local users. Claims
-            never grant a local role or team.
-          </p>
+          <h2 aria-label="Named OIDC providers">
+            Named OIDC providers
+            <Help>
+              Independent trusted issuers linked to existing local users. Claims
+              never grant a local role or team.
+            </Help>
+          </h2>
         </div>
         <button
           className="identity-button"
@@ -190,7 +194,9 @@ export function OIDCProvidersPanel({
           Reload OIDC providers
         </button>
       </header>
-      {message && <p role="alert">{message}</p>}
+      {!(draft && selected && catalog) && message && (
+        <p role="alert">{message}</p>
+      )}
       {denied.has(config) && (
         <p role="alert">
           Access changed. Recheck permissions and reload the console to restore
@@ -274,309 +280,324 @@ export function OIDCProvidersPanel({
         </>
       )}
       {draft && selected && catalog && (
-        <form
-          aria-label="Named OIDC access policy"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void mutate("PUT");
-          }}
+        <Modal
+          title="Named OIDC access policy"
+          onClose={close}
+          busy={busy}
+          wide
         >
-          <div className="panel-head">
-            <h3>{selected.id} · Access policy</h3>
-            <button type="button" className="identity-button" onClick={close}>
-              Close OIDC review
-            </button>
-          </div>
-          {vendor && (
-            <aside aria-label={`${vendor.name} OIDC setup`}>
-              <h4>{vendor.name} web application setup</h4>
-              <p>
-                Named-provider admission:{" "}
-                {vendor.enabled ? "enabled" : "disabled"} ({vendor.flag}).{" "}
-                {oidcVendorSignInState(selected, catalog, config.features)}.
-                These switches apply to named providers; the legacy OIDC profile
-                is unchanged.
-              </p>
-              <dl>
-                <dt>Exact registered callback</dt>
-                <dd>
-                  <code>{selected.trust.redirect_url}</code>
-                </dd>
-                <dt>Requested scopes</dt>
-                <dd>
-                  <code>
-                    {(selected.effective.scopes ?? ["openid"]).join(" ")}
-                  </code>
-                </dd>
-                {vendor.tenant && (
-                  <>
-                    <dt>Single tenant</dt>
-                    <dd>
-                      <code>{vendor.tenant}</code>
-                    </dd>
-                  </>
-                )}
-              </dl>
-              <p>
-                {vendor.name === "Google"
-                  ? "Register a Web application OAuth client and authorize the account through its consent configuration."
-                  : "Register a single-tenant Web application. Keep implicit grants and public-client fallback disabled; Graph permissions are not required."}{" "}
-                Register the callback exactly as displayed. Configure trust and
-                the client-secret reference in YAML, then restart.
-              </p>
-              <p>
-                Existing local users require explicit verified subject links.
-                Email and Microsoft object IDs are not substitutes for the
-                signed subject. Configuration does not prove consent,
-                credentials or successful vendor login.
-              </p>
-              <a href={vendor.help} target="_blank" rel="noopener noreferrer">
-                {vendor.name} registration instructions
-              </a>
-            </aside>
-          )}
-          <details>
-            <summary>Configured trust · YAML/restart required</summary>
-            <dl>
-              {Object.entries(selected.trust).map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
+          {message && <p role="alert">{message}</p>}
+          <form
+            aria-label="Named OIDC access policy"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void mutate("PUT");
+            }}
+          >
+            <div className="panel-head">
+              <div className="heading-with-help">
+                <h3>{selected.id} · Access policy</h3>
+                <Help>
+                  Label edits preserve identity. Changing session epoch, links,
+                  group restrictions, requested scopes or enabled state
+                  invalidates affected sessions through the provider generation.
+                  Restoring an old value does not restore those sessions.
+                </Help>
+              </div>
+              <button type="button" className="identity-button" onClick={close}>
+                Close OIDC review
+              </button>
+            </div>
+            {vendor && (
+              <aside aria-label={`${vendor.name} OIDC setup`}>
+                <div className="heading-with-help">
+                  <h4>{vendor.name} web application setup</h4>
+                  <Help>
+                    Existing local users require explicit verified subject
+                    links. Email and Microsoft object IDs are not substitutes
+                    for the signed subject. Configuration does not prove
+                    consent, credentials or successful vendor login.
+                  </Help>
+                </div>
+                <p>
+                  Named-provider admission:{" "}
+                  {vendor.enabled ? "enabled" : "disabled"} ({vendor.flag}).{" "}
+                  {oidcVendorSignInState(selected, catalog, config.features)}.
+                  These switches apply to named providers; the legacy OIDC
+                  profile is unchanged.
+                </p>
+                <dl>
+                  <dt>Exact registered callback</dt>
+                  <dd>
+                    <code>{selected.trust.redirect_url}</code>
+                  </dd>
+                  <dt>Requested scopes</dt>
                   <dd>
                     <code>
-                      {Array.isArray(v) ? v.join(", ") || "None" : String(v)}
+                      {(selected.effective.scopes ?? ["openid"]).join(" ")}
                     </code>
                   </dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-          <p>
-            Label edits preserve identity. Changing session epoch, links, group
-            restrictions, requested scopes or enabled state invalidates affected
-            sessions through the provider generation. Restoring an old value
-            does not restore those sessions.
-          </p>
-          <fieldset disabled={!writable || busy || catalog.base_mismatch}>
-            <div className="oidc-policy-fields">
-              <label>
-                Provider label
-                <input
-                  value={draft.label}
-                  onChange={(e) =>
-                    setDraft({ ...draft, label: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Session epoch
-                <input
-                  value={draft.session_epoch}
-                  onChange={(e) =>
-                    setDraft({ ...draft, session_epoch: e.target.value })
-                  }
-                />
-              </label>
-            </div>
-            <label className="oidc-policy-check">
-              <input
-                type="checkbox"
-                checked={draft.disabled}
-                onChange={(e) =>
-                  setDraft({ ...draft, disabled: e.target.checked })
-                }
-              />
-              Disable named sign-in
-            </label>
-            <label>
-              Requested scopes · space separated
-              <input
-                value={scopes}
-                placeholder="openid"
-                onChange={(e) => setScopes(e.target.value)}
-              />
-            </label>
-            <p>
-              Empty asks for openid alone. A provider such as Dex sends the
-              groups claim only when groups is requested: openid profile email
-              groups.
-            </p>
-            <h4>Immutable subject links</h4>
-            <p>
-              Use the exact issuer subject and an existing local usr_ ID. Email,
-              name and global SCIM externalId never match automatically. Enabled
-              providers need at least one explicit link.
-            </p>
-            <div className="oidc-subject-links">
-              {links.map((row, i) => (
-                <div key={i}>
-                  <label>
-                    Immutable subject {i + 1}
-                    <input
-                      value={row.subject}
-                      onChange={(e) =>
-                        setLinks(
-                          links.map((v, n) =>
-                            n === i ? { ...v, subject: e.target.value } : v,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <label>
-                    Local user ID {i + 1}
-                    <input
-                      value={row.user}
-                      onChange={(e) =>
-                        setLinks(
-                          links.map((v, n) =>
-                            n === i ? { ...v, user: e.target.value } : v,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="identity-button"
-                    onClick={() => setLinks(links.filter((_, n) => n !== i))}
-                  >
-                    Remove subject link {i + 1}
-                  </button>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={links.length >= catalog.limits.max_subject_users}
-              onClick={() => setLinks([...links, { subject: "", user: "" }])}
-            >
-              Add OIDC subject link
-            </button>
-            <label className="oidc-policy-check">
-              <input
-                type="checkbox"
-                checked={draft.group_policy !== null}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    group_policy: e.target.checked
-                      ? { claim: "groups", match: "any", required_groups: [] }
-                      : null,
-                  })
-                }
-              />
-              Require OIDC group claims
-            </label>
-            {draft.group_policy && (
+                  {vendor.tenant && (
+                    <>
+                      <dt>Single tenant</dt>
+                      <dd>
+                        <code>{vendor.tenant}</code>
+                      </dd>
+                    </>
+                  )}
+                </dl>
+                <p>
+                  {vendor.name === "Google"
+                    ? "Register a Web application OAuth client and authorize the account through its consent configuration."
+                    : "Register a single-tenant Web application. Keep implicit grants and public-client fallback disabled; Graph permissions are not required."}{" "}
+                  Register the callback exactly as displayed. Configure trust
+                  and the client-secret reference in YAML, then restart.
+                </p>
+
+                <a href={vendor.help} target="_blank" rel="noopener noreferrer">
+                  {vendor.name} registration instructions
+                </a>
+              </aside>
+            )}
+            <details>
+              <summary>Configured trust · YAML/restart required</summary>
+              <dl>
+                {Object.entries(selected.trust).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>
+                      <code>
+                        {Array.isArray(v) ? v.join(", ") || "None" : String(v)}
+                      </code>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+
+            <fieldset disabled={!writable || busy || catalog.base_mismatch}>
               <div className="oidc-policy-fields">
                 <label>
-                  Group claim
+                  Provider label
                   <input
-                    value={draft.group_policy.claim}
+                    value={draft.label}
                     onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        group_policy: {
-                          ...draft.group_policy!,
-                          claim: e.target.value,
-                        },
-                      })
+                      setDraft({ ...draft, label: e.target.value })
                     }
                   />
                 </label>
                 <label>
-                  Group match
-                  <select
-                    value={draft.group_policy.match}
+                  Session epoch
+                  <input
+                    value={draft.session_epoch}
                     onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        group_policy: {
-                          ...draft.group_policy!,
-                          match: e.target.value as "any" | "all",
-                        },
-                      })
-                    }
-                  >
-                    <option value="any">Any required group</option>
-                    <option value="all">All required groups</option>
-                  </select>
-                </label>
-                <label>
-                  Required groups · one per line
-                  <textarea
-                    value={draft.group_policy.required_groups.join("\n")}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        group_policy: {
-                          ...draft.group_policy!,
-                          required_groups: e.target.value
-                            .split("\n")
-                            .filter((x) => x.length),
-                        },
-                      })
+                      setDraft({ ...draft, session_epoch: e.target.value })
                     }
                   />
                 </label>
               </div>
-            )}
-          </fieldset>
-          {(!valid ||
-            (groupRequired && !draft.disabled && !draft.group_policy)) && (
-            <p role="status">
-              {groupRequired && !draft.disabled && !draft.group_policy
-                ? "The active group-policy feature requires an explicit group restriction."
-                : oidcPolicyError(
-                    {
+              <label className="oidc-policy-check">
+                <input
+                  type="checkbox"
+                  checked={draft.disabled}
+                  onChange={(e) =>
+                    setDraft({ ...draft, disabled: e.target.checked })
+                  }
+                />
+                Disable named sign-in
+              </label>
+              <label>
+                Requested scopes · space separated
+                <input
+                  value={scopes}
+                  placeholder="openid"
+                  onChange={(e) => setScopes(e.target.value)}
+                />
+              </label>
+              <p>
+                Empty asks for openid alone. A provider such as Dex sends the
+                groups claim only when groups is requested: openid profile email
+                groups.
+              </p>
+              <h4>Immutable subject links</h4>
+              <p>
+                Use the exact issuer subject and an existing local usr_ ID.
+                Email, name and global SCIM externalId never match
+                automatically. Enabled providers need at least one explicit
+                link.
+              </p>
+              <div className="oidc-subject-links">
+                {links.map((row, i) => (
+                  <div key={i}>
+                    <label>
+                      Immutable subject {i + 1}
+                      <input
+                        value={row.subject}
+                        onChange={(e) =>
+                          setLinks(
+                            links.map((v, n) =>
+                              n === i ? { ...v, subject: e.target.value } : v,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                    <label>
+                      Local user ID {i + 1}
+                      <input
+                        value={row.user}
+                        onChange={(e) =>
+                          setLinks(
+                            links.map((v, n) =>
+                              n === i ? { ...v, user: e.target.value } : v,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="identity-button"
+                      onClick={() => setLinks(links.filter((_, n) => n !== i))}
+                    >
+                      Remove subject link {i + 1}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="identity-button"
+                disabled={links.length >= catalog.limits.max_subject_users}
+                onClick={() => setLinks([...links, { subject: "", user: "" }])}
+              >
+                Add OIDC subject link
+              </button>
+              <label className="oidc-policy-check">
+                <input
+                  type="checkbox"
+                  checked={draft.group_policy !== null}
+                  onChange={(e) =>
+                    setDraft({
                       ...draft,
-                      subject_users: Object.fromEntries(
-                        links.map((r) => [r.subject, r.user]),
-                      ),
-                      scopes: scopes.split(/\s+/).filter((x) => x.length),
-                    },
-                    catalog.limits,
-                  ) ||
-                  "Subject links must have unique nonempty immutable subjects."}
-            </p>
-          )}
-          <div className="oidc-policy-actions">
-            <button
-              className="identity-button primary"
-              type="submit"
-              disabled={
-                !writable ||
-                busy ||
-                catalog.base_mismatch ||
-                !valid ||
-                (groupRequired && !draft.disabled && !draft.group_policy)
-              }
-            >
-              Save OIDC access policy
-            </button>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={
-                !writable ||
-                busy ||
-                catalog.base_mismatch ||
-                selected.override === null
-              }
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Revert this provider access policy to the adopted YAML base? Security changes invalidate affected sessions.",
+                      group_policy: e.target.checked
+                        ? { claim: "groups", match: "any", required_groups: [] }
+                        : null,
+                    })
+                  }
+                />
+                Require OIDC group claims
+              </label>
+              {draft.group_policy && (
+                <div className="oidc-policy-fields">
+                  <label>
+                    Group claim
+                    <input
+                      value={draft.group_policy.claim}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          group_policy: {
+                            ...draft.group_policy!,
+                            claim: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Group match
+                    <select
+                      value={draft.group_policy.match}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          group_policy: {
+                            ...draft.group_policy!,
+                            match: e.target.value as "any" | "all",
+                          },
+                        })
+                      }
+                    >
+                      <option value="any">Any required group</option>
+                      <option value="all">All required groups</option>
+                    </select>
+                  </label>
+                  <label>
+                    Required groups · one per line
+                    <textarea
+                      value={draft.group_policy.required_groups.join("\n")}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          group_policy: {
+                            ...draft.group_policy!,
+                            required_groups: e.target.value
+                              .split("\n")
+                              .filter((x) => x.length),
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+            </fieldset>
+            {(!valid ||
+              (groupRequired && !draft.disabled && !draft.group_policy)) && (
+              <p role="status">
+                {groupRequired && !draft.disabled && !draft.group_policy
+                  ? "The active group-policy feature requires an explicit group restriction."
+                  : oidcPolicyError(
+                      {
+                        ...draft,
+                        subject_users: Object.fromEntries(
+                          links.map((r) => [r.subject, r.user]),
+                        ),
+                        scopes: scopes.split(/\s+/).filter((x) => x.length),
+                      },
+                      catalog.limits,
+                    ) ||
+                    "Subject links must have unique nonempty immutable subjects."}
+              </p>
+            )}
+            <div className="oidc-policy-actions">
+              <button
+                className="identity-button primary"
+                type="submit"
+                disabled={
+                  !writable ||
+                  busy ||
+                  catalog.base_mismatch ||
+                  !valid ||
+                  (groupRequired && !draft.disabled && !draft.group_policy)
+                }
+              >
+                Save OIDC access policy
+              </button>
+              <button
+                type="button"
+                className="identity-button"
+                disabled={
+                  !writable ||
+                  busy ||
+                  catalog.base_mismatch ||
+                  selected.override === null
+                }
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Revert this provider access policy to the adopted YAML base? Security changes invalidate affected sessions.",
+                    )
                   )
-                )
-                  void mutate("DELETE");
-              }}
-            >
-              Revert OIDC override
-            </button>
-          </div>
-        </form>
+                    void mutate("DELETE");
+                }}
+              >
+                Revert OIDC override
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </section>
   );

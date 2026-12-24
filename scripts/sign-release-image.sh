@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sign the pushed release index and attest its SBOMs. The publish job
-# runs it only when the repository is public (a private repository signs nothing),
+# runs it for public releases,
 # after scripts/publish-release-image.sh has checked the pushed digest, so
 # only that verified digest is ever signed.
 # usage: scripts/sign-release-image.sh IMAGE_DIR REPOSITORY VERSION REVISION SBOM_DIR
@@ -17,7 +17,7 @@
 # ghcr.io is signed keyless, with the job's OIDC token: Fulcio certifies the
 # workflow's identity and Rekor v2 logs the signature, each write retried
 # (scripts/release-signing.sh). CERTIFICATE_IDENTITY (the
-# workflow at this tag, refs/tags/v<VERSION>) is required, and every signature
+# delivery workflow on main) is required, and every signature
 # and attestation is verified with it before the script succeeds.
 # localhost is signed with COSIGN_KEY and verified with COSIGN_PUBLIC_KEY (a
 # throw-away pair, COSIGN_PASSWORD in the environment), without the
@@ -44,12 +44,11 @@ trap cleanup EXIT
 case "$repository" in
   ghcr.io/*)
     if [ -n "${COSIGN_KEY:-}" ]; then echo "a release on ghcr.io is signed keyless; unset COSIGN_KEY" >&2; exit 2; fi
-    : "${CERTIFICATE_IDENTITY:?set CERTIFICATE_IDENTITY to the workflow identity at this tag}"
-    # The identity names this exact tag: a signature made for another
-    # version, a branch or a fork does not verify.
+    if [ -z "${CERTIFICATE_IDENTITY:-}" ]; then echo "set CERTIFICATE_IDENTITY to the delivery workflow identity" >&2; exit 2; fi
+    # Verify the exact identity, version and source revision.
     case "$CERTIFICATE_IDENTITY" in
-      https://github.com/*/.github/workflows/release.yml@refs/tags/v"$version") ;;
-      *) echo "CERTIFICATE_IDENTITY must be the release workflow at refs/tags/v$version" >&2; exit 2 ;;
+      https://github.com/*/.github/workflows/deliver.yml@refs/heads/main) ;;
+      *) echo "CERTIFICATE_IDENTITY must be deliver.yml on main" >&2; exit 2 ;;
     esac
     # Written once every input is checked, so a refusal reaches no service.
     signing_config=$(mktemp)
@@ -58,8 +57,8 @@ case "$repository" in
     verify_with() { cosign "$@" --certificate-identity "$CERTIFICATE_IDENTITY" --certificate-oidc-issuer "$issuer"; }
     ;;
   localhost:*/*)
-    : "${COSIGN_KEY:?set COSIGN_KEY to the rehearsal private key}"
-    : "${COSIGN_PUBLIC_KEY:?set COSIGN_PUBLIC_KEY to the rehearsal public key}"
+    if [ -z "${COSIGN_KEY:-}" ]; then echo "set COSIGN_KEY to the rehearsal private key" >&2; exit 2; fi
+    if [ -z "${COSIGN_PUBLIC_KEY:-}" ]; then echo "set COSIGN_PUBLIC_KEY to the rehearsal public key" >&2; exit 2; fi
     # The rehearsal never writes to the public transparency log: a signing
     # configuration with no service at all. It keeps cosign's default
     # format (Sigstore bundles), the one the keyless release writes.

@@ -38,7 +38,7 @@ func (s *Store) IdentityDetail(ctx context.Context, f IdentityDetailRead) (Ident
 	case "keys":
 		v := &KeyInventoryItem{}
 		var ownerKind, ownerID string
-		err = tx.QueryRow(ctx, `SELECT k.id,k.alias,k.kind,k.principal,k.team_id,k.allowed_models,k.scopes,k.created_at,k.expires_at,k.revoked_at,k.deleted_at,CASE WHEN k.deleted_at IS NOT NULL THEN 'deleted' WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.disabled_at IS NOT NULL THEN 'disabled' WHEN k.expires_at<=now() THEN 'expired' ELSE 'active' END,coalesce(k.owner_kind,''),coalesce(k.owner_id,''),k.owner_version,k.allowed_source_cidrs,k.source_cidr_version FROM gateway_managed_keys k JOIN gateway_teams t ON t.id=k.team_id WHERE k.id=$1 AND ($2::text[] IS NULL OR (k.team_id=ANY($2) AND k.deleted_at IS NULL AND t.deleted_at IS NULL) OR `+departedTeam("k.team_id", "$2")+`)`, f.ID, f.TeamIDs).Scan(&v.ID, &v.Alias, &v.Kind, &v.Principal, &v.Team, &v.AllowedModels, &v.Scopes, &v.CreatedAt, &v.ExpiresAt, &v.RevokedAt, &v.DeletedAt, &v.Status, &ownerKind, &ownerID, &v.OwnerVersion, &v.AllowedSourceCIDRs, &v.SourceCIDRVersion)
+		err = tx.QueryRow(ctx, `SELECT k.id,k.alias,k.kind,k.principal,k.team_id,k.allowed_models,k.scopes,k.created_at,k.updated_at,k.expires_at,k.revoked_at,k.deleted_at,CASE WHEN k.deleted_at IS NOT NULL THEN 'deleted' WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.disabled_at IS NOT NULL THEN 'disabled' WHEN k.expires_at<=now() THEN 'expired' ELSE 'active' END,coalesce(k.owner_kind,''),coalesce(k.owner_id,''),k.owner_version,k.allowed_source_cidrs,k.source_cidr_version,k.created_by,k.reason,k.tags,k.tags_version,`+keyOwnershipColumns+` FROM gateway_managed_keys k JOIN gateway_key_ownership own ON own.key_id=k.id AND own.key_team_id=k.team_id JOIN gateway_teams t ON t.id=k.team_id WHERE k.id=$1 AND (($3='' OR t.organization_id=$3) AND ($2::text[] IS NULL OR (k.team_id=ANY($2) AND k.deleted_at IS NULL AND t.deleted_at IS NULL)) OR `+departedTeam("k.team_id", "$2")+`)`, f.ID, f.TeamIDs, organizationScope(ctx)).Scan(append([]any{&v.ID, &v.Alias, &v.Kind, &v.Principal, &v.Team, &v.AllowedModels, &v.Scopes, &v.CreatedAt, &v.UpdatedAt, &v.ExpiresAt, &v.RevokedAt, &v.DeletedAt, &v.Status, &ownerKind, &ownerID, &v.OwnerVersion, &v.AllowedSourceCIDRs, &v.SourceCIDRVersion, &v.CreatedBy, &v.Reason, &v.Tags, &v.TagsVersion}, keyOwnershipTargets(&v.ManagedKey)...)...)
 		if err == nil {
 			v.AllowedSourceCIDRs, err = config.NormalizeSourceCIDRs(v.AllowedSourceCIDRs)
 			if err != nil {
@@ -68,7 +68,7 @@ func (s *Store) IdentityDetail(ctx context.Context, f IdentityDetailRead) (Ident
 	}
 	if teamID != "" {
 		v := &TeamInventoryItem{}
-		err = tx.QueryRow(ctx, `SELECT id,name,source,version,created_at,deleted_at FROM gateway_teams WHERE id=$1 AND ($2::text[] IS NULL OR (id=ANY($2) AND deleted_at IS NULL))`, teamID, f.TeamIDs).Scan(&v.ID, &v.Name, &v.Source, &v.Version, &v.CreatedAt, &v.DeletedAt)
+		err = tx.QueryRow(ctx, `SELECT id,name,source,version,created_at,deleted_at FROM gateway_teams WHERE id=$1 AND ($2::text[] IS NULL OR (id=ANY($2) AND deleted_at IS NULL)) AND ($3='' OR organization_id=$3)`, teamID, f.TeamIDs, organizationScope(ctx)).Scan(&v.ID, &v.Name, &v.Source, &v.Version, &v.CreatedAt, &v.DeletedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A team that left the reader's organization: the reader
 			// (an organization administrator) gets what the team
@@ -120,13 +120,13 @@ func (s *Store) IdentityDetail(ctx context.Context, f IdentityDetailRead) (Ident
 		out.Summary = v
 	}
 	if usageAvailable && f.Recent {
-		rows, e := tx.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms FROM gateway_usage_events WHERE `+where+` ORDER BY occurred_at DESC,id DESC LIMIT 51`, args...)
+		rows, e := tx.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms FROM gateway_usage_events WHERE `+where+` ORDER BY occurred_at DESC,id DESC LIMIT 51`, args...)
 		if e != nil {
 			return out, e
 		}
 		for rows.Next() {
 			var v UsageEvent
-			if e = rows.Scan(&v.At, &v.RequestID, &v.TraceID, &v.Principal, &v.KeyID, &v.Team, &v.Operation, &v.Model, &v.Provider, &v.Status, &v.DurationMS, &v.InputTokens, &v.OutputTokens, &v.Tags, &v.OwnerKind, &v.OwnerID, &v.EndUser, &v.TTFBMS); e != nil {
+			if e = rows.Scan(&v.At, &v.RequestID, &v.TraceID, &v.Principal, &v.KeyID, &v.Team, &v.Operation, &v.Model, &v.Provider, &v.Status, &v.DurationMS, &v.InputTokens, &v.OutputTokens, &v.Tags, &v.OwnerKind, &v.OwnerID, &v.ProjectID, &v.KeyCreatedBy, &v.EndUser, &v.TTFBMS); e != nil {
 				rows.Close()
 				return out, e
 			}
@@ -144,17 +144,17 @@ func (s *Store) IdentityDetail(ctx context.Context, f IdentityDetailRead) (Ident
 	}
 	if f.Audit && f.TeamIDs == nil {
 		actions := map[string][]string{
-			"keys":  {"key.create", "key.revoke", "key.delete", "key.rotate", "key.owner", "key.source_cidrs", "key.stream_settle", "key.cache_only", "key.cache_group"},
+			"keys":  {"key.create", "key.revoke", "key.delete", "key.rotate", "key.owner", "key.ownership", "key.tags", "key.source_cidrs", "key.stream_settle", "key.cache_only", "key.cache_group"},
 			"teams": {"team.create", "team.update", "team.delete", "team_policy.upsert", "team_policy.revert"},
 			"users": {"console_user.create", "console_user.update", "console_user.disable"},
 		}[f.Kind]
-		rows, e := tx.Query(ctx, `SELECT occurred_at,source,action,target_id,actor,request_id,version FROM (SELECT id,occurred_at,'identity'::text source,action,target_id,actor,request_id,NULL::bigint version FROM gateway_identity_audit WHERE target_id=$1 AND occurred_at>=$2 AND occurred_at<$3 AND action=ANY($4) UNION ALL SELECT id,occurred_at,'control'::text source,action,target_id,actor,request_id,version FROM gateway_control_audit WHERE target_id=$1 AND occurred_at>=$2 AND occurred_at<$3 AND action=ANY($4)) events ORDER BY occurred_at DESC,source DESC,id DESC LIMIT 51`, f.ID, f.From, f.To, actions)
+		rows, e := tx.Query(ctx, `SELECT occurred_at,source,action,target_id,actor,request_id,version,key_ownership FROM (SELECT id,occurred_at,'identity'::text source,action,target_id,actor,request_id,NULL::bigint version,key_ownership FROM gateway_identity_audit WHERE target_id=$1 AND occurred_at>=$2 AND occurred_at<$3 AND action=ANY($4) UNION ALL SELECT id,occurred_at,'control'::text source,action,target_id,actor,request_id,version,NULL::jsonb FROM gateway_control_audit WHERE target_id=$1 AND occurred_at>=$2 AND occurred_at<$3 AND action=ANY($4)) events ORDER BY occurred_at DESC,source DESC,id DESC LIMIT 51`, f.ID, f.From, f.To, actions)
 		if e != nil {
 			return out, e
 		}
 		for rows.Next() {
 			var v AuditEvent
-			if e = rows.Scan(&v.At, &v.Source, &v.Action, &v.TargetID, &v.Actor, &v.RequestID, &v.Version); e != nil {
+			if e = rows.Scan(&v.At, &v.Source, &v.Action, &v.TargetID, &v.Actor, &v.RequestID, &v.Version, &v.KeyOwnership); e != nil {
 				rows.Close()
 				return out, e
 			}
@@ -238,14 +238,14 @@ func (s *Store) departedIdentityDetail(ctx context.Context, tx pgx.Tx, f Identit
 		out.Summary = summary
 	}
 	if f.Recent {
-		rows, err := tx.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms FROM gateway_usage_events WHERE `+where+` ORDER BY occurred_at DESC,id DESC LIMIT 51`, args...)
+		rows, err := tx.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms FROM gateway_usage_events WHERE `+where+` ORDER BY occurred_at DESC,id DESC LIMIT 51`, args...)
 		if err != nil {
 			return IdentityDetailSnapshot{}, err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var e UsageEvent
-			if err = rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS); err != nil {
+			if err = rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS); err != nil {
 				return IdentityDetailSnapshot{}, err
 			}
 			if len(out.Recent) == 50 {

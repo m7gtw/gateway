@@ -7,7 +7,8 @@ import {
   rankingLinks,
   readRankingsSettings,
 } from "../src/modelRankings.ts";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 export const snapshot = () => ({
   source: "epoch_eci",
   ...rankingLinks,

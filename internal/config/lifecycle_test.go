@@ -97,7 +97,11 @@ func TestLifecycleDrainDefaultInKubernetes(t *testing.T) {
 				t.Fatal(err)
 			}
 			applied, _ := captured.Applied()
-			row := captured.Settings()[0]
+			settings := captured.Settings()
+			if len(settings) != 2 || settings[0].Source == nil {
+				t.Fatalf("incomplete lifecycle settings: %+v", settings)
+			}
+			row := settings[0]
 			if applied.DrainDelay != tc.value || *row.Source != tc.source || row.Default != tc.def || applied.ShutdownTimeout != 130*time.Second {
 				t.Fatalf("drain=%s source=%s default=%s", applied.DrainDelay, *row.Source, row.Default)
 			}
@@ -106,10 +110,11 @@ func TestLifecycleDrainDefaultInKubernetes(t *testing.T) {
 }
 
 func TestLifecycleYAMLScalarContractLoadAndProbe(t *testing.T) {
+	fixtureValidationDatabase(t)
 	t.Setenv("LIFECYCLE_SCALAR_PROVIDER", "synthetic")
 	prefix := fmt.Sprintf(`version: 1
 features: {chat_completions: true}
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+keys: [{id: test, team: platform, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: LIFECYCLE_SCALAR_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
 `, strings.Repeat("c", 64))
@@ -123,7 +128,7 @@ models: [{id: public, capabilities: [chat], targets: [{provider: provider, model
 			_, loadErr := Load(path)
 			_, _, probeErr := ReadProbeConfig(path, false)
 			if (loadErr == nil) != want || (probeErr == nil) != want {
-				t.Fatalf("full/structural scalar contract mismatch: fullAccepted=%t probeAccepted=%t", loadErr == nil, probeErr == nil)
+				t.Fatalf("full/structural scalar contract mismatch: full=%v probe=%v", loadErr, probeErr)
 			}
 			for _, err := range []error{loadErr, probeErr} {
 				if err != nil && strings.Contains(err.Error(), "canary") {

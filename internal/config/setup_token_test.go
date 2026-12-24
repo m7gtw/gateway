@@ -67,20 +67,19 @@ func TestShippedConfigurationStartsWithASetupTokenAlone(t *testing.T) {
 	}
 
 	// Neither credential: the configuration loads, because a spent setup
-	// token may be removed from the environment; the boot then asks the
-	// database, and refuses a gateway that never had an administrator with
-	// this error, which names both variables.
+	// token may be removed from the environment. Startup checks the database
+	// and warns if no administrator was ever created.
 	t.Setenv("GATEWAY_SETUP_TOKEN", "")
 	t.Setenv("GATEWAY_UI_ADMIN_SHA256", "")
 	if c, err = loadShipped(t); err != nil || c.SetupTokenConfigured() || c.SharedAdminTokenConfigured() {
 		t.Fatalf("neither credential: %v", err)
 	}
 	if err = c.NoAdministratorCredential(); !strings.Contains(err.Error(), "GATEWAY_SETUP_TOKEN") || !strings.Contains(err.Error(), "GATEWAY_UI_ADMIN_SHA256") {
-		t.Fatalf("the refusal must name both variables: %v", err)
+		t.Fatalf("the diagnostic must name both variables: %v", err)
 	}
-	// With the flag off nothing changed: no admin token hash, no start.
-	c.Features["setup_token"] = false
-	if err = c.Validate(); err == nil || !strings.Contains(err.Error(), "ui admin token SHA-256 secret missing or invalid") {
+	// A missing shared token is allowed independently of the setup flag.
+	c.ApplyFeatureOverrides(map[string]bool{"setup_token": false})
+	if err = c.Validate(); err != nil || c.SetupTokenConfigured() {
 		t.Fatalf("flag off without an admin token hash: %v", err)
 	}
 	// The hash-based path is unchanged, with or without a setup token.
@@ -90,7 +89,7 @@ func TestShippedConfigurationStartsWithASetupTokenAlone(t *testing.T) {
 	}
 	t.Setenv("GATEWAY_UI_ADMIN_SHA256", "not-a-hash")
 	t.Setenv("GATEWAY_SETUP_TOKEN", randomLooking())
-	if _, err = loadShipped(t); err == nil || !strings.Contains(err.Error(), "ui admin token SHA-256 secret missing or invalid") {
+	if _, err = loadShipped(t); err == nil || !strings.Contains(err.Error(), "ui admin token SHA-256 secret is invalid") {
 		t.Fatalf("a malformed admin hash is refused whatever the setup token: %v", err)
 	}
 }
@@ -106,11 +105,11 @@ func TestSetupTokenFlagRequirements(t *testing.T) {
 		t.Fatal("setup_token is switched from the console like any operator control")
 	}
 	c.Admin.SetupTokenEnv = ""
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "setup_token requires ui, console_users and admin.setup_token_env") {
+	if err := c.Validate(); err != nil || c.FeatureOn("setup_token") || c.FeatureRequirements()["setup_token"].Doc == "" {
 		t.Fatalf("no variable name: %v", err)
 	}
 	c.Admin.SetupTokenEnv = "GATEWAY_SETUP_TOKEN"
-	c.Features["setup_token"] = false
+	c.ApplyFeatureOverrides(map[string]bool{"setup_token": false})
 	if c.SetupTokenConfigured() {
 		t.Fatal("the flag off leaves the token unused")
 	}

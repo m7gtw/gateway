@@ -28,7 +28,7 @@ Both flags are tenant actions. The gateway refuses to start with a flag on and o
 | --- | --- |
 | What it does | Evaluators own their live configuration (scope, filter, sampling, status), with versions, a test pane, a cost preview and a daily cost ceiling, and judge live traffic. |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Active evaluators judge matching live traffic. Every judge call is a request of the team through the gateway, with its cost in the ledger; see [cost](#cost-the-preview-and-the-daily-ceiling). |
 | When off | The Evaluators tab says the feature is off. Evaluators defined through the API still judge experiment runs, and nothing runs on live traffic. |
 | Requires | `evaluation_tracing`, `trace_query`, `span_store` and `eval_capture`, and what those require: `evaluation_results`, `evals`, `request_logs` |
@@ -45,7 +45,7 @@ features:
 | --- | --- |
 | What it does | Adds JavaScript [code evaluators](#code-evaluators), the [template library](#the-template-library) and [runs on chosen traffic](#run-on-chosen-traffic). |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Code runs in the gateway's sandbox under the `evaluation.code` limits and costs no judge call; on-demand runs are capped by `evaluation.max_run_targets`. |
 | When off | Saving a code evaluator answers `404 feature_disabled`; the gallery is the eight judges it always had; a declared code evaluator is left out with `declared_evaluator_invalid`. |
 | Requires | `evaluators` |
@@ -259,7 +259,7 @@ The list is the reader's: only the evaluators of teams you read evaluations of (
 | --- | --- |
 | What it does | A model alias lists the evaluators that use it as their judge route, and deleting an alias in use warns with that count. |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The **Used by evaluators** panel and `GET /api/v1/admin/models/{id}/evaluators` as described above. This is an operator flag. |
 | When off | `GET /api/v1/admin/models/{id}/evaluators` answers `404 feature_disabled`; an alias delete shows no evaluator count. |
 | Requires | `evaluators` |

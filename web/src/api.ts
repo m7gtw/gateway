@@ -165,6 +165,7 @@ export type SystemPromptPolicy = {
   owner_team: string;
   revision: number;
   position?: "replace" | "prepend";
+  playground_mcp_servers?: string[];
 };
 export type PassthroughPolicy = {
   method: string;
@@ -175,6 +176,7 @@ export type PassthroughPolicy = {
   client_keepalive?: boolean;
 };
 export type Model = {
+  price_required_for?: string[];
   passthrough?: PassthroughPolicy;
   system_prompt?: SystemPromptPolicy;
   hub?: import("./publicModelHub").HubPublication;
@@ -280,8 +282,20 @@ export type Model = {
   follows?: { family: string; provider: string };
   follow_resolution?: FollowResolution;
   disabled?: boolean;
-  source?: "yaml" | "console";
+  source?: "yaml" | "console" | "local_inference";
   declared?: boolean;
+};
+export type ModelListingWarning = {
+  target_index: number;
+  provider: string;
+  model: string;
+  code: "model_not_listed";
+  message: string;
+};
+export type ModelWriteResult = {
+  version: number;
+  model: Model;
+  warnings?: ModelListingWarning[];
 };
 export type FollowResolution = {
   alias: string;
@@ -387,7 +401,10 @@ export type Config = {
     id: string;
     group: string;
     description: string;
+    edition: "community" | "enterprise";
     enabled: boolean;
+    requested?: boolean;
+    needs_configuration?: { detail: string; doc: string };
     base_enabled: boolean;
     source: "default" | "yaml" | "console";
     runtime_mutable: boolean;
@@ -410,6 +427,15 @@ export type Config = {
     allowed_models: string[];
     scopes: string[];
     owner?: KeyOwner | null;
+    // The ownership chain, resolved to names for display.
+    team_name?: string;
+    organization_id?: string;
+    organization_name?: string;
+    project_id?: string;
+    project_name?: string;
+    owner_name?: string;
+    created_by?: string;
+    created_by_name?: string;
   }[];
   // The effective provider_request_labels block.
   provider_request_labels?: ProviderRequestLabelsSettings;
@@ -623,7 +649,7 @@ export type ManualTierPrice = {
 };
 export type RatePolicy = {
   id: string;
-  subject: "key" | "team" | "end_user" | "model" | "key_model";
+  subject: "key" | "team" | "end_user" | "model" | "key_model" | "tenant";
   subject_id: string;
   // 0 when the policy only caps concurrency.
   rpm?: number;
@@ -725,6 +751,15 @@ export type ConsoleUser = {
   federation?: "oidc" | "saml";
 };
 export type ManagedKey = {
+  organization_id?: string;
+  organization_name?: string;
+  team_name?: string;
+  project_id?: string;
+  project_name?: string;
+  owner_name?: string;
+  created_by?: string;
+  created_by_name?: string;
+  reason?: string;
   tags?: Record<string, string>;
   tags_version?: number;
   allowed_source_cidrs?: string[];
@@ -738,6 +773,7 @@ export type ManagedKey = {
   scopes: string[];
   source: string;
   created_at?: string;
+  updated_at?: string | null;
   expires_at?: string;
   revoked_at?: string;
   // Reversible_disable: set while the key is disabled.
@@ -764,7 +800,33 @@ export type Workload = {
   updated_at: string;
   disabled_at?: string;
 };
-export type Event = {
+export type RequestIdentity = {
+  organization_id?: string;
+  organization_name?: string;
+  team?: string;
+  team_name?: string;
+  project_id?: string;
+  project_name?: string;
+  key_id?: string;
+  owner_kind?: "user" | "workload";
+  owner_id?: string;
+  owner_name?: string;
+  created_by?: string;
+  created_by_name?: string;
+  principal?: string;
+};
+export type RequestLogValuation = {
+  state: string;
+  reason?: string;
+  amount_usd?: string;
+  basis?: string[];
+  rate_snapshot_id?: string;
+  original_rate_snapshot_id?: string;
+  revalued?: boolean;
+  price_rule?: string;
+};
+export type Event = RequestIdentity & {
+  valuation?: RequestLogValuation;
   tags?: Record<string, string>;
   at: string;
   request_id: string;
@@ -783,8 +845,6 @@ export type Event = {
   duration_ms: number;
   input_tokens?: number;
   output_tokens?: number;
-  owner_kind?: "user" | "workload";
-  owner_id?: string;
   end_user?: string;
   ttfb_ms?: number;
   session_id?: string;
@@ -939,6 +999,7 @@ export type Page =
   | "durability"
   | "entitlements"
   | "playground"
+  | "home"
   | "analytics"
   | "dashboards"
   | "logs"
@@ -962,6 +1023,7 @@ export type Page =
   | "batches"
   | "fine_tuning"
   | "containers"
+  | "webhooks"
   | "alerts"
   | "alert_inbox"
   | "guardrails"
@@ -1035,6 +1097,7 @@ export type ServiceTierPrice = {
     output_per_million: string;
   };
   source: string;
+  confidence?: "higher_of_disagreeing";
   source_url?: string;
   fetched_at?: string;
   effective_from?: string;
@@ -1046,13 +1109,18 @@ type ResolvedPrice = {
   alias: string;
   provider_id: string;
   model_id: string;
-  status: "available" | "unknown" | "conflict";
+  status: "available" | "unknown";
   source?: string;
   source_url?: string;
   fetched_at?: string;
   stale: boolean;
   confidence?:
-    "provider_published" | "corroborated" | "single_source" | "manual";
+    | "provider_published"
+    | "corroborated"
+    | "higher_of_disagreeing"
+    | "single_source"
+    | "approved"
+    | "manual";
   sources_disagree?: boolean;
   votes?: {
     source: string;

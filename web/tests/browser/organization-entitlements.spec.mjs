@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, controlHeight, fixtures } from "./fixtures.mjs";
 
 const fingerprint = "a".repeat(64);
 const organization = { id: "org_default", name: "Default organization" };
@@ -156,15 +157,22 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { requests } = await setup(page);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Organization assignments" })
+      .click();
     const region = page.getByRole("region", {
       name: "Organization plan assignments",
     });
     await expect(region).toContainText("Default organization");
     await expect(region).toContainText("console · v3");
-    await region
+    await page
+      .getByRole("button", { name: "Manage Default organization", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit organization plan org_default" })
       .click();
-    const editor = page.getByRole("form", { name: "Organization plan editor" });
+    const editor = formDialog(page, "Assign organization plan");
     await expect(
       editor.getByLabel("Organization", { exact: true }),
     ).toBeDisabled();
@@ -182,7 +190,7 @@ for (const width of [1440, 390])
         radius: parseFloat(getComputedStyle(el).borderRadius),
       }));
     expect(styles.background).not.toBe("rgb(255, 255, 255)");
-    expect(styles.height).toBeGreaterThanOrEqual(40);
+    expect(styles.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(styles.radius).toBeGreaterThanOrEqual(8);
     await editor
       .getByRole("button", {
@@ -205,14 +213,20 @@ for (const width of [1440, 390])
         },
       },
     });
-    await expect(region).toContainText("Disabled · controlled rights denied");
+    await expect(region).toContainText("Disabled");
     page.once("dialog", (dialog) => dialog.dismiss());
-    await region
+    await page
+      .getByRole("button", { name: "Manage Default organization", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Revert organization plan org_default" })
       .click();
     expect(requests.some((request) => request.method === "DELETE")).toBe(false);
     page.once("dialog", (dialog) => dialog.accept());
-    await region
+    await page
+      .getByRole("button", { name: "Manage Default organization", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Revert organization plan org_default" })
       .click();
     await expect(region).toContainText("No additional ceiling");
@@ -263,10 +277,19 @@ test("organization draft retains original version/fingerprint after refresh and 
 }) => {
   const { requests, advance } = await setup(page, { conflict: true });
   await page
+    .locator("summary")
+    .filter({ hasText: "Organization assignments" })
+    .click();
+  await page
+    .getByRole("button", { name: "Manage Default organization", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit organization plan org_default" })
     .click();
   advance();
-  await page.getByRole("button", { name: "Refresh entitlements" }).click();
+  await formDialog(page, "Assign organization plan")
+    .getByRole("button", { name: "Refresh entitlements", exact: true })
+    .click();
   await expect(
     page.getByRole("region", { name: "Organization plan assignments" }),
   ).toContainText("v4");
@@ -276,9 +299,7 @@ test("organization draft retains original version/fingerprint after refresh and 
   await expect(page.getByRole("alert")).toHaveText(
     "Organization assignment changed; reload and review",
   );
-  await expect(
-    page.getByRole("form", { name: "Organization plan editor" }),
-  ).toBeVisible();
+  await expect(formDialog(page, "Assign organization plan")).toBeVisible();
   expect(
     requests.findLast((request) => request.method === "PUT").body,
   ).toMatchObject({ version: 3, base_fingerprint: fingerprint });
@@ -315,9 +336,7 @@ for (const option of ["malformed", "directoryDenied"])
         exact: true,
       }),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("form", { name: "Organization plan editor" }),
-    ).toHaveCount(0);
+    await expect(formDialog(page, "Assign organization plan")).toHaveCount(0);
   });
 
 for (const change of ["flag", "actor"])
@@ -326,9 +345,16 @@ for (const change of ["flag", "actor"])
   }) => {
     await setup(page);
     await page
+      .locator("summary")
+      .filter({ hasText: "Organization assignments" })
+      .click();
+    await page
+      .getByRole("button", { name: "Manage Default organization", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit organization plan org_default" })
       .click();
-    const editor = page.getByRole("form", { name: "Organization plan editor" });
+    const editor = formDialog(page, "Assign organization plan");
     await expect(editor).toBeVisible();
     // Inject the same parent config update received by an existing console
     // refresh, without navigating away and unmounting the page under test.
@@ -369,8 +395,13 @@ for (const change of ["flag", "actor"])
       await expect(
         page.getByRole("region", { name: "Organization plan assignments" }),
       ).toHaveCount(0);
-    else
+    else {
+      await openFold(
+        page.locator(".entitlements-page details"),
+        "Organization assignments",
+      );
       await expect(
         page.getByRole("region", { name: "Organization plan assignments" }),
       ).toBeVisible();
+    }
   });

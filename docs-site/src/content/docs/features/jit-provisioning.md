@@ -13,7 +13,7 @@ It is created with the `user` role and **no teams**, exactly as [SCIM](/docs/fea
 | --- | --- |
 | What it does | Create a pending local user, user role and no teams, on the first federated login of an allowlisted identity |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | a first OIDC or SAML login of an allowlisted identity with no local user creates one (pending approval unless `require_approval: false`); the OIDC and SAML `subject_users` maps may then be empty |
 | When off | an identity without a static link or SCIM link is refused at login; users already created stay as they are |
 | Requires | `console_users`, `granular_rbac`, `team_scoped_console` and [`oidc_login`](/docs/features/oidc/#oidc_login-flag) or [`saml_login`](/docs/features/saml/#saml_login-flag); an `admin.jit` allowlist; PostgreSQL |

@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -9,7 +10,7 @@ BASE_URL=${quote(origin)}
 COOKIE_FILE=$(mktemp)
 QUOTA_SNAPSHOT=$(mktemp)
 trap 'rm -f "$COOKIE_FILE" "$QUOTA_SNAPSHOT"' EXIT
-CSRF_TOKEN=$(printf '%s' "$GATEWAY_ADMIN_TOKEN" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)
+${consoleLogin()}
 curl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL/api/v1/admin/quota-policies" > "$QUOTA_SNAPSHOT"`;
   if (endpoint.method === "GET") {
     return endpoint.path === "/api/v1/admin/quota-policies"
@@ -57,5 +58,5 @@ jq -e 'type=="object"' "$QUOTA_SETTINGS_FILE" >/dev/null`;
 : "\${CONFIRM_QUOTA_BASE_FINGERPRINT:?Set the fingerprint reviewed after draining obsolete replicas}"
 [ "$CONFIRM_QUOTA_BASE_FINGERPRINT" = "$BASE_FINGERPRINT" ]`;
   }
-  return `${setup}${prepare}\n${body} | curl --fail-with-body -sS -X ${endpoint.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL${route}"`;
+  return `${setup}${prepare}\n${body} | curl --fail-with-body -sS -X ${endpoint.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${route}"`;
 }

@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { setupQuotas, quotaFingerprint } from "./quota-fixture.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -33,9 +34,15 @@ for (const width of [1440, 390])
       page.getByRole("region", { name: "Quota policies" }),
     ).toContainText("Budget fallbacks · 80% → public-mini, 95% → public-nano");
     await page
+      .getByRole("button", { name: "Manage tiered_budget", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota tiered_budget", exact: true })
       .click();
-    const form = page.getByRole("form", { name: "Quota policy editor" });
+    const form = formDialog(page, /^((New|Edit) quota policy)$/);
+    await form
+      .getByText("Budget overrides, child limits and alerts", { exact: true })
+      .click();
     const tiers = form.getByLabel("Budget fallbacks", { exact: true });
     await expect(tiers).toHaveValue(
       "80 = public-mini from public\n95 = public-nano",
@@ -101,7 +108,7 @@ test("budget fallbacks are hidden without the flag and need a budget", async ({
   await page
     .getByRole("button", { name: "Add quota policy", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   // Without a budget the tiers cannot be written.
   await expect(
     form.getByLabel("Budget fallbacks", { exact: true }),
@@ -111,6 +118,9 @@ test("budget fallbacks are hidden without the flag and need a budget", async ({
     .getByLabel("Subject ID", { exact: true })
     .fill(fixtures.teams[0].id);
   await form.getByLabel("Budget USD", { exact: true }).fill("10");
+  await form
+    .getByText("Budget overrides, child limits and alerts", { exact: true })
+    .click();
   await form
     .getByLabel("Budget fallbacks", { exact: true })
     .fill("75 = public-mini");
@@ -130,8 +140,9 @@ test("budget fallbacks are hidden without the flag and need a budget", async ({
     .getByRole("button", { name: "Add quota policy", exact: true })
     .click();
   await expect(
-    page
-      .getByRole("form", { name: "Quota policy editor" })
-      .getByLabel("Budget fallbacks", { exact: true }),
+    formDialog(page, /^((New|Edit) quota policy)$/).getByLabel(
+      "Budget fallbacks",
+      { exact: true },
+    ),
   ).toHaveCount(0);
 });

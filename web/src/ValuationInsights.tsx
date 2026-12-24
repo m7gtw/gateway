@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useState } from "react";
 import { number, time } from "./api";
 import type { ValuationReport } from "./UsageValuationPanel";
@@ -70,7 +71,14 @@ export function ValuationInsights({
         <div className="analysis-section-head">
           <div>
             <div className="eyebrow">KNOWN TEXT-TOKEN ESTIMATES</div>
-            <h2>Estimated cost over time</h2>
+            <h2 aria-label="Estimated cost over time">
+              Estimated cost over time
+              <Help>
+                Buckets include only known estimates. Gaps and unknown amounts
+                are not interpolated; these amounts are not total provider
+                spend.
+              </Help>
+            </h2>
           </div>
           <span className="muted">USD · excludes unknown amounts</span>
         </div>
@@ -166,10 +174,6 @@ export function ValuationInsights({
             No known estimates in this selection. Unknown amounts are not zero.
           </div>
         )}
-        <small className="analysis-table-note">
-          Buckets include only known estimates. Gaps and unknown amounts are not
-          interpolated; these amounts are not total provider spend.
-        </small>
       </section>
       <section className="valuation-coverage" aria-label="Estimation coverage">
         <div className="eyebrow">HOW MUCH IS ACTUALLY KNOWN?</div>
@@ -188,7 +192,9 @@ export function ValuationInsights({
               style={{
                 width:
                   (data.coverage.events
-                    ? (data.coverage[key as keyof typeof data.coverage] /
+                    ? (Number(
+                        data.coverage[key as keyof typeof data.coverage] ?? 0,
+                      ) /
                         data.coverage.events) *
                       100
                     : 0) + "%",
@@ -205,7 +211,9 @@ export function ValuationInsights({
                 {key}
               </dt>
               <dd>
-                {number(data.coverage[key as keyof typeof data.coverage])}
+                {number(
+                  Number(data.coverage[key as keyof typeof data.coverage] ?? 0),
+                )}
               </dd>
             </div>
           ))}
@@ -216,7 +224,16 @@ export function ValuationInsights({
         aria-label="Estimated cost attribution"
       >
         <div className="analysis-section-head">
-          <h2>Where known estimates come from</h2>
+          <h2 aria-label="Where known estimates come from">
+            Where known estimates come from
+            <Help>
+              Top 20 groups by persisted event count; amounts are aggregated
+              before event pagination.{" "}
+              {data.truncated_dimensions?.includes(group)
+                ? "Additional groups are omitted."
+                : ""}
+            </Help>
+          </h2>
           <select
             aria-label="Estimate group by"
             value={group}
@@ -230,13 +247,7 @@ export function ValuationInsights({
             )}
           </select>
         </div>
-        <p className="analysis-table-note">
-          Top 20 groups by persisted event count; amounts are aggregated before
-          event pagination.{" "}
-          {data.truncated_dimensions?.includes(group)
-            ? "Additional groups are omitted."
-            : ""}
-        </p>
+
         <div className="table-scroll">
           <table className="data-table">
             <thead>

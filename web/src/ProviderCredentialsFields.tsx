@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import type { ProviderCredentialPoolDefinition } from "./parameterCatalog";
 import {
   newProviderCredential,
@@ -44,7 +45,20 @@ export function ProviderCredentialsFields({
       aria-label="Provider credential pool"
     >
       <div className="provider-credentials__heading">
-        <h4>Credential pool</h4>
+        <h4 aria-label="Credential pool">
+          Credential pool
+          <Help>
+            Only bounded pure-text Chat can use weighted selection. Other
+            requests, account resources, discovery and large bodies use the
+            explicit primary.{" "}
+            {weighted
+              ? "Weighting enabled."
+              : "Weighting disabled: all operations use primary."}{" "}
+            {cooldowns
+              ? "Cooldown signals enabled."
+              : "Cooldown signals disabled."}
+          </Help>
+        </h4>
         <label>
           <input
             type="checkbox"
@@ -74,14 +88,7 @@ export function ProviderCredentialsFields({
           Use multiple credentials
         </label>
       </div>
-      <p>
-        Only bounded pure-text Chat can use weighted selection. Other requests,
-        account resources, discovery and large bodies use the explicit primary.{" "}
-        {weighted
-          ? "Weighting enabled."
-          : "Weighting disabled: all operations use primary."}{" "}
-        {cooldowns ? "Cooldown signals enabled." : "Cooldown signals disabled."}
-      </p>
+
       {!poolWrite && (
         <p role="status">
           Credential pool changes are unavailable for current access or license.
@@ -137,47 +144,51 @@ export function ProviderCredentialsFields({
                   ))}
               </select>
             </label>
-            <label>
-              Cooldown HTTP statuses
-              <input
-                aria-label="Cooldown HTTP statuses"
-                value={draft.statuses}
-                disabled={busy || !cooldownWrite}
-                onChange={(e) =>
-                  onChange({ ...draft, statuses: e.target.value })
-                }
-                placeholder={policy.cooldown_statuses.default.join(", ")}
-              />
-              <small>
+            <div className="field-with-help">
+              <label>
+                Cooldown HTTP statuses
+                <input
+                  aria-label="Cooldown HTTP statuses"
+                  value={draft.statuses}
+                  disabled={busy || !cooldownWrite}
+                  onChange={(e) =>
+                    onChange({ ...draft, statuses: e.target.value })
+                  }
+                  placeholder={policy.cooldown_statuses.default.join(", ")}
+                />
+              </label>
+              <Help>
                 Comma-separated; empty disables signals. At most{" "}
                 {policy.cooldown_statuses.max_items} unique{" "}
                 {policy.cooldown_statuses.minimum}–
                 {policy.cooldown_statuses.maximum} codes.
-              </small>
-            </label>
-            <label>
-              Selection body limit (bytes)
-              <input
-                type="number"
-                aria-label="Selection body limit (bytes)"
-                value={draft.maxBody}
-                min={
-                  policy.selection_max_body_bytes.zero_selects_default
-                    ? 0
-                    : policy.selection_max_body_bytes.minimum
-                }
-                max={policy.selection_max_body_bytes.maximum}
-                step="1"
-                disabled={busy || !poolWrite}
-                onChange={(e) =>
-                  onChange({ ...draft, maxBody: e.target.value })
-                }
-              />
-              <small>
+              </Help>
+            </div>
+            <div className="field-with-help">
+              <label>
+                Selection body limit (bytes)
+                <input
+                  type="number"
+                  aria-label="Selection body limit (bytes)"
+                  value={draft.maxBody}
+                  min={
+                    policy.selection_max_body_bytes.zero_selects_default
+                      ? 0
+                      : policy.selection_max_body_bytes.minimum
+                  }
+                  max={policy.selection_max_body_bytes.maximum}
+                  step="1"
+                  disabled={busy || !poolWrite}
+                  onChange={(e) =>
+                    onChange({ ...draft, maxBody: e.target.value })
+                  }
+                />
+              </label>
+              <Help>
                 Default {policy.selection_max_body_bytes.default}. Larger
                 requests use primary unchanged. Zero selects the default.
-              </small>
-            </label>
+              </Help>
+            </div>
           </div>
           <div className="provider-credentials__entries">
             {draft.entries.map((entry, i) => (

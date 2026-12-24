@@ -15,7 +15,7 @@ The operator flag `model_rankings` defaults to false and requires `external_mode
 | --- | --- |
 | What it does | Shows attributed general-capability rankings from Epoch AI in the console and at `GET /api/v1/admin/model-rankings` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Global readers with `catalog:read` read the snapshot; the responding replica fetches the source within `model_rankings.fetch_timeout` (30 seconds by default) and caches it for `model_rankings.cache_ttl` (15 minutes by default) |
 | When off | `GET /api/v1/admin/model-rankings` answers `404 feature_disabled` (`Model rankings are disabled`); no ranking changes routing, prices or the Hub either way |
 | Requires | `external_model_catalog` (otherwise the configuration is refused with `model_rankings requires external_model_catalog`), which requires `ui` |
@@ -75,7 +75,7 @@ The typed API and console show the effective policy, source and version. A separ
 | --- | --- |
 | What it does | Lets global administrators manage the rankings fetch and cache settings as a versioned override |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT` and `DELETE /api/v1/admin/model-rankings/settings` save and revert the override, with CSRF and audit; new fetches use it |
 | When off | The settings routes answer `404 feature_disabled` (`ModelRankings policy management is disabled`); a saved override stays dormant and the YAML or default policy applies |
 | Requires | `model_rankings` and `ui` (otherwise `model_rankings_management requires model_rankings and ui`), and PostgreSQL (without it the routes answer `503 storage_unavailable`) |

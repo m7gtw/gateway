@@ -1,6 +1,6 @@
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { featureRow, fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 const cacheRows = (kind, installed = false, source = "default") =>
   [
@@ -132,8 +132,18 @@ async function mockSettings(
       if (req.method() === "DELETE") {
         next.source = "yaml";
         next.effective = next.base;
+      } else {
+        next.source = "console";
+        const applied = writes.at(-1).body;
+        if (applied.backend === "memcached") {
+          next.effective.backend = "memcached";
+          next.effective.addresses = applied.addresses;
+          next.effective.url_configured = false;
+        }
       }
-      next.version++;
+      next.version += writes.filter(
+        (write) => write.path === "/cache-backend",
+      ).length;
       return route.fulfill({ json: next });
     }
     reads.push(path);
@@ -162,7 +172,10 @@ async function mockSettings(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Settings & sources");
+  await openSettingsGroup(page, "Gateway");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Settings & sources",
+  );
   if (await toggle.isVisible()) {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect
@@ -180,7 +193,10 @@ test("redis edit keeps the stored URL unless retyped and sends exact fields", as
   page,
 }) => {
   const { writes } = await mockSettings(page);
-  const editor = page.getByLabel("Response cache backend");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
   await expect(editor).toContainText("Console override");
   const url = editor.getByLabel("Connection URL");
   await expect(url).toHaveAttribute("type", "password");
@@ -218,7 +234,10 @@ for (const revert of [false, true]) {
         source: "yaml",
       },
     });
-    const editor = page.getByLabel("Response cache backend");
+    const editor = page.getByRole("region", {
+      name: "Response cache backend",
+      exact: true,
+    });
     await editor
       .getByRole("button", {
         name: revert ? "Revert to YAML" : "Test and save",
@@ -244,14 +263,27 @@ test("switching to memcached sends addresses only and revert uses DELETE", async
 }) => {
   page.on("dialog", (d) => d.accept());
   const { writes } = await mockSettings(page);
-  const editor = page.getByLabel("Response cache backend");
-  await editor.getByLabel("Backend").selectOption("memcached");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
+  await editor
+    .getByRole("combobox", { name: "Backend", exact: true })
+    .selectOption("memcached");
   await expect(editor.getByLabel("Connection URL")).toHaveCount(0);
-  await editor.getByLabel(/Addresses/).fill("cache-1:11211, cache-2:11211");
+  await editor
+    .getByRole("textbox", { name: "Addresses (host:port, comma separated)" })
+    .fill("cache-1:11211, cache-2:11211");
   await editor.getByRole("button", { name: "Test and save" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.addresses).toEqual(["cache-1:11211", "cache-2:11211"]);
   expect("url" in writes[0].body).toBe(false);
+  await expect(
+    editor.getByRole("combobox", { name: "Backend", exact: true }),
+  ).toHaveValue("memcached");
+  await expect(
+    editor.getByText(/Desired policy saved: memcached/),
+  ).toBeVisible();
   await editor.getByRole("button", { name: "Revert to YAML" }).click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1]).toEqual({
@@ -265,7 +297,10 @@ test("a failed connectivity check keeps the draft and shows the reason", async (
   page,
 }) => {
   const { writes } = await mockSettings(page, { putStatus: 422 });
-  const editor = page.getByLabel("Response cache backend");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
   await editor.getByLabel("Connection URL").fill("rediss://u:p@down:6380/0");
   await editor.getByRole("button", { name: "Test and save" }).click();
   await expect(page.locator(".identity-message")).toContainText(
@@ -281,7 +316,10 @@ test("memory sends all three visible capacity edits without remote connection da
   page,
 }) => {
   const { writes } = await mockSettings(page);
-  const editor = page.getByLabel("Response cache backend");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
   await editor
     .getByRole("combobox", { name: "Backend", exact: true })
     .selectOption("memory");
@@ -307,7 +345,10 @@ test("memory sends all three visible capacity edits without remote connection da
 
 test("authorized conflict keeps draft for correction", async ({ page }) => {
   await mockSettings(page, { putStatus: 409 });
-  const editor = page.getByLabel("Response cache backend");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
   await editor
     .getByLabel("Connection URL")
     .fill("rediss://draft:private-canary@cache.invalid:6380/0");
@@ -319,7 +360,9 @@ test("authorized conflict keeps draft for correction", async ({ page }) => {
 
 test("viewer never loads the connection editor", async ({ page }) => {
   const { reads } = await mockSettings(page, { role: "viewer" });
-  await expect(page.getByLabel("Response cache backend")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Response cache backend", exact: true }),
+  ).toHaveCount(0);
   expect(reads).not.toContain("/cache-backend");
 });
 
@@ -328,7 +371,10 @@ for (const status of [401, 403]) {
     page,
   }) => {
     await mockSettings(page, { putStatus: status });
-    const editor = page.getByLabel("Response cache backend");
+    const editor = page.getByRole("region", {
+      name: "Response cache backend",
+      exact: true,
+    });
     await editor
       .getByLabel("Connection URL")
       .fill("rediss://draft:private-canary@cache.invalid:6380/0");
@@ -362,12 +408,15 @@ test("denied reload invalidates an earlier pending save response", async ({
       json: { error: { message: "Synthetic management denied" } },
     });
   });
-  const editor = page.getByLabel("Response cache backend");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
   await editor.getByRole("button", { name: "Test and save" }).click();
   await start;
-  await page
-    .locator(".setting-row")
-    .filter({ has: page.getByText("weighted routing", { exact: true }) })
+  await (
+    await featureRow(page, "weighted routing")
+  )
     .getByRole("button", { name: "Disable", exact: true })
     .click();
   await expect(editor.getByLabel("Connection URL")).toHaveCount(0);
@@ -391,7 +440,10 @@ for (const [width, height] of [
   }) => {
     await page.setViewportSize({ width, height });
     const { reads } = await mockSettings(page, { role: "viewer", safe: true });
-    const editor = page.getByLabel("Response cache backend");
+    const editor = page.getByRole("region", {
+      name: "Response cache backend",
+      exact: true,
+    });
     await expect(editor.getByLabel("Configured cache policy")).toContainText(
       "redis",
     );
@@ -439,7 +491,10 @@ test("malformed safe metadata never echoes a private canary", async ({
   const invalid = safeCache();
   invalid.configured.endpoint = "redis://private-canary:1";
   await mockSettings(page, { role: "viewer", safe: true, metadata: invalid });
-  const editor = page.getByLabel("Response cache backend");
+  const editor = page.getByRole("region", {
+    name: "Response cache backend",
+    exact: true,
+  });
   await expect(editor).toContainText("Cache policy metadata unavailable");
   await expect(editor).not.toContainText("private-canary");
 });
@@ -451,7 +506,10 @@ for (const [width, height] of [
   test(`cache editor fits at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await mockSettings(page);
-    const editor = page.getByLabel("Response cache backend");
+    const editor = page.getByRole("region", {
+      name: "Response cache backend",
+      exact: true,
+    });
     await expect(editor).toBeVisible();
     expect(
       await page.evaluate(
@@ -483,7 +541,10 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { config } = await mockSettings(page, { safe: true });
-    const editor = page.getByLabel("Response cache backend");
+    const editor = page.getByRole("region", {
+      name: "Response cache backend",
+      exact: true,
+    });
     let release, arrived;
     const held = new Promise((r) => (release = r));
     const started = new Promise((r) => (arrived = r));
@@ -496,9 +557,9 @@ for (const width of [1440, 390])
     await editor.getByRole("button", { name: "Test and save" }).click();
     await started;
     config.infrastructure.parameter_catalog = { version: 7, parameters: [] };
-    await page
-      .locator(".setting-row")
-      .filter({ has: page.getByText("weighted routing", { exact: true }) })
+    await (
+      await featureRow(page, "weighted routing")
+    )
       .getByRole("button", { name: "Disable", exact: true })
       .click();
     await expect(editor.getByLabel("Connection URL")).toHaveCount(0);

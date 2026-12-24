@@ -88,6 +88,10 @@ for (const stale of ["catalog", "error"])
       page.getByText("Loading entitlement catalog…", { exact: true }),
     ).toBeVisible();
     await page
+      .locator("summary")
+      .filter({ hasText: "Feature catalog and refresh" })
+      .click();
+    await page
       .getByRole("button", { name: "Refresh entitlements", exact: true })
       .click();
     await expect(

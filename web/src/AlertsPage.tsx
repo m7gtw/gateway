@@ -1,5 +1,10 @@
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { useTeamNames } from "./teamNames";
+import { PageTitle } from "./PageTitle";
+import { Help, More } from "./Help";
 import { featureAvailable } from "./featureAccess";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   BellOff,
   BellRing,
@@ -104,7 +109,11 @@ function AlertsContent({
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState("");
   const [expanded, setExpanded] = useState("");
-  const [message, setMessage] = useState({ text: "", ok: true });
+  const [message, setMessage] = useState<{
+    text: string;
+    ok: boolean;
+    row?: string;
+  }>({ text: "", ok: true });
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<AlertRuleDraft | null>(null);
   const [preview, setPreview] = useState<AlertPreview | null>(null);
@@ -164,13 +173,17 @@ function AlertsContent({
     }
   }
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  async function run(
+    action: () => Promise<unknown>,
+    done: string,
+    row?: string,
+  ) {
     setBusy(true);
     setMessage({ text: "", ok: true });
     try {
       await action();
       if (!alive.current) return false;
-      setMessage({ text: done, ok: true });
+      setMessage({ text: done, ok: true, row });
       await load();
       return true;
     } catch (e) {
@@ -182,7 +195,7 @@ function AlertsContent({
         setDraft(null);
         setPreview(null);
       }
-      setMessage({ text: (e as Error).message, ok: false });
+      setMessage({ text: (e as Error).message, ok: false, row });
       return false;
     } finally {
       if (alive.current) setBusy(false);
@@ -205,6 +218,7 @@ function AlertsContent({
           : action === "mute"
             ? "Alert muted"
             : "Alert unmuted",
+      alert.id,
     );
   }
 
@@ -294,34 +308,57 @@ function AlertsContent({
     }
   }
 
+  const teamNames = useTeamNames();
   const counts = page?.counts ?? { open: 0, acknowledged: 0, resolved: 0 };
+  const notice = message.text && (
+    <div
+      className={message.ok ? "success-banner" : "identity-message"}
+      role="status"
+    >
+      {message.text}
+    </div>
+  );
+  const noticeOnRow =
+    message.row &&
+    (tab === "alerts"
+      ? page?.data.some((alert) => alert.id === message.row)
+      : rules?.alert_rules.items.some((rule) => rule.id === message.row));
   const docs = config.docs_site_url
     ? config.docs_site_url.replace(/\/$/, "") + "/features/alert-rules/"
     : "";
   return (
     <div className="alerts-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">OBSERVABILITY / ALERTS</div>
-          <h1>Alerts</h1>
-          <p>
-            What the alert rules found in the request log and the stored spans.
-            Acknowledge an alert you are working on, resolve it when it is over,
-            mute it to stop its notifications.{" "}
-            {docs && (
+        <PageTitle title="Alerts">
+          Acknowledge alerts you’re working on, resolve them when you finish, or
+          mute notifications.
+          {docs && (
+            <>
+              {" "}
               <a href={docs} target="_blank" rel="noreferrer">
                 How alert rules work
               </a>
-            )}
-          </p>
-        </div>
-        <button
-          className="identity-button"
-          onClick={() => void load()}
-          disabled={busy}
-        >
-          <RefreshCw size={15} /> Refresh
-        </button>
+            </>
+          )}
+        </PageTitle>
+        {canManage && !!rules?.write.scopes.length ? (
+          !draft && (
+            <button
+              className="identity-button primary"
+              onClick={() => newRule()}
+            >
+              <Plus size={16} /> New rule
+            </button>
+          )
+        ) : (
+          <button
+            className="identity-button primary"
+            onClick={() => void load()}
+            disabled={busy}
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+        )}
       </div>
       <TabStrip
         label="Alerts sections"
@@ -336,86 +373,91 @@ function AlertsContent({
         value={tab}
         onChange={setTab}
       />
-      {message.text && (
-        <div
-          className={message.ok ? "success-banner" : "identity-message"}
-          role="status"
-        >
-          {message.text}
-        </div>
-      )}
+      {!noticeOnRow && notice}
       {tab === "alerts" && (
         <>
-          <div className="alerts-filters" aria-label="Alert filters">
-            <div className="alerts-states" role="group" aria-label="State">
-              {(
-                [
-                  ["active", "Active", counts.open + counts.acknowledged],
-                  ["open", "Open", counts.open],
-                  ["acknowledged", "Acknowledged", counts.acknowledged],
-                  ["resolved", "Resolved", counts.resolved],
-                  ["all", "All", -1],
-                ] as [StateFilter, string, number][]
-              ).map(([id, label, n]) => (
-                <button
-                  key={id}
-                  className={state === id ? "active" : ""}
-                  aria-pressed={state === id}
-                  onClick={() => setState(id)}
-                >
-                  {label}
-                  {n >= 0 && <span>{n}</span>}
-                </button>
-              ))}
-            </div>
-            <label>
-              <span>Severity</span>
-              <select
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-              >
-                <option value="">Any</option>
-                <option value="critical">Critical</option>
-                <option value="warning">Warning</option>
-                <option value="info">Info</option>
-              </select>
-            </label>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setApplied(query.trim());
-              }}
-            >
-              <label>
-                <span>Search</span>
-                <input
-                  value={query}
-                  maxLength={100}
-                  placeholder="Title, rule or group"
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <button className="identity-button" type="submit">
-                Apply
-              </button>
-            </form>
-          </div>
-          {!page ? (
-            <Empty label="Loading alerts" />
-          ) : !page.data.length ? (
-            <Empty
-              label={
-                state === "active"
-                  ? "No active alerts"
-                  : "No alerts match these filters"
-              }
+          <form
+            className="alerts-filters"
+            data-records-filter
+            aria-label="Alert filters"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setApplied(query.trim());
+            }}
+          >
+            <input
+              type="search"
+              aria-label="Search alerts"
+              value={query}
+              maxLength={100}
+              placeholder="Title, rule or group"
+              onChange={(e) => setQuery(e.target.value)}
             />
+            <select
+              aria-label="State"
+              value={state}
+              onChange={(e) => setState(e.target.value as StateFilter)}
+            >
+              <option value="active">
+                Active ({counts.open + counts.acknowledged})
+              </option>
+              <option value="open">Open ({counts.open})</option>
+              <option value="acknowledged">
+                Acknowledged ({counts.acknowledged})
+              </option>
+              <option value="resolved">Resolved ({counts.resolved})</option>
+              <option value="all">All states</option>
+            </select>
+            <select
+              aria-label="Severity"
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value)}
+            >
+              <option value="">Any severity</option>
+              <option value="critical">Critical</option>
+              <option value="warning">Warning</option>
+              <option value="info">Info</option>
+            </select>
+            <button className="identity-button" type="submit">
+              Apply
+            </button>
+            {canManage && !!rules?.write.scopes.length && (
+              <button
+                className="identity-button"
+                type="button"
+                onClick={() => void load()}
+                disabled={busy}
+              >
+                <RefreshCw size={15} /> Refresh
+              </button>
+            )}
+          </form>
+          {!page || !page.data.length ? (
+            <p
+              className="alerts-empty"
+              role={page ? undefined : "status"}
+              data-records
+            >
+              {!page
+                ? "Loading alerts…"
+                : state === "active"
+                  ? "No active alerts"
+                  : "No alerts match these filters"}
+            </p>
           ) : (
-            <div className="alerts-list" aria-label="Alert results">
+            <div
+              className="panel alerts-list"
+              aria-label="Alert results"
+              data-records
+            >
               {page.data.map((alert, i) => (
                 <AlertCard
                   key={alert.id}
                   alert={alert}
+                  notice={message.row === alert.id ? notice : undefined}
+                  teamName={
+                    alert.team_id ? teamNames[alert.team_id] : undefined
+                  }
                   manage={canManage && page.can_manage[i]}
                   busy={busy}
                   open={expanded === alert.id}
@@ -439,8 +481,10 @@ function AlertsContent({
       )}
       {tab === "rules" && rules && (
         <RulesTab
+          formError={!message.ok ? message.text : ""}
           queryLanguage={featureAvailable(config, "trace_query")}
           rules={rules}
+          rowNotice={(id) => (message.row === id ? notice : undefined)}
           canManage={canManage}
           busy={busy}
           draft={draft}
@@ -450,6 +494,7 @@ function AlertsContent({
             setPreview(null);
           }}
           onNew={newRule}
+          onRefresh={() => void load()}
           onEdit={(r) => openEditor(alertRuleDraftOf(r))}
           onSave={save}
           onPreview={() => void backtest()}
@@ -460,6 +505,7 @@ function AlertsContent({
                   duration,
                 }),
               duration ? "Rule muted" : "Rule unmuted",
+              r.id,
             )
           }
           onDelete={(r) =>
@@ -471,13 +517,14 @@ function AlertsContent({
                   csrf,
                 ),
               "Rule deleted; its active alerts were resolved",
+              r.id,
             )
           }
           onOpenRequest={onOpenRequest}
           onOpenTrace={onOpenTrace}
         />
       )}
-      {tab === "rules" && !rules && <Empty label="Loading rules" />}
+      {tab === "rules" && !rules && <Empty label="Loading rules" compact />}
     </div>
   );
 }
@@ -566,6 +613,8 @@ function Series({ alert }: { alert: Alert }) {
 
 function AlertCard({
   alert,
+  notice,
+  teamName,
   manage,
   busy,
   open,
@@ -576,6 +625,8 @@ function AlertCard({
   onInspectLogs,
 }: {
   alert: Alert;
+  notice?: ReactNode;
+  teamName?: string;
   manage: boolean;
   busy: boolean;
   open: boolean;
@@ -587,71 +638,114 @@ function AlertCard({
 }) {
   const d = alert.detail;
   const [mute, setMute] = useState("1h");
+  const [choosingMute, setChoosingMute] = useState(false);
+  const canMute = manage && alert.state !== "resolved" && !alert.muted_until;
   return (
     <article
-      className={`panel alerts-card ${alert.state}`}
+      className={`alerts-card ${alert.state}`}
       data-testid="alert-card"
       aria-label={alert.title}
     >
-      <header>
-        <span className={`alerts-severity ${alert.severity}`}>
-          {alert.severity}
-        </span>
-        <span className={`alerts-state ${alert.state}`}>{alert.state}</span>
-        {alert.muted_until && (
-          <span className="alerts-muted">
-            <BellOff size={12} /> muted until {when(alert.muted_until)}
+      <div className="alerts-row">
+        <div>
+          <h3>
+            <button
+              className="identity-link"
+              onClick={onToggle}
+              aria-expanded={open}
+              title={alert.id}
+            >
+              {alert.title}
+            </button>
+          </h3>
+          <p className="alerts-meta">
+            {alert.source === "rule"
+              ? "Rule"
+              : alert.source.replaceAll("_", " ")}{" "}
+            <strong>{alert.rule_name}</strong>
+            {alert.group
+              ? ` · ${d.group_by ?? "group"} ${alert.group}`
+              : ""} ·{" "}
+            {alert.occurrences === 1
+              ? "seen once"
+              : `seen ${alert.occurrences} times`}{" "}
+            · first {when(alert.first_seen_at)} · last{" "}
+            {when(alert.last_seen_at)}
+            {alert.acknowledged_by
+              ? ` · acknowledged by ${alert.acknowledged_by}`
+              : ""}
+            {alert.resolved_by ? ` · resolved by ${alert.resolved_by}` : ""}
+          </p>
+        </div>
+        <header>
+          <span className={`alerts-severity ${alert.severity}`}>
+            {alert.severity}
           </span>
-        )}
-        <span className="alerts-owner">{alertOwner(alert)}</span>
-      </header>
-      <h3>{alert.title}</h3>
-      <p className="alerts-meta">
-        {alert.source === "rule" ? "Rule" : alert.source.replaceAll("_", " ")}{" "}
-        <strong>{alert.rule_name}</strong>
-        {alert.group ? ` · ${d.group_by ?? "group"} ${alert.group}` : ""} ·{" "}
-        {alert.occurrences === 1
-          ? "seen once"
-          : `seen ${alert.occurrences} times`}{" "}
-        · first {when(alert.first_seen_at)} · last {when(alert.last_seen_at)}
-        {alert.acknowledged_by
-          ? ` · acknowledged by ${alert.acknowledged_by}`
-          : ""}
-        {alert.resolved_by ? ` · resolved by ${alert.resolved_by}` : ""}
-      </p>
-      <div className="alerts-actions">
-        <button className="identity-button" onClick={onToggle}>
-          {open ? "Hide details" : "Details"}
-        </button>
-        {onInspectLogs && d.signal !== "spans" && d.signal !== "prompts" && (
-          <button
-            className="identity-button"
-            onClick={() =>
-              onInspectLogs(alertLogFilters(alert) as Partial<LogFilters>)
-            }
-          >
-            Matching logs
+          <span className={`alerts-state ${alert.state}`}>{alert.state}</span>
+          {alert.muted_until && (
+            <span className="alerts-muted">
+              <BellOff size={12} /> muted until {when(alert.muted_until)}
+            </span>
+          )}
+          <span className="alerts-owner" title={alert.team_id}>
+            {teamName || alertOwner(alert)}
+          </span>
+        </header>
+        <RowMenu label={`Manage ${alert.title}`}>
+          <button className="identity-button" onClick={onToggle}>
+            {open ? "Hide details" : "Details"}
           </button>
-        )}
-        {manage && alert.state === "open" && (
-          <button
-            className="identity-button"
-            disabled={busy}
-            onClick={() => onAct(alert, "acknowledge")}
-          >
-            <Check size={14} /> Acknowledge
-          </button>
-        )}
-        {manage && alert.state !== "resolved" && (
-          <button
-            className="identity-button"
-            disabled={busy}
-            onClick={() => onAct(alert, "resolve")}
-          >
-            <CheckCheck size={14} /> Resolve
-          </button>
-        )}
-        {manage && alert.state !== "resolved" && !alert.muted_until && (
+          {onInspectLogs && d.signal !== "spans" && d.signal !== "prompts" && (
+            <button
+              className="identity-button"
+              onClick={() =>
+                onInspectLogs(alertLogFilters(alert) as Partial<LogFilters>)
+              }
+            >
+              Matching logs
+            </button>
+          )}
+          {manage && alert.state === "open" && (
+            <button
+              className="identity-button"
+              disabled={busy}
+              onClick={() => onAct(alert, "acknowledge")}
+            >
+              <Check size={14} /> Acknowledge
+            </button>
+          )}
+          {manage && alert.state !== "resolved" && (
+            <button
+              className="identity-button"
+              disabled={busy}
+              onClick={() => onAct(alert, "resolve")}
+            >
+              <CheckCheck size={14} /> Resolve
+            </button>
+          )}
+          {canMute && (
+            <button
+              className="identity-button"
+              disabled={busy}
+              onClick={() => setChoosingMute(true)}
+            >
+              <BellOff size={14} /> Mute…
+            </button>
+          )}
+          {manage && alert.muted_until && (
+            <button
+              className="identity-button"
+              disabled={busy}
+              onClick={() => onAct(alert, "unmute")}
+            >
+              <BellRing size={14} /> Unmute
+            </button>
+          )}
+        </RowMenu>
+      </div>
+      {notice}
+      {canMute && choosingMute && (
+        <div className="alerts-mute-editor">
           <span className="alerts-mute">
             <select
               aria-label={`Mute duration for ${alert.title}`}
@@ -667,22 +761,22 @@ function AlertCard({
             <button
               className="identity-button"
               disabled={busy}
-              onClick={() => onAct(alert, "mute", mute)}
+              onClick={() => {
+                setChoosingMute(false);
+                onAct(alert, "mute", mute);
+              }}
             >
               <BellOff size={14} /> Mute
             </button>
           </span>
-        )}
-        {manage && alert.muted_until && (
           <button
             className="identity-button"
-            disabled={busy}
-            onClick={() => onAct(alert, "unmute")}
+            onClick={() => setChoosingMute(false)}
           >
-            <BellRing size={14} /> Unmute
+            Cancel
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {open && (
         <div className="alerts-detail" data-testid="alert-detail">
           <dl>
@@ -771,14 +865,17 @@ function AlertCard({
 }
 
 function RulesTab({
+  formError,
   queryLanguage,
   rules,
+  rowNotice,
   canManage,
   busy,
   draft,
   preview,
   setDraft,
   onNew,
+  onRefresh,
   onEdit,
   onSave,
   onPreview,
@@ -787,14 +884,17 @@ function RulesTab({
   onOpenRequest,
   onOpenTrace,
 }: {
+  formError: string;
   queryLanguage: boolean;
   rules: AlertRuleList;
+  rowNotice: (id: string) => ReactNode;
   canManage: boolean;
   busy: boolean;
   draft: AlertRuleDraft | null;
   preview: AlertPreview | null;
   setDraft: (d: AlertRuleDraft | null) => void;
   onNew: (builtin?: AlertBuiltin) => void;
+  onRefresh: () => void;
   onEdit: (rule: AlertRuleView) => void;
   onSave: () => void;
   onPreview: () => void;
@@ -807,27 +907,12 @@ function RulesTab({
   const enabled = new Set(
     rules.alert_rules.items.map((r) => r.builtin).filter(Boolean),
   );
+  const teamNames = useTeamNames();
   return (
     <>
-      {!rules.delivery && (
-        <p className="alerts-note" role="note">
-          Alert delivery is off (features.alert_channels): rules still open
-          alerts here, but no channel receives them.
-        </p>
-      )}
-      {writable && !draft && (
-        <div className="identity-actions">
-          <span>
-            Scheduled rules are scanned by one replica at a time; this replica
-            looks for due rules every {rules.alert_rules.tick}.
-          </span>
-          <button className="identity-button primary" onClick={() => onNew()}>
-            <Plus size={16} /> New rule
-          </button>
-        </div>
-      )}
       {draft && (
         <RuleEditor
+          formError={formError}
           queryLanguage={queryLanguage}
           rules={rules}
           draft={draft}
@@ -841,116 +926,132 @@ function RulesTab({
         />
       )}
       {!rules.alert_rules.items.length ? (
-        <Empty label="No alert rules yet" />
+        <p className="alerts-empty" data-records>
+          No alert rules yet
+        </p>
       ) : (
-        <div className="alerts-list" aria-label="Alert rule results">
+        <div
+          className="panel alerts-list"
+          aria-label="Alert rule results"
+          data-records
+        >
           {rules.alert_rules.items.map((rule) => (
             <article
-              className={`panel alerts-card rule ${rule.disabled ? "disabled" : ""}`}
+              className={`alerts-card rule ${rule.disabled ? "disabled" : ""}`}
               key={rule.id}
               data-testid="alert-rule"
               aria-label={rule.name}
             >
-              <header>
-                <span className={`alerts-severity ${rule.applied.severity}`}>
-                  {rule.applied.severity}
-                </span>
-                {rule.disabled && (
-                  <span className="alerts-state resolved">disabled</span>
-                )}
-                {rule.state.outcome && (
-                  <span className={`alerts-outcome ${rule.state.outcome}`}>
-                    {rule.state.outcome === "no_data"
-                      ? "no data"
-                      : rule.state.outcome}
-                  </span>
-                )}
-                {rule.state.muted_until && (
-                  <span className="alerts-muted">
-                    <BellOff size={12} /> muted until{" "}
-                    {when(rule.state.muted_until)}
-                  </span>
-                )}
-                <span className="alerts-owner">
-                  {alertOwner(rule)} ·{" "}
-                  {rule.source === "yaml" ? "YAML" : "console"}
-                </span>
-              </header>
-              <h3>{rule.name}</h3>
-              <p className="alerts-meta">{alertRuleSummary(rule)}</p>
-              <p className="alerts-meta">
-                {alertRuleTiming(rule)} · cooldown {rule.applied.cooldown} ·{" "}
-                {rule.channels?.length
-                  ? `channels ${rule.channels.join(", ")}`
-                  : "no channel"}
-                {rule.state.evaluated_at
-                  ? ` · last scan ${when(rule.state.evaluated_at)}${rule.state.read_store ? ` (${rule.state.read_store.replace("_", " ")})` : ""}`
-                  : ""}
-                {rule.state.error_class ? ` · ${rule.state.error_class}` : ""}
-                {rule.state.next_due_at
-                  ? ` · next ${when(rule.state.next_due_at)}`
-                  : ""}
-              </p>
-              {canManage && (rule.can_manage || rule.can_mute) && (
-                <div className="alerts-actions">
-                  {rule.can_manage && (
-                    <button
-                      className="identity-button"
-                      disabled={busy}
-                      onClick={() => onEdit(rule)}
-                    >
-                      <Pencil size={14} /> Edit
-                    </button>
-                  )}
-                  {rule.can_mute && (
-                    <button
-                      className="identity-button"
-                      disabled={busy}
-                      onClick={() =>
-                        onMute(rule, rule.state.muted_until ? "" : "24h")
-                      }
-                    >
-                      {rule.state.muted_until ? (
-                        <>
-                          <BellRing size={14} /> Unmute
-                        </>
-                      ) : (
-                        <>
-                          <BellOff size={14} /> Mute 1 day
-                        </>
-                      )}
-                    </button>
-                  )}
-                  {rule.can_manage && (
-                    <button
-                      className="identity-button"
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `Delete the rule "${rule.name}"? Its active alerts are resolved.`,
-                          )
-                        )
-                          onDelete(rule);
-                      }}
-                    >
-                      <Trash2 size={14} /> Delete
-                    </button>
-                  )}
+              <div className="alerts-row">
+                <div>
+                  <h3 title={rule.id}>{rule.name}</h3>
+                  <p className="alerts-meta">{alertRuleSummary(rule)}</p>
+                  <p className="alerts-meta">
+                    {alertRuleTiming(rule)} · cooldown {rule.applied.cooldown} ·{" "}
+                    {rule.channels?.length
+                      ? `channels ${rule.channels.join(", ")}`
+                      : "no channel"}
+                    {rule.state.evaluated_at
+                      ? ` · last scan ${when(rule.state.evaluated_at)}${rule.state.read_store ? ` (${rule.state.read_store.replace("_", " ")})` : ""}`
+                      : ""}
+                    {rule.state.error_class
+                      ? ` · ${rule.state.error_class}`
+                      : ""}
+                    {rule.state.next_due_at
+                      ? ` · next ${when(rule.state.next_due_at)}`
+                      : ""}
+                  </p>
                 </div>
-              )}
+                <header>
+                  <span className={`alerts-severity ${rule.applied.severity}`}>
+                    {rule.applied.severity}
+                  </span>
+                  <span
+                    className={`alerts-state ${rule.disabled ? "resolved" : "open"}`}
+                  >
+                    {rule.disabled ? "Disabled" : "Enabled"}
+                  </span>
+                  {rule.state.outcome && (
+                    <span className={`alerts-outcome ${rule.state.outcome}`}>
+                      {rule.state.outcome === "no_data"
+                        ? "no data"
+                        : rule.state.outcome}
+                    </span>
+                  )}
+                  {rule.state.muted_until && (
+                    <span className="alerts-muted">
+                      <BellOff size={12} /> muted until{" "}
+                      {when(rule.state.muted_until)}
+                    </span>
+                  )}
+                  <span className="alerts-owner">
+                    <span title={rule.team_id}>
+                      {rule.team_id && teamNames[rule.team_id]
+                        ? teamNames[rule.team_id]
+                        : alertOwner(rule)}
+                    </span>{" "}
+                    · {rule.source === "yaml" ? "YAML" : "console"}
+                  </span>
+                </header>
+                {canManage && (rule.can_manage || rule.can_mute) && (
+                  <RowMenu label={`Manage ${rule.name}`}>
+                    {rule.can_manage && (
+                      <button
+                        className="identity-button"
+                        disabled={busy}
+                        onClick={() => onEdit(rule)}
+                      >
+                        <Pencil size={14} /> Edit
+                      </button>
+                    )}
+                    {rule.can_mute && (
+                      <button
+                        className="identity-button"
+                        disabled={busy}
+                        onClick={() =>
+                          onMute(rule, rule.state.muted_until ? "" : "24h")
+                        }
+                      >
+                        {rule.state.muted_until ? (
+                          <>
+                            <BellRing size={14} /> Unmute
+                          </>
+                        ) : (
+                          <>
+                            <BellOff size={14} /> Mute 1 day
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {rule.can_manage && (
+                      <button
+                        className="identity-button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Delete the rule "${rule.name}"? Its active alerts are resolved.`,
+                            )
+                          )
+                            onDelete(rule);
+                        }}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    )}
+                  </RowMenu>
+                )}
+              </div>
+              {rowNotice(rule.id)}
             </article>
           ))}
         </div>
       )}
-      <div className="panel alerts-builtin" aria-label="Built-in rules">
-        <div className="panel-head">
-          <h3>Built-in rules</h3>
-        </div>
-        <p className="alerts-meta">
-          Ready-made rules, off until you turn one on for a scope. Each becomes
-          an ordinary rule you can tune, mute and delete.
-        </p>
+      <details
+        className="feature-group panel alerts-builtin"
+        aria-label="Built-in rules"
+      >
+        <summary>Built-in rules</summary>
         {rules.catalog.builtin.map((b) => (
           <div className="alerts-builtin-row" key={b.id}>
             <span>
@@ -977,12 +1078,31 @@ function RulesTab({
             )}
           </div>
         ))}
-      </div>
+      </details>
+      <details className="feature-group panel alerts-builtin">
+        <summary>Rule diagnostics</summary>
+        {writable && (
+          <button
+            className="identity-button"
+            onClick={onRefresh}
+            disabled={busy}
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+        )}
+        <p>Scan interval: {rules.alert_rules.tick}</p>
+        <p>
+          {rules.delivery
+            ? "Alert delivery enabled."
+            : "Enable alert_channels to deliver notifications."}
+        </p>
+      </details>
     </>
   );
 }
 
 function RuleEditor({
+  formError,
   queryLanguage,
   rules,
   draft,
@@ -994,6 +1114,7 @@ function RuleEditor({
   onOpenRequest,
   onOpenTrace,
 }: {
+  formError: string;
   // trace_query is on: a scheduled rule may carry a query.
   queryLanguage: boolean;
   rules: AlertRuleList;
@@ -1023,562 +1144,587 @@ function RuleEditor({
   const isNew = !draft.id;
   const scheduled = !!draft.builtin || draft.mode === "scheduled";
   return (
-    <div
-      className="panel identity-form alerts-editor"
-      aria-label="Alert rule form"
+    <Modal
+      title={
+        isNew
+          ? builtin
+            ? `Turn on: ${builtin.name}`
+            : "New alert rule"
+          : `Edit ${draft.name}`
+      }
+      onClose={() => setDraft(null)}
+      busy={busy}
+      wide
     >
-      <div className="panel-head">
-        <h3>
-          {isNew
-            ? builtin
-              ? `Turn on: ${builtin.name}`
-              : "New alert rule"
-            : `Edit ${draft.name}`}
-        </h3>
-        <button
-          className="icon-button"
-          aria-label="Close rule form"
-          onClick={() => setDraft(null)}
-        >
-          <X size={16} />
-        </button>
-      </div>
-      {builtin && <p className="alerts-meta">{builtin.description}</p>}
-      <div className="identity-grid">
-        <label>
-          Name
-          <input
-            value={draft.name}
-            maxLength={120}
-            placeholder="5xx burst on checkout"
-            onChange={(e) => set({ name: e.target.value })}
-          />
-        </label>
-        <label>
-          Severity
-          <select
-            value={draft.severity}
-            onChange={(e) => set({ severity: e.target.value })}
-          >
-            <option value="">Default ({builtin?.severity ?? "warning"})</option>
-            {rules.catalog.severities.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Scope
-          <select
-            value={draft.scope}
-            disabled={!isNew}
-            onChange={(e) => {
-              const scope = e.target.value as AlertScope;
-              set({
-                scope,
-                channels: [],
-                team_id: scope === "team" ? (rules.write.teams[0] ?? "") : "",
-                organization_id:
-                  scope === "organization" ? rules.write.organization : "",
-              });
-            }}
-          >
-            {(isNew ? rules.write.scopes : [draft.scope]).map((s) => (
-              <option key={s} value={s}>
-                {s === "global"
-                  ? "Global (every team)"
-                  : s === "organization"
-                    ? "Organization"
-                    : "Team"}
-              </option>
-            ))}
-          </select>
-        </label>
-        {draft.scope === "team" && (
+      {formError && (
+        <p role="alert" className="identity-message">
+          {formError}
+        </p>
+      )}
+      <div className="identity-form alerts-editor">
+        {builtin && <p className="alerts-meta">{builtin.description}</p>}
+        <div className="identity-grid">
           <label>
-            Team
-            {rules.write.all || !isNew ? (
-              <input
-                aria-label="Team"
-                value={draft.team_id}
-                disabled={!isNew}
-                placeholder="team ID"
-                onChange={(e) => set({ team_id: e.target.value.trim() })}
-              />
-            ) : (
-              <select
-                aria-label="Team"
-                value={draft.team_id}
-                onChange={(e) => set({ team_id: e.target.value, channels: [] })}
-              >
-                {rules.write.teams.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
-        )}
-        {draft.scope === "organization" && (
-          <label>
-            Organization
+            Name
             <input
-              value={draft.organization_id}
-              disabled={!isNew || !rules.write.all}
-              placeholder="organization ID"
-              onChange={(e) => set({ organization_id: e.target.value.trim() })}
+              value={draft.name}
+              maxLength={120}
+              placeholder="5xx burst on checkout"
+              onChange={(e) => set({ name: e.target.value })}
             />
           </label>
-        )}
-        <label className="identity-wide">
-          Description
-          <input
-            value={draft.description}
-            maxLength={500}
-            placeholder="What to do when this fires"
-            onChange={(e) => set({ description: e.target.value })}
-          />
-        </label>
-        {!draft.builtin && (
-          <>
-            <label>
-              Evaluation
-              <select
-                value={draft.mode}
-                onChange={(e) =>
-                  set({ mode: e.target.value as AlertRuleDraft["mode"] })
-                }
-              >
-                <option value="scheduled">Scheduled scan over a window</option>
-                <option value="realtime">
-                  Realtime: each request or span as it arrives
-                </option>
-              </select>
-            </label>
-            <label>
-              Signal
-              <select
-                value={draft.signal}
-                onChange={(e) => {
-                  const next = e.target.value as AlertRuleDraft["signal"];
-                  // A prompts rule is realtime, over the prompt events:
-                  // published revisions by default.
-                  set(
-                    next === "prompts"
-                      ? {
-                          signal: next,
-                          mode: "realtime",
-                          filters: [
-                            {
-                              field: "event",
-                              op: "eq",
-                              values: "prompt_version_published",
-                            },
-                          ],
-                          group_by: "",
-                          metric: "count",
-                        }
-                      : {
-                          signal: next,
-                          filters: [],
-                          group_by: "",
-                          metric: "count",
-                        },
-                  );
-                }}
-              >
-                <option value="requests">Request log</option>
-                <option value="spans">
-                  Stored spans{rules.span_store ? "" : " (span store is off)"}
-                </option>
-                {(rules.catalog.signals.prompts ||
-                  draft.signal === "prompts") && (
-                  <option value="prompts">Prompt events</option>
-                )}
-              </select>
-            </label>
-          </>
-        )}
-      </div>
-      {!deprecated && (
-        <>
-          <div className="identity-field-title">
-            Filters (every one must match)
-          </div>
-          <div className="alerts-filter-rows">
-            {draft.filters.map((f, i) => {
-              const field = signal.fields.find((x) => x.name === f.field);
-              const patch = (p: Partial<typeof f>) =>
+          <label>
+            Scope
+            <select
+              value={draft.scope}
+              disabled={!isNew}
+              onChange={(e) => {
+                const scope = e.target.value as AlertScope;
                 set({
-                  filters: draft.filters.map((x, j) =>
-                    j === i ? { ...x, ...p } : x,
-                  ),
+                  scope,
+                  channels: [],
+                  team_id: scope === "team" ? (rules.write.teams[0] ?? "") : "",
+                  organization_id:
+                    scope === "organization" ? rules.write.organization : "",
                 });
-              return (
-                <div key={i} className="alerts-filter-row">
-                  <select
-                    aria-label={`Filter ${i + 1} field`}
-                    value={f.field}
-                    onChange={(e) => patch({ field: e.target.value, op: "eq" })}
-                  >
-                    {signal.fields.map((x) => (
-                      <option key={x.name} value={x.name}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={`Filter ${i + 1} comparison`}
-                    value={f.op}
-                    onChange={(e) =>
-                      patch({ op: e.target.value as AlertFilterOp })
-                    }
-                  >
-                    {rules.catalog.filter_ops
-                      .filter(
-                        (op) => field?.numeric || op === "eq" || op === "neq",
-                      )
-                      .map((op) => (
-                        <option key={op} value={op}>
-                          {op}
-                        </option>
-                      ))}
-                  </select>
-                  <input
-                    aria-label={`Filter ${i + 1} values`}
-                    value={f.values}
-                    placeholder={
-                      field?.numeric ? "500" : "one value, or several by comma"
-                    }
-                    onChange={(e) => patch({ values: e.target.value })}
-                  />
-                  <button
-                    className="icon-button"
-                    aria-label={`Remove filter ${i + 1}`}
-                    onClick={() =>
-                      set({ filters: draft.filters.filter((_, j) => j !== i) })
-                    }
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              );
-            })}
-            {draft.filters.length < rules.catalog.limits.filters && (
-              <button
-                className="identity-button"
-                onClick={() =>
-                  set({
-                    filters: [
-                      ...draft.filters,
-                      { field: signal.fields[0].name, op: "eq", values: "" },
-                    ],
-                  })
-                }
-              >
-                <Plus size={14} /> Add filter
-              </button>
-            )}
-          </div>
-        </>
-      )}
-      <div className="identity-grid alerts-condition">
-        {!draft.builtin && draft.mode === "scheduled" && (
-          <>
+              }}
+            >
+              {(isNew ? rules.write.scopes : [draft.scope]).map((s) => (
+                <option key={s} value={s}>
+                  {s === "global"
+                    ? "Global (every team)"
+                    : s === "organization"
+                      ? "Organization"
+                      : "Team"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {draft.scope === "team" && (
             <label>
-              Metric
-              <select
-                value={draft.metric}
-                onChange={(e) => set({ metric: e.target.value })}
-              >
-                {signal.metrics.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Fires when the metric is
-              <span className="alerts-inline">
+              Team
+              {rules.write.all || !isNew ? (
+                <input
+                  aria-label="Team"
+                  value={draft.team_id}
+                  disabled={!isNew}
+                  placeholder="team ID"
+                  onChange={(e) => set({ team_id: e.target.value.trim() })}
+                />
+              ) : (
                 <select
-                  aria-label="Operator"
-                  value={draft.operator}
-                  onChange={(e) => set({ operator: e.target.value })}
+                  aria-label="Team"
+                  value={draft.team_id}
+                  onChange={(e) =>
+                    set({ team_id: e.target.value, channels: [] })
+                  }
                 >
-                  {rules.catalog.operators.map((op) => (
-                    <option key={op} value={op}>
-                      {op}
+                  {rules.write.teams.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
                     </option>
                   ))}
                 </select>
+              )}
+            </label>
+          )}
+          {draft.scope === "organization" && (
+            <label>
+              Organization
+              <input
+                value={draft.organization_id}
+                disabled={!isNew || !rules.write.all}
+                placeholder="organization ID"
+                onChange={(e) =>
+                  set({ organization_id: e.target.value.trim() })
+                }
+              />
+            </label>
+          )}
+          {!draft.builtin && (
+            <>
+              <label>
+                Evaluation
+                <select
+                  value={draft.mode}
+                  onChange={(e) =>
+                    set({ mode: e.target.value as AlertRuleDraft["mode"] })
+                  }
+                >
+                  <option value="scheduled">
+                    Scheduled scan over a window
+                  </option>
+                  <option value="realtime">
+                    Realtime: each request or span as it arrives
+                  </option>
+                </select>
+              </label>
+              <label>
+                Signal
+                <select
+                  value={draft.signal}
+                  onChange={(e) => {
+                    const next = e.target.value as AlertRuleDraft["signal"];
+                    // A prompts rule is realtime, over the prompt events:
+                    // published revisions by default.
+                    set(
+                      next === "prompts"
+                        ? {
+                            signal: next,
+                            mode: "realtime",
+                            filters: [
+                              {
+                                field: "event",
+                                op: "eq",
+                                values: "prompt_version_published",
+                              },
+                            ],
+                            group_by: "",
+                            metric: "count",
+                          }
+                        : {
+                            signal: next,
+                            filters: [],
+                            group_by: "",
+                            metric: "count",
+                          },
+                    );
+                  }}
+                >
+                  <option value="requests">Request log</option>
+                  <option value="spans">
+                    Stored spans{rules.span_store ? "" : " (span store is off)"}
+                  </option>
+                  {(rules.catalog.signals.prompts ||
+                    draft.signal === "prompts") && (
+                    <option value="prompts">Prompt events</option>
+                  )}
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+        {!deprecated && (
+          <>
+            <div className="identity-field-title">
+              Filters (every one must match)
+            </div>
+            <div className="alerts-filter-rows">
+              {draft.filters.map((f, i) => {
+                const field = signal.fields.find((x) => x.name === f.field);
+                const patch = (p: Partial<typeof f>) =>
+                  set({
+                    filters: draft.filters.map((x, j) =>
+                      j === i ? { ...x, ...p } : x,
+                    ),
+                  });
+                return (
+                  <div key={i} className="alerts-filter-row">
+                    <select
+                      aria-label={`Filter ${i + 1} field`}
+                      value={f.field}
+                      onChange={(e) =>
+                        patch({ field: e.target.value, op: "eq" })
+                      }
+                    >
+                      {signal.fields.map((x) => (
+                        <option key={x.name} value={x.name}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`Filter ${i + 1} comparison`}
+                      value={f.op}
+                      onChange={(e) =>
+                        patch({ op: e.target.value as AlertFilterOp })
+                      }
+                    >
+                      {rules.catalog.filter_ops
+                        .filter(
+                          (op) => field?.numeric || op === "eq" || op === "neq",
+                        )
+                        .map((op) => (
+                          <option key={op} value={op}>
+                            {op}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      aria-label={`Filter ${i + 1} values`}
+                      value={f.values}
+                      placeholder={
+                        field?.numeric
+                          ? "500"
+                          : "one value, or several by comma"
+                      }
+                      onChange={(e) => patch({ values: e.target.value })}
+                    />
+                    <button
+                      className="icon-button"
+                      aria-label={`Remove filter ${i + 1}`}
+                      onClick={() =>
+                        set({
+                          filters: draft.filters.filter((_, j) => j !== i),
+                        })
+                      }
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+              {draft.filters.length < rules.catalog.limits.filters && (
+                <button
+                  className="identity-button"
+                  onClick={() =>
+                    set({
+                      filters: [
+                        ...draft.filters,
+                        { field: signal.fields[0].name, op: "eq", values: "" },
+                      ],
+                    })
+                  }
+                >
+                  <Plus size={14} /> Add filter
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        <div className="identity-grid alerts-condition">
+          {!draft.builtin && draft.mode === "scheduled" && (
+            <>
+              <label>
+                Metric
+                <select
+                  value={draft.metric}
+                  onChange={(e) => set({ metric: e.target.value })}
+                >
+                  {signal.metrics.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Fires when the metric is
+                <span className="alerts-inline">
+                  <select
+                    aria-label="Operator"
+                    value={draft.operator}
+                    onChange={(e) => set({ operator: e.target.value })}
+                  >
+                    {rules.catalog.operators.map((op) => (
+                      <option key={op} value={op}>
+                        {op}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label="Threshold"
+                    inputMode="decimal"
+                    value={draft.threshold}
+                    onChange={(e) => set({ threshold: e.target.value })}
+                  />
+                </span>
+              </label>
+              <label>
+                Window
                 <input
-                  aria-label="Threshold"
-                  inputMode="decimal"
-                  value={draft.threshold}
-                  onChange={(e) => set({ threshold: e.target.value })}
+                  aria-label="Window"
+                  value={draft.window}
+                  placeholder="5m (1m to 744h)"
+                  onChange={(e) => set({ window: e.target.value })}
                 />
+              </label>
+              <label>
+                Minimum samples
+                <input
+                  inputMode="numeric"
+                  value={draft.min_samples}
+                  placeholder="0: judge rates and latency from any row"
+                  onChange={(e) => set({ min_samples: e.target.value })}
+                />
+              </label>
+              {queryLanguage && (
+                <div className="field-with-help">
+                  <label className="alerts-wide">
+                    Query
+                    <input
+                      aria-label="Query"
+                      spellCheck={false}
+                      value={draft.query}
+                      placeholder={
+                        draft.signal === "spans"
+                          ? "span.kind:provider_attempt (status:error OR duration>10s)"
+                          : "(http_status:429 OR timeout:*) -origin:evaluation"
+                      }
+                      onChange={(e) => set({ query: e.target.value })}
+                    />
+                  </label>
+                  <Help>
+                    The query language of the{" "}
+                    {draft.signal === "spans" ? "Traces" : "Request logs"}{" "}
+                    screen, beside the filters above. A rule reads no captured
+                    content, so a text search is refused; Preview says what it
+                    matches.
+                  </Help>
+                </div>
+              )}
+            </>
+          )}
+          {builtin && !deprecated && (
+            <>
+              <label>
+                Multiplier
+                <input
+                  inputMode="decimal"
+                  value={draft.multiplier}
+                  placeholder={`Default ${builtin.multiplier}`}
+                  onChange={(e) => set({ multiplier: e.target.value })}
+                />
+              </label>
+              <label>
+                Minimum increase
+                <input
+                  inputMode="decimal"
+                  value={draft.minimum_increase}
+                  placeholder={`Default ${builtin.minimum_increase}`}
+                  onChange={(e) => set({ minimum_increase: e.target.value })}
+                />
+              </label>
+              <label>
+                Baseline days
+                <input
+                  inputMode="numeric"
+                  value={draft.baseline_days}
+                  placeholder={`Default ${builtin.baseline_days} (2 to 28)`}
+                  onChange={(e) => set({ baseline_days: e.target.value })}
+                />
+              </label>
+            </>
+          )}
+          {!deprecated && (
+            <label>
+              One alert per
+              <select
+                value={draft.group_by}
+                onChange={(e) => set({ group_by: e.target.value })}
+              >
+                <option value="">Rule (no grouping)</option>
+                {signal.fields
+                  .filter((f) => f.group)
+                  .map((f) => (
+                    <option key={f.name} value={f.name}>
+                      {f.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {scheduled && (
+            <label>
+              Runs
+              <span className="alerts-inline">
+                <select
+                  aria-label="Timing"
+                  value={draft.timing}
+                  onChange={(e) =>
+                    set({ timing: e.target.value as AlertRuleDraft["timing"] })
+                  }
+                >
+                  <option value="every">Every</option>
+                  <option value="schedule">Cron (UTC)</option>
+                </select>
+                {draft.timing === "every" ? (
+                  <input
+                    aria-label="Interval"
+                    value={draft.every}
+                    placeholder={
+                      builtin ? `Default: cron ${builtin.schedule}` : "1m"
+                    }
+                    onChange={(e) => set({ every: e.target.value })}
+                  />
+                ) : (
+                  <input
+                    aria-label="Cron schedule"
+                    value={draft.schedule}
+                    placeholder={builtin?.schedule ?? "*/15 * * * *"}
+                    onChange={(e) => set({ schedule: e.target.value })}
+                  />
+                )}
               </span>
             </label>
-            <label>
-              Window
+          )}
+          {deprecated && (
+            <label className="identity-wide">
+              Deprecated models (one per line: model, optional date YYYY-MM-DD)
+              <textarea
+                rows={4}
+                value={draft.deprecated_models}
+                placeholder={"gpt-4-0613, 2026-12-01\nvendor/old-model"}
+                onChange={(e) => set({ deprecated_models: e.target.value })}
+              />
+            </label>
+          )}
+        </div>
+        <More summary="Description, severity and notifications">
+          <div className="identity-grid">
+            <label className="identity-wide">
+              Description
               <input
-                aria-label="Window"
-                value={draft.window}
-                placeholder="5m (1m to 744h)"
-                onChange={(e) => set({ window: e.target.value })}
+                value={draft.description}
+                maxLength={500}
+                placeholder="What to do when this fires"
+                onChange={(e) => set({ description: e.target.value })}
               />
             </label>
             <label>
-              Minimum samples
-              <input
-                inputMode="numeric"
-                value={draft.min_samples}
-                placeholder="0: judge rates and latency from any row"
-                onChange={(e) => set({ min_samples: e.target.value })}
-              />
-            </label>
-            {queryLanguage && (
-              <label className="alerts-wide">
-                Query
-                <input
-                  aria-label="Query"
-                  spellCheck={false}
-                  value={draft.query}
-                  placeholder={
-                    draft.signal === "spans"
-                      ? "span.kind:provider_attempt (status:error OR duration>10s)"
-                      : "(http_status:429 OR timeout:*) -origin:evaluation"
-                  }
-                  onChange={(e) => set({ query: e.target.value })}
-                />
-                <small>
-                  The query language of the{" "}
-                  {draft.signal === "spans" ? "Traces" : "Request logs"} screen,
-                  beside the filters above. A rule reads no captured content, so
-                  a text search is refused; Preview says what it matches.
-                </small>
-              </label>
-            )}
-          </>
-        )}
-        {builtin && !deprecated && (
-          <>
-            <label>
-              Multiplier
-              <input
-                inputMode="decimal"
-                value={draft.multiplier}
-                placeholder={`Default ${builtin.multiplier}`}
-                onChange={(e) => set({ multiplier: e.target.value })}
-              />
-            </label>
-            <label>
-              Minimum increase
-              <input
-                inputMode="decimal"
-                value={draft.minimum_increase}
-                placeholder={`Default ${builtin.minimum_increase}`}
-                onChange={(e) => set({ minimum_increase: e.target.value })}
-              />
-            </label>
-            <label>
-              Baseline days
-              <input
-                inputMode="numeric"
-                value={draft.baseline_days}
-                placeholder={`Default ${builtin.baseline_days} (2 to 28)`}
-                onChange={(e) => set({ baseline_days: e.target.value })}
-              />
-            </label>
-          </>
-        )}
-        {!deprecated && (
-          <label>
-            One alert per
-            <select
-              value={draft.group_by}
-              onChange={(e) => set({ group_by: e.target.value })}
-            >
-              <option value="">Rule (no grouping)</option>
-              {signal.fields
-                .filter((f) => f.group)
-                .map((f) => (
-                  <option key={f.name} value={f.name}>
-                    {f.name}
+              Severity
+              <select
+                value={draft.severity}
+                onChange={(e) => set({ severity: e.target.value })}
+              >
+                <option value="">
+                  Default ({builtin?.severity ?? "warning"})
+                </option>
+                {rules.catalog.severities.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
                   </option>
                 ))}
-            </select>
-          </label>
-        )}
-        {scheduled && (
-          <label>
-            Runs
-            <span className="alerts-inline">
-              <select
-                aria-label="Timing"
-                value={draft.timing}
-                onChange={(e) =>
-                  set({ timing: e.target.value as AlertRuleDraft["timing"] })
-                }
-              >
-                <option value="every">Every</option>
-                <option value="schedule">Cron (UTC)</option>
               </select>
-              {draft.timing === "every" ? (
-                <input
-                  aria-label="Interval"
-                  value={draft.every}
-                  placeholder={
-                    builtin ? `Default: cron ${builtin.schedule}` : "1m"
-                  }
-                  onChange={(e) => set({ every: e.target.value })}
-                />
-              ) : (
-                <input
-                  aria-label="Cron schedule"
-                  value={draft.schedule}
-                  placeholder={builtin?.schedule ?? "*/15 * * * *"}
-                  onChange={(e) => set({ schedule: e.target.value })}
-                />
-              )}
-            </span>
-          </label>
-        )}
-        <label>
-          Cooldown between notifications
-          <input
-            value={draft.cooldown}
-            placeholder={`Default ${builtin?.cooldown ?? "15m"}`}
-            onChange={(e) => set({ cooldown: e.target.value })}
-          />
-        </label>
-        {deprecated && (
-          <label className="identity-wide">
-            Deprecated models (one per line: model, optional date YYYY-MM-DD)
-            <textarea
-              rows={4}
-              value={draft.deprecated_models}
-              placeholder={"gpt-4-0613, 2026-12-01\nvendor/old-model"}
-              onChange={(e) => set({ deprecated_models: e.target.value })}
-            />
-          </label>
-        )}
-        <label className="identity-check-inline">
-          <input
-            type="checkbox"
-            checked={draft.disabled}
-            onChange={(e) => set({ disabled: e.target.checked })}
-          />
-          Disabled
-        </label>
-      </div>
-      <div className="identity-field-title">Channels</div>
-      {channels.length ? (
-        <div className="identity-checks">
-          {channels.map((ch) => (
-            <label key={ch.id}>
+            </label>
+            <label>
+              Cooldown between notifications
+              <input
+                value={draft.cooldown}
+                placeholder={`Default ${builtin?.cooldown ?? "15m"}`}
+                onChange={(e) => set({ cooldown: e.target.value })}
+              />
+            </label>
+            <label className="identity-check-inline">
               <input
                 type="checkbox"
-                checked={draft.channels.includes(ch.id)}
-                onChange={(e) =>
-                  set({
-                    channels: e.target.checked
-                      ? [...draft.channels, ch.id]
-                      : draft.channels.filter((x) => x !== ch.id),
-                  })
-                }
+                checked={draft.disabled}
+                onChange={(e) => set({ disabled: e.target.checked })}
               />
-              {ch.name} ({ch.kind})
+              Disabled
             </label>
-          ))}
-        </div>
-      ) : (
-        <p className="alerts-meta">
-          No alert channel is open to this scope. A gateway administrator adds
-          the alert_rule event to a channel and lists the organizations or teams
-          that may use it.
-        </p>
-      )}
-      <div className="identity-form-foot">
-        <span role={problem ? "alert" : undefined}>
-          {problem ||
-            "The backtest runs the rule over the last 24 hours without saving it or notifying anyone."}
-        </span>
-        <span className="alerts-editor-buttons">
-          {draft.signal !== "prompts" && (
+          </div>
+          <div className="identity-field-title">Channels</div>
+          {channels.length ? (
+            <div className="identity-checks">
+              {channels.map((ch) => (
+                <label key={ch.id}>
+                  <input
+                    type="checkbox"
+                    checked={draft.channels.includes(ch.id)}
+                    onChange={(e) =>
+                      set({
+                        channels: e.target.checked
+                          ? [...draft.channels, ch.id]
+                          : draft.channels.filter((x) => x !== ch.id),
+                      })
+                    }
+                  />
+                  {ch.name} ({ch.kind})
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="alerts-meta">
+              No alert channel is open to this scope. A gateway administrator
+              adds the alert_rule event to a channel and lists the organizations
+              or teams that may use it.
+            </p>
+          )}
+        </More>
+        <div className="identity-form-foot">
+          {problem ? (
+            <span role="alert">{problem}</span>
+          ) : (
+            <Help label="About backtesting">
+              Backtests use the last 24 hours and send no notifications.
+            </Help>
+          )}
+          <span className="alerts-editor-buttons">
+            {draft.signal !== "prompts" && (
+              <button
+                className="identity-button"
+                disabled={busy || !!problem}
+                onClick={onPreview}
+              >
+                <FlaskConical size={15} /> Backtest 24 h
+              </button>
+            )}
             <button
-              className="identity-button"
+              className="identity-button primary"
               disabled={busy || !!problem}
-              onClick={onPreview}
+              onClick={onSave}
             >
-              <FlaskConical size={15} /> Backtest 24 h
+              <BellRing size={15} /> {isNew ? "Create rule" : "Save rule"}
             </button>
-          )}
-          <button
-            className="identity-button primary"
-            disabled={busy || !!problem}
-            onClick={onSave}
-          >
-            <BellRing size={15} /> {isNew ? "Create rule" : "Save rule"}
-          </button>
-        </span>
-      </div>
-      {preview && (
-        <div
-          className="alerts-preview"
-          data-testid="alert-preview"
-          role="status"
-        >
-          <strong>
-            {preview.findings !== undefined || preview.note
-              ? preview.fired
-                ? `Would raise ${preview.fired} alert${preview.fired === 1 ? "" : "s"} now`
-                : "Would raise nothing now"
-              : preview.mode === "realtime"
-                ? `Would have matched ${preview.matches} ${preview.matches === 1 ? "row" : "rows"} in the last 24 hours`
-                : `Would have fired in ${preview.fired} of ${preview.windows.length} evaluated windows (${preview.matches} matching rows)`}
-          </strong>
-          <small>
-            Read from the {preview.read_store.replace("_", " ")}
-            {preview.note ? `. ${preview.note}` : ""}
-            {preview.mode === "scheduled" && !preview.note
-              ? `. Evaluated on windows of ${Math.round(preview.bucket_seconds / 60)} minutes.`
-              : ""}
-            {preview.truncated ? " The result was truncated." : ""}
-          </small>
-          {(preview.findings ?? []).map((f) => (
-            <p key={f.group ?? f.title}>{f.title}</p>
-          ))}
-          {preview.windows.filter((w) => w.fired).length > 0 && (
-            <ul>
-              {preview.windows
-                .filter((w) => w.fired)
-                .slice(0, 12)
-                .map((w, i) => (
-                  <li key={w.from + (w.group ?? "") + i}>
-                    {when(w.from)}
-                    {w.group ? ` · ${w.group}` : ""} ·{" "}
-                    {w.value === null
-                      ? "unknown"
-                      : alertValueText(
-                          preview.mode === "realtime" ? "count" : draft.metric,
-                          w.value,
-                        )}{" "}
-                    ({w.rows} rows)
-                  </li>
-                ))}
-            </ul>
-          )}
-          <Samples
-            samples={preview.samples.slice(0, 8)}
-            onOpenRequest={onOpenRequest}
-            onOpenTrace={onOpenTrace}
-          />
+          </span>
         </div>
-      )}
-    </div>
+        {preview && (
+          <div
+            className="alerts-preview"
+            data-testid="alert-preview"
+            role="status"
+          >
+            <strong>
+              {preview.findings !== undefined || preview.note
+                ? preview.fired
+                  ? `Would raise ${preview.fired} alert${preview.fired === 1 ? "" : "s"} now`
+                  : "Would raise nothing now"
+                : preview.mode === "realtime"
+                  ? `Would have matched ${preview.matches} ${preview.matches === 1 ? "row" : "rows"} in the last 24 hours`
+                  : `Would have fired in ${preview.fired} of ${preview.windows.length} evaluated windows (${preview.matches} matching rows)`}
+            </strong>
+            <small>
+              Read from the {preview.read_store.replace("_", " ")}
+              {preview.note ? `. ${preview.note}` : ""}
+              {preview.mode === "scheduled" && !preview.note
+                ? `. Evaluated on windows of ${Math.round(preview.bucket_seconds / 60)} minutes.`
+                : ""}
+              {preview.truncated ? " The result was truncated." : ""}
+            </small>
+            {(preview.findings ?? []).map((f) => (
+              <p key={f.group ?? f.title}>{f.title}</p>
+            ))}
+            {preview.windows.filter((w) => w.fired).length > 0 && (
+              <ul>
+                {preview.windows
+                  .filter((w) => w.fired)
+                  .slice(0, 12)
+                  .map((w, i) => (
+                    <li key={w.from + (w.group ?? "") + i}>
+                      {when(w.from)}
+                      {w.group ? ` · ${w.group}` : ""} ·{" "}
+                      {w.value === null
+                        ? "unknown"
+                        : alertValueText(
+                            preview.mode === "realtime"
+                              ? "count"
+                              : draft.metric,
+                            w.value,
+                          )}{" "}
+                      ({w.rows} rows)
+                    </li>
+                  ))}
+              </ul>
+            )}
+            <Samples
+              samples={preview.samples.slice(0, 8)}
+              onOpenRequest={onOpenRequest}
+              onOpenTrace={onOpenTrace}
+            />
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

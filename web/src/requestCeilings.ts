@@ -79,11 +79,6 @@ export function ceilingSummary(effective?: EffectiveCeiling): string {
   return `${parts.join(", ")} (from ${levels}).`;
 }
 
-// Whether the request_ceilings flag is on for this console.
-export function ceilingsEnabled(features?: Record<string, boolean>): boolean {
-  return Boolean(features?.request_ceilings);
-}
-
 // The subject a ceiling view names, in words.
 export function ceilingSubject(view: RequestCeilingView): string {
   if (view.end_user) return `${view.end_user} of ${view.team}`;

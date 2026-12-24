@@ -11,7 +11,7 @@ The gateway can turn the operations of an OpenAPI document into tools that agent
 | --- | --- |
 | What it does | Imports a bounded OpenAPI 3.0/3.1 document as draft API-operation tools with an explicit method, path and parameter mapping; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/mcp/openapi-sources` generates drafts; a tool is callable only after per-tool, per-team review pinned to the mapping hash |
 | When off | the OpenAPI source routes answer `404 feature_disabled` |
 | Requires | `mcp_connect` (and so `mcp_execution`, `mcp_registry`, `ui`); `auth: team_credential` also needs `mcp_team_credentials` |

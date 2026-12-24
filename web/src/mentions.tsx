@@ -1,3 +1,5 @@
+import { EvalsAction } from "./EvalsEmpty";
+import { RowMenu } from "./RowMenu";
 import {
   useEffect,
   useLayoutEffect,
@@ -276,7 +278,7 @@ export function MentionsInbox({
   }
   return (
     <section className="panel mentions-inbox" aria-label="Mentions">
-      <div className="evals-review-actions">
+      <div className="evals-review-actions" data-records-filter>
         <label className="identity-check-inline">
           <input
             type="checkbox"
@@ -285,13 +287,15 @@ export function MentionsInbox({
           />
           Unread only
         </label>
-        <button
-          className="identity-button"
-          disabled={!items?.some((m) => !m.read_at)}
-          onClick={() => void markRead([])}
-        >
-          Mark all read
-        </button>
+        <EvalsAction>
+          <button
+            className="identity-button"
+            disabled={!items?.some((m) => !m.read_at)}
+            onClick={() => void markRead([])}
+          >
+            Mark all read
+          </button>
+        </EvalsAction>
       </div>
       {error && (
         <p className="identity-message error" role="alert">
@@ -311,24 +315,39 @@ export function MentionsInbox({
           </p>
         )
       ) : (
-        <ul className="evals-comments">
+        <ul className="evals-comments" data-records>
           {items.map((m) => (
-            <li key={m.id} className={m.read_at ? "" : "unread"}>
-              <small>
-                {m.author} · {time(m.created_at)} ·{" "}
-                {targetLabel[m.target_type] || m.target_type}{" "}
-                <code>{m.target_id}</code> · {teamName(m.team_id)}
-              </small>
-              <MentionText content={m.content} />
-              {!m.read_at && (
-                <button
-                  className="identity-link"
-                  aria-label={`Mark comment by ${m.author} read`}
-                  onClick={() => void markRead([m.id])}
-                >
-                  Mark read
-                </button>
-              )}
+            <li
+              key={m.id}
+              className={`identity-row ${m.read_at ? "" : "unread"}`}
+            >
+              <div>
+                <strong>{m.author}</strong>
+                <small title={m.team_id}>
+                  {teamName(m.team_id)} · {time(m.created_at)}
+                </small>
+              </div>
+              <div>
+                <MentionText content={m.content} />
+              </div>
+              <div>
+                <span>{targetLabel[m.target_type] || m.target_type} </span>
+                <small>{m.target_id}</small>
+              </div>
+              <span className={m.read_at ? "status-off" : "status-on"}>
+                {m.read_at ? "Read" : "Unread"}
+              </span>
+              <RowMenu label={`Manage mention by ${m.author}`}>
+                {!m.read_at && (
+                  <button
+                    className="identity-link"
+                    aria-label={`Mark comment by ${m.author} read`}
+                    onClick={() => void markRead([m.id])}
+                  >
+                    Mark read
+                  </button>
+                )}
+              </RowMenu>
             </li>
           ))}
         </ul>

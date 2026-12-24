@@ -48,7 +48,7 @@ func TestFederatedMFAConfigBoundsOwnershipAndFiniteAuthority(t *testing.T) {
 	if FederatedMFAFingerprint(p2) != old {
 		t.Fatal("equivalent proof sets drifted")
 	}
-	if !KnownFeature("federated_mfa") || !RuntimeMutableFeature("federated_mfa") || TenantPlanFeature("federated_mfa") || (&Config{}).FeatureOn("federated_mfa") {
+	if !KnownFeature("federated_mfa") || !RuntimeMutableFeature("federated_mfa") || TenantPlanFeature("federated_mfa") || !(&Config{}).FeatureOn("federated_mfa") {
 		t.Fatal("operator default/flag")
 	}
 }

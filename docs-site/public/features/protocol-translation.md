@@ -199,7 +199,7 @@ An image is never dropped. Without `image_input_translation` (operator flag, off
 | --- | --- |
 | What it does | Translates image parts per target: data URLs become the provider's native bytes, and references the provider fetches itself pass through (an `https` URL to Anthropic; `gs://` to Gemini and Vertex and `s3://` to Bedrock only under `image_inputs.reference_prefixes`; Gemini Files API URIs refused) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A remote URL a target cannot take is refused with `400 image_url_requires_download`, never dropped; the other refusals answer `400` with their own code when every target refused the image |
 | When off | Only data URLs translate: anything else makes the target refuse the request, and the client gets `422 unsupported_on_provider` when no target accepts it |
 | Requires | Nothing else. Storage references need approved `image_inputs.reference_prefixes` (empty by default) |
@@ -254,7 +254,7 @@ image_inputs:
 | --- | --- |
 | What it does | Downloads `https` image URLs on the server for targets that need bytes (Gemini, Vertex, Bedrock), with the SSRF hardening above |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The gateway makes outbound `https` requests to caller-named hosts, within `image_inputs.download` (up to `max_images` per request, 32 MiB per request in total). Each image is downloaded once per request |
 | When off | An `https` image URL to Gemini, Vertex or Bedrock is refused with `400 image_url_requires_download` (with `image_input_translation` on) |
 | Requires | `image_input_translation`; the configuration is refused with `image_url_download requires image_input_translation` otherwise |

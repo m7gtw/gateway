@@ -17,7 +17,7 @@ A route experiment scores the two sides of a [canary](/docs/features/canary-rout
 | --- | --- |
 | What it does | Turns on route experiments: Evals → Route experiments in the console and the `/api/v1/admin/route-experiments` routes |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A team creates experiments on canary aliases, reads the per-side readout and may ask for guarded rollback; the monitor scheduler reads every running experiment with guarded rollback on each tick |
 | When off | Every route on this page answers `404 feature_disabled`, and the scheduler judges no experiment. Nothing else changes with the flag off |
 | Requires | `canary_routing`, `evaluators` and `span_store`. A tenant resource: with plan entitlements a team's plan must include it (otherwise `403 entitlement_forbidden`). Guarded rollback also needs `canary_auto_rollback` and `routing_versions` |

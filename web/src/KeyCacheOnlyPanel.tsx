@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { KeySettingPanel, type KeySettingView } from "./KeySettingPanel";
 
 // A key's cache-only setting (cache_only_requests): every inference
@@ -22,10 +23,11 @@ export function KeyCacheOnlyPanel(props: {
       flag="cache_only_requests"
     >
       {(value, set, disabled) => (
-        <>
+        <div className="field-with-help">
           <label>
             Where this key&apos;s answers come from
             <select
+              name="cache_only"
               value={value ? "on" : "off"}
               disabled={disabled}
               onChange={(e) => set(e.target.value === "on")}
@@ -34,13 +36,13 @@ export function KeyCacheOnlyPanel(props: {
               <option value="on">On: the chat answer cache only</option>
             </select>
           </label>
-          <small>
+          <Help>
             On answers every request of the key from the chat answer cache or
             refuses it with 504 cache_miss_only_if_cached; no provider is called
             and the client cannot opt out. Record the answers with another key
             of the same team, on an alias whose cache policy has scope team.
-          </small>
-        </>
+          </Help>
+        </div>
       )}
     </KeySettingPanel>
   );

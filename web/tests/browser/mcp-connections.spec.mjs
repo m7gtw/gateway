@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 async function mock(page, hash = "", { staticCredentials = false } = {}) {
   const writes = [];
@@ -70,7 +70,9 @@ test("the mcp_auth_required link opens connections and Connect goes to the provi
   page,
 }) => {
   const { writes } = await mock(page, "#mcp-connect=docs");
-  await expect(page.locator(".content h1")).toHaveText("MCP connections");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "MCP connections",
+  );
   await expect(page.getByRole("status")).toContainText(
     "Connect your account on docs",
   );
@@ -80,7 +82,8 @@ test("the mcp_auth_required link opens connections and Connect goes to the provi
   await expect(
     page.getByRole("button", { name: "Disconnect docs" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Connect docs" }).click();
+  await page.getByRole("button", { name: "Manage docs", exact: true }).click();
+  await page.getByRole("button", { name: "Connect docs", exact: true }).click();
   await expect(page.locator("h1")).toHaveText("Provider consent");
   expect(writes.map(({ method, path }) => ({ method, path }))).toEqual([
     { method: "POST", path: "/mcp/servers/docs/oauth/connect" },
@@ -89,10 +92,17 @@ test("the mcp_auth_required link opens connections and Connect goes to the provi
 
 test("callback result is shown and disconnect revokes", async ({ page }) => {
   const { writes } = await mock(page, "#mcp-oauth=connected");
-  await expect(page.locator(".content h1")).toHaveText("MCP connections");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "MCP connections",
+  );
   await expect(page.getByRole("status")).toContainText("Account connected");
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Disconnect tickets" }).click();
+  await page
+    .getByRole("button", { name: "Manage tickets", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Disconnect tickets", exact: true })
+    .click();
   await expect(page.getByRole("status")).toContainText(
     "the provider revoked the grant",
   );
@@ -109,7 +119,9 @@ test("a connect link opened in an already loaded console navigates too", async (
   await page.evaluate(() => {
     window.location.hash = "#mcp-connect=docs";
   });
-  await expect(page.locator(".content h1")).toHaveText("MCP connections");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "MCP connections",
+  );
   await expect(page.getByRole("status")).toContainText(
     "Connect your account on docs",
   );
@@ -125,7 +137,9 @@ for (const width of [1440, 390])
     const { writes } = await mock(page, "#mcp-connect=billing", {
       staticCredentials: true,
     });
+    await openFold(page, "Personal credentials");
     const panel = page.getByRole("region", { name: "My MCP credentials" });
+    await expect(panel).toBeVisible();
     await expect(panel).toContainText("Required: calls without it are refused");
     await expect(panel).toContainText("Preferred over the team credential");
     const field = panel.getByLabel("Credential for billing", { exact: true });
@@ -162,7 +176,9 @@ test("static credentials stay hidden and unread when the flag is off", async ({
   const requests = [];
   page.on("request", (r) => requests.push(new URL(r.url()).pathname));
   await mock(page, "#mcp-connect=docs");
-  await expect(page.locator(".content h1")).toHaveText("MCP connections");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "MCP connections",
+  );
   await expect(
     page.getByRole("region", { name: "My MCP credentials" }),
   ).toHaveCount(0);

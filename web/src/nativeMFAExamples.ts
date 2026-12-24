@@ -1,5 +1,13 @@
 import type { Endpoint } from "./endpointCatalog";
 
+// Native console MFA routes have their own examples and states.
+export const nativeMFAPath = (path: string) =>
+  path === "/api/v1/admin/mfa" ||
+  path.startsWith("/api/v1/admin/mfa/") ||
+  path === "/api/v1/admin/security/local-mfa" ||
+  path === "/api/v1/admin/users/{id}/mfa" ||
+  path === "/api/v1/admin/users/{id}/mfa/reset";
+
 // Shell examples for native console MFA. Codes, tickets and
 // credentials come from environment variables or files, never from the
 // command line, and the cookie jar is removed on exit.

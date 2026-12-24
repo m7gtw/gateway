@@ -56,7 +56,7 @@ func (s *Store) SetManagedKeyCacheOnly(ctx context.Context, id string, value boo
 	if current != version {
 		return k, ErrConflict
 	}
-	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET cache_only=$2,cache_only_version=cache_only_version+1 WHERE id=$1 RETURNING `+managedKeyColumns, id, value))
+	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET cache_only=$2,cache_only_version=cache_only_version+1,updated_at=CASE WHEN cache_only IS DISTINCT FROM $2 THEN clock_timestamp() ELSE updated_at END WHERE id=$1 RETURNING `+managedKeyColumns, id, value), false)
 	if err != nil {
 		return k, err
 	}

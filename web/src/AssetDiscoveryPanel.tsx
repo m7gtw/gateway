@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { validInferenceCredential } from "./inferenceCredential.ts";
 import "./mcpExecution.css";
@@ -113,11 +114,20 @@ export function AssetDiscoveryPanel({ enabled }: { enabled: boolean }) {
       <div className="mcp-execution-heading">
         <div>
           <div className="eyebrow violet">DISCOVERY / PRIVATE</div>
-          <h2>Discover assets</h2>
-          <p>
-            Model aliases, MCP servers, API sources, tools and skills this
-            inference key may use, each checked by its own registry first.
-          </p>
+          <h2 aria-label="Discover assets">
+            Discover assets
+            <Help>
+              <span className="help-paragraph">
+                Model aliases, MCP servers, API sources, tools and skills this
+                inference key may use, each checked by its own registry first.
+              </span>
+              <span className="help-paragraph">
+                Key kept only in this page’s memory. Discovery grants nothing:
+                each asset is used through its own route, which checks access
+                again.
+              </span>
+            </Help>
+          </h2>
         </div>
       </div>
       <div className="mcp-execution-grid">
@@ -226,10 +236,6 @@ export function AssetDiscoveryPanel({ enabled }: { enabled: boolean }) {
           )}
         </>
       )}
-      <p className="mcp-execution-note">
-        Key kept only in this page’s memory. Discovery grants nothing: each
-        asset is used through its own route, which checks access again.
-      </p>
     </section>
   );
 }

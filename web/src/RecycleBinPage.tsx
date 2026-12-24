@@ -1,6 +1,9 @@
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { useEffect, useRef, useState } from "react";
 import { api, type Config } from "./api";
-import { Empty } from "./components";
+import "./recycleBin.css";
 
 type Tombstone = {
   kind: "key" | "team" | "workload" | "user";
@@ -29,11 +32,17 @@ export function RecycleBinPage({
   config: Config;
   csrf?: string;
 }) {
+  const teamNames = useTeamNames();
   const [kind, setKind] = useState("");
   const [items, setItems] = useState<Tombstone[]>([]);
   const [more, setMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [message, setMessage] = useState("");
+  const [restoreError, setRestoreError] = useState<{
+    id: string;
+    kind: Tombstone["kind"];
+    text: string;
+  }>();
   const [restorable, setRestorable] = useState(false);
   const [retentionDays, setRetentionDays] = useState(0);
   const [secret, setSecret] = useState<{ id: string; value: string } | null>(
@@ -52,6 +61,7 @@ export function RecycleBinPage({
       return;
     setBusy(true);
     setMessage("");
+    setRestoreError(undefined);
     try {
       const out = await api<{ secret?: string } | undefined>(
         `/recycle-bin/${v.kind}/${encodeURIComponent(v.id)}/restore`,
@@ -62,7 +72,7 @@ export function RecycleBinPage({
       setMessage(`${v.kind} ${v.id} restored.`);
       await load(0);
     } catch (e) {
-      setMessage((e as Error).message);
+      setRestoreError({ id: v.id, kind: v.kind, text: (e as Error).message });
     } finally {
       setBusy(false);
     }
@@ -87,12 +97,10 @@ export function RecycleBinPage({
     void load(0);
   }, [kind, config.version]);
   return (
-    <>
-      <div className="page-heading">
+    <div className="recycle-bin-page">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">GOVERNANCE / RECYCLE BIN</div>
-          <h1>Recycle bin</h1>
-          <p>
+          <PageTitle title="Recycle bin">
             Deleted keys, teams and workloads and disabled console users, with
             who did it and the request ID to follow in the audit.{" "}
             {restorable
@@ -101,8 +109,14 @@ export function RecycleBinPage({
             {retentionDays
               ? ` Tombstones are kept ${retentionDays} days (trash.retention_days).`
               : ""}
-          </p>
+          </PageTitle>
         </div>
+      </div>
+      <div
+        className="list-toolbar recycle-filters"
+        role="search"
+        aria-label="Deleted item filters"
+      >
         <select
           aria-label="Deleted kind"
           className="recycle-filter"
@@ -123,33 +137,55 @@ export function RecycleBinPage({
         </div>
       )}
       {!items.length ? (
-        <Empty label="Nothing deleted" />
+        <p data-records>Nothing deleted.</p>
       ) : (
-        <div className="panel identity-list" aria-label="Deleted items">
+        <div
+          className="panel identity-list"
+          aria-label="Deleted items"
+          data-records
+        >
           <div className="identity-list-head">
             <span>ITEM</span>
             <span>DELETED</span>
-            <span>BY</span>
             <span>REQUEST</span>
-            <span></span>
+            <span>STATUS</span>
+            <span>ACTIONS</span>
           </div>
           {items.map((v) => (
             <div className="identity-row" key={v.kind + v.id}>
               <div>
-                <strong>{v.name}</strong>
+                <strong title={v.id}>{v.name}</strong>
                 <small>
-                  {v.kind} · {v.id}
-                  {v.team_id ? ` · ${v.team_id}` : ""}
+                  {v.kind}
+                  {v.team_id && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <span title={v.team_id}>
+                        {teamNames[v.team_id] ?? v.team_id}
+                      </span>
+                    </>
+                  )}
                 </small>
+                {restoreError?.id === v.id && restoreError.kind === v.kind && (
+                  <small role="alert">{restoreError.text}</small>
+                )}
               </div>
-              <span>{new Date(v.deleted_at).toLocaleString()}</span>
-              <span className="identity-scopes">
-                {v.deleted_by || "Unknown"}
-              </span>
+              <div>
+                {new Date(v.deleted_at).toLocaleString()}
+                <small>{v.deleted_by || "Unknown"}</small>
+              </div>
               <span className="identity-scopes">
                 <code>{v.request_id || "—"}</code>
               </span>
-              <span>
+              <span
+                className={
+                  restorable && v.restorable_until ? "status-on" : "status-off"
+                }
+              >
+                {restorable && v.restorable_until ? "Restorable" : "Deleted"}
+              </span>
+              <RowMenu label={`Manage ${v.name}`}>
                 {restorable && v.restorable_until && (
                   <button
                     className="identity-button"
@@ -161,7 +197,7 @@ export function RecycleBinPage({
                     Restore
                   </button>
                 )}
-              </span>
+              </RowMenu>
             </div>
           ))}
         </div>
@@ -173,6 +209,6 @@ export function RecycleBinPage({
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }

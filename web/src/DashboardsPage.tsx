@@ -1,3 +1,8 @@
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { useTeamNames } from "./teamNames";
+import { PageTitle } from "./PageTitle";
+import { Help, More } from "./Help";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -490,20 +495,9 @@ function WidgetEditor({
         : null,
     [shown, placement, range, timezone, csrf],
   );
-  // Escape and a click outside close a form nobody touched; one with
-  // changes closes with Cancel, so a slip never loses them.
+  // Escape closes an untouched editor. Explicit close controls can discard changes.
   const touched =
     key !== JSON.stringify(clean({ ...initial, library: undefined }));
-  const dismiss = useCallback(() => {
-    if (!touched) onClose();
-  }, [touched, onClose]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismiss();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dismiss]);
   const data = widget.type !== "markdown";
   const metrics =
     widget.source === "traces"
@@ -529,42 +523,26 @@ function WidgetEditor({
       ? [...metrics, widget.metric]
       : metrics;
   return (
-    <div className="modal-backdrop dash-backdrop" onClick={dismiss}>
+    <Modal
+      title={
+        libraryEntry
+          ? "Edit library widget"
+          : isNew
+            ? "Add widget"
+            : "Edit widget"
+      }
+      onClose={onClose}
+      busy={busy}
+      preventEscape={touched}
+      wide
+    >
       <form
         className="dash-editor"
-        role="dialog"
-        aria-modal="true"
-        aria-label={
-          libraryEntry
-            ? "Edit library widget"
-            : isNew
-              ? "Add widget"
-              : "Edit widget"
-        }
-        onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
           void act(onSave);
         }}
       >
-        <header className="dash-editor-head">
-          <h2>
-            {libraryEntry
-              ? "Edit library widget"
-              : isNew
-                ? "Add widget"
-                : "Edit widget"}
-          </h2>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Close"
-            title="Close"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </header>
         <div className="dash-editor-body">
           <div className="dash-editor-form">
             <fieldset className="dash-types">
@@ -993,7 +971,7 @@ function WidgetEditor({
           </button>
         </footer>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -1159,12 +1137,14 @@ function Versions({
         >
           <X size={16} />
         </button>
-        <h2>Versions</h2>
-        <p className="drawer-intro">
-          Every save of {dashboard.name} is a version.
-          {kept ? ` The newest ${kept} are kept.` : ""} Restoring one saves it
-          again as the newest; where the dashboard is shared does not change.
-        </p>
+        <h2 aria-label="Versions">
+          Versions
+          <Help>
+            Every save of {dashboard.name} is a version.
+            {kept ? ` The newest ${kept} are kept.` : ""} Restoring one saves it
+            again as the newest; where the dashboard is shared does not change.
+          </Help>
+        </h2>
         {error && (
           <p className="dash-inline-error" role="alert">
             {error}
@@ -1300,21 +1280,10 @@ function CopyDashboard({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
-    <div className="modal-backdrop dash-backdrop" onClick={onClose}>
+    <Modal title="Copy dashboard" onClose={onClose} busy={busy}>
       <form
-        className="dash-editor dash-copy"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Copy dashboard"
-        onClick={(e) => e.stopPropagation()}
+        className="dash-editor"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -1340,18 +1309,6 @@ function CopyDashboard({
           }
         }}
       >
-        <header className="dash-editor-head">
-          <h2>Copy dashboard</h2>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Close"
-            title="Close"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </header>
         <div className="dash-form-grid">
           <label className="dash-form-wide">
             <span>Name of the copy</span>
@@ -1389,7 +1346,7 @@ function CopyDashboard({
           </button>
         </footer>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -1433,6 +1390,7 @@ function DashboardView({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const [saveError, setSaveError] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{
     widget: Widget;
@@ -1556,6 +1514,7 @@ function DashboardView({
       );
       setDashboard(d);
       setDraft(draftOf(d));
+      setSettingsOpen(false);
       setNote(`Saved as version ${d.version}.`);
       onChanged();
       onRoute({ id: d.id, range: route.range });
@@ -1644,8 +1603,7 @@ function DashboardView({
           >
             All dashboards
           </button>
-          <h1>{shown.name}</h1>
-          {shown.description && <p>{shown.description}</p>}
+          <PageTitle title={shown.name}>{shown.description}</PageTitle>
           <p className="dash-meta">
             {dashboard.builtin ? (
               "Built in: it reads what you may read, and changes only with the product. Copy it to make it yours."
@@ -1760,10 +1718,11 @@ function DashboardView({
           </button>
         </div>
       )}
-      {edit && (
-        <section
-          className="panel dash-settings"
-          aria-label="Dashboard settings"
+      {edit && settingsOpen && (
+        <Modal
+          title="Dashboard settings"
+          onClose={() => setSettingsOpen(false)}
+          busy={busy}
         >
           <div className="dash-form-grid">
             <label>
@@ -1848,12 +1807,46 @@ function DashboardView({
               {saveError}
             </p>
           )}
+          <div className="dash-settings-buttons">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setSettingsOpen(false)}
+            >
+              Done
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !dirty || !draft.name.trim()}
+              onClick={() => void save()}
+            >
+              Save
+            </button>
+          </div>
+        </Modal>
+      )}
+      {edit && (
+        <section className="panel dash-settings" aria-label="Dashboard builder">
+          {!settingsOpen && saveError && (
+            <p className="dash-inline-error" role="alert">
+              {saveError}
+            </p>
+          )}
           <div className="dash-settings-foot">
             <span className="dash-widget-note">
               {draft.definition.widgets.length} of {max} widgets
               {dirty ? " · unsaved changes" : ""}
             </span>
             <div className="dash-settings-buttons">
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setSettingsOpen(true)}
+              >
+                Dashboard settings
+              </button>
               {dashboard.can_delete &&
                 (removing ? (
                   <>
@@ -2276,6 +2269,7 @@ function DashboardList({
   onChanged: () => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [copying, setCopying] = useState<Dashboard | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [placement, setPlacement] = useState<Placement>({
@@ -2286,6 +2280,27 @@ function DashboardList({
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState("");
   const access = page?.access ?? null;
+  const teamNames = useTeamNames();
+  const [rowError, setRowError] = useState<{ id: string; text: string } | null>(
+    null,
+  );
+  async function remove(dashboard: Dashboard) {
+    if (!window.confirm(`Delete "${dashboard.name}" and its versions?`)) return;
+    setBusy(true);
+    setRowError(null);
+    try {
+      await api(
+        `/dashboards/${dashboard.id}?version=${dashboard.version}`,
+        { method: "DELETE" },
+        csrf,
+      );
+      onChanged();
+    } catch (cause) {
+      setRowError({ id: dashboard.id, text: (cause as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
   const create = async () => {
     setBusy(true);
     setCreateError("");
@@ -2316,15 +2331,13 @@ function DashboardList({
     <div className="dash-list-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">OBSERVABILITY / DASHBOARDS</div>
-          <h1>Dashboards</h1>
-          <p>
+          <PageTitle title="Dashboards">
             Build your own pages of charts, figures and notes over the gateway's
             metrics and traces. A dashboard keeps no data: whoever opens it sees
             what their own permissions show.
-          </p>
+          </PageTitle>
         </div>
-        {access?.save && !creating && (
+        {access?.save && (
           <button
             type="button"
             className="primary"
@@ -2340,122 +2353,161 @@ function DashboardList({
         </div>
       )}
       {creating && (
-        <form
-          className="panel dash-settings"
-          aria-label="New dashboard"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim()) void create();
-          }}
+        <Modal
+          title="New dashboard"
+          onClose={() => setCreating(false)}
+          busy={busy}
         >
-          <div className="dash-form-grid">
-            <label>
-              <span>Name</span>
-              <input
-                type="text"
-                aria-label="Dashboard name"
-                maxLength={120}
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label>
-              <span>Description</span>
-              <input
-                type="text"
-                aria-label="Dashboard description"
-                maxLength={500}
-                placeholder="What this dashboard is for"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-            <PlacementFields
-              value={placement}
-              onChange={setPlacement}
-              access={access}
-              own
-            />
-          </div>
-          <p className="dash-widget-note">{scopeNote(placement)}</p>
-          {createError && (
-            <p className="dash-inline-error" role="alert">
-              {createError}
-            </p>
-          )}
-          <div className="dash-settings-foot">
-            <span className="dash-widget-note">
-              {page ? `${page.own_count} of ${page.own_limit} dashboards` : ""}
-            </span>
-            <div className="dash-settings-buttons">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setCreating(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !name.trim()}
-              >
-                Create dashboard
-              </button>
+          <form
+            className="dash-settings"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (name.trim()) void create();
+            }}
+          >
+            <div className="dash-form-grid">
+              <label>
+                <span>Name</span>
+                <input
+                  type="text"
+                  aria-label="Dashboard name"
+                  maxLength={120}
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
             </div>
-          </div>
-        </form>
+            <More summary="Description and sharing">
+              <div className="dash-form-grid">
+                <label>
+                  <span>Description</span>
+                  <input
+                    type="text"
+                    aria-label="Dashboard description"
+                    maxLength={500}
+                    placeholder="What this dashboard is for"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </label>
+                <PlacementFields
+                  value={placement}
+                  onChange={setPlacement}
+                  access={access}
+                  own
+                />
+              </div>
+              <Help>{scopeNote(placement)}</Help>
+            </More>
+            {createError && (
+              <p className="dash-inline-error" role="alert">
+                {createError}
+              </p>
+            )}
+            <div className="dash-settings-foot">
+              <span className="dash-widget-note">
+                {page
+                  ? `${page.own_count} of ${page.own_limit} dashboards`
+                  : ""}
+              </span>
+              <div className="dash-settings-buttons">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setCreating(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={busy || !name.trim()}
+                >
+                  Create dashboard
+                </button>
+              </div>
+            </div>
+          </form>
+        </Modal>
       )}
-      {!page && !error ? (
-        <p className="dash-chart-empty">Loading…</p>
-      ) : page && page.items.length === 0 ? (
-        <div className="panel empty">
-          <strong>No dashboards yet</strong>
-          <p>
-            {access?.save
-              ? "A dashboard puts the charts and figures you look at every day on one page, for you, a team or an organization."
-              : "No dashboard is shared with you. This session reads shared dashboards; keeping its own takes dashboards:save in a named session."}
-          </p>
-          {access?.save && !creating && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setCreating(true)}
-            >
-              New dashboard
-            </button>
-          )}
-        </div>
-      ) : page ? (
-        <section className="panel dash-list" aria-label="Dashboards">
+      {!page && !error ? <p className="dash-chart-empty">Loading…</p> : null}
+      {page && (
+        <section
+          className="panel dash-list"
+          aria-label="Dashboards"
+          data-records
+        >
+          {page.items.length === 0 && <p>No saved dashboards yet.</p>}
           <ul>
-            {page.items.map((d) => (
+            {[...page.items, ...(page.builtin ?? [])].map((d) => (
               <li key={d.id}>
                 <button
                   type="button"
                   className="dash-list-open"
+                  title={d.id}
                   onClick={() => onRoute({ id: d.id })}
                 >
                   <strong>{d.name}</strong>
-                  {d.description && <span>{d.description}</span>}
+                  <span>
+                    {d.description ||
+                      (d.builtin ? "Built-in dashboard" : sharedWith(d))}
+                  </span>
                 </button>
                 <dl>
-                  <div>
-                    <dt>Shared with</dt>
-                    <dd>{sharedWith(d)}</dd>
-                  </div>
                   <div>
                     <dt>Widgets</dt>
                     <dd>{d.widgets}</dd>
                   </div>
                   <div>
-                    <dt>Saved</dt>
-                    <dd>
-                      {localTime(d.updated_at)} by {d.updated_by}
+                    <dt>Access</dt>
+                    <dd title={d.team}>
+                      {d.builtin
+                        ? "Built in"
+                        : d.team && teamNames[d.team]
+                          ? teamNames[d.team]
+                          : sharedWith(d)}
                     </dd>
                   </div>
+                  {!d.builtin && (
+                    <div>
+                      <dt>Saved</dt>
+                      <dd>
+                        {localTime(d.updated_at)} by {d.updated_by}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
+                <RowMenu label={`Manage ${d.name}`}>
+                  {access?.save && (
+                    <button type="button" onClick={() => setCopying(d)}>
+                      Copy
+                    </button>
+                  )}
+                  {d.can_edit && !d.builtin && (
+                    <button
+                      type="button"
+                      onClick={() => onRoute({ id: d.id, edit: true })}
+                    >
+                      Edit
+                    </button>
+                  )}
+                  {d.can_delete && !d.builtin && (
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={busy}
+                      onClick={() => void remove(d)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </RowMenu>
+                {rowError?.id === d.id && (
+                  <p className="dash-inline-error" role="alert">
+                    {rowError.text}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -2465,38 +2517,22 @@ function DashboardList({
             </p>
           )}
         </section>
-      ) : null}
-      {page && (page.builtin ?? []).length > 0 && (
-        <section className="panel dash-list" aria-label="Built-in dashboards">
-          <h2>Built in</h2>
-          <p className="dash-widget-note">
-            Kept by the product and read-only. Each reads what you may read;
-            copy one to change it.
-          </p>
-          <ul>
-            {(page.builtin ?? []).map((d) => (
-              <li key={d.id}>
-                <button
-                  type="button"
-                  className="dash-list-open"
-                  onClick={() => onRoute({ id: d.id })}
-                >
-                  <strong>{d.name}</strong>
-                  {d.description && <span>{d.description}</span>}
-                </button>
-                <dl>
-                  <div>
-                    <dt>Widgets</dt>
-                    <dd>{d.widgets}</dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
-        </section>
+      )}
+      {copying && (
+        <CopyDashboard
+          source={copying}
+          access={access}
+          csrf={csrf}
+          onClose={() => setCopying(null)}
+          onCopied={(d) => {
+            setCopying(null);
+            onChanged();
+            onRoute({ id: d.id, edit: true });
+          }}
+        />
       )}
       {limits && (
-        <details className="dash-limits">
+        <details className="feature-group dash-limits">
           <summary>Limits in effect</summary>
           <dl>
             {[

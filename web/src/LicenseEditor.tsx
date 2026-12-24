@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -175,7 +176,14 @@ export function LicenseEditor({
   return (
     <section className="panel settings-panel" aria-label="Enterprise license">
       <div className="panel-head">
-        <h3>Enterprise license</h3>
+        <h3 aria-label="Enterprise license">
+          Enterprise license
+          <Help>
+            Offline signature verification. Activation never enables operational
+            flags or grants identity or plan permissions. Expiry does not stop
+            existing authorized traffic.
+          </Help>
+        </h3>
       </div>
       <div className="settings-list inset">
         <p>
@@ -183,11 +191,7 @@ export function LicenseEditor({
             ? `Status: ${snapshot.license.status} · Source: ${snapshot.license.source ?? "Unavailable"}`
             : "License metadata unavailable"}
         </p>
-        <small className="muted">
-          Offline signature verification. Activation never enables operational
-          flags or grants identity or plan permissions. Expiry does not stop
-          existing authorized traffic.
-        </small>
+
         {snapshot && (
           <>
             <p>

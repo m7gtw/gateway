@@ -40,7 +40,7 @@ func TestRunOTLPCapturesEnvironmentOnceAndKeepsStartupCleanup(t *testing.T) {
 listen: %q
 telemetry: {otlp: {logs_endpoint: %q, traces_endpoint: %q}}
 features: {otlp_logs: true, otlp_traces: true, chat_completions: true}
-keys: [{id: local, kind: virtual, principal: app, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+keys: [{id: local, kind: virtual, team: platform, principal: app, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: TEST_OTLP_BOOT_PROVIDER}]
 models: [{id: public, targets: [{provider: provider, model: exact-model}]}]
 `, listener.Addr().String(), collector.URL+"/yaml/logs", collector.URL+"/yaml/traces", strings.Repeat("c", 64))

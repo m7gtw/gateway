@@ -1,8 +1,8 @@
 .evals-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: 0.375rem;
+  margin-bottom: 0.875rem;
 }
 /* Each section is a 44 px target, as every other control of the console. */
 .evals-tabs button {
@@ -13,9 +13,9 @@
   background: transparent;
   color: inherit;
   border-radius: 999px;
-  padding: 0 14px;
+  padding: 0 0.875rem;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .evals-tabs button.active {
@@ -24,16 +24,16 @@
 }
 .evals-tabs button span {
   opacity: 0.7;
-  margin-left: 4px;
+  margin-left: 0.25rem;
 }
 .evals-items {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .evals-item {
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -41,45 +41,23 @@
   border-color: var(--color-danger-a66);
 }
 .evals-item p {
-  margin: 4px 0;
+  margin: 0.25rem 0;
 }
 .evals-scores {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .evals-scores span {
   border-radius: 999px;
-  padding: 2px 8px;
+  padding: 2px 0.5rem;
   background: var(--color-surface-raised);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-compare {
   display: grid;
-  gap: 4px;
-  margin: 8px 0 12px;
-}
-.evals-verdict {
-  margin: 8px 0 0;
-  overflow-wrap: anywhere;
-}
-.evals-filter {
-  display: grid;
-  gap: 7px;
-  max-width: 360px;
-  margin-bottom: 12px;
-  color: var(--color-text-soft);
-  font-size: 11px;
-  font-weight: 700;
-}
-.evals-filter input {
-  min-width: 0;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 8px;
-  background: var(--color-surface);
-  color: var(--color-text-high);
-  padding: 10px 12px;
-  font-size: 12px;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0.75rem;
 }
 /* A button in a form grid keeps its own height instead of stretching to
    the row (the Compare button of Agreement was 63px tall). */
@@ -92,24 +70,24 @@
 @media (min-width: 761px) {
   .identity-row.capture-row {
     grid-template-columns:
-      24px minmax(0, 2fr) minmax(0, 0.8fr) minmax(0, 1fr)
+      1.5rem minmax(0, 2fr) minmax(0, 0.8fr) minmax(0, 1fr)
       minmax(0, 1.2fr) auto;
   }
 }
 .evals-subhead {
-  margin: 18px 0 8px;
-  font-size: 15px;
+  margin: 1.125rem 0 0.5rem;
+  font-size: 0.9375rem;
 }
 /* Run comparison and score analytics. Wide tables scroll inside
    their own box so the page never scrolls sideways on a phone. */
 .evals-run-name {
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: flex-start;
   min-width: 0;
 }
 .evals-run-name input {
-  margin-top: 3px;
+  margin-top: 0.1875rem;
   accent-color: var(--color-primary-strong);
 }
 .evals-run-name > span {
@@ -118,7 +96,7 @@
 }
 .evals-cmp-scroll {
   max-width: 100%;
-  margin: 8px 0 12px;
+  margin: 0.5rem 0 0.75rem;
 }
 /* The global table rules (1050 px minimum, nowrap cells, the last cell
    right-aligned and faint) made the comparison outputs read inconsistently:
@@ -129,20 +107,20 @@
   border-collapse: collapse;
   width: 100%;
   min-width: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .evals-cmp-table th,
 .evals-cmp-table td,
 .evals-cmp-table td:last-child {
   border-bottom: 1px solid var(--color-line-strong);
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   text-align: left;
   vertical-align: top;
-  min-width: 140px;
+  min-width: 8.75rem;
   overflow-wrap: anywhere;
   white-space: normal;
   color: var(--color-text-body);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .evals-cmp-table th.num,
 .evals-cmp-table td.num {
@@ -150,13 +128,13 @@
   font-variant-numeric: tabular-nums;
 }
 .evals-cmp-table.items td {
-  min-width: 220px;
+  min-width: 13.75rem;
 }
 /* On a phone the item column stays narrow so the answers start on screen. */
 @media (max-width: 600px) {
   .evals-cmp-table.items td:first-child {
-    min-width: 120px;
-    max-width: 150px;
+    min-width: 7.5rem;
+    max-width: 9.375rem;
   }
 }
 .evals-cmp-table th {
@@ -179,7 +157,7 @@
   color: var(--color-text-soft);
 }
 .evals-cmp-table td p {
-  margin: 4px 0;
+  margin: 0.25rem 0;
 }
 .evals-cmp-table tr.baseline td {
   background: var(--color-primary-a14);
@@ -204,8 +182,8 @@
 }
 .evals-analytics {
   display: grid;
-  gap: 14px;
-  margin: 12px 0 18px;
+  gap: 0.875rem;
+  margin: 0.75rem 0 1.125rem;
 }
 /* Grid items may shrink below their content: the trend chart sizes itself
    to its box. */
@@ -215,15 +193,15 @@
 .evals-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .evals-stats span {
   display: grid;
   gap: 2px;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 8px 12px;
-  min-width: 110px;
+  padding: 0.5rem 0.75rem;
+  min-width: 6.875rem;
   font-weight: 600;
 }
 .evals-stats small {
@@ -232,25 +210,25 @@
 }
 .evals-bars h4,
 .evals-trend h4 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
 }
 .evals-trend h4 small {
-  margin-left: 8px;
+  margin-left: 0.5rem;
   color: var(--color-text-soft);
   font-weight: 400;
 }
 .evals-bar {
   display: grid;
-  grid-template-columns: minmax(70px, 140px) 1fr 48px;
-  gap: 8px;
+  grid-template-columns: minmax(4.375rem, 8.75rem) 1fr 3rem;
+  gap: 0.5rem;
   align-items: center;
-  font-size: 13px;
-  margin: 3px 0;
+  font-size: 0.8125rem;
+  margin: 0.1875rem 0;
 }
 .evals-bar i {
   display: block;
-  height: 12px;
+  height: 0.75rem;
   border-radius: 6px;
   background: var(--color-surface);
 }
@@ -264,9 +242,9 @@
 .dataset-import {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   flex-wrap: wrap;
-  margin: 12px 0;
+  margin: 0.75rem 0;
 }
 .dataset-import input[type="file"] {
   position: absolute;
@@ -284,30 +262,30 @@
 }
 .dataset-import small {
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .capture-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
   flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 0.625rem 0.875rem;
   border-bottom: 1px solid var(--color-line);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .capture-actions select {
-  min-width: 200px;
+  min-width: 12.5rem;
   width: auto;
-  flex: 0 1 360px;
+  flex: 0 1 22.5rem;
 }
 .capture-actions label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .capture-actions select {
-  height: 34px;
-  padding: 0 10px;
+  height: 2.125rem;
+  padding: 0 0.625rem;
   border: 1px solid var(--color-line-field);
   border-radius: 8px;
   background: var(--color-surface);
@@ -317,23 +295,23 @@
 /* Judge variable mapping. */
 .evals-variables {
   display: grid;
-  gap: 10px;
-  margin: 12px 0;
-  padding: 12px 14px;
+  gap: 0.625rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.875rem;
   border: 1px solid var(--color-line);
   border-radius: 12px;
 }
 .evals-variables legend {
-  padding: 0 6px;
-  font-size: 12px;
+  padding: 0 0.375rem;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 .evals-variable {
   display: grid;
-  grid-template-columns: auto auto minmax(120px, 160px) minmax(0, 1fr);
-  gap: 6px 10px;
+  grid-template-columns: auto auto minmax(7.5rem, 10rem) minmax(0, 1fr);
+  gap: 0.375rem 0.625rem;
   align-items: center;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-variable small {
   grid-column: 1 / -1;
@@ -341,8 +319,8 @@
 }
 .evals-variable select,
 .evals-variable input {
-  height: 32px;
-  padding: 0 8px;
+  height: 2rem;
+  padding: 0 0.5rem;
   border: 1px solid var(--color-line-field);
   border-radius: 8px;
   background: var(--color-surface);
@@ -357,9 +335,9 @@
 /* Captured turns of a session under review. */
 .evals-turns {
   display: grid;
-  gap: 8px;
-  margin: 6px 0 0;
-  padding-left: 20px;
+  gap: 0.5rem;
+  margin: 0.375rem 0 0;
+  padding-left: 1.25rem;
 }
 .evals-turns li p {
   margin: 2px 0;
@@ -373,7 +351,7 @@
 .evals-chart-toggle {
   flex-direction: row !important;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   align-self: end;
 }
 /* .identity-grid input is 100% wide: the checkbox sat centered above its
@@ -382,67 +360,72 @@
   width: auto;
 }
 .evals-charts {
-  margin: 12px 0;
+  margin: 0.75rem 0;
 }
 .evals-chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
-  font-size: 13px;
-  margin-bottom: 10px;
+  gap: 0.375rem 1rem;
+  font-size: 0.8125rem;
+  margin-bottom: 0.625rem;
 }
 .evals-chart-legend span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .evals-chart-legend i {
-  width: 12px;
-  height: 12px;
+  width: 0.75rem;
+  height: 0.75rem;
   border-radius: 3px;
 }
 .evals-chart-grid {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .evals-chart-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
-  /* A card is as tall as its own content: stretched to its neighbour it
-     left ~100 px of blank space under "Data". */
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(16.25rem, 1fr));
+  gap: 0.75rem;
+  align-items: stretch;
 }
 .evals-chart {
   position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
   container-type: inline-size;
   margin: 0;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   min-width: 0;
 }
 .evals-chart figcaption {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 0.25rem 0.5rem;
   align-items: baseline;
-  margin-bottom: 8px;
-  font-size: 14px;
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+}
+.evals-chart-plot {
+  display: grid;
+  align-content: center;
+  min-width: 0;
 }
 .evals-chart figcaption small,
 .evals-chart-row small,
 .evals-chart-axis {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-chart-row {
   display: grid;
-  grid-template-columns: minmax(60px, 200px) 1fr 64px;
-  gap: 8px;
+  grid-template-columns: minmax(3.75rem, 12.5rem) 1fr 4rem;
+  gap: 0.5rem;
   align-items: center;
-  font-size: 13px;
-  margin: 4px 0;
+  font-size: 0.8125rem;
+  margin: 0.25rem 0;
 }
 .evals-chart-row > span {
   overflow: hidden;
@@ -451,8 +434,8 @@
 }
 .evals-chart-row i {
   display: block;
-  height: 12px;
-  min-width: 24px;
+  height: 0.75rem;
+  min-width: 1.5rem;
 }
 /* In a narrow card the run name goes on its own line above a full-width
    bar: beside a 200 px name column the bar collapsed to a ~4 px sliver on
@@ -470,7 +453,7 @@
 }
 .evals-hist-rows {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .evals-hist-bin {
   display: grid;
@@ -478,11 +461,11 @@
 }
 .evals-hist-bin > small {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 .evals-chart-row.evals-hist-bar {
-  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-columns: minmax(0, 1fr) 2.5rem;
   margin: 0;
 }
 .evals-chart-hit {
@@ -498,8 +481,8 @@
 .evals-chart-columns {
   display: flex;
   align-items: stretch;
-  gap: 6px;
-  height: 120px;
+  gap: 0.375rem;
+  height: 7.5rem;
   border-bottom: 1px solid var(--color-line-strong);
 }
 .evals-chart-group {
@@ -519,8 +502,8 @@
 }
 .evals-chart-axis {
   display: flex;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
 }
 .evals-chart-axis span {
   flex: 1 1 0;
@@ -534,34 +517,34 @@
 }
 .evals-chart-tip {
   position: absolute;
-  transform: translate(-50%, calc(-100% - 6px));
+  transform: translate(-50%, calc(-100% - 0.375rem));
   background: var(--color-surface-raised);
   border: 1px solid var(--color-line-strong);
   border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
   white-space: nowrap;
   pointer-events: none;
   z-index: 2;
 }
 .evals-chart details {
-  margin-top: 8px;
-  font-size: 12px;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
   overflow-x: auto;
 }
 .evals-chart-data {
   border-collapse: collapse;
-  margin-top: 4px;
+  margin-top: 0.25rem;
   width: auto;
   min-width: 0;
 }
 .evals-chart-data th,
 .evals-chart-data td {
-  padding: 2px 8px 2px 0;
+  padding: 2px 0.5rem 2px 0;
   text-align: left;
   background: none;
   border: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   letter-spacing: normal;
   color: inherit;
 }
@@ -569,34 +552,20 @@
   font-weight: 600;
 }
 
-/* Live rule filter. */
-.evals-rule-filter {
-  border: 1px solid var(--color-line-strong);
-  border-radius: 8px;
-  padding: 8px 12px 12px;
-  margin: 12px 0 0;
-  min-width: 0;
-}
-.evals-rule-filter legend {
-  padding: 0 6px;
-  font-size: 13px;
-  color: var(--color-text-soft);
-}
-
 /* Corrected output and comments in review. */
 .evals-review-notes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 12px;
-  margin: 12px 0;
+  grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
 }
 .evals-review-notes section {
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 0.375rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   min-width: 0;
 }
 .evals-review-notes textarea {
@@ -607,7 +576,7 @@
   color: inherit;
   border: 1px solid var(--color-line-strong);
   border-radius: 6px;
-  padding: 8px;
+  padding: 0.5rem;
   font: inherit;
 }
 .evals-review-head,
@@ -615,13 +584,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 0.375rem 0.75rem;
 }
 .evals-review-head small,
 .evals-review-actions small,
 .evals-comments small {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-review-actions {
   justify-content: space-between;
@@ -629,15 +598,15 @@
 .evals-review-head .identity-check-inline {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   margin-left: auto;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .evals-diff {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .evals-diff ins {
   text-decoration: none;
@@ -655,11 +624,11 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .evals-comments li {
   border-bottom: 1px solid var(--color-line-strong);
-  padding-bottom: 6px;
+  padding-bottom: 0.375rem;
 }
 .evals-comments p {
   margin: 2px 0;
@@ -678,9 +647,9 @@
   z-index: 5;
   left: 0;
   top: 100%;
-  min-width: 220px;
+  min-width: 13.75rem;
   margin: 2px 0 0;
-  padding: 4px;
+  padding: 0.25rem;
   list-style: none;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
@@ -688,7 +657,7 @@
   box-shadow: 0 6px 18px var(--color-shadow-a4d);
 }
 .mention-options li {
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   border-radius: 4px;
   cursor: pointer;
 }
@@ -701,7 +670,7 @@
 }
 .mentions-inbox .evals-comments li.unread {
   border-left: 3px solid var(--color-primary);
-  padding-left: 8px;
+  padding-left: 0.5rem;
 }
 /* Markdown in comments. */
 .comment-body p,
@@ -711,18 +680,18 @@
 }
 .comment-body ul,
 .comment-body ol {
-  padding-left: 20px;
+  padding-left: 1.25rem;
 }
 .comment-body code {
   font-family: var(--mono, ui-monospace, monospace);
   font-size: 0.92em;
   background: var(--color-line);
   border-radius: 3px;
-  padding: 0 3px;
+  padding: 0 0.1875rem;
 }
 .comment-body pre {
-  margin: 4px 0;
-  padding: 6px 8px;
+  margin: 0.25rem 0;
+  padding: 0.375rem 0.5rem;
   overflow-x: auto;
   background: var(--color-line);
   border-radius: 4px;
@@ -749,7 +718,7 @@
 }
 .config-description-edit {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   align-items: center;
 }
 .config-description-edit input {
@@ -758,42 +727,42 @@
 }
 .config-actions {
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
 }
 /* Agreement heatmap (10x10). */
 .agreement-heatmap {
-  margin: 12px 0 0;
+  margin: 0.75rem 0 0;
   overflow-x: auto;
 }
 .agreement-heatmap figcaption {
   color: var(--color-text-soft);
-  font-size: 12px;
-  margin-bottom: 6px;
+  font-size: 0.75rem;
+  margin-bottom: 0.375rem;
 }
 .agreement-heatmap table {
   width: auto;
   min-width: 0;
   border-collapse: separate;
   border-spacing: 2px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .agreement-heatmap th {
   color: var(--color-text-soft);
   background: none;
   font-weight: 500;
   white-space: nowrap;
-  padding: 2px 6px;
+  padding: 2px 0.375rem;
   text-align: right;
   letter-spacing: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .agreement-heatmap td {
-  width: 40px;
-  min-width: 40px;
-  height: 28px;
+  width: 2.5rem;
+  min-width: 2.5rem;
+  height: 1.75rem;
   padding: 0;
   border-top: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text);
   text-align: center;
   border-radius: 3px;
@@ -824,8 +793,8 @@
 /* The experiment as a whole: description, metadata, run scores. */
 .run-overview {
   display: grid;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 0.5rem;
+  margin-bottom: 0.625rem;
   /* Body text of the panel: "No score on the run itself yet." printed at
      the browser's 16-18 px next to 12 px everywhere else. */
   font-size: var(--font-size-2xs);
@@ -836,13 +805,13 @@
 .run-metadata {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 0.25rem 0.875rem;
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .run-metadata div {
   display: flex;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .run-metadata dt {
   color: var(--color-text-soft);
@@ -852,26 +821,26 @@
 }
 .run-scores {
   list-style: none;
-  margin: 4px 0 0;
+  margin: 0.25rem 0 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 0.25rem 0.875rem;
 }
 .run-score-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .run-score-form input {
   min-width: 0;
-  flex: 1 1 140px;
+  flex: 1 1 8.75rem;
 }
 /* Judge roles: system prompt and few-shot examples. */
 .judge-roles {
   display: grid;
-  gap: 8px;
-  margin: 8px 0;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
 }
 .judge-roles textarea {
   width: 100%;
@@ -879,7 +848,7 @@
 .judge-example {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: end;
 }
 @media (max-width: 640px) {
@@ -887,25 +856,8 @@
     grid-template-columns: 1fr;
   }
 }
-/* A rule's judge executions. */
-.rule-jobs {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 6px 10px;
-  display: grid;
-  gap: 4px;
-  font-size: 12px;
-  background: var(--color-line-a0d);
-  border-radius: 6px;
-}
-.rule-jobs li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  align-items: baseline;
-}
 .job-status {
-  min-width: 56px;
+  min-width: 3.5rem;
   font-weight: 600;
 }
 .job-done {
@@ -919,7 +871,7 @@
 /* A summary row followed by a form (the capture policy and the rule form on
    the Live tab) touched it. */
 .identity-list + .identity-form {
-  margin-top: 20px;
+  margin-top: 1.25rem;
 }
 
 /* Run detail, review and item text: these controls and blocks had no
@@ -927,12 +879,12 @@
    next to 11-12px everywhere else. */
 .evals-item,
 .evals-review-notes {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-review-notes h3,
 .evals-review-notes h4 {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .run-score-form input,
 .identity-actions select {
@@ -940,15 +892,15 @@
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text-high);
-  padding: 9px 12px;
-  font-size: 12px;
+  padding: 0.5625rem 0.75rem;
+  font-size: 0.75rem;
 }
 .identity-actions label {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 0.4375rem;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -958,22 +910,22 @@
 .judge-roles {
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   min-width: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .judge-roles legend,
 .identity-form .mcp-review-tool legend {
-  padding: 0 4px;
+  padding: 0 0.25rem;
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 .identity-form > label.identity-check-inline {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 0.5rem;
+  font-size: 0.75rem;
 }
 .identity-form .mcp-review-tool > .identity-button {
   justify-self: start;
@@ -990,7 +942,7 @@
 
 /* Run cost and the item's request. */
 .run-cost {
-  margin: 0 0 10px;
+  margin: 0 0 0.625rem;
   font-size: var(--font-size-2xs);
 }
 .run-cost small {
@@ -1001,7 +953,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: 0.25rem 0.75rem;
   min-width: 0;
 }
 
@@ -1009,16 +961,34 @@
    ID, team and model on one line, expiry and action on the next. */
 @media (max-width: 760px) {
   .identity-row.capture-row {
-    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
-    gap: 4px 10px;
-    padding: 10px 14px;
+    grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 0.25rem 0.625rem;
+    padding: 0.625rem 0.875rem;
   }
   .identity-row.capture-row > :first-child {
-    grid-row: span 3;
-    align-self: start;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
   }
   .identity-row.capture-row > .identifier {
+    grid-column: 2 / 4;
+    grid-row: 1;
+  }
+  .identity-row.capture-row > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .identity-row.capture-row > :nth-child(4) {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .identity-row.capture-row > span:nth-child(5) {
     grid-column: 2 / -1;
+    grid-row: 3;
+  }
+  .identity-row.capture-row > .row-menu {
+    grid-column: 4;
+    grid-row: 1 / span 2;
   }
 }
 .capture-pages {
@@ -1027,9 +997,9 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-  padding: var(--space-3) 18px;
+  padding: var(--space-3) 1.125rem;
   border-top: 1px solid var(--color-line);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 
@@ -1046,9 +1016,9 @@
 .judge-roles label {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 0.4375rem;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .judge-roles textarea {
@@ -1056,8 +1026,8 @@
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text-high);
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .identity-form > label.identity-check-inline {
@@ -1088,7 +1058,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 6px;
+  gap: 2px 0.375rem;
   min-width: 0;
 }
 .evals-target > small {
@@ -1099,20 +1069,20 @@
    body text (the old placeholder was an 11 px line under an icon). Inside
    a panel (compact) they take the panel's own text size. */
 .evals-empty {
-  margin: 8px 0 18px;
-  padding: 18px 20px;
+  margin: 0.5rem 0 1.125rem;
+  padding: 1.125rem 1.25rem;
   border: 1px dashed var(--color-line-strong);
   border-radius: 12px;
   color: var(--color-text-body);
   font-size: var(--font-size-xs);
   line-height: 1.6;
-  max-width: 760px;
+  max-width: 47.5rem;
 }
 .evals-empty p {
   margin: 0;
 }
 .evals-empty .evals-empty-title {
-  margin-bottom: 4px;
+  margin-bottom: 0.25rem;
   color: var(--color-text-high);
   font-weight: 700;
 }
@@ -1121,8 +1091,8 @@
   text-underline-offset: 2px;
 }
 .evals-empty.compact {
-  margin: 4px 0;
-  padding: 10px 12px;
+  margin: 0.25rem 0;
+  padding: 0.625rem 0.75rem;
   font-size: inherit;
 }
 
@@ -1130,12 +1100,12 @@
    comparison's baseline. */
 .evals-chip {
   display: inline-block;
-  margin-left: 6px;
-  padding: 1px 7px;
+  margin-left: 0.375rem;
+  padding: 1px 0.4375rem;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
-  line-height: 16px;
+  line-height: 1rem;
   vertical-align: 1px;
   white-space: nowrap;
 }
@@ -1165,66 +1135,66 @@
 .evals-cmp-runs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 0 0 12px;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.75rem;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-cmp-runs li {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .evals-cmp-runs .identity-link {
-  margin-left: 4px;
-  font-size: 11px;
+  margin-left: 0.25rem;
+  font-size: 0.6875rem;
 }
 
 /* The score filter of the comparison. */
 .evals-score-filter {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr));
+  gap: 0.625rem 0.75rem;
   align-items: end;
-  margin: 4px 0 14px;
-  padding: 12px;
+  margin: 0.25rem 0 0.875rem;
+  padding: 0.75rem;
   border: 1px solid var(--color-line);
   border-radius: 10px;
   min-width: 0;
 }
 .evals-score-filter legend {
-  padding: 0 4px;
+  padding: 0 0.25rem;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .evals-score-filter label {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .evals-score-filter select,
 .evals-score-filter input {
   min-width: 0;
   width: 100%;
-  height: 36px;
+  height: 2.25rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 0 10px;
+  padding: 0 0.625rem;
   background: var(--color-surface);
   color: var(--color-text-high);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .evals-score-filter-actions {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
@@ -1241,12 +1211,12 @@
 }
 /* Each run's usage, cost and request on an item. */
 .evals-cmp-table td small.evals-cmp-usage {
-  margin-top: 4px;
+  margin-top: 0.25rem;
   font-variant-numeric: tabular-nums;
 }
 .evals-cmp-request {
   display: block;
-  margin-top: 4px;
+  margin-top: 0.25rem;
   max-width: 100%;
   min-width: 0;
 }
@@ -1259,21 +1229,6 @@
   display: block;
 }
 
-/* A rule's query: one full-width field under the filter grid. */
-.evals-rule-query {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.evals-rule-query input {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  min-width: 0;
-}
-.evals-rule-query small {
-  color: var(--color-text-soft);
-}
-
 /* The team an organization administrator narrows the recorded results to
    (a team that left the organization is among the choices). The label is
    the form label of the page, and the selector is as wide as its choice,
@@ -1281,7 +1236,7 @@
 .evals-recorded-team {
   min-width: 0;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .evals-recorded-team select {
@@ -1295,7 +1250,7 @@
 .dataset-actions,
 .run-trace-actions {
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
 }
 .run-trace-actions small {
@@ -1304,26 +1259,26 @@
 }
 .dataset-versions {
   list-style: none;
-  margin: 8px 0;
+  margin: 0.5rem 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .dataset-versions > li {
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .dataset-versions p {
-  margin: 4px 0;
+  margin: 0.25rem 0;
 }
 .dataset-version-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 10px;
+  gap: 0.375rem 0.625rem;
 }
 .dataset-version-head small,
 .dataset-version-meta {
@@ -1336,23 +1291,23 @@
 .dataset-version-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 4px;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.25rem;
 }
 .dataset-note-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
 }
 .dataset-note-form input {
-  flex: 1 1 200px;
+  flex: 1 1 12.5rem;
   min-width: 0;
 }
 .dataset-diff {
   display: grid;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
 }
 .dataset-diff h4 {
   margin: 0;
@@ -1360,14 +1315,14 @@
 .dataset-diff-item {
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .dataset-diff-field {
   display: grid;
   gap: 2px;
-  margin-top: 4px;
+  margin-top: 0.25rem;
 }
 .dataset-diff-field small {
   color: var(--color-text-soft);
@@ -1381,40 +1336,40 @@
 }
 .dataset-item-search {
   display: grid;
-  gap: 4px;
-  margin: 8px 0;
-  max-width: 480px;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  max-width: 30rem;
 }
 .dataset-item-keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  gap: 2px 0.75rem;
   font-size: var(--font-size-xs);
   color: var(--color-text-soft);
 }
 .evals-filter-chip,
 .experiment-review,
 .run-evaluation-estimate {
-  margin: 8px 0;
+  margin: 0.5rem 0;
   overflow-wrap: anywhere;
 }
 .suite-assertion {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 0.375rem;
 }
 .suite-assertion input,
 .suite-assertion select {
-  flex: 1 1 160px;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .suite-run {
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 8px 10px;
-  margin-top: 8px;
+  padding: 0.5rem 0.625rem;
+  margin-top: 0.5rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1423,15 +1378,15 @@
   border-color: var(--color-danger-a66);
 }
 .suite-failed {
-  margin: 4px 0 0;
-  padding-left: 18px;
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
 }
 .span-dataset-mapping {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   min-width: 0;
 }
 .span-dataset-preview {
@@ -1445,19 +1400,19 @@
   font-weight: 650;
 }
 .span-dataset-preview dd {
-  margin: 0 0 4px;
+  margin: 0 0 0.25rem;
 }
 .experiments-trend {
   border: 1px solid var(--color-line-strong);
   border-radius: 8px;
-  padding: 8px 10px;
-  margin: 8px 0;
+  padding: 0.5rem 0.625rem;
+  margin: 0.5rem 0;
   min-width: 0;
 }
 .experiments-trend-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 0.5rem 1rem;
   align-items: end;
 }
 .experiments-trend-head small {
@@ -1466,66 +1421,66 @@
 .experiments-trend svg {
   display: block;
   width: 100%;
-  height: 160px;
+  height: 10rem;
 }
 .experiments-trend-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 0.25rem 0.75rem;
   list-style: none;
-  margin: 4px 0 0;
+  margin: 0.25rem 0 0;
   padding: 0;
   font-size: var(--font-size-xs);
 }
 .experiments-trend-swatch {
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: 0.625rem;
+  height: 0.625rem;
   border-radius: 2px;
-  margin-right: 4px;
+  margin-right: 0.25rem;
 }
 .experiment-precheck,
 .evals-cmp-config {
-  margin: 8px 0;
+  margin: 0.5rem 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .experiment-precheck ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
 }
 .dataset-export {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 /* Trials, sessions, two traces side by side, summaries. */
 .run-trials,
 .run-sessions,
 .compare-summary {
-  margin: 8px 0;
+  margin: 0.5rem 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .run-trials h4,
 .run-sessions h4 {
-  margin: 0 0 4px;
+  margin: 0 0 0.25rem;
 }
 .run-trials-total {
   display: inline-block;
-  margin-right: 12px;
+  margin-right: 0.75rem;
 }
 .trace-side-scroll {
   overflow-x: auto;
   max-width: 100%;
 }
 .trace-side-scroll table {
-  min-width: 480px;
+  min-width: 30rem;
 }
 .compare-summary blockquote {
-  margin: 4px 0;
-  padding: 8px 12px;
+  margin: 0.25rem 0;
+  padding: 0.5rem 0.75rem;
   border-left: 3px solid var(--color-line-strong);
 }
 
@@ -1534,4 +1489,17 @@
 .secret-once {
   overflow-wrap: anywhere;
   word-break: break-all;
+}
+
+.evals-analytics-filters {
+  align-items: end;
+}
+.evals-analytics-filters label {
+  display: grid;
+  width: 8rem;
+  max-width: 100%;
+}
+.evals-analytics-filters label:first-child,
+.evals-analytics-filters label:nth-child(2) {
+  width: 11rem;
 }

@@ -1,10 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  endpoints,
-  exampleFor,
-  endpointState,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 
 test("retention examples require reviewed policy, explicit confirmation and current entity/base versions", () => {
   for (const endpoint of endpoints.filter((e) =>

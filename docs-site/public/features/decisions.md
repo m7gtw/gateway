@@ -12,7 +12,7 @@ There are three formats on the market, and the gateway serves all three:
 | --- | --- | --- | --- |
 | `/v1/decisions` | OpenAI Decisions: `input` and a list of `questions` | `route:decisions` | [`openai_decisions`](#openai_decisions-flag) |
 | `/v1/systemone` | System One: `state` and a map of `questions` | `route:systemone` | [`systemone_decisions`](#systemone_decisions-flag) |
-| `/v1beta/decisions` | Gemini Decisions: `input` and a map of `questions` (see [Gemini Decisions](#gemini-decisions)) | `route:gemini_decisions` | [`gemini_decisions`](#gemini_decisions-flag) (off by default) |
+| `/v1beta/decisions` | Gemini Decisions: `input` and a map of `questions` (see [Gemini Decisions](#gemini-decisions)) | `route:gemini_decisions` | [`gemini_decisions`](#gemini_decisions-flag) |
 
 With [`decision_translation`](#decision_translation-flag) (which requires `systemone_decisions`), the gateway converts between the first two: a client written for OpenAI Decisions can use a System One model, and vice versa. Gemini Decisions is served natively only. The flags give no one access: the key still needs the route scope and the alias.
 
@@ -51,7 +51,7 @@ Declare on the alias the capabilities you offer the client. The gateway does not
 | --- | --- |
 | What it does | Serves OpenAI-format decision inference at `/v1/decisions` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with the `decisions` capability answer, natively on OpenAI targets or translated to System One with `decision_translation` |
 | When off | `/v1/decisions` answers `404 feature_disabled` before reading the body. The aliases stay in the configuration |
 | Requires | Nothing else. A caller needs `route:decisions`; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it |
@@ -68,7 +68,7 @@ features:
 | --- | --- |
 | What it does | Serves System One decisions at `/v1/systemone`, through TypeSafe Jev or Cloudflare Clef (and the other System One providers above) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with the `systemone` capability answer. Images and `box` questions go only to TypeSafe directly |
 | When off | `/v1/systemone` answers `404 feature_disabled` before reading the body. The aliases stay in the configuration |
 | Requires | Nothing else. A caller needs `route:systemone`; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it |
@@ -85,7 +85,7 @@ features:
 | --- | --- |
 | What it does | Converts text decisions explicitly between the OpenAI Decisions and System One contracts |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request whose target speaks the other format is converted when nothing is lost; otherwise it answers `422 decision_translation_unsupported` before any call (see [How translation works](#how-translation-works)) |
 | When off | A request whose target speaks the other format answers `422 decision_translation_disabled` before any call. Native requests are unaffected |
 | Requires | `systemone_decisions`; the configuration is refused with `decision_translation requires systemone_decisions` otherwise |
@@ -142,7 +142,7 @@ Google's Gemini Decisions API (launched 2026-11-11, API version `v1beta`) answer
 
 ```yaml
 features:
-  gemini_decisions: true            # off by default
+  gemini_decisions: true
 providers:
   - {id: gemini, preset: gemini}    # GEMINI_API_KEY
 models:
@@ -163,7 +163,7 @@ The alias must declare `gemini_decisions` alone and target the Gemini API (the p
 | --- | --- |
 | What it does | Serves the Gemini Decisions API (`gemini-decision-1`) at `POST /v1beta/decisions`: keyed `noul`, `choice` and `score` questions about one shared input, with probabilities and confidence |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Requests are checked against Google's documented limits and forwarded with only `model` replaced. Google bills US$0.10 per million input tokens; approve the rate in the price book |
 | When off | `/v1beta/decisions` answers `404 feature_disabled` before reading the body. The aliases stay in the configuration |
 | Requires | Nothing else. A caller needs `route:gemini_decisions`; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it |

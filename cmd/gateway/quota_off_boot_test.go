@@ -39,7 +39,7 @@ func TestQuotaOffPeriodRecordedBeforeAQuickStopPostgres(t *testing.T) {
 		raw := fmt.Sprintf(`version: 1
 listen: %q
 features: {chat_completions: true}
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+keys: [{id: test, team: platform, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: QUOTA_OFF_BOOT_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
 `, occupied.Addr().String(), strings.Repeat("d", 64))

@@ -128,7 +128,7 @@ for (const width of [1440, 390])
     page.on("dialog", (d) => d.accept());
     const calls = await mock(page);
     await page.goto("/ui/#/prompts");
-    await page.locator(".prompt-select").click();
+    await page.locator(".prompt-rows .identity-row > div > button").click();
     const panel = page.getByRole("region", { name: "Labels" });
     await expect(panel.locator(".prompt-label-list li")).toHaveCount(1);
     await expect(panel).toContainText("staging");
@@ -185,7 +185,7 @@ for (const width of [1440, 390])
 test("without the publish right the labels are read only", async ({ page }) => {
   await mock(page, { canDeploy: false });
   await page.goto("/ui/#/prompts");
-  await page.locator(".prompt-select").click();
+  await page.locator(".prompt-rows .identity-row > div > button").click();
   const panel = page.getByRole("region", { name: "Labels" });
   await expect(panel).toContainText("staging");
   await expect(panel).toContainText(
@@ -200,8 +200,10 @@ test("without the publish right the labels are read only", async ({ page }) => {
 test("no labels with the flag off", async ({ page }) => {
   const calls = await mock(page, { labels: false });
   await page.goto("/ui/#/prompts");
-  await page.locator(".prompt-select").click();
-  await expect(page.getByRole("form", { name: "Prompt editor" })).toBeVisible();
+  await page.locator(".prompt-rows .identity-row > div > button").click();
+  await expect(
+    page.getByRole("button", { name: /(?:Edit|View) prompt draft/ }),
+  ).toBeVisible();
   await expect(page.getByRole("region", { name: "Labels" })).toHaveCount(0);
   expect(calls.some((c) => c.path.endsWith("/labels"))).toBe(false);
 });

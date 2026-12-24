@@ -1,3 +1,5 @@
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { FormerTeamOptions } from "./formerTeams";
 import { AboutPanel } from "./AboutPanel";
 import { FilterPanel } from "./FilterPanel";
@@ -89,34 +91,12 @@ export function DurabilityPage({ config }: { config: Config | null }) {
       <div className="page-heading">
         <div>
           <div className="eyebrow violet">OBSERVABILITY / LOGS</div>
-          <h1>Delivery receipts</h1>
-          <p>
+          <PageTitle title="Delivery receipts">
             Proof that every accepted inference request was recorded, from the
             moment it was accepted to its final outcome.
-          </p>
+          </PageTitle>
         </div>
       </div>
-      <AboutPanel id="delivery-receipts" title="What delivery receipts are for">
-        <p>
-          Before a request leaves for a provider, the gateway writes a receipt.
-          When the response ends, it records the outcome on that receipt. A
-          crash in between leaves the receipt behind instead of losing the
-          request silently.
-        </p>
-        <ul>
-          <li>
-            <b>Reconcile usage and billing:</b> every accepted request has
-            exactly one receipt.
-          </li>
-          <li>
-            <b>Pending</b> means accepted, outcome not recorded yet.{" "}
-            <b>Completed</b> means the outcome was recorded, which is not the
-            same as a successful generation. <b>Indeterminate</b> means the
-            gateway cannot prove what happened.
-          </li>
-          <li>The gateway never resends a request to resolve a receipt.</li>
-        </ul>
-      </AboutPanel>
       {!enabled ? (
         <section className="panel durability-notice">
           <h2>
@@ -290,135 +270,15 @@ export function DurabilityPage({ config }: { config: Config | null }) {
               </button>
             </div>
           </FilterPanel>
-          <InsightPanel
-            title="Durable receipt coverage"
-            description="Pending confirms acceptance; completed confirms a persisted observation, not a successful generation or invoice. Indeterminate means the outcome or delivery could not be established. Recovery never resends inference requests."
-            action="Refresh receipts"
-            loading={loading}
-            onRefresh={() => {
-              setAnchor(new Date());
-              setRevision((n) => n + 1);
-            }}
-          >
-            {error && (
-              <p role="alert" className="insight-error">
-                Receipt query unavailable: {error}
-              </p>
-            )}
-            {report && (
-              <>
-                <p className="insight-meta">
-                  {date(report.from)} – {date(report.to)} · all counts cover the
-                  filtered interval, not only this page.
-                </p>
-                <dl className="durability-counts">
-                  {(
-                    [
-                      ["Accepted receipts", report.coverage.events],
-                      ["Pending", report.coverage.pending],
-                      ["Completed observations", report.coverage.completed],
-                      ["Indeterminate", report.coverage.indeterminate],
-                    ] as const
-                  ).map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{number(value)}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="insight-meta">
-                  An expired five-minute lease is uncertainty, not proof that a
-                  request stopped. A late final observation may resolve it. No
-                  payload is stored in this view.
-                </p>
-              </>
-            )}
-          </InsightPanel>
-          {report?.single_charge && (
-            <section
-              className="panel durability-charges"
-              aria-label="Single charge"
-            >
-              <header>
-                <h2>Single charge</h2>
-                <span>
-                  Recovery: {number(report.charge_accounting.recovery_batch)}{" "}
-                  receipts per pass, after{" "}
-                  {number(report.charge_accounting.recovery_grace_seconds)} s
-                </span>
-              </header>
-              <p className="insight-meta">
-                The budget settlement commits with the receipt. A receipt whose
-                reservation stayed open is resumed by the recovery worker: from
-                its recorded measurement, or held at its reserved amount until a
-                reconciliation.
-              </p>
-              <dl className="durability-counts">
-                {(
-                  [
-                    ["Linked to a reservation", report.single_charge.linked],
-                    [
-                      "Awaiting recovery",
-                      report.single_charge.awaiting_recovery,
-                    ],
-                    [
-                      "Recovered from measurement",
-                      report.single_charge.recovered,
-                    ],
-                    ["Held as unknown", report.single_charge.held],
-                  ] as const
-                ).map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{number(value)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-          {report?.background_responses && (
-            <section
-              className="panel durability-charges"
-              aria-label="Background responses"
-            >
-              <header>
-                <h2>Background responses</h2>
-                <span>
-                  Polled every{" "}
-                  {number(report.charge_accounting.background_poll_seconds)} s,
-                  tracked for{" "}
-                  {number(report.charge_accounting.background_max_age_seconds)}{" "}
-                  s
-                </span>
-              </header>
-              <p className="insight-meta">
-                A background response keeps its budget reservation until the
-                provider shows it ended: then it settles at the exact usage,
-                once, on whichever replica sees it first. One never seen ending
-                is held at its reserved amount until a reconciliation. Counts
-                cover the whole installation.
-              </p>
-              <dl className="durability-counts">
-                {(
-                  [
-                    ["Open", report.background_responses.pending],
-                    ["Settled", report.background_responses.settled],
-                    ["Released", report.background_responses.released],
-                    ["Held as unknown", report.background_responses.unknown],
-                    ["Expired, held", report.background_responses.expired],
-                  ] as const
-                ).map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{number(value)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
+          {error && (
+            <p role="alert" className="insight-error">
+              Receipt query unavailable: {error}
+            </p>
           )}
           {report && (
             <section
               className="panel durability-results"
+              data-records
               aria-label="Inference receipts"
             >
               <header>
@@ -540,8 +400,173 @@ export function DurabilityPage({ config }: { config: Config | null }) {
               </footer>
             </section>
           )}
+          <details className="feature-group">
+            <summary>Durable receipt coverage</summary>
+            <InsightPanel
+              title="Durable receipt coverage"
+              description="Pending confirms acceptance; completed confirms a persisted observation, not a successful generation or invoice. Indeterminate means the outcome or delivery could not be established. Recovery never resends inference requests."
+              action="Refresh receipts"
+              loading={loading}
+              onRefresh={() => {
+                setAnchor(new Date());
+                setRevision((n) => n + 1);
+              }}
+            >
+              {report && (
+                <>
+                  <p className="insight-meta">
+                    {date(report.from)} – {date(report.to)} · all counts cover
+                    the filtered interval, not only this page.
+                  </p>
+                  <dl className="durability-counts">
+                    {(
+                      [
+                        ["Accepted receipts", report.coverage.events],
+                        ["Pending", report.coverage.pending],
+                        ["Completed observations", report.coverage.completed],
+                        ["Indeterminate", report.coverage.indeterminate],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{number(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="insight-meta">
+                    An expired five-minute lease is uncertainty, not proof that
+                    a request stopped. A late final observation may resolve it.
+                    No payload is stored in this view.
+                  </p>
+                </>
+              )}
+            </InsightPanel>
+          </details>
+          {report?.single_charge && (
+            <details className="feature-group">
+              <summary>Single charge</summary>
+              <section
+                className="panel durability-charges"
+                aria-label="Single charge"
+              >
+                <header>
+                  <h2 aria-label="Single charge">
+                    Single charge
+                    <Help>
+                      The budget settlement commits with the receipt. A receipt
+                      whose reservation stayed open is resumed by the recovery
+                      worker: from its recorded measurement, or held at its
+                      reserved amount until a reconciliation.
+                    </Help>
+                  </h2>
+                  <span>
+                    Recovery: {number(report.charge_accounting.recovery_batch)}{" "}
+                    receipts per pass, after{" "}
+                    {number(report.charge_accounting.recovery_grace_seconds)} s
+                  </span>
+                </header>
+
+                <dl className="durability-counts">
+                  {(
+                    [
+                      ["Linked to a reservation", report.single_charge.linked],
+                      [
+                        "Awaiting recovery",
+                        report.single_charge.awaiting_recovery,
+                      ],
+                      [
+                        "Recovered from measurement",
+                        report.single_charge.recovered,
+                      ],
+                      ["Held as unknown", report.single_charge.held],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{number(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </details>
+          )}
+          {report?.background_responses && (
+            <details className="feature-group">
+              <summary>Background responses</summary>
+              <section
+                className="panel durability-charges"
+                aria-label="Background responses"
+              >
+                <header>
+                  <h2 aria-label="Background responses">
+                    Background responses
+                    <Help>
+                      A background response keeps its budget reservation until
+                      the provider shows it ended: then it settles at the exact
+                      usage, once, on whichever replica sees it first. One never
+                      seen ending is held at its reserved amount until a
+                      reconciliation. Counts cover the whole installation.
+                    </Help>
+                  </h2>
+                  <span>
+                    Polled every{" "}
+                    {number(report.charge_accounting.background_poll_seconds)}{" "}
+                    s, tracked for{" "}
+                    {number(
+                      report.charge_accounting.background_max_age_seconds,
+                    )}{" "}
+                    s
+                  </span>
+                </header>
+
+                <dl className="durability-counts">
+                  {(
+                    [
+                      ["Open", report.background_responses.pending],
+                      ["Settled", report.background_responses.settled],
+                      ["Released", report.background_responses.released],
+                      ["Held as unknown", report.background_responses.unknown],
+                      ["Expired, held", report.background_responses.expired],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{number(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </details>
+          )}
         </>
       )}
+      <details className="feature-group">
+        <summary>What delivery receipts are for</summary>
+        <AboutPanel
+          id="delivery-receipts"
+          title="What delivery receipts are for"
+        >
+          <p>
+            Before a request leaves for a provider, the gateway writes a
+            receipt. When the response ends, it records the outcome on that
+            receipt. A crash in between leaves the receipt behind instead of
+            losing the request silently.
+          </p>
+          <ul>
+            <li>
+              <b>Reconcile usage and billing:</b> every accepted request has
+              exactly one receipt.
+            </li>
+            <li>
+              <b>Pending</b> means accepted, outcome not recorded yet.{" "}
+              <b>Completed</b> means the outcome was recorded, which is not the
+              same as a successful generation. <b>Indeterminate</b> means the
+              gateway cannot prove what happened.
+            </li>
+            <li>The gateway never resends a request to resolve a receipt.</li>
+          </ul>
+        </AboutPanel>
+      </details>
     </div>
   );
 }

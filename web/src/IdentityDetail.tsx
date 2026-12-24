@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Clock3, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, number, time, type Config } from "./api";
@@ -229,7 +230,14 @@ export function IdentityDetailView({
         <>
           <section className="panel entity-detail-section">
             <div className="entity-section-heading">
-              <h2>Identity</h2>
+              <h2 aria-label="Identity">
+                Identity
+                <Help>
+                  {data.user
+                    ? "Console identity and inference credentials are distinct. A name or membership does not establish ownership of inference traffic."
+                    : "Identifiers remain stable when a display name changes. Secrets are never returned by this view."}
+                </Help>
+              </h2>
               <ShieldCheck size={19} />
             </div>
             <dl className="entity-fields">
@@ -269,11 +277,6 @@ export function IdentityDetailView({
                 </>
               )}
             </dl>
-            <p className="muted">
-              {data.user
-                ? "Console identity and inference credentials are distinct. A name or membership does not establish ownership of inference traffic."
-                : "Identifiers remain stable when a display name changes. Secrets are never returned by this view."}
-            </p>
           </section>
           <Section title="Configured access" section={data.policy}>
             <dl className="entity-fields">

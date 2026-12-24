@@ -28,13 +28,12 @@ func TestCostHeaderIsTheLedgerAmountWithChargeLines(t *testing.T) {
 		wantState  string
 		wantHeader string
 	}{
-		// No answer to the first send: it may have been billed, so the
-		// request is partial and has no amount to show.
+		// A dropped connection may have been billed. The ledger estimates its cost.
 		"dropped connection then an answer": {func(w http.ResponseWriter) {
 			if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 				_ = conn.Close()
 			}
-		}, "partial", ""},
+		}, "estimated", ""},
 		// A refusal before any work is a known zero line: the request is
 		// the sum of its lines.
 		"refusal then an answer": {func(w http.ResponseWriter) {
@@ -67,7 +66,17 @@ func TestCostHeaderIsTheLedgerAmountWithChargeLines(t *testing.T) {
 			if v.State != tc.wantState || len(v.Lines) != 2 {
 				t.Fatalf("ledger %+v", v)
 			}
-			if got := w.Header().Get(costHeader); got != tc.wantHeader {
+			if v.AmountUSD == nil {
+				t.Fatalf("ledger lacks an amount: %+v", v)
+			}
+			want := tc.wantHeader
+			if tc.wantState == "estimated" {
+				want = strings.TrimRight(*v.AmountUSD, "0")
+				if w.Header().Get(costStateHeader) != "estimated" {
+					t.Fatalf("missing estimate header: %v", w.Header())
+				}
+			}
+			if got := w.Header().Get(costHeader); got != want {
 				t.Fatalf("cost header %q, ledger %s %v", got, v.State, v.AmountUSD)
 			}
 		})
@@ -75,8 +84,8 @@ func TestCostHeaderIsTheLedgerAmountWithChargeLines(t *testing.T) {
 }
 
 // TestRequestEventCostIsTheLedgerAmountWithChargeLines: the exported request
-// event of a request whose first send got no answer says unknown cost
-// (partial), as the ledger does, never the last send's amount.
+// event of a request whose first send got no answer includes that send's
+// estimated cost, as the ledger does.
 func TestRequestEventCostIsTheLedgerAmountWithChargeLines(t *testing.T) {
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +110,26 @@ func TestRequestEventCostIsTheLedgerAmountWithChargeLines(t *testing.T) {
 	}
 	_, v := capture.last(t)
 	cost, _ := oneEvent(t, drain())["cost"].(map[string]any)
-	if v.State != "partial" || cost["state"] != v.State || cost["amount"] != nil {
+	if v.State != "estimated" || v.AmountUSD == nil || cost["state"] != v.State || cost["amount"] != *v.AmountUSD {
+		t.Fatalf("event cost %v, ledger %+v", cost, v)
+	}
+}
+
+func TestRequestEventCostUsesTheLedgerEstimateWhenUsageIsMissing(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"model":"upstream-model","choices":[{"message":{"role":"assistant","content":"hello"}}]}`)
+	}))
+	t.Cleanup(upstream.Close)
+	s, capture := chargeLineServer(t, true, upstream.URL)
+	drain := attachEvents(t, s)
+	if w := retryCall(s, "/v1/chat/completions", `{"model":"public","messages":[{"role":"user","content":"x"}]}`); w.Code != 200 {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	_, v := capture.last(t)
+	cost := oneEvent(t, drain())["cost"].(map[string]any)
+	if v.State != "estimated" || v.AmountUSD == nil || cost["state"] != v.State || cost["amount"] != *v.AmountUSD || cost["reason"] != v.Reason {
 		t.Fatalf("event cost %v, ledger %+v", cost, v)
 	}
 }

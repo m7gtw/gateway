@@ -1,6 +1,11 @@
+import { Modal } from "./Modal";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import "./contentCapture.css";
+import { Help, More } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
-import { Empty } from "./components";
 import {
   contentLevelLabels,
   contentPermissionShort,
@@ -384,7 +389,10 @@ export function ContentCapturePage({
   const [overview, setOverview] = useState<Overview | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const teamNames = useTeamNames();
+  const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(emptyPolicy);
+  const [granting, setGranting] = useState(false);
   const [grant, setGrant] = useState({ user: "", teams: "", all: false });
   const [erase, setErase] = useState({ team: "", request: "", before: "" });
   // Grants need a named administrator granting someone else; the server
@@ -523,13 +531,21 @@ export function ContentCapturePage({
       { method, body: body === undefined ? undefined : JSON.stringify(body) },
       csrf,
     );
+  const savePolicy = () =>
+    run(async () => {
+      await send(
+        `/content-capture/policies/${encodeURIComponent(form.team)}`,
+        "PUT",
+        body,
+      );
+      setEditing(false);
+      setAsking("");
+    }, "Capture policy saved");
   return (
-    <>
-      <div className="page-heading">
+    <div className="content-capture-page">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">GOVERNANCE / CONTENT CAPTURE</div>
-          <h1>Content capture</h1>
-          <p>
+          <PageTitle title="Content capture">
             Stores the request and response bodies of a team's inference
             requests, encrypted, for audit. Nothing is captured without a team
             policy. What a person reads follows the content permissions of their
@@ -537,490 +553,506 @@ export function ContentCapturePage({
             audit log.
             {views
               ? " A policy can also keep the request as it was sent on, after the input guardrails masked it, and let evaluation read that view: judges never read the request as received."
-              : ""}
-          </p>
+              : ""}{" "}
+            Captured prompts and answers can contain personal data. Keep
+            retention short and restrict access to the received view.
+          </PageTitle>
         </div>
-      </div>
-      <div className="drawer-note" role="note">
-        Captured prompts and answers can contain personal data. Keep the
-        retention short, and give the received view only to the people
-        accountable for the audit.
+        <button
+          type="button"
+          className="identity-button primary"
+          disabled={busy || !overview || editing}
+          onClick={() => {
+            setForm(emptyPolicy);
+            setAsking("");
+            setEditing(true);
+          }}
+        >
+          Add policy
+        </button>
       </div>
       {message && <div className="identity-message">{message}</div>}
-      {overview && (
-        <p className="mcp-review-hint">
-          Content key:{" "}
-          {overview.key.configured ? (
-            <>
-              configured (reference <code>{overview.key.current_ref}</code>
-              {overview.key.previous_ref ? (
-                <>
-                  , previous <code>{overview.key.previous_ref}</code>
-                </>
-              ) : null}
-              )
-            </>
-          ) : (
-            "not configured"
+      {editing && (
+        <Modal
+          title="Capture policy"
+          onClose={() => setEditing(false)}
+          busy={busy}
+        >
+          {message && (
+            <p role="alert" className="identity-message">
+              {message}
+            </p>
           )}
-        </p>
-      )}
-      {overview?.key.rotation && (
-        <div className="panel" role="region" aria-label="Content key rotation">
-          <p className="mcp-review-hint">
-            Key rotation: {overview.key.rotation.current_records} records on the
-            current key, {overview.key.rotation.previous_records} on the
-            previous key
-            {overview.key.rotation.unknown_records > 0
-              ? `, ${overview.key.rotation.unknown_records} on a key that is not configured`
-              : ""}
-            .
-          </p>
-          <p className="mcp-review-hint">
-            {overview.key.rotation.unknown_records > 0
-              ? "Some records name a key that is not configured: they cannot be read until that key is restored, and the gateway refuses to start until then."
-              : overview.key.rotation.complete
-                ? "Complete: every record uses the current key, so the previous key can be retired."
-                : "In progress: run gateway content-rewrap --apply (safe beside serving replicas, resumable) and keep the previous key until this shows complete."}
-          </p>
-        </div>
-      )}
-      <div className="panel identity-form" aria-label="Capture policy form">
-        <div className="identity-grid">
-          <label>
-            Team ID
-            <input
-              value={form.team}
-              onChange={(e) => setForm({ ...form, team: e.target.value })}
-            />
-          </label>
-          <label>
-            Capture
-            <select
-              value={form.capture}
-              onChange={(e) => setForm({ ...form, capture: e.target.value })}
-            >
-              <option value="both">Request and response</option>
-              <option value="request">Request only</option>
-              <option value="response">Response only</option>
-            </select>
-          </label>
-          <label>
-            Sample rate (0-1]
-            <input
-              value={form.sample_rate}
-              onChange={(e) =>
-                setForm({ ...form, sample_rate: e.target.value })
-              }
-            />
-          </label>
-          <label>
-            Retention (days, 1-3650)
-            <input
-              value={form.retention_days}
-              onChange={(e) =>
-                setForm({ ...form, retention_days: e.target.value })
-              }
-            />
-          </label>
-          <label>
-            Max bytes per side (1024-1048576)
-            <input
-              value={form.max_bytes}
-              onChange={(e) => setForm({ ...form, max_bytes: e.target.value })}
-            />
-          </label>
-          <label>
-            Identifiers in provider request labels
-            <select
-              aria-label="Identifiers in provider request labels"
-              value={form.identifiers}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  identifiers: e.target.value as PolicyIdentifiers,
-                })
-              }
-            >
-              <option value="plain">{identifierLabels.plain}</option>
-              <option value="hashed">{identifierLabels.hashed}</option>
-            </select>
-          </label>
-          {overview?.redaction && (
-            <>
-              <label>
-                Redaction of stored content
-                <select
-                  aria-label="Redaction of stored content"
-                  value={form.redaction_level}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      redaction_level: e.target.value as RedactionLevel | "",
-                    })
-                  }
-                >
-                  <option value="">
-                    {redactionLabels.essential} (default)
-                  </option>
-                  <option value="off">{redactionLabels.off}</option>
-                  <option value="essential">{redactionLabels.essential}</option>
-                  <option value="strict">{redactionLabels.strict}</option>
-                </select>
-              </label>
-              <label>
-                Only these entity types (comma separated, empty for all)
-                <input
-                  aria-label="Redacted entity types"
-                  value={form.redaction_entities}
-                  onChange={(e) =>
-                    setForm({ ...form, redaction_entities: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Values kept as they are (one RE2 pattern per line)
-                <textarea
-                  aria-label="Redaction exceptions"
-                  value={form.redaction_allow}
-                  onChange={(e) =>
-                    setForm({ ...form, redaction_allow: e.target.value })
-                  }
-                />
-              </label>
-            </>
-          )}
-          <label>
-            Only these key IDs (comma separated)
-            <input
-              value={form.keys}
-              onChange={(e) => setForm({ ...form, keys: e.target.value })}
-            />
-          </label>
-          <label>
-            Only these model aliases (comma separated)
-            <input
-              value={form.models}
-              onChange={(e) => setForm({ ...form, models: e.target.value })}
-            />
-          </label>
-          <label className="identity-check-inline">
-            <input
-              type="checkbox"
-              checked={form.disabled}
-              onChange={(e) => setForm({ ...form, disabled: e.target.checked })}
-            />{" "}
-            Disabled
-          </label>
-          {views && (
-            <>
-              <fieldset className="capture-choices">
-                <legend>Purposes</legend>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={form.purposes.includes("audit")}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        purposes: toggle(
-                          form.purposes,
-                          "audit",
-                          e.target.checked,
-                        ),
-                      })
-                    }
-                  />{" "}
-                  Audit (readers of the received view)
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={evaluation}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        purposes: toggle(
-                          form.purposes,
-                          "evaluation",
-                          e.target.checked,
-                        ),
-                      })
-                    }
-                  />{" "}
-                  Evaluation (judges and reviewers read the sent view)
-                </label>
-                {config.features.otlp_ingest && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={form.purposes.includes("app_spans")}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          purposes: toggle(
-                            form.purposes,
-                            "app_spans",
-                            e.target.checked,
-                          ),
-                        })
-                      }
-                    />{" "}
-                    Application spans (keep the messages of spans sent over
-                    OTLP)
-                  </label>
-                )}
-              </fieldset>
-              {evaluation && (
-                <fieldset
-                  className="capture-choices capture-limits"
-                  aria-label="Evaluation limits"
-                >
-                  <legend>Evaluation limits (empty: same as the policy)</legend>
-                  <label>
-                    Share of captured requests (0-1]
-                    <input
-                      value={form.eval_sample_rate}
-                      placeholder="1"
-                      onChange={(e) =>
-                        setForm({ ...form, eval_sample_rate: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Evaluation retention (days)
-                    <input
-                      value={form.eval_retention_days}
-                      placeholder={form.retention_days}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          eval_retention_days: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Evaluation models (comma separated)
-                    <input
-                      value={form.eval_models}
-                      onChange={(e) =>
-                        setForm({ ...form, eval_models: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Evaluation operations (comma separated)
-                    <input
-                      value={form.eval_operations}
-                      placeholder="chat, messages, responses, generate_content"
-                      onChange={(e) =>
-                        setForm({ ...form, eval_operations: e.target.value })
-                      }
-                    />
-                  </label>
-                </fieldset>
-              )}
-              <label>
-                Request view
-                <select
-                  aria-label="Request view"
-                  value={form.request_view}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      request_view: e.target.value as View | "",
-                    })
-                  }
-                >
-                  <option value="">
-                    Follow the purposes (
-                    {viewLabels[defaultView(form.purposes)]})
-                  </option>
-                  <option value="received">{viewLabels.received}</option>
-                  <option value="sent">{viewLabels.sent}</option>
-                  <option value="both">{viewLabels.both}</option>
-                </select>
-              </label>
-              {mediaOn && (
-                <fieldset
-                  className="capture-choices capture-limits"
-                  aria-label="Media bounds"
-                >
-                  <legend>Captured images and audio</legend>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={form.media_disabled}
-                      onChange={(e) =>
-                        setForm({ ...form, media_disabled: e.target.checked })
-                      }
-                    />{" "}
-                    Keep no media for this team
-                  </label>
-                  <label>
-                    Attachments per record
-                    <input
-                      type="number"
-                      min="1"
-                      max={overview?.media_limits?.max_max_items ?? 16}
-                      value={form.media_max_items}
-                      placeholder={String(
-                        overview?.media_limits?.default_max_items ?? 4,
-                      )}
-                      onChange={(e) =>
-                        setForm({ ...form, media_max_items: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Bytes per attachment
-                    <input
-                      type="number"
-                      min={overview?.media_limits?.min_max_item_bytes ?? 1024}
-                      max={
-                        overview?.media_limits?.max_max_item_bytes ?? 10485760
-                      }
-                      value={form.media_max_item_bytes}
-                      placeholder={String(
-                        overview?.media_limits?.default_max_item_bytes ??
-                          2097152,
-                      )}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          media_max_item_bytes: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Bytes for the whole team
-                    <input
-                      type="number"
-                      min={
-                        overview?.media_limits?.min_max_team_bytes ?? 1048576
-                      }
-                      value={form.media_max_team_bytes}
-                      placeholder={String(
-                        overview?.media_limits?.default_max_team_bytes ??
-                          1073741824,
-                      )}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          media_max_team_bytes: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                </fieldset>
-              )}
-              <fieldset className="capture-choices">
-                <legend>Operations</legend>
-                {allOperations.map((op) => (
-                  <label key={op}>
-                    <input
-                      type="checkbox"
-                      checked={form.operations.includes(op)}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          operations: toggle(
-                            form.operations,
-                            op,
-                            e.target.checked,
-                          ),
-                        })
-                      }
-                    />{" "}
-                    {operationLabels[op]}
-                  </label>
-                ))}
-              </fieldset>
-            </>
-          )}
-        </div>
-        <div className="identity-form-foot">
-          <span>
-            {policyBlocked ||
-              (views && evaluation && !overview?.live_evaluation
-                ? "Saved now; rules judge these records once live evaluation (eval_capture) is on"
-                : "Replaces the team's YAML entry until removed")}
-          </span>
-          <button
-            className="identity-button primary"
-            disabled={busy || !form.team || !!policyBlocked}
-            onClick={() => {
-              // A wider capture is saved on the second click, for the form
-              // exactly as it was confirmed.
-              if (wider.length) {
-                setAsking(formKey);
-                return;
-              }
-              setAsking("");
-              void run(
-                () =>
-                  send(
-                    `/content-capture/policies/${encodeURIComponent(form.team)}`,
-                    "PUT",
-                    body,
-                  ),
-                "Capture policy saved",
-              );
-            }}
-          >
-            Save policy
-          </button>
-        </div>
-        {asking === formKey && wider.length > 0 && (
-          <div
-            className="drawer-note capture-confirm"
-            role="alert"
-            aria-label="Confirm wider capture"
-          >
-            <strong>
-              This policy captures more than the team's current one:
-            </strong>
-            <ul>
-              {wider.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-            <span>
+          <div className="identity-form">
+            <div className="panel-head">
               <button
-                className="identity-button primary"
+                type="button"
+                className="identity-button"
                 disabled={busy}
-                onClick={() => {
-                  setAsking("");
-                  void run(
-                    () =>
-                      send(
-                        `/content-capture/policies/${encodeURIComponent(form.team)}`,
-                        "PUT",
-                        body,
-                      ),
-                    "Capture policy saved",
-                  );
-                }}
+                onClick={() => setEditing(false)}
               >
-                Confirm and save
-              </button>{" "}
-              <button className="identity-button" onClick={() => setAsking("")}>
                 Cancel
               </button>
-            </span>
+            </div>
+            <div className="identity-grid">
+              <label>
+                Team ID
+                <input
+                  value={form.team}
+                  onChange={(e) => setForm({ ...form, team: e.target.value })}
+                />
+              </label>
+              <label>
+                Capture
+                <select
+                  value={form.capture}
+                  onChange={(e) =>
+                    setForm({ ...form, capture: e.target.value })
+                  }
+                >
+                  <option value="both">Request and response</option>
+                  <option value="request">Request only</option>
+                  <option value="response">Response only</option>
+                </select>
+              </label>
+              <label>
+                Sample rate (0-1]
+                <input
+                  value={form.sample_rate}
+                  onChange={(e) =>
+                    setForm({ ...form, sample_rate: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Retention (days, 1-3650)
+                <input
+                  value={form.retention_days}
+                  onChange={(e) =>
+                    setForm({ ...form, retention_days: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Max bytes per side (1024-1048576)
+                <input
+                  value={form.max_bytes}
+                  onChange={(e) =>
+                    setForm({ ...form, max_bytes: e.target.value })
+                  }
+                />
+              </label>
+              {views && (
+                <>
+                  <fieldset className="capture-choices">
+                    <legend>Purposes</legend>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={form.purposes.includes("audit")}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            purposes: toggle(
+                              form.purposes,
+                              "audit",
+                              e.target.checked,
+                            ),
+                          })
+                        }
+                      />{" "}
+                      Audit (readers of the received view)
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={evaluation}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            purposes: toggle(
+                              form.purposes,
+                              "evaluation",
+                              e.target.checked,
+                            ),
+                          })
+                        }
+                      />{" "}
+                      Evaluation (judges and reviewers read the sent view)
+                    </label>
+                    {config.features.otlp_ingest && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={form.purposes.includes("app_spans")}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              purposes: toggle(
+                                form.purposes,
+                                "app_spans",
+                                e.target.checked,
+                              ),
+                            })
+                          }
+                        />{" "}
+                        Application spans (keep the messages of spans sent over
+                        OTLP)
+                      </label>
+                    )}
+                  </fieldset>
+                  <label>
+                    Request view
+                    <select
+                      aria-label="Request view"
+                      value={form.request_view}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          request_view: e.target.value as View | "",
+                        })
+                      }
+                    >
+                      <option value="">
+                        Follow the purposes (
+                        {viewLabels[defaultView(form.purposes)]})
+                      </option>
+                      <option value="received">{viewLabels.received}</option>
+                      <option value="sent">{viewLabels.sent}</option>
+                      <option value="both">{viewLabels.both}</option>
+                    </select>
+                  </label>
+                  <fieldset className="capture-choices">
+                    <legend>Operations</legend>
+                    {allOperations.map((op) => (
+                      <label key={op}>
+                        <input
+                          type="checkbox"
+                          checked={form.operations.includes(op)}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              operations: toggle(
+                                form.operations,
+                                op,
+                                e.target.checked,
+                              ),
+                            })
+                          }
+                        />{" "}
+                        {operationLabels[op]}
+                      </label>
+                    ))}
+                  </fieldset>
+                </>
+              )}
+            </div>
+            <More summary="Scope, redaction and optional limits">
+              <div className="identity-grid">
+                <label>
+                  Identifiers in provider request labels
+                  <select
+                    aria-label="Identifiers in provider request labels"
+                    value={form.identifiers}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        identifiers: e.target.value as PolicyIdentifiers,
+                      })
+                    }
+                  >
+                    <option value="plain">{identifierLabels.plain}</option>
+                    <option value="hashed">{identifierLabels.hashed}</option>
+                  </select>
+                </label>
+                {overview?.redaction && (
+                  <>
+                    <label>
+                      Redaction of stored content
+                      <select
+                        aria-label="Redaction of stored content"
+                        value={form.redaction_level}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            redaction_level: e.target.value as
+                              RedactionLevel | "",
+                          })
+                        }
+                      >
+                        <option value="">
+                          {redactionLabels.essential} (default)
+                        </option>
+                        <option value="off">{redactionLabels.off}</option>
+                        <option value="essential">
+                          {redactionLabels.essential}
+                        </option>
+                        <option value="strict">{redactionLabels.strict}</option>
+                      </select>
+                    </label>
+                    <label>
+                      Only these entity types (comma separated, empty for all)
+                      <input
+                        aria-label="Redacted entity types"
+                        value={form.redaction_entities}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            redaction_entities: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Values kept as they are (one RE2 pattern per line)
+                      <textarea
+                        aria-label="Redaction exceptions"
+                        value={form.redaction_allow}
+                        onChange={(e) =>
+                          setForm({ ...form, redaction_allow: e.target.value })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
+                <label>
+                  Only these key IDs (comma separated)
+                  <input
+                    value={form.keys}
+                    onChange={(e) => setForm({ ...form, keys: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Only these model aliases (comma separated)
+                  <input
+                    value={form.models}
+                    onChange={(e) =>
+                      setForm({ ...form, models: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={form.disabled}
+                    onChange={(e) =>
+                      setForm({ ...form, disabled: e.target.checked })
+                    }
+                  />{" "}
+                  Disabled
+                </label>
+                {views && evaluation && (
+                  <fieldset
+                    className="capture-choices capture-limits"
+                    aria-label="Evaluation limits"
+                  >
+                    <legend>
+                      Evaluation limits (empty: same as the policy)
+                    </legend>
+                    <label>
+                      Share of captured requests (0-1]
+                      <input
+                        value={form.eval_sample_rate}
+                        placeholder="1"
+                        onChange={(e) =>
+                          setForm({ ...form, eval_sample_rate: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Evaluation retention (days)
+                      <input
+                        value={form.eval_retention_days}
+                        placeholder={form.retention_days}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            eval_retention_days: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Evaluation models (comma separated)
+                      <input
+                        value={form.eval_models}
+                        onChange={(e) =>
+                          setForm({ ...form, eval_models: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Evaluation operations (comma separated)
+                      <input
+                        value={form.eval_operations}
+                        placeholder="chat, messages, responses, generate_content"
+                        onChange={(e) =>
+                          setForm({ ...form, eval_operations: e.target.value })
+                        }
+                      />
+                    </label>
+                  </fieldset>
+                )}
+                {views && mediaOn && (
+                  <fieldset
+                    className="capture-choices capture-limits"
+                    aria-label="Media bounds"
+                  >
+                    <legend>Captured images and audio</legend>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={form.media_disabled}
+                        onChange={(e) =>
+                          setForm({ ...form, media_disabled: e.target.checked })
+                        }
+                      />{" "}
+                      Keep no media for this team
+                    </label>
+                    <label>
+                      Attachments per record
+                      <input
+                        type="number"
+                        min="1"
+                        max={overview?.media_limits?.max_max_items ?? 16}
+                        value={form.media_max_items}
+                        placeholder={String(
+                          overview?.media_limits?.default_max_items ?? 4,
+                        )}
+                        onChange={(e) =>
+                          setForm({ ...form, media_max_items: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Bytes per attachment
+                      <input
+                        type="number"
+                        min={overview?.media_limits?.min_max_item_bytes ?? 1024}
+                        max={
+                          overview?.media_limits?.max_max_item_bytes ?? 10485760
+                        }
+                        value={form.media_max_item_bytes}
+                        placeholder={String(
+                          overview?.media_limits?.default_max_item_bytes ??
+                            2097152,
+                        )}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            media_max_item_bytes: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Bytes for the whole team
+                      <input
+                        type="number"
+                        min={
+                          overview?.media_limits?.min_max_team_bytes ?? 1048576
+                        }
+                        value={form.media_max_team_bytes}
+                        placeholder={String(
+                          overview?.media_limits?.default_max_team_bytes ??
+                            1073741824,
+                        )}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            media_max_team_bytes: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  </fieldset>
+                )}
+              </div>
+            </More>
+            <div className="identity-form-foot">
+              <span>
+                {policyBlocked ||
+                  (views && evaluation && !overview?.live_evaluation
+                    ? "Saved now; rules judge these records once live evaluation (eval_capture) is on"
+                    : "Replaces the team's YAML entry until removed")}
+              </span>
+              <button
+                className="identity-button primary"
+                disabled={busy || !form.team || !!policyBlocked}
+                onClick={() => {
+                  // A wider capture is saved on the second click, for the form
+                  // exactly as it was confirmed.
+                  if (wider.length) {
+                    setAsking(formKey);
+                    return;
+                  }
+                  void savePolicy();
+                }}
+              >
+                Save policy
+              </button>
+            </div>
+            {asking === formKey && wider.length > 0 && (
+              <div
+                className="drawer-note capture-confirm"
+                role="alert"
+                aria-label="Confirm wider capture"
+              >
+                <strong>
+                  This policy captures more than the team's current one:
+                </strong>
+                <ul>
+                  {wider.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+                <span>
+                  <button
+                    className="identity-button primary"
+                    disabled={busy}
+                    onClick={() => void savePolicy()}
+                  >
+                    Confirm and save
+                  </button>{" "}
+                  <button
+                    className="identity-button"
+                    onClick={() => setAsking("")}
+                  >
+                    Cancel
+                  </button>
+                </span>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </Modal>
+      )}
       {!overview?.policies.length ? (
-        <Empty label="No team has a capture policy: nothing is captured" />
+        <p data-records>
+          {overview
+            ? "No team has a capture policy: nothing is captured"
+            : message
+              ? "Capture policies unavailable."
+              : "Loading capture policies…"}
+        </p>
       ) : (
-        <div className="panel identity-list" aria-label="Capture policies">
+        <div
+          className="panel identity-list"
+          aria-label="Capture policies"
+          data-records
+        >
+          <div className="identity-list-head">
+            <span>Team</span>
+            <span>Capture</span>
+            <span>Scope and limits</span>
+            <span>Status</span>
+            <span>Actions</span>
+          </div>
           {overview.policies.map((v) => (
             <div className="identity-row" key={v.policy.team}>
               <div>
-                <strong>{v.policy.team}</strong>
+                <strong title={v.policy.team}>
+                  {teamNames[v.policy.team] ?? v.policy.team}
+                </strong>
                 <small>
                   {v.source === "console"
                     ? `Console${v.updated_by ? ` · ${v.updated_by}` : ""}`
@@ -1028,9 +1060,8 @@ export function ContentCapturePage({
                 </small>
               </div>
               <span>
-                {v.policy.disabled ? "Off" : v.policy.capture} ·{" "}
-                {(v.policy.sample_rate * 100).toFixed(1)}% ·{" "}
-                {v.policy.retention_days} days
+                {v.policy.capture} · {(v.policy.sample_rate * 100).toFixed(1)}%
+                · {v.policy.retention_days} days
               </span>
               <span className="identity-scopes">
                 {v.policy.max_bytes} bytes
@@ -1070,10 +1101,18 @@ export function ContentCapturePage({
                       : "";
                   })()}
               </span>
-              <span>
+              <span className={v.policy.disabled ? "status-off" : "status-on"}>
+                {v.policy.disabled ? "Off" : "Active"}
+              </span>
+              <RowMenu
+                label={`Manage ${teamNames[v.policy.team] ?? v.policy.team}`}
+              >
                 <button
                   className="identity-button"
-                  onClick={() =>
+                  disabled={busy}
+                  onClick={() => {
+                    setAsking("");
+                    setEditing(true);
                     setForm({
                       team: v.policy.team,
                       capture: v.policy.capture,
@@ -1119,8 +1158,8 @@ export function ContentCapturePage({
                       media_max_team_bytes: v.policy.media?.max_team_bytes
                         ? String(v.policy.media.max_team_bytes)
                         : "",
-                    })
-                  }
+                    });
+                  }}
                 >
                   Edit
                 </button>
@@ -1144,19 +1183,71 @@ export function ContentCapturePage({
                     {v.yaml ? "Revert to YAML" : "Remove"}
                   </button>
                 )}
-              </span>
+              </RowMenu>
             </div>
           ))}
         </div>
       )}
+      {overview && (
+        <details className="feature-group">
+          <summary>Content encryption and rotation</summary>
+          <div className="panel">
+            {overview && (
+              <p className="mcp-review-hint">
+                Content key:{" "}
+                {overview.key.configured ? (
+                  <>
+                    configured (reference{" "}
+                    <code>{overview.key.current_ref}</code>
+                    {overview.key.previous_ref ? (
+                      <>
+                        , previous <code>{overview.key.previous_ref}</code>
+                      </>
+                    ) : null}
+                    )
+                  </>
+                ) : (
+                  "not configured"
+                )}
+              </p>
+            )}
+            {overview?.key.rotation && (
+              <div
+                className="panel"
+                role="region"
+                aria-label="Content key rotation"
+              >
+                <p className="mcp-review-hint">
+                  Key rotation: {overview.key.rotation.current_records} records
+                  on the current key, {overview.key.rotation.previous_records}{" "}
+                  on the previous key
+                  {overview.key.rotation.unknown_records > 0
+                    ? `, ${overview.key.rotation.unknown_records} on a key that is not configured`
+                    : ""}
+                  .
+                </p>
+                <p className="mcp-review-hint">
+                  {overview.key.rotation.unknown_records > 0
+                    ? "Some records name a key that is not configured: they cannot be read until that key is restored, and the gateway refuses to start until then."
+                    : overview.key.rotation.complete
+                      ? "Complete: every record uses the current key, so the previous key can be retired."
+                      : "In progress: run gateway content-rewrap --apply (safe beside serving replicas, resumable) and keep the previous key until this shows complete."}
+                </p>
+              </div>
+            )}
+          </div>
+        </details>
+      )}
       {views && !!overview?.migrated?.length && (
-        <>
-          <h2>Moved from evaluation capture</h2>
-          <p className="mcp-review-hint">
-            Each team's evaluation capture policy became part of its content
-            capture policy. Audit goes on as it was, and evaluation reads what
-            it read before: nothing is broader than either policy allowed.
-          </p>
+        <details className="feature-group">
+          <summary>
+            Moved from evaluation capture
+            <Help label="About migrated capture policies">
+              Each team's evaluation capture policy became part of its content
+              capture policy. Audit goes on as it was, and evaluation reads what
+              it read before: nothing is broader than either policy allowed.
+            </Help>
+          </summary>
           <div
             className="panel identity-list"
             aria-label="Moved from evaluation capture"
@@ -1164,7 +1255,9 @@ export function ContentCapturePage({
             {overview.migrated.map((f) => (
               <div className="identity-row" key={f.team_id}>
                 <div>
-                  <strong>{f.team_id}</strong>
+                  <strong title={f.team_id}>
+                    {teamNames[f.team_id] ?? f.team_id}
+                  </strong>
                   <small>{new Date(f.folded_at).toLocaleDateString()}</small>
                 </div>
                 <span>{foldLabels[f.outcome] ?? f.outcome}</span>
@@ -1177,176 +1270,214 @@ export function ContentCapturePage({
               </div>
             ))}
           </div>
-        </>
+        </details>
       )}
-      <h2>Who reads what</h2>
-      <p className="mcp-review-hint">
-        What a person reads of captured content follows the content permissions
-        of their role. The top role holds all five; each role below holds fewer.
-        A custom role ceiling can withhold any of them and never adds one. Media
-        store: {overview?.media ? "on" : "off (content_capture_media)"} ·
-        reasoning part:{" "}
-        {overview?.reasoning ? "on" : "off (content_capture_reasoning)"}.
-      </p>
-      {overview?.ladder && (
-        <div className="panel identity-list" aria-label="Content ladder">
-          {overview.ladder.map((rung) => (
-            <div className="identity-row" key={rung.role}>
-              <div>
-                <strong>{contentRoleLabels[rung.role] ?? rung.role}</strong>
-                <small>
-                  <code>{rung.role}</code> · {rung.scope}
-                </small>
+      <details className="feature-group">
+        <summary>
+          Who reads what
+          <Help label="About capture permissions">
+            What a person reads of captured content follows the content
+            permissions of their role. The top role holds all five; each role
+            below holds fewer. A custom role ceiling can withhold any of them
+            and never adds one. Media store:{" "}
+            {overview?.media ? "on" : "off (content_capture_media)"} · reasoning
+            part:{" "}
+            {overview?.reasoning ? "on" : "off (content_capture_reasoning)"}.
+          </Help>
+        </summary>
+        {overview?.ladder && (
+          <div className="panel identity-list" aria-label="Content ladder">
+            {overview.ladder.map((rung) => (
+              <div className="identity-row" key={rung.role}>
+                <div>
+                  <strong>{contentRoleLabels[rung.role] ?? rung.role}</strong>
+                  <small>
+                    <code>{rung.role}</code> · {rung.scope}
+                  </small>
+                </div>
+                <span className="identity-scopes">
+                  {rung.permissions
+                    .map((p) => contentPermissionShort[p] ?? p)
+                    .join(" · ")}
+                </span>
               </div>
-              <span className="identity-scopes">
-                {rung.permissions
-                  .map((p) => contentPermissionShort[p] ?? p)
-                  .join(" · ")}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <h2>Readers</h2>
-      <p className="mcp-review-hint">
-        A grant gives one named user the whole record, received view included,
-        for the teams it names. It never reaches a team outside the user's own
-        teams or organization, and does not raise a custom role ceiling.
-      </p>
-      <div className="panel identity-form" aria-label="Reader grant form">
-        <div className="identity-grid">
-          <label>
-            Console user ID
-            <input
-              value={grant.user}
-              placeholder="usr_..."
-              onChange={(e) => setGrant({ ...grant, user: e.target.value })}
-            />
-          </label>
-          <label>
-            Teams (comma separated)
-            <input
-              value={grant.teams}
-              disabled={grant.all}
-              onChange={(e) => setGrant({ ...grant, teams: e.target.value })}
-            />
-          </label>
-          <label className="identity-check-inline">
-            <input
-              type="checkbox"
-              checked={grant.all}
-              onChange={(e) => setGrant({ ...grant, all: e.target.checked })}
-            />{" "}
-            All teams
-          </label>
-        </div>
-        <div className="identity-form-foot">
-          <span>
-            {grantBlocked ||
-              "Below the administrator, the received view needs this grant"}
-          </span>
-          <button
-            className="identity-button primary"
-            disabled={busy || !grant.user || !!grantBlocked}
-            onClick={() =>
-              run(
-                () =>
-                  send(
-                    `/content-capture/readers/${encodeURIComponent(grant.user)}`,
-                    "PUT",
-                    grant.all
-                      ? { all_teams: true }
-                      : { teams: list(grant.teams) },
-                  ),
-                "Reader granted",
-              )
-            }
+            ))}
+          </div>
+        )}
+      </details>
+      <details className="feature-group">
+        <summary>
+          Reader grants
+          <Help label="About reader grants">
+            A grant gives one named user the whole record, received view
+            included, for the teams it names. It never reaches a team outside
+            the user's own teams or organization, and does not raise a custom
+            role ceiling.
+          </Help>
+        </summary>
+        <button className="identity-button" onClick={() => setGranting(true)}>
+          New reader grant
+        </button>
+        {granting && (
+          <Modal
+            title="New reader grant"
+            onClose={() => setGranting(false)}
+            busy={busy}
           >
-            Grant content:read
-          </button>
-        </div>
-      </div>
-      {overview && overview.readers.length > 0 && (
-        <div className="panel identity-list" aria-label="Content readers">
-          {overview.readers.map((g) => (
-            <div className="identity-row" key={g.user_id}>
-              <div>
-                <strong>{g.user_id}</strong>
-                <small>granted by {g.granted_by}</small>
+            {message && <p role="alert">{message}</p>}
+            <div className="identity-form">
+              <div className="identity-grid">
+                <label>
+                  Console user ID
+                  <input
+                    value={grant.user}
+                    placeholder="usr_..."
+                    onChange={(e) =>
+                      setGrant({ ...grant, user: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Teams (comma separated)
+                  <input
+                    value={grant.teams}
+                    disabled={grant.all}
+                    onChange={(e) =>
+                      setGrant({ ...grant, teams: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={grant.all}
+                    onChange={(e) =>
+                      setGrant({ ...grant, all: e.target.checked })
+                    }
+                  />{" "}
+                  All teams
+                </label>
               </div>
-              <span className="identity-scopes">
-                {g.all_teams ? "All teams" : g.teams.join(", ")}
-              </span>
-              <span>{new Date(g.granted_at).toLocaleString()}</span>
-              <span>
+              <div className="identity-form-foot">
+                <span>
+                  {grantBlocked ||
+                    "Below the administrator, the received view needs this grant"}
+                </span>
                 <button
-                  className="identity-button"
-                  disabled={busy}
+                  className="identity-button primary"
+                  disabled={busy || !grant.user || !!grantBlocked}
                   onClick={() =>
-                    run(
-                      () =>
-                        send(
-                          `/content-capture/readers/${encodeURIComponent(g.user_id)}`,
-                          "DELETE",
-                        ),
-                      "Reader revoked",
-                    )
+                    run(async () => {
+                      await send(
+                        `/content-capture/readers/${encodeURIComponent(grant.user)}`,
+                        "PUT",
+                        grant.all
+                          ? { all_teams: true }
+                          : { teams: list(grant.teams) },
+                      );
+                      setGranting(false);
+                    }, "Reader granted")
                   }
                 >
-                  Revoke
+                  Grant content:read
                 </button>
-              </span>
+              </div>
             </div>
-          ))}
+          </Modal>
+        )}
+        {overview && overview.readers.length > 0 && (
+          <div className="panel identity-list" aria-label="Content readers">
+            {overview.readers.map((g) => (
+              <div className="identity-row" key={g.user_id}>
+                <div>
+                  <strong>{g.user_id}</strong>
+                  <small>granted by {g.granted_by}</small>
+                </div>
+                <span className="identity-scopes">
+                  {g.all_teams
+                    ? "All teams"
+                    : g.teams.map((id, i) => (
+                        <span key={id} title={id}>
+                          {i > 0 && ", "}
+                          {teamNames[id] ?? id}
+                        </span>
+                      ))}
+                </span>
+                <span>{new Date(g.granted_at).toLocaleString()}</span>
+                <RowMenu label={`Manage reader ${g.user_id}`}>
+                  <button
+                    className="identity-button"
+                    disabled={busy}
+                    onClick={() =>
+                      run(
+                        () =>
+                          send(
+                            `/content-capture/readers/${encodeURIComponent(g.user_id)}`,
+                            "DELETE",
+                          ),
+                        "Reader revoked",
+                      )
+                    }
+                  >
+                    Revoke
+                  </button>
+                </RowMenu>
+              </div>
+            ))}
+          </div>
+        )}
+      </details>
+      <details className="feature-group">
+        <summary>Delete captured content</summary>
+        <div className="panel identity-form" aria-label="Capture deletion form">
+          <div className="identity-grid">
+            <label>
+              Team ID
+              <input
+                value={erase.team}
+                onChange={(e) => setErase({ ...erase, team: e.target.value })}
+              />
+            </label>
+            <label>
+              Request ID (optional)
+              <input
+                value={erase.request}
+                onChange={(e) =>
+                  setErase({ ...erase, request: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Occurred before (optional, RFC 3339)
+              <input
+                value={erase.before}
+                placeholder="2026-01-01T00:00:00Z"
+                onChange={(e) => setErase({ ...erase, before: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="identity-form-foot">
+            <span>Irreversible; recorded in the audit log with the count</span>
+            <button
+              className="identity-button danger"
+              disabled={busy || !erase.team}
+              onClick={() =>
+                run(async () => {
+                  const out = await send("/content-captures/delete", "POST", {
+                    team: erase.team,
+                    ...(erase.request ? { request_id: erase.request } : {}),
+                    ...(erase.before ? { before: erase.before } : {}),
+                  });
+                  return out;
+                }, "Matching captured records deleted")
+              }
+            >
+              Delete records
+            </button>
+          </div>
         </div>
-      )}
-      <h2>Delete captured content</h2>
-      <div className="panel identity-form" aria-label="Capture deletion form">
-        <div className="identity-grid">
-          <label>
-            Team ID
-            <input
-              value={erase.team}
-              onChange={(e) => setErase({ ...erase, team: e.target.value })}
-            />
-          </label>
-          <label>
-            Request ID (optional)
-            <input
-              value={erase.request}
-              onChange={(e) => setErase({ ...erase, request: e.target.value })}
-            />
-          </label>
-          <label>
-            Occurred before (optional, RFC 3339)
-            <input
-              value={erase.before}
-              placeholder="2026-01-01T00:00:00Z"
-              onChange={(e) => setErase({ ...erase, before: e.target.value })}
-            />
-          </label>
-        </div>
-        <div className="identity-form-foot">
-          <span>Irreversible; recorded in the audit log with the count</span>
-          <button
-            className="identity-button danger"
-            disabled={busy || !erase.team}
-            onClick={() =>
-              run(async () => {
-                const out = await send("/content-captures/delete", "POST", {
-                  team: erase.team,
-                  ...(erase.request ? { request_id: erase.request } : {}),
-                  ...(erase.before ? { before: erase.before } : {}),
-                });
-                return out;
-              }, "Matching captured records deleted")
-            }
-          >
-            Delete records
-          </button>
-        </div>
-      </div>
-    </>
+      </details>
+    </div>
   );
 }
 
@@ -1369,30 +1500,36 @@ export function CapturedContent({
   const [levels, setLevels] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, Revealed>>({});
   const [message, setMessage] = useState("");
+  const [revealing, setRevealing] = useState<string>();
+  const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
     setRecords([]);
     setShown({});
     setMessage("");
+    setRevealing(undefined);
     if (!allowed || !requestId) return;
-    let live = true;
+    const controller = new AbortController();
+    lifetime.current = controller;
     api<{ data: CaptureRecord[]; levels?: Record<string, string> }>(
       `/content-captures?request_id=${encodeURIComponent(requestId)}`,
+      { signal: controller.signal },
     )
       .then((r) => {
-        if (!live) return;
+        if (controller.signal.aborted) return;
         setRecords(r.data || []);
         setLevels(r.levels || {});
       })
-      .catch((e) => live && setMessage((e as Error).message));
-    return () => {
-      live = false;
-    };
-  }, [allowed, requestId]);
+      .catch((e) => {
+        if (!controller.signal.aborted) setMessage((e as Error).message);
+      });
+    return () => controller.abort();
+  }, [allowed, csrf, requestId]);
   if (!allowed) return null;
   if (!records.length)
     return message ? <div className="drawer-note">{message}</div> : null;
   return (
     <section aria-label="Captured content" className="captured-content">
+      <h3>Captured payloads</h3>
       {records.map((rec) => {
         const content = shown[rec.id];
         return (
@@ -1417,16 +1554,26 @@ export function CapturedContent({
             ) : !content ? (
               <button
                 className="identity-button"
+                type="button"
+                disabled={revealing !== undefined}
                 onClick={async () => {
+                  const controller = lifetime.current;
+                  if (!controller || controller.signal.aborted) return;
+                  setMessage("");
+                  setRevealing(rec.id);
                   try {
                     const out = await api<Revealed>(
                       `/content-captures/${encodeURIComponent(rec.id)}/reveal`,
-                      { method: "POST" },
+                      { method: "POST", signal: controller.signal },
                       csrf,
                     );
-                    setShown((prev) => ({ ...prev, [rec.id]: out }));
+                    if (!controller.signal.aborted)
+                      setShown((prev) => ({ ...prev, [rec.id]: out }));
                   } catch (e) {
-                    setMessage((e as Error).message);
+                    if (!controller.signal.aborted)
+                      setMessage((e as Error).message);
+                  } finally {
+                    if (!controller.signal.aborted) setRevealing(undefined);
                   }
                 }}
               >
@@ -1462,10 +1609,10 @@ export function CapturedContent({
                   <CapturedSide label="Response" side={content.response} />
                 )}
                 {content.input !== undefined && (
-                  <div className="captured-side">
-                    <strong>Request as sent (text)</strong>
-                    <pre>{JSON.stringify(content.input, null, 2)}</pre>
-                  </div>
+                  <CapturedPayload
+                    label="Request as sent (text)"
+                    body={JSON.stringify(content.input, null, 2)}
+                  />
                 )}
                 {content.input_unreadable && (
                   <p className="drawer-note">
@@ -1474,13 +1621,11 @@ export function CapturedContent({
                   </p>
                 )}
                 {content.output !== undefined && (
-                  <div className="captured-side">
-                    <strong>
-                      Response (text)
-                      {content.output_truncated ? " · truncated" : ""}
-                    </strong>
-                    <pre>{content.output}</pre>
-                  </div>
+                  <CapturedPayload
+                    label="Response (text)"
+                    body={content.output}
+                    truncated={content.output_truncated}
+                  />
                 )}
                 {content.reasoning && (
                   <CapturedSide
@@ -1522,15 +1667,52 @@ export function CapturedContent({
 
 function CapturedSide({ label, side }: { label: string; side: Side }) {
   return (
-    <div className="captured-side">
-      <strong>
-        {label}
-        {side.format === "stream_text" ? " (streamed text)" : ""}
-        {side.truncated ? " · truncated" : ""}
-      </strong>
-      <pre>
-        {side.encoding === "base64" ? `base64: ${side.body}` : side.body}
-      </pre>
-    </div>
+    <CapturedPayload
+      label={label + (side.format === "stream_text" ? " (streamed text)" : "")}
+      body={side.body}
+      truncated={side.truncated}
+      base64={side.encoding === "base64"}
+    />
+  );
+}
+
+function CapturedPayload({
+  label,
+  body,
+  base64,
+  truncated,
+}: {
+  label: string;
+  body: string;
+  base64?: boolean;
+  truncated?: boolean;
+}) {
+  const [notice, setNotice] = useState("");
+  return (
+    <section className="captured-side" aria-label={label}>
+      <div className="captured-payload-heading">
+        <strong>
+          {label}
+          {truncated ? " · truncated" : ""}
+        </strong>
+        <button
+          type="button"
+          className="secondary"
+          aria-label={`Copy ${label}`}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(body);
+              setNotice("Copied");
+            } catch {
+              setNotice("Copy failed");
+            }
+          }}
+        >
+          Copy
+        </button>
+        {notice && <span role="status">{notice}</span>}
+      </div>
+      <pre>{base64 ? `base64: ${body}` : body}</pre>
+    </section>
   );
 }

@@ -593,11 +593,9 @@ func runMovedTeamReads(t *testing.T, analyticsStore bool) {
 	}
 }
 
-// With organizations off a row records no organization, whatever writes it:
-// a request log row, an experiment run and an evaluation result say the
-// same thing, so turning the flag on later and moving the team treats them
-// alike (all of them stay with the team).
-func TestRecordedOrganizationFollowsTheFlagPostgres(t *testing.T) {
+// A request, a result and a run retain the originating tenant regardless
+// of the organizations flag or a later team move.
+func TestRecordedOrganizationSurvivesFlagChangesPostgres(t *testing.T) {
 	l := newLadderLab(t, false)
 	team, token := l.team("Flagless", l.acme), "gw_flagless_token_with_enough_entropy_"+corekit.RandomHex(8)
 	hash := sha256.Sum256([]byte(token))
@@ -638,8 +636,7 @@ func TestRecordedOrganizationFollowsTheFlagPostgres(t *testing.T) {
 		keyCall("/v1/scores", "", `{"name":"quality","metric_type":"score","value":0.5,"request_id":"flag-`+when+`"}`)
 		keyCall("/v1/dataset-run-items", "", `{"dataset_name":"flag-set","run_name":"run-`+when+`","item_id":"it1","output":"an answer"}`)
 	}
-	// stamped counts the request, the result and the run of when that
-	// record organization (NULL when none).
+	// stamped counts the request, result and run recorded for one tenant.
 	stamped := func(when string, organization any) int {
 		return l.count(`SELECT (SELECT count(*) FROM gateway_usage_events WHERE request_id=$1 AND organization_id IS NOT DISTINCT FROM $2)
  + (SELECT count(*) FROM gateway_eval_scores WHERE request_id=$1 AND organization_id IS NOT DISTINCT FROM $2)
@@ -647,29 +644,28 @@ func TestRecordedOrganizationFollowsTheFlagPostgres(t *testing.T) {
 	}
 	editLiveConfig(l.s, func(c *config.Config) { c.Features["organizations"] = false })
 	record("off")
-	if n := stamped("off", nil); n != 3 {
-		t.Fatal("with organizations off, the request, the result and the run record no organization", n, stamped("off", l.acme), stamped("off", "org_default"))
+	if n := stamped("off", l.acme); n != 3 {
+		t.Fatal("with organizations off, all three records must still name the tenant", n)
 	}
 	editLiveConfig(l.s, func(c *config.Config) { c.Features["organizations"] = true })
 	record("on")
 	if n := stamped("on", l.acme); n != 3 {
 		t.Fatal("with organizations on, the request, the result and the run record the team's organization", n)
 	}
-	// After a move, what was recorded with the flag off stays with the
-	// team, the request and the run alike; what named Acme does not.
+	// After the move, both sets of historical records still belong to Acme.
 	if got := l.asAdmin("PUT", "/api/admin/teams/"+team+"/organization", `{"organization_id":"`+l.globex+`","version":`+l.teamVersion(team)+`}`); got.Code != 200 {
 		t.Fatal("move", got.Code, got.Body.String())
 	}
-	for when, want := range map[string]bool{"off": true, "on": false} {
+	for _, when := range []string{"off", "on"} {
 		request, err := l.db.RequestBelongsTo(t.Context(), team, "flag-"+when)
-		if err != nil || request != want {
+		if err != nil || request {
 			t.Error("request of "+when, request, err)
 		}
 		var runID string
 		if err := l.sql.QueryRow(t.Context(), `SELECT id FROM gateway_eval_runs WHERE name=$1`, "run-"+when).Scan(&runID); err != nil {
 			t.Fatal(err)
 		}
-		if run, err := l.db.RunBelongsTo(t.Context(), team, runID); err != nil || run != want {
+		if run, err := l.db.RunBelongsTo(t.Context(), team, runID); err != nil || run {
 			t.Error("run of "+when, run, err)
 		}
 	}

@@ -15,7 +15,7 @@ The gateway publishes your agents ([A2A](https://a2a-protocol.org/) protocol) be
 | --- | --- |
 | What it does | Serves the A2A agent gateway: `/a2a/{id}` JSON-RPC (`message/send`, `message/stream`, tasks) and agent cards rewritten to the gateway, with per-team access and agent credentials kept server side |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the routes under [How to use it](#how-to-use-it) and the console **Agents** menu are served |
 | When off | the agent routes answer `404 feature_disabled` |
 | Requires | nothing else |

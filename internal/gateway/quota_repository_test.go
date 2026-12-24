@@ -39,6 +39,7 @@ func TestQuotaComponentSelectionNeverFallsBackOnFailure(t *testing.T) {
 		t.Fatal("invented default store")
 	}
 	s.store = &store.Store{} // Unusable fallback: touching it would panic.
+	s.SetIdentityRepository(&identityReaderFixture{}, 0)
 	if s.quotaRepository() != s.store {
 		t.Fatal("existing PostgreSQL fallback lost")
 	}

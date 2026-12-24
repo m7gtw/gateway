@@ -159,10 +159,23 @@ test("protocol picker exactly matches the administrative OpenAPI protocol enum",
     new URL("../../api/openapi.yaml", import.meta.url),
     "utf8",
   );
-  const operation = spec
-    .split("  /api/v1/admin/providers/{id}:")[1]
-    .split(/\n  \/[^ ]/)[0];
-  const match = operation.match(/protocol: \{type: string, enum: \[([^\]]+)\]/);
+  const operation = spec.match(
+    /^  \/api\/v1\/admin\/providers\/\{id\}:\n    put:\n((?: {6}.*\n)+)/m,
+  );
+  assert.ok(operation, "provider PUT operation must be declared");
+  const reference = operation[1].match(
+    /^      requestBody: \{\$ref: '#\/components\/requestBodies\/([\w.-]+)'\}$/m,
+  );
+  assert.ok(reference, "provider PUT must reference a request body component");
+  const requestBodies = spec
+    .split("\ncomponents:\n")[1]
+    .split("\n  requestBodies:\n")[1]
+    .split(/\n  \S/)[0];
+  const body = requestBodies
+    .split(/^ {4}(?=\S)/m)
+    .find((entry) => entry.startsWith(`${reference[1]}:\n`));
+  assert.ok(body, `request body ${reference[1]} must be declared`);
+  const match = body.match(/protocol: \{type: string, enum: \[([^\]]+)\]/);
   assert.ok(match, "provider write protocol enum must be declared");
   assert.deepEqual(
     new Set(providerProtocols.map(([id]) => id)),

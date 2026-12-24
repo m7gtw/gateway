@@ -114,6 +114,7 @@ func newViewsLab(t *testing.T, analyticsStore, views bool) *viewsLab {
 		c.Guardrails = []config.Guardrail{{ID: "pii-in", Name: "PII in", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"input"}}}
 		c.Models = append(c.Models, config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}},
 			config.Model{ID: "resp", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}})
+		addTestTextPrices(c, "a", "judge-model")
 		for i := range c.Keys {
 			c.Keys[i].AllowedModels = append(c.Keys[i].AllowedModels, "resp")
 		}

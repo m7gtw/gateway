@@ -450,8 +450,8 @@ func TestLangfuseGenerationCarriesLedgerCostAndUsage(t *testing.T) {
 		t.Fatalf("usage_details = %s, want %s", attrs["langfuse.observation.usage_details"], want)
 	}
 
-	// Unpriced: the tokens still go, the cost and its source do not.
-	c.PriceBook = nil
+	// With valuation off, the tokens still go and the cost and its source are absent.
+	c.Features["usage_valuation"] = false
 	before := len(lfGot())
 	resp, _ = post()
 	if answerCost(resp) != "" {
@@ -491,6 +491,13 @@ func TestLangfuseUsageBuckets(t *testing.T) {
 	total := record(store.UsageEvent{RequestID: "r2", Status: 200, InputTokens: n(9), OutputTokens: n(4)}, ledgerFields{CostUSD: "0.5"})
 	if !sameJSON(total["langfuse.observation.cost_details"], `{"total":0.5}`) || !sameJSON(total["langfuse.observation.usage_details"], `{"input":9,"output":4,"total":13}`) {
 		t.Fatalf("total only = %v", total)
+	}
+	estimate := record(store.UsageEvent{RequestID: "estimate", Status: 502}, ledgerFields{
+		CostUSD: "0.000001", CostState: "estimated", CostBasis: []string{"Receipt admission estimate"},
+	})
+	if !sameJSON(estimate["langfuse.observation.cost_details"], `{"total":0.000001}`) || estimate["langfuse.observation.metadata.cost_state"] != "estimated" ||
+		estimate["langfuse.observation.metadata.cost_basis"] != "Receipt admission estimate" {
+		t.Fatalf("estimate lost its state or basis: %v", estimate)
 	}
 	none := record(store.UsageEvent{RequestID: "r3", Status: 499}, ledgerFields{})
 	for _, key := range []string{"langfuse.observation.usage_details", "langfuse.observation.cost_details", "langfuse.observation.metadata.price_source"} {

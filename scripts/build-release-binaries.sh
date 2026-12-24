@@ -27,6 +27,8 @@
 #   RELEASE_BINARIES_GOOS=linux|darwin|windows builds only that system's two
 #       executables into OUT_DIR/<goos>-<arch>/ and packs nothing; stdout's one
 #       line is the SHA-256 of their sorted `sha256sum` listing
+#   RELEASE_BINARIES_GOARCH=amd64|arm64 likewise builds only that architecture
+#       for all three systems. The two filters can be combined.
 #   RELEASE_BINARIES_FROM=DIR packs the six executables DIR holds (the three
 #       jobs' outputs, checked by the caller against their listings) instead
 #       of building them, then runs the host's one as below
@@ -75,9 +77,11 @@ export SOURCE_DATE_EPOCH
 unset GOFLAGS
 began=$(date +%s)
 only=${RELEASE_BINARIES_GOOS:-}
+arch=${RELEASE_BINARIES_GOARCH:-}
 from=${RELEASE_BINARIES_FROM:-}
 case "$only" in '' | linux | darwin | windows) ;; *) echo 'RELEASE_BINARIES_GOOS must be linux, darwin or windows' >&2; exit 2 ;; esac
-if [ -n "$only" ] && [ -n "$from" ]; then echo 'RELEASE_BINARIES_GOOS and RELEASE_BINARIES_FROM do not combine' >&2; exit 2; fi
+case "$arch" in '' | amd64 | arm64) ;; *) echo 'RELEASE_BINARIES_GOARCH must be amd64 or arm64' >&2; exit 2 ;; esac
+if [ -n "$only$arch" ] && [ -n "$from" ]; then echo 'release binary filters do not combine with RELEASE_BINARIES_FROM' >&2; exit 2; fi
 # Packing executables built elsewhere needs no console: they embed it.
 if [ -z "$from" ] && [ "${GATEWAY_SKIP_UI_BUILD:-0}" != 1 ]; then
   # Stdout carries one line only, the digest at the end: the tools' own
@@ -89,7 +93,7 @@ if [ -z "$from" ]; then
   if [ ! -f web/dist/index.html ]; then echo 'web/dist is missing' >&2; exit 1; fi
   echo "console built in $(( $(date +%s) - began ))s" >&2
 fi
-if [ -z "$only" ]; then go run ./cmd/edition -out "$work/edition" >&2; fi
+if [ -z "$only$arch" ]; then go run ./cmd/edition -out "$work/edition" >&2; fi
 # The six targets build at once: one at a time took 56 s each (5.6 minutes
 # of the release's 7-minute binaries job), most of it in single-threaded
 # links. The builds are reproducible (-trimpath, no VCS stamp, the commit's
@@ -108,6 +112,7 @@ fi
 while [ "$#" -gt 0 ]; do
   goos="$1"; goarch="$2"; shift 2
   if [ -n "$only" ] && [ "$goos" != "$only" ]; then continue; fi
+  if [ -n "$arch" ] && [ "$goarch" != "$arch" ]; then continue; fi
   extension=''; if [ "$goos" = windows ]; then extension='.exe'; fi
   (
     started=$(date +%s)
@@ -122,11 +127,11 @@ for entry in $pids; do
   cat "$work/logs/${entry#*:}.log" >&2
 done
 if [ -n "$failed" ]; then echo "release binaries failed to build:$failed" >&2; exit 1; fi
-if [ -n "$only" ]; then
+if [ -n "$only$arch" ]; then
   mkdir -p "$out"
   cp -R "$work/binaries"/. "$out/"
   listing=$(cd "$out" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
-  echo "release executables of $version for $only built in $(( $(date +%s) - began ))s; listing $listing" >&2
+  echo "release executables of $version for ${only:-all systems}/${arch:-all architectures} built in $(( $(date +%s) - began ))s; listing $listing" >&2
   echo "$listing"
   exit 0
 fi

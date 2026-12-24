@@ -59,6 +59,10 @@ func validQuotaListRef(r QuotaSubjectRef) bool {
 		_, _, ok := SplitMembership(r.ID)
 		return ok
 	}
+	if r.Subject == "project" {
+		_, _, ok := SplitProject(r.ID)
+		return ok
+	}
 	return quotaID.MatchString(r.ID)
 }
 

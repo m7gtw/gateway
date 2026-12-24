@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/realcall"
 )
 
@@ -35,6 +36,7 @@ func TestAutoRouteModalityEscalationRealCall(t *testing.T) {
 		config.Model{ID: "auto", AutoRoute: &config.AutoRoute{Strategy: "complexity", Default: "text-only", ModalityRouting: true, Tiers: map[string]string{"simple": "text-only", "complex": "vision"}}},
 	)
 	c.Keys[0].AllowedModels = []string{"auto", "text-only", "vision"}
+	gatewaytest.PriceModels(c)
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

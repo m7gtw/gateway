@@ -1,9 +1,12 @@
 import { test, expect } from "./audited.mjs";
 import {
+  openRequestCode,
   chatAnswer,
   fakeKey,
   noHorizontalScroll,
   openPlayground,
+  choosePlaygroundWorkspace,
+  openPlaygroundSettings,
 } from "./playground-helpers.mjs";
 
 // Prompt registry revisions and variables in the Playground.
@@ -57,7 +60,7 @@ const admin = ({ path }) => {
 };
 
 for (const width of [1440, 390])
-  test(`a published revision renders with the key, loads into Chat and pins Get code at ${width}px`, async ({
+  test(`a published revision renders with the key, loads into Chat and shows the basic call at ${width}px`, async ({
     page,
   }) => {
     const { calls } = await openPlayground(page, {
@@ -81,6 +84,7 @@ for (const width of [1440, 390])
         if (path === "/v1/chat/completions") return chatAnswer("Hi Ana!");
       },
     });
+    await choosePlaygroundWorkspace(page, "Prompts");
     await page.getByRole("button", { name: "Load prompts" }).click();
     await expect(
       page.getByLabel("Prompt", { exact: true }).locator("option"),
@@ -96,6 +100,7 @@ for (const width of [1440, 390])
     await page.getByLabel("tone").selectOption("casual");
     await page.getByRole("button", { name: "Render and load" }).click();
     await expect(page.getByText("Loaded greet revision 2.")).toBeVisible();
+    await openPlaygroundSettings(page);
     await expect(page.getByLabel("System prompt")).toHaveValue(
       "You greet people.",
     );
@@ -108,7 +113,7 @@ for (const width of [1440, 390])
       variables: { name: "Ana", tone: "casual" },
     });
     expect(render.headers.authorization).toBe(`Bearer ${fakeKey}`);
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(
       page.getByRole("log", { name: "Playground conversation" }),
@@ -118,14 +123,16 @@ for (const width of [1440, 390])
       { role: "system", content: "You greet people." },
       { role: "user", content: "Say hi to Ana" },
     ]);
-    await page.getByRole("button", { name: "Get code", exact: true }).click();
+    await openRequestCode(page);
     const code = page.getByRole("region", { name: "Request code" });
-    await expect(code.locator("pre")).toContainText("/v1/prompts/greet/render");
-    await expect(code.locator("pre")).toContainText('"revision":2');
+    await expect(code.locator("pre")).toContainText("/v1/chat/completions");
+    await expect(code.locator("pre")).toContainText("Say hi to Ana");
+    await expect(code.locator("pre")).not.toContainText(
+      "/v1/prompts/greet/render",
+    );
     await code.getByRole("tab", { name: "Python", exact: true }).click();
-    await expect(code.locator("pre")).toContainText('"revision": 2');
     await expect(code.locator("pre")).toContainText(
-      'rendered.json()["messages"]',
+      "client.chat.completions.create(",
     );
     await expect(code).not.toContainText(fakeKey);
     await noHorizontalScroll(page);
@@ -143,6 +150,7 @@ test("an unpublished revision is read-only and a key without render scope is ref
         ? { status: 403, json: {} }
         : undefined,
   });
+  await choosePlaygroundWorkspace(page, "Prompts");
   await page.getByRole("button", { name: "Load prompts" }).click();
   await page.getByLabel("Revision", { exact: true }).selectOption("3");
   await expect(
@@ -157,6 +165,7 @@ test("an unpublished revision is read-only and a key without render scope is ref
   await expect(
     page.getByText("This key may not use prompt rendering."),
   ).toBeVisible();
+  await openPlaygroundSettings(page);
   await expect(page.getByLabel("System prompt")).toHaveValue("");
 });
 
@@ -166,6 +175,7 @@ test("a required variable blocks the render", async ({ page }) => {
     admin,
     permissions: ["prompts:read"],
   });
+  await choosePlaygroundWorkspace(page, "Prompts");
   await page.getByRole("button", { name: "Load prompts" }).click();
   await page.getByRole("button", { name: "Render and load" }).click();
   await expect(page.getByText("Fill the variable name.")).toBeVisible();

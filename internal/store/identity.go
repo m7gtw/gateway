@@ -30,14 +30,18 @@ type TeamPolicyView = identityrepo.TeamPolicyView
 
 type ManagedKey = identityrepo.ManagedKey
 
-const managedKeyColumns = `id,alias,kind,principal,team_id,allowed_models,scopes,created_at,expires_at,revoked_at,coalesce(owner_kind,''),coalesce(owner_id,''),owner_version,require_end_user,required_tags,require_version,allowed_source_cidrs,source_cidr_version,tags,tags_version,disabled_at,stream_settle_on_disconnect,stream_settle_version,cache_only,cache_only_version,cache_group,cache_group_version`
+const managedKeyColumns = `id,alias,kind,principal,team_id,allowed_models,scopes,created_at,updated_at,expires_at,revoked_at,coalesce(owner_kind,''),coalesce(owner_id,''),owner_version,require_end_user,required_tags,require_version,allowed_source_cidrs,source_cidr_version,tags,tags_version,disabled_at,stream_settle_on_disconnect,stream_settle_version,cache_only,cache_only_version,cache_group,cache_group_version,created_by,reason,coalesce(project_id,'')`
 
-func scanManagedKey(row pgx.Row) (ManagedKey, error) {
+func scanManagedKey(row pgx.Row, ownership bool) (ManagedKey, error) {
 	var k ManagedKey
 	var ownerKind, ownerID string
 	var requireEndUser bool
 	var requiredTags []string
-	if err := row.Scan(&k.ID, &k.Alias, &k.Kind, &k.Principal, &k.Team, &k.AllowedModels, &k.Scopes, &k.CreatedAt, &k.ExpiresAt, &k.RevokedAt, &ownerKind, &ownerID, &k.OwnerVersion, &requireEndUser, &requiredTags, &k.RequireVersion, &k.AllowedSourceCIDRs, &k.SourceCIDRVersion, &k.Tags, &k.TagsVersion, &k.DisabledAt, &k.StreamSettleOnDisconnect, &k.StreamSettleVersion, &k.CacheOnly, &k.CacheOnlyVersion, &k.CacheGroup, &k.CacheGroupVersion); err != nil {
+	dest := []any{&k.ID, &k.Alias, &k.Kind, &k.Principal, &k.Team, &k.AllowedModels, &k.Scopes, &k.CreatedAt, &k.UpdatedAt, &k.ExpiresAt, &k.RevokedAt, &ownerKind, &ownerID, &k.OwnerVersion, &requireEndUser, &requiredTags, &k.RequireVersion, &k.AllowedSourceCIDRs, &k.SourceCIDRVersion, &k.Tags, &k.TagsVersion, &k.DisabledAt, &k.StreamSettleOnDisconnect, &k.StreamSettleVersion, &k.CacheOnly, &k.CacheOnlyVersion, &k.CacheGroup, &k.CacheGroupVersion, &k.CreatedBy, &k.Reason, &k.ProjectID}
+	if ownership {
+		dest = append(dest, keyOwnershipTargets(&k)...)
+	}
+	if err := row.Scan(dest...); err != nil {
 		return k, err
 	}
 	var sourceErr error
@@ -231,7 +235,7 @@ func (s *Store) DeleteTeam(ctx context.Context, id, requestID string) error {
 	if source != "console" {
 		return ErrIdentityDeclared
 	}
-	if _, err = tx.Exec(ctx, `UPDATE gateway_managed_keys SET revoked_at=COALESCE(revoked_at,now()) WHERE team_id=$1 AND deleted_at IS NULL`, id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE gateway_managed_keys SET revoked_at=now(),updated_at=clock_timestamp() WHERE team_id=$1 AND deleted_at IS NULL AND revoked_at IS NULL`, id); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE gateway_teams SET deleted_at=now() WHERE id=$1`, id); err != nil {
@@ -260,13 +264,13 @@ func (s *Store) ListManagedKeysInScope(ctx context.Context, teamIDs []string) ([
 
 func (s *Store) listManagedKeys(ctx context.Context, teamIDs []string) ([]ManagedKey, error) {
 	items := []ManagedKey{}
-	rows, err := s.pool.Query(ctx, `SELECT `+managedKeyColumns+` FROM gateway_managed_keys WHERE deleted_at IS NULL AND ($1::text[] IS NULL OR team_id=ANY($1)) ORDER BY created_at DESC,id DESC LIMIT 500`, teamIDs)
+	rows, err := s.pool.Query(ctx, `SELECT `+managedKeyColumns+`,`+keyOwnershipColumns+` FROM gateway_managed_keys JOIN gateway_key_ownership own ON own.key_id=id AND own.key_team_id=team_id WHERE deleted_at IS NULL AND ($1::text[] IS NULL OR team_id=ANY($1)) AND ($2='' OR own.organization_id=$2) ORDER BY created_at DESC,id DESC LIMIT 500`, teamIDs, organizationScope(ctx))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		k, err := scanManagedKey(rows)
+		k, err := scanManagedKey(rows, true)
 		if err != nil {
 			return nil, err
 		}
@@ -356,6 +360,13 @@ func (s *Store) createManagedKey(ctx context.Context, k ManagedKey, digest []byt
 
 func (s *Store) CreateManagedKeyResolved(ctx context.Context, k ManagedKey, digest []byte, requestID string, expectedVersion int64, userID string, basePolicy *config.TeamPolicy, policyEnabled bool, expiresIn string) (out ManagedKey, resultErr error) {
 	var err error
+	if !config.ValidKeyReason(k.Reason) {
+		return out, ErrKeyPolicy
+	}
+	k.CreatedBy = auditActor(ctx)
+	if userID != "" {
+		k.CreatedBy = userID
+	}
 	k.AllowedSourceCIDRs, err = config.NormalizeSourceCIDRs(k.AllowedSourceCIDRs)
 	if err != nil {
 		return out, err
@@ -397,9 +408,17 @@ func (s *Store) CreateManagedKeyResolved(ctx context.Context, k ManagedKey, dige
 		return out, ErrKeyPolicy
 	}
 	var active bool
-	if err = tx.QueryRow(ctx, `SELECT deleted_at IS NULL FROM gateway_teams WHERE id=$1 FOR UPDATE`, k.Team).Scan(&active); errors.Is(err, pgx.ErrNoRows) || !active {
+	var organization string
+	if err = tx.QueryRow(ctx, `SELECT deleted_at IS NULL,organization_id FROM gateway_teams WHERE id=$1 FOR UPDATE`, k.Team).Scan(&active, &organization); errors.Is(err, pgx.ErrNoRows) || !active {
 		return out, ErrIdentityNotFound
 	} else if err != nil {
+		return out, err
+	}
+	if (k.OrganizationID != "" && k.OrganizationID != organization) || (organizationScope(ctx) != "" && organizationScope(ctx) != organization) {
+		return out, ErrTeamForbidden
+	}
+	k.OrganizationID = organization
+	if err = checkKeyProject(ctx, tx, k.Team, k.ProjectID); err != nil {
 		return out, err
 	}
 	if k.Tags != nil {
@@ -407,9 +426,8 @@ func (s *Store) CreateManagedKeyResolved(ctx context.Context, k ManagedKey, dige
 			return out, err
 		}
 	}
-	// Owner assignment is a global-administrator action; team administrators
-	// can still issue unowned keys inside their memberships.
-	if k.Owner != nil && role != "admin" {
+	// Only a global administrator can issue on behalf of another owner.
+	if k.Owner != nil && role != "admin" && (k.Owner.Kind != config.OwnerKindUser || k.Owner.ID != userID) {
 		return out, ErrTeamForbidden
 	}
 	if err = validateOwnerTx(ctx, tx, k.Team, k.Owner); err != nil {
@@ -474,14 +492,14 @@ func (s *Store) CreateManagedKeyResolved(ctx context.Context, k ManagedKey, dige
 	if !k.CreatedAt.IsZero() {
 		createdAt = k.CreatedAt
 	}
-	if err = tx.QueryRow(ctx, `INSERT INTO gateway_managed_keys (id,alias,kind,principal,team_id,secret_sha256,allowed_models,scopes,expires_at,owner_kind,owner_id,created_at,require_end_user,required_tags,allowed_source_cidrs,tags) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''),NULLIF($11,''),COALESCE($12::timestamptz,now()),$13,$14,$15,$16) RETURNING created_at,expires_at`, k.ID, k.Alias, k.Kind, k.Principal, k.Team, digest, k.AllowedModels, k.Scopes, k.ExpiresAt, ownerKind, ownerID, createdAt, k.Require.EndUser, requiredTagsColumn(k.Require), k.AllowedSourceCIDRs, k.Tags).Scan(&k.CreatedAt, &k.ExpiresAt); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO gateway_managed_keys (id,alias,kind,principal,team_id,secret_sha256,allowed_models,scopes,expires_at,owner_kind,owner_id,created_at,require_end_user,required_tags,allowed_source_cidrs,tags,updated_at,created_by,reason,project_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''),NULLIF($11,''),COALESCE($12::timestamptz,now()),$13,$14,$15,$16,COALESCE($12::timestamptz,now()),$17,$18,NULLIF($19,'')) RETURNING created_at,updated_at,expires_at`, k.ID, k.Alias, k.Kind, k.Principal, k.Team, digest, k.AllowedModels, k.Scopes, k.ExpiresAt, ownerKind, ownerID, createdAt, k.Require.EndUser, requiredTagsColumn(k.Require), k.AllowedSourceCIDRs, k.Tags, k.CreatedBy, k.Reason, k.ProjectID).Scan(&k.CreatedAt, &k.UpdatedAt, &k.ExpiresAt); err != nil {
 		return out, duplicate(err)
 	}
 	origin := keyLifecycleOrigin(ctx)
 	if _, err = tx.Exec(ctx, `UPDATE gateway_key_credentials SET origin_trace_id=$2,origin_span_id=$3,request_id=$4 WHERE key_id=$1 AND version=0`, k.ID, origin.TraceID, origin.SpanID, requestID); err != nil {
 		return out, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id) VALUES ('key.create',$1,$2,$3)`, k.ID, auditActor(ctx), requestID); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id,organization_id) VALUES ('key.create',$1,$2,$3,NULLIF($4,''))`, k.ID, k.CreatedBy, requestID, k.OrganizationID); err != nil {
 		return out, err
 	}
 	return k, tx.Commit(ctx)
@@ -507,7 +525,7 @@ func (s *Store) RevokeManagedKey(ctx context.Context, id, requestID string, scop
 			return err
 		}
 	}
-	tag, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET revoked_at=now() WHERE id=$1 AND revoked_at IS NULL AND deleted_at IS NULL`, id)
+	tag, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET revoked_at=now(),updated_at=clock_timestamp() WHERE id=$1 AND revoked_at IS NULL AND deleted_at IS NULL`, id)
 	if err != nil {
 		return err
 	}
@@ -531,7 +549,7 @@ func (s *Store) DeleteManagedKey(ctx context.Context, id, requestID string, scop
 			return err
 		}
 	}
-	tag, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET revoked_at=COALESCE(revoked_at,now()), deleted_at=now() WHERE id=$1 AND deleted_at IS NULL`, id)
+	tag, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET revoked_at=COALESCE(revoked_at,now()), deleted_at=now(),updated_at=clock_timestamp() WHERE id=$1 AND deleted_at IS NULL`, id)
 	if err != nil {
 		return err
 	}

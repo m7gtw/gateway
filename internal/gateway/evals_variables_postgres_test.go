@@ -30,6 +30,7 @@ func TestJudgeVariablesReachTheJudgePostgres(t *testing.T) {
 	c.Models = append(c.Models,
 		config.Model{ID: "bad", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "bad-model"}}},
 		config.Model{ID: "judge", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "judge-model"}}})
+	addTestTextPrices(c, "a", "bad-model", "judge-model")
 	var team store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Mapping"}`).Body.Bytes(), &team)
 

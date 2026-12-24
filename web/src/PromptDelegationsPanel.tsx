@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -148,11 +149,13 @@ export function PromptDelegationsPanel({
     >
       <div className="panel-head">
         <div>
-          <h2>Prompt authoring delegations</h2>
-          <p>
-            Explicit owner-team actions. Membership and a feature flag never
-            grant a writer; plans, user role and custom ceilings still apply.
-          </p>
+          <h2 aria-label="Prompt authoring delegations">
+            Prompt authoring delegations
+            <Help>
+              Explicit owner-team actions. Membership and a feature flag never
+              grant a writer; plans, user role and custom ceilings still apply.
+            </Help>
+          </h2>
         </div>
         <button
           className="identity-button"

@@ -27,7 +27,7 @@ Each new operator disclosure flag defaults to false. Lifecycle and history indep
 | --- | --- |
 | What it does | Publishes source-declared model lifecycle dates and replacements (the `declared` and `replacement` views of `/registry/updates`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/lifecycle`, built from the `model_registry` sources |
 | When off | `GET /v1/registry/lifecycle` answers `404 feature_disabled` (`Model lifecycle publication is disabled`), and its tabs are hidden |
 | Requires | `model_registry`, checked on each request: with it off the route answers `404` too |
@@ -39,7 +39,7 @@ Each new operator disclosure flag defaults to false. Lifecycle and history indep
 | --- | --- |
 | What it does | Publishes the original source's model change history (the `history` and `new` views of `/registry/updates`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/history`, a bounded window of captured source revisions |
 | When off | `GET /v1/registry/history` and the RSS feed answer `404 feature_disabled` (`Model source history publication is disabled`) |
 | Requires | `model_registry`, checked on each request. Turning it off while `model_registry_rss` is on is refused (`model_registry_rss requires model_registry_history`) |
@@ -51,7 +51,7 @@ Each new operator disclosure flag defaults to false. Lifecycle and history indep
 | --- | --- |
 | What it does | Publishes a filtered RSS subscription of the source change history at `/v1/registry/history.rss` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Feed readers poll the read-only feed; the gateway sends no email, webhook or other proactive message |
 | When off | `GET /v1/registry/history.rss` answers `404 feature_disabled` (`Model source history publication is disabled`); the JSON history follows its own flag |
 | Requires | `model_registry_history` (otherwise the configuration is refused with `model_registry_rss requires model_registry_history`) and `model_registry` |

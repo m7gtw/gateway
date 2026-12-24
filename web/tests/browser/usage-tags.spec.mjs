@@ -142,6 +142,7 @@ for (const width of [1440, 1024, 390])
     await page.setViewportSize({ width, height: 1000 });
     await mock(page);
     await navigate(page, "Usage tags");
+    await page.getByRole("button", { name: "Edit tag policy" }).click();
     const input = page.getByLabel("Allowed values policy JSON");
     await expect(input).toHaveValue(
       JSON.stringify(snapshot.effective, null, 2),
@@ -177,6 +178,7 @@ test("policy mutation preserves reviewed duplicate JSON for strict rejection and
 }) => {
   const requests = await mock(page);
   await navigate(page, "Usage tags");
+  await page.getByRole("button", { name: "Edit tag policy" }).click();
   await page
     .getByLabel("Allowed values policy JSON")
     .fill(
@@ -283,7 +285,18 @@ test("policy error and disabled management retain readable context without mutat
   await page.unrouteAll({ behavior: "wait" });
   const requests = await mock(page, { management: false });
   await navigate(page, "Usage tags");
-  await expect(page.getByLabel("Allowed values policy JSON")).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Edit tag policy" }),
+  ).toHaveCount(0);
+  await page
+    .locator("summary")
+    .getByText("Tag policy and request metadata", { exact: true })
+    .click();
+  await page
+    .locator("summary")
+    .getByText("Effective policy JSON", { exact: true })
+    .click();
+  await expect(page.getByLabel("Effective tag policy JSON")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save tag policy", exact: true }),
   ).toHaveCount(0);
@@ -294,6 +307,7 @@ test("inverse removal of taxonomy textarea styles is detectable", async ({
 }) => {
   await mock(page);
   await navigate(page, "Usage tags");
+  await page.getByRole("button", { name: "Edit tag policy" }).click();
   await endsOnPlantedDefect(page);
   await page.evaluate(() => {
     for (const sheet of document.styleSheets) {
@@ -332,6 +346,7 @@ test("model and key defaults are shown with their flag and kept in the editable 
   await expect(page.locator(".usage-tag-facts")).toContainText(
     "Model and key defaults: Enabled · 1 / 128 models · 1 / 256 keys",
   );
+  await page.getByRole("button", { name: "Edit tag policy" }).click();
   const draft = await page
     .getByLabel("Allowed values policy JSON")
     .inputValue();

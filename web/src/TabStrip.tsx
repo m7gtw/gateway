@@ -79,6 +79,7 @@ export function TabStrip<T extends string>({
   return (
     <div
       className={`tab-strip${edges.start && hidden.length ? " fade-start" : ""}${edges.end && hidden.length ? " fade-end" : ""}`}
+      data-records-filter
     >
       <div
         ref={strip}
@@ -125,6 +126,7 @@ export function TabStrip<T extends string>({
                     key={t.id}
                     type="button"
                     role="menuitem"
+                    data-tab={t.id}
                     className={value === t.id ? "active" : ""}
                     onClick={() => choose(t.id)}
                   >

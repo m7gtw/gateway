@@ -123,7 +123,7 @@ func TestValuationOfARecordedResponsesStream(t *testing.T) {
 		return result, v
 	}
 	result, v := run(string(raw))
-	if result.Status != "reported" || v.reason != "" || v.tokens == nil || *result.InputTokens != 13 || *result.OutputTokens != 7 {
+	if result.Status != "reported" || v.reason != "" || v.tokens == nil || result.InputTokens == nil || result.OutputTokens == nil || *result.InputTokens != 13 || *result.OutputTokens != 7 {
 		t.Fatalf("recorded stream: %+v reason %q", result, v.reason)
 	}
 	if _, v = run(strings.Replace(string(raw), `"image":{"context_compression":"disabled"}`, `"image":{"context_compression":"disabled","detail":"high"}`, 1)); v.reason == "" {

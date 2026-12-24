@@ -73,10 +73,13 @@ var usageQueryFlags = map[string]string{
 
 // usageQueryMetricFlags names the flag that measures a metric.
 var usageQueryMetricFlags = map[string]string{
-	"avg_ttfb_ms":       "request_timing",
-	"cost_usd":          "usage_valuation",
-	"priced_requests":   "usage_valuation",
-	"unpriced_requests": "usage_valuation",
+	"avg_ttfb_ms":        "request_timing",
+	"cost_usd":           "usage_valuation",
+	"priced_requests":    "usage_valuation",
+	"unpriced_requests":  "usage_valuation",
+	"estimated_requests": "usage_valuation",
+	"estimated_cost_usd": "usage_valuation",
+	"estimated_share":    "usage_valuation",
 	// The cost of one request; the flag requires
 	// usage_valuation.
 	"p50_cost_usd": "cost_request_insights",
@@ -172,7 +175,7 @@ func (s *Server) analyticsQuery(w http.ResponseWriter, r *http.Request) {
 		// Cost is the sum of known valuations; unpriced requests are
 		// counted apart, never as zero.
 		out["currency"] = "USD"
-		out["cost_note"] = "cost_usd sums known valuations and the *_cost_usd metrics describe the known cost of one request; unpriced_requests have no known cost and are not counted as zero"
+		out["cost_note"] = "cost_usd sums exact and estimated valuations. estimated_share is the estimated share of spend, from 0 to 1. Unpriced historical events are excluded from amounts."
 		// Fx_display: a converted column beside the USD one, labelled
 		// by display_currency with the rate date; USD stays authoritative.
 		if display := s.fxDisplayFor(r.Context(), r); display != nil {

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { keyPolicyViewAvailable } from "./keyPolicyState";
 import { api, type Config, type ManagedKey } from "./api";
@@ -118,15 +119,18 @@ export function KeyTagsPanel({
   return (
     <section className="panel identity-form" aria-label="Key metadata tags">
       <div className="panel-head">
-        <h3>Metadata tags · {identity.alias || identity.id}</h3>
+        <h3 aria-label={`Metadata tags · ${identity.alias || identity.id}`}>
+          Metadata tags · {identity.alias || identity.id}
+          <Help>
+            Static key metadata only. These tags are not request tags, routing
+            conditions or permissions.
+          </Help>
+        </h3>
         <button className="identity-button" onClick={onClose}>
           Close metadata tags
         </button>
       </div>
-      <p>
-        Static key metadata only. These tags are not request tags, routing
-        conditions or permissions.
-      </p>
+
       {error && <p role="alert">{error}</p>}
       {denied.has(config) && (
         <p>
@@ -136,20 +140,23 @@ export function KeyTagsPanel({
       )}
       {state && (
         <>
-          <fieldset className="key-policy-fields" disabled={busy || !writable}>
-            <label>
-              Key metadata tags
-              <textarea
-                aria-label="Key metadata tags"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                rows={5}
-              />
-              <small>
+          <fieldset className="key-policy-fields">
+            <div className="field-with-help">
+              <label>
+                Key metadata tags
+                <textarea
+                  disabled={busy || !writable}
+                  aria-label="Key metadata tags"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  rows={5}
+                />
+              </label>
+              <Help>
                 One name=value per line, up to 16 slug pairs. Empty clears tags
                 when authorized.
-              </small>
-            </label>
+              </Help>
+            </div>
           </fieldset>
           <div className="key-policy-actions">
             <small>tags version {state.version}</small>

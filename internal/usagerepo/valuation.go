@@ -23,14 +23,9 @@ func rateAmount(rate string, tokens *int64) *string {
 	return &value
 }
 
-// EvaluateUsage never substitutes missing counters with zero. A partial event
-// preserves available components while its total remains unknown (NULL).
-// A rate converted from another currency also reports the amount in
-// that currency, at the frozen rate.
+// EvaluateUsage values usage with exact evidence and the compiled fallback.
 func EvaluateUsage(e UsageEvent, rate *RateSnapshot, ineligible string) UsageValuation {
-	v := composeModelParts(e, rate, evaluateUsage(e, rate, ineligible))
-	v.FillNative()
-	return v
+	return EvaluateUsageWithEvidence(e, rate, ineligible, EstimateEvidence{ProviderID: e.Provider, ModelID: e.Model})
 }
 
 // FillNative sets the amount in the provider's own currency from the USD
@@ -68,8 +63,9 @@ func evaluateUsage(e UsageEvent, rate *RateSnapshot, ineligible string) UsageVal
 	if rate.Unit == ImageTokenUnit {
 		return evaluateImageTokens(e, rate, v)
 	}
-	if e.Tokens == nil && !config.StandardServiceTier(e.ServiceTier) {
-		// A reported tier needs the measurement that carries it.
+	if e.Tokens == nil && !config.StandardServiceTier(e.ServiceTier) && e.ServiceTier != rate.ServiceTier {
+		// A reported tier needs the measurement that carries it or a
+		// snapshot already selected for that tier by the serving path.
 		v.Reason = "service_tier_unpriced"
 		return v
 	}
@@ -100,8 +96,22 @@ func evaluateUsage(e UsageEvent, rate *RateSnapshot, ineligible string) UsageVal
 		}
 		return v
 	}
-	v.InputAmountUSD = rateAmount(rate.InputPerMillion, e.InputTokens)
-	v.OutputAmountUSD = rateAmount(rate.OutputPerMillion, e.OutputTokens)
+	if rate.LongContext != nil && e.InputTokens == nil && e.OutputTokens != nil {
+		// The output price depends on the input count.
+		v.State, v.Reason = "partial", "partial_counters"
+		return v
+	}
+	var input int64
+	if e.InputTokens != nil {
+		input = *e.InputTokens
+	}
+	prices, reason := rate.TokenPricesForInput(input)
+	if reason != "" {
+		v.Reason = reason
+		return v
+	}
+	v.InputAmountUSD = rateAmount(prices.Input, e.InputTokens)
+	v.OutputAmountUSD = rateAmount(prices.Output, e.OutputTokens)
 	if v.InputAmountUSD == nil && v.OutputAmountUSD == nil {
 		v.Reason = "usage_unreported"
 		return v
@@ -133,7 +143,7 @@ func evaluateTokens(t config.QuotaTokens, rate *RateSnapshot, v UsageValuation) 
 		v.Reason = "invalid_counters"
 		return v
 	}
-	prices, reason := rate.longContextPrices(rate.AboveLongContext(t.Input))
+	prices, reason := rate.TokenPricesForInput(t.Input)
 	if reason != "" {
 		v.Reason = reason
 		return v
@@ -190,6 +200,12 @@ func (p TokenPrices) PricesCacheWrites() bool {
 // above the threshold, as every text valuation decides it.
 func (r *RateSnapshot) AboveLongContext(input int64) bool {
 	return r.LongContext != nil && input > r.LongContext.ThresholdTokens
+}
+
+// TokenPricesForInput selects prices for the whole input after the service
+// tier has been selected.
+func (r *RateSnapshot) TokenPricesForInput(input int64) (TokenPrices, string) {
+	return r.longContextPrices(r.AboveLongContext(input))
 }
 
 // longContextPrices is the price set of a snapshot whose service tier is
@@ -305,15 +321,21 @@ func (p TokenPrices) Value(c TokenCounts) (*big.Rat, string) {
 	return in.Add(in, out), ""
 }
 
-// ApprovedRateSnapshot is an approved text quota rate (config.QuotaRate) as
-// a snapshot, so the rules that value a request value approved rates too:
-// its service tiers carry no long-context price of their own, so a tier
-// asked above the threshold stays unpriced, as quota settlement decides it.
-// A rate of another unit is returned unsupported.
+// ApprovedRateSnapshot translates an approved quota rate into request
+// valuation units. Its service tiers carry no long-context price of their
+// own, so an unpriced long-context tier remains subject to the estimate ladder.
 func ApprovedRateSnapshot(r config.QuotaRate) *RateSnapshot {
-	s := &RateSnapshot{ProviderID: r.ProviderID, ModelID: r.Model, Connection: r.Connection, Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: r.InputUSDPerMillion, OutputPerMillion: r.OutputUSDPerMillion, Source: "approved_rate", CacheReadPerMillion: r.CacheReadUSDPerMillion, CacheWritePerMillion: r.CacheWriteUSDPerMillion, CacheWrite1hPerMillion: r.CacheWrite1hUSDPerMillion}
-	if r.Unit != "" {
-		s.Unit = r.Unit
+	s := &RateSnapshot{ProviderID: r.ProviderID, ModelID: r.Model, Connection: r.Connection, Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: r.InputUSDPerMillion, OutputPerMillion: r.OutputUSDPerMillion, Source: "approved_rate", CacheReadPerMillion: r.CacheReadUSDPerMillion, CacheWritePerMillion: r.CacheWriteUSDPerMillion, CacheWrite1hPerMillion: r.CacheWrite1hUSDPerMillion, AudioInputPerMillion: r.AudioInputUSDPerMillion, AudioOutputPerMillion: r.AudioOutputUSDPerMillion}
+	switch r.Unit {
+	case "image", "audio_second", "video_second":
+		s.Unit, s.UnitPrice = "per_"+r.Unit, r.UnitUSD
+	case "":
+		if config.QuotaRateHasImageTokens(r) {
+			s.Unit = ImageTokenUnit
+			s.ImageInputPerMillion, s.ImageOutputPerMillion = r.ImageInputUSDPerMillion, r.ImageOutputUSDPerMillion
+		}
+	default:
+		s.Unit, s.UnitPrice = r.Unit, r.UnitUSD
 	}
 	if l := r.LongContext; l != nil {
 		s.LongContext = &RateSnapshotLongTier{ThresholdTokens: l.ThresholdTokens, InputPerMillion: l.InputUSDPerMillion, OutputPerMillion: l.OutputUSDPerMillion, CacheReadPerMillion: l.CacheReadUSDPerMillion, CacheWritePerMillion: l.CacheWriteUSDPerMillion, CacheWrite1hPerMillion: l.CacheWrite1hUSDPerMillion}

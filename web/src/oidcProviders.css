@@ -1,8 +1,8 @@
 .oidc-providers-panel {
-  margin-bottom: 20px;
+  margin-bottom: 1.25rem;
 }
 .oidc-providers-panel .panel-head {
-  gap: 14px;
+  gap: 0.875rem;
   align-items: flex-start;
 }
 .oidc-providers-panel p {
@@ -11,39 +11,39 @@
 .oidc-providers-panel fieldset {
   border: 0;
   padding: 0;
-  margin: 16px 0;
+  margin: 1rem 0;
   min-width: 0;
 }
 .oidc-provider-list {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .oidc-provider-list article {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 12px;
+  padding: 0.75rem;
 }
 .oidc-policy-fields,
 .oidc-subject-links > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 0.875rem;
   align-items: end;
-  margin: 14px 0;
+  margin: 0.875rem 0;
 }
 .oidc-subject-links > div {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
 }
 .oidc-providers-panel label:not(.oidc-policy-check) {
   display: grid;
-  gap: 7px;
+  gap: 0.4375rem;
   align-content: start;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .oidc-providers-panel input:not([type="checkbox"]),
@@ -51,39 +51,39 @@
 .oidc-providers-panel textarea {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  min-height: 2.375rem;
   box-sizing: border-box;
   background: var(--input-bg);
   color: var(--color-text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   font: inherit;
 }
 .oidc-providers-panel textarea {
-  min-height: 90px;
+  min-height: 5.625rem;
 }
 .oidc-policy-check {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
-  margin: 16px 0;
+  margin: 1rem 0;
 }
 .oidc-providers-panel .oidc-policy-check input[type="checkbox"] {
-  width: 16px;
-  min-width: 16px;
-  height: 16px;
+  width: 1rem;
+  min-width: 1rem;
+  height: 1rem;
   margin: 0;
   padding: 0;
-  flex: 0 0 16px;
+  flex: 0 0 1rem;
 }
 .oidc-policy-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .oidc-providers-panel dd {
-  margin: 4px 0 12px;
+  margin: 0.25rem 0 0.75rem;
   overflow-wrap: anywhere;
 }
 .oidc-providers-panel code,

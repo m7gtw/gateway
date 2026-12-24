@@ -18,6 +18,7 @@ const (
 	attemptsHeader    = "X-Gateway-Attempts"
 	servedModelHeader = "X-Gateway-Served-Model"
 	costHeader        = "X-Gateway-Cost-USD"
+	costStateHeader   = "X-Gateway-Cost-State"
 )
 
 // quotaRemainingHeaders are the server.response_headers.quota_remaining
@@ -112,60 +113,38 @@ func providerSends(u *usageState) int {
 	return u.attempts
 }
 
-// knownCost is the request's valued cost in USD, exactly as the request log
-// and request events value it, earlier sends included, or false when it is
-// not known: valuation off, no send, no price, usage not proven, a
-// non-success answer or an indeterminate durable outcome. Unknown is never
-// sent as zero.
-func knownCost(c *config.Config, u *usageState, status int) (string, bool) {
-	return costOf(c, u, status, true)
-}
-
 // lastSendCost is the cost of the request's last send on its own, which the
 // per-provider cost metric labels with that send's provider and model: an
 // earlier send to another provider whose outcome is unknown (attempt charge
 // lines) does not hide the answering provider's known cost there.
 func lastSendCost(c *config.Config, u *usageState, status int) (string, bool) {
-	return costOf(c, u, status, false)
-}
-
-func costOf(c *config.Config, u *usageState, status int, request bool) (string, bool) {
-	v, ok := valuationFor(c, u, status, request)
+	v, ok := valuationFor(c, u, status, false)
 	if !ok {
 		return "", false
 	}
 	return costAmount(v)
 }
 
-// valuationFor is the valuation costOf reads its amount from: the whole
-// request's (request) or its last send's; false when valuation is off, no
-// send was valued or the durable outcome is indeterminate.
+// valuationFor is the valuation of the whole request (request) or of its
+// last send.
 func valuationFor(c *config.Config, u *usageState, status int, request bool) (store.UsageValuation, bool) {
-	if u == nil || !c.Features["usage_valuation"] || u.valuation == nil {
+	if u == nil || !c.Features["usage_valuation"] && u.durable == nil {
 		return store.UsageValuation{}, false
 	}
 	rate, reason, tokens := u.valuationInputs()
-	if u.durable != nil && u.durable.indeterminate() {
+	if !c.Features["usage_valuation"] && !u.durableValuationRequired(reason) {
+		return store.UsageValuation{}, false
+	}
+	if (u.valuation == nil || u.valuation.notSent) && !usagerepo.IsIndeterminateValuation(reason) &&
+		(!request || len(u.chargeLines) == 0) {
 		return store.UsageValuation{}, false
 	}
 	n := streamCounts{input: u.inputTokens, output: u.outputTokens, cached: u.cachedInput, tier: u.serviceTier}
+	event := countsEvent(status, n, u.mediaUnits, u.valuationImageTokens(), tokens)
 	if !request {
-		return sendValuationOf(status, n, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens), true
+		return u.sendValuation(event, rate, reason), true
 	}
-	return u.valuationOf(status, n, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens), true
-}
-
-// valuationOf is the whole valuation the usage ledger records for these
-// counters, the request's earlier sends included: the cost header and
-// trailer read its amount.
-func (u *usageState) valuationOf(status int, n streamCounts, media *string, images *store.ImageTokens, rate *store.RateSnapshot, reason string, tokens *config.QuotaTokens) store.UsageValuation {
-	return u.composeLines(countsEvent(status, n, media, images, tokens), sendValuationOf(status, n, media, images, rate, reason, tokens))
-}
-
-// sendValuationOf is the valuation of one send's counters, without the
-// request's earlier sends.
-func sendValuationOf(status int, n streamCounts, media *string, images *store.ImageTokens, rate *store.RateSnapshot, reason string, tokens *config.QuotaTokens) store.UsageValuation {
-	return evaluateUsage(countsEvent(status, n, media, images, tokens), rate, reason)
+	return u.requestValuation(event, rate, reason), true
 }
 
 func countsEvent(status int, n streamCounts, media *string, images *store.ImageTokens, tokens *config.QuotaTokens) store.UsageEvent {
@@ -174,17 +153,13 @@ func countsEvent(status int, n streamCounts, media *string, images *store.ImageT
 
 // pricingCoverageOf is the pricing coverage status of an answered call,
 // labelled with the provider and model that answered: its last
-// send's valuation, classified. A call whose durable outcome is not settled
-// yet is partial: its final usage is not known.
+// send's valuation, including estimates when the outcome is indeterminate.
 func pricingCoverageOf(u *usageState, status int) string {
 	if u == nil || u.valuation == nil {
 		return usagerepo.PricingUnavailable
 	}
 	rate, reason, tokens := u.valuationInputs()
-	if u.durable != nil && u.durable.indeterminate() {
-		return usagerepo.PricingPartial
-	}
-	return usagerepo.PricingCoverage(sendValuationOf(status, streamCounts{input: u.inputTokens, output: u.outputTokens, cached: u.cachedInput, tier: u.serviceTier}, u.mediaUnits, u.valuationImageTokens(), rate, reason, tokens))
+	return usagerepo.PricingCoverage(u.sendValuation(countsEvent(status, streamCounts{input: u.inputTokens, output: u.outputTokens, cached: u.cachedInput, tier: u.serviceTier}, u.mediaUnits, u.valuationImageTokens(), tokens), rate, reason))
 }
 
 // streamCounts are the reported counters a cost is valued from.
@@ -196,7 +171,7 @@ type streamCounts struct {
 // costAmount is the exact valued amount, trailing zeros trimmed, or false
 // when the valuation is not known.
 func costAmount(v store.UsageValuation) (string, bool) {
-	if v.State != "known" || v.AmountUSD == nil {
+	if v.AmountUSD == nil {
 		return "", false
 	}
 	return trimAmount(*v.AmountUSD), true
@@ -218,6 +193,7 @@ func declareCostTrailer(c *config.Config, r *http.Request, h http.Header) bool {
 		return false
 	}
 	h.Set("Trailer", costHeader)
+	h.Add("Trailer", costStateHeader)
 	return true
 }
 
@@ -225,12 +201,19 @@ func declareCostTrailer(c *config.Config, r *http.Request, h http.Header) bool {
 // held (it then has a Content-Length, which carries no trailer), else as the
 // declared trailer. Called once the handler has returned.
 func finishCost(c *config.Config, rec *statusWriter, u *usageState) {
-	amount, known := knownCost(c, u, rec.statusOrOK())
+	var value store.UsageValuation
+	if c.Server.ResponseHeaders.Cost {
+		value, _ = valuationFor(c, u, rec.statusOrOK(), true)
+	}
+	amount, known := costAmount(value)
 	if rec.holding || !rec.wrote {
 		rec.Header().Del("Trailer")
 	}
 	if known {
 		rec.Header().Set(costHeader, amount)
+		if value.State == usagerepo.ValuationEstimated {
+			rec.Header().Set(costStateHeader, value.State)
+		}
 		// The same amount in the body of an answer still held.
 		rec.addBodyCost(amount)
 	}

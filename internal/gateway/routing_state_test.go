@@ -146,7 +146,7 @@ func TestSharedRoutingStateCeilingPostgres(t *testing.T) {
 	if n := two.remoteInflight(c2, key); n != 2 {
 		t.Fatalf("remote in flight %d", n)
 	}
-	if _, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0]); !errors.Is(err, ErrDestinationOverflow) {
+	if _, _, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0]); !errors.Is(err, ErrDestinationOverflow) {
 		t.Fatalf("global ceiling not enforced: %v", err)
 	}
 	// A pin to the saturated destination yields there too.
@@ -157,7 +157,7 @@ func TestSharedRoutingStateCeilingPostgres(t *testing.T) {
 		release()
 	}
 	syncBoth(t, one, two)
-	release, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0])
+	release, _, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0])
 	if err != nil {
 		t.Fatalf("ceiling not restored: %v", err)
 	}
@@ -214,7 +214,7 @@ func TestSharedRoutingStateFallbackPostgres(t *testing.T) {
 	if two.remoteInflight(c2, key) != 0 {
 		t.Fatal("remote state kept after a failure")
 	}
-	r, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0])
+	r, _, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0])
 	if err != nil {
 		t.Fatalf("local fallback refused: %v", err)
 	}
@@ -255,6 +255,7 @@ func TestSharedRoutingStateFallbackPostgres(t *testing.T) {
 	}
 	req := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 	req.Header.Set("X-Gateway-Session-Id", "during-outage")
+	req = req.WithContext(tenantContext(c2.Keys[0].Team, config.DefaultOrganizationID))
 	scope := two.affinityFor(req, &c2.Keys[0], c2, &c2.Models[0], "chat", true)
 	pinnedTwo, okTwo := two.affinity.lookup(c2, "public", scope.key)
 	pinnedOne, okOne := one.affinity.lookup(one.config.Load(), "public", scope.key)
@@ -345,7 +346,7 @@ func TestSharedRoutingStateBoundsPostgres(t *testing.T) {
 	c2 := two.config.Load()
 	admitted := make(chan error, 1)
 	go func() {
-		r, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0])
+		r, _, err := two.acquireDestinationLimit(context.Background(), c2, c2.Models[0].Targets[0], &c2.Providers[0])
 		if err == nil {
 			r()
 		}

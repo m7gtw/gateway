@@ -861,6 +861,10 @@ var (
 	TeamAdminModels func(h TeamConsoleHost, w http.ResponseWriter, r *http.Request, base *config.Config) (models []map[string]any, ok bool)
 )
 
+// RevalueAccessPolicies attach optional role policies to the transaction's
+// live authorization checks. Without the modules, builtin roles apply.
+var RevalueAccessPolicies []func(*config.Config, *store.RevalueAccess)
+
 // EvalInvalidInput is a validation failure of an evaluation route, written
 // for the client as it is. Any other error of a check is a storage failure,
 // whose text must never reach the client.

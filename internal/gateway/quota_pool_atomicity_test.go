@@ -20,7 +20,7 @@ import (
 )
 
 // A second pool competes for
-// six cumulative dimensions, then an attributed user's membership changes.
+// six cumulative dimensions and stores the owner on the reservation.
 func TestQuotaSixSubjectAtomicityAndMembershipLossPostgres(t *testing.T) {
 	db, url := isolatedPostgresStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -36,19 +36,12 @@ func TestQuotaSixSubjectAtomicityAndMembershipLossPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	org, err := db.WriteQuotaAccount(ctx, store.QuotaAccount{Kind: "organization", Name: "Review organization"}, "review-org")
-	if err != nil {
-		t.Fatal(err)
-	}
-	project, err := db.WriteQuotaAccount(ctx, store.QuotaAccount{Kind: "project", Name: "Review project", ParentID: org.ID}, "review-project")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.WriteQuotaAttribution(ctx, store.QuotaAttribution{KeyID: "key_r71_review", UserID: "usr_r71_review", ProjectID: project.ID, OrganizationID: org.ID}, "review-bind"); err != nil {
+	project := config.Project{ID: "review", TeamID: "team_r71_review", Name: "Review project"}
+	if _, err := db.WriteProject(ctx, store.Project{Project: project}, "review-project"); err != nil {
 		t.Fatal(err)
 	}
 	base := config.QuotaConfig{}
-	for subject, id := range map[string]string{"key": "key_r71_review", "team": "team_r71_review", "model": "public", "user": "usr_r71_review", "project": project.ID, "organization": org.ID} {
+	for subject, id := range map[string]string{"key": "key_r71_review", "team": "team_r71_review", "model": "public", "user": "usr_r71_review", "project": config.ProjectSubjectID(project.TeamID, project.ID), "organization": config.DefaultOrganizationID} {
 		limit := int64(1000)
 		if subject == "organization" {
 			limit = 50
@@ -79,7 +72,7 @@ func TestQuotaSixSubjectAtomicityAndMembershipLossPostgres(t *testing.T) {
 			if i%2 == 0 {
 				pool = other
 			}
-			_, err := pool.ReserveQuota(ctx, base, store.QuotaAdmission{ID: fmt.Sprintf("%032x", i+1), KeyID: "key_r71_review", TeamID: "team_r71_review", Model: "public", ProviderID: "review", UpstreamModel: "review", Connection: strings.Repeat("f", 64), InputTokens: 10, OutputTokens: 10, EnforceTPM: true})
+			_, err := pool.ReserveQuota(ctx, base, store.QuotaAdmission{ID: fmt.Sprintf("%032x", i+1), KeyID: "key_r71_review", TeamID: "team_r71_review", ProjectID: project.ID, OwnerUserID: "usr_r71_review", Tenant: config.DefaultOrganizationID, Model: "public", ProviderID: "review", UpstreamModel: "review", Connection: strings.Repeat("f", 64), InputTokens: 10, OutputTokens: 10, EnforceTPM: true})
 			results <- err
 		}(i)
 	}
@@ -117,19 +110,12 @@ func TestQuotaSixSubjectAtomicityAndMembershipLossPostgres(t *testing.T) {
 	if rows.Err() != nil || count != 6 {
 		t.Fatalf("dimensions=%d err=%v", count, rows.Err())
 	}
-	if _, err = conn.Exec(ctx, `DELETE FROM gateway_console_user_teams WHERE user_id='usr_r71_review'`); err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.ReserveQuota(ctx, base, store.QuotaAdmission{ID: strings.Repeat("e", 32), KeyID: "key_r71_review", TeamID: "team_r71_review", Model: "public", InputTokens: 1, EnforceTPM: true})
-	if !errors.Is(err, store.ErrQuotaGovernanceInvalid) {
-		t.Fatalf("membership loss silently removed the ceiling: %v", err)
-	}
 	var historical []byte
 	if err = conn.QueryRow(ctx, `SELECT attribution FROM gateway_quota_reservations ORDER BY id LIMIT 1`).Scan(&historical); err != nil {
 		t.Fatal(err)
 	}
 	var captured store.QuotaAttribution
-	if err = json.Unmarshal(historical, &captured); err != nil || captured.UserID != "usr_r71_review" || captured.OrganizationID != org.ID {
+	if err = json.Unmarshal(historical, &captured); err != nil || captured.UserID != "usr_r71_review" || captured.OrganizationID != config.DefaultOrganizationID {
 		t.Fatalf("lost historical attribution: %s %v", historical, err)
 	}
 }

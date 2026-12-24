@@ -68,7 +68,7 @@ func (s *Store) SetManagedKeyDisabled(ctx context.Context, id string, disabled b
 	if err != nil {
 		return err
 	}
-	sql, action := `UPDATE gateway_managed_keys SET disabled_at=clock_timestamp(),disabled_scope=$2 WHERE id=$1 AND disabled_at IS NULL AND revoked_at IS NULL`, "key.disable"
+	sql, action := `UPDATE gateway_managed_keys SET disabled_at=clock_timestamp(),disabled_scope=$2,updated_at=clock_timestamp() WHERE id=$1 AND disabled_at IS NULL AND revoked_at IS NULL`, "key.disable"
 	if !disabled {
 		// Only an actor of at least the disabling scope enables.
 		var state bool
@@ -80,7 +80,7 @@ func (s *Store) SetManagedKeyDisabled(ctx context.Context, id string, disabled b
 				return err
 			}
 		}
-		sql, action = `UPDATE gateway_managed_keys SET disabled_at=NULL,disabled_scope=NULL WHERE id=$1 AND disabled_at IS NOT NULL AND revoked_at IS NULL AND $2<>''`, "key.enable"
+		sql, action = `UPDATE gateway_managed_keys SET disabled_at=NULL,disabled_scope=NULL,updated_at=clock_timestamp() WHERE id=$1 AND disabled_at IS NOT NULL AND revoked_at IS NULL AND $2<>''`, "key.enable"
 	}
 	tag, err := tx.Exec(ctx, sql, id, actor)
 	if err != nil {
@@ -242,7 +242,7 @@ func (s *Store) RestoreManagedKey(ctx context.Context, id string, digest []byte,
 	if _, err = tx.Exec(ctx, `UPDATE gateway_jwt_bindings SET disabled=true,version=version+1 WHERE key_id=$1 AND is_override AND NOT disabled`, id); err != nil {
 		return ManagedKey{}, err
 	}
-	k, err := scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET deleted_at=NULL,revoked_at=NULL,disabled_at=CASE WHEN $4 THEN disabled_at END,disabled_scope=CASE WHEN $4 THEN disabled_scope END,secret_sha256=$2,credential_version=$3 WHERE id=$1 RETURNING `+managedKeyColumns, id, digest, credentialVersion, keepDisabled))
+	k, err := scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET deleted_at=NULL,revoked_at=NULL,disabled_at=CASE WHEN $4 THEN disabled_at END,disabled_scope=CASE WHEN $4 THEN disabled_scope END,secret_sha256=$2,credential_version=$3,updated_at=clock_timestamp() WHERE id=$1 RETURNING `+managedKeyColumns, id, digest, credentialVersion, keepDisabled), false)
 	if err != nil {
 		return ManagedKey{}, err
 	}

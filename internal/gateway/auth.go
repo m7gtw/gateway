@@ -256,6 +256,13 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) *config.Key {
 	// end, and a usage record still needs an admitted route.
 	if u := usageFor(r); u != nil {
 		u.principal, u.keyID, u.team = k.Principal, k.ID, k.Team
+		u.organization, u.projectID, u.keyCreatedBy = k.OrganizationID, k.ProjectID, k.CreatedBy
+		if !k.ManagedCredentialProof && u.keyCreatedBy == "" {
+			u.keyCreatedBy = "yaml"
+		}
+		if k.Owner != nil {
+			u.ownerKind, u.ownerID = k.Owner.Kind, k.Owner.ID
+		}
 		u.syncIdentity()
 	}
 	if !s.enforceKeySourceIP(w, r, k) {
@@ -266,6 +273,11 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) *config.Key {
 	// configuration, and every layer below expands the same names.
 	org, ok := s.readKeyOrganization(w, r, k)
 	if !ok {
+		return nil
+	}
+	expected, _ := r.Context().Value(playgroundOrganizationKey{}).(playgroundOrganizationScope)
+	if expected.organization != "" && expected.team == k.Team && (!org.read || org.organization != expected.organization) {
+		problem(w, 403, "team_forbidden", "This session cannot run calls as that team")
 		return nil
 	}
 	if u := usageFor(r); u != nil && org.read {
@@ -299,6 +311,14 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) *config.Key {
 		// the declared one, groups expanded), for the request span.
 		if u := usageFor(r); u != nil && u.spans != nil && s.current(r).Features[traceExplorerFlag] {
 			u.teamPolicyRev = teamPolicyRevision(policy)
+		}
+		// A policy with no scopes grants no operation. In contrast, a policy
+		// without models can still authorize an agent or MCP call.
+		if policy == nil || len(policy.Scopes) == 0 {
+			if selection, ok := r.Context().Value(playgroundSelectionKey{}).(playgroundSelection); ok && !isInternalCall(r) {
+				selection.policyRequired(w)
+				return nil
+			}
 		}
 		refs := k.GroupRefs
 		before := k.AllowedModels
@@ -337,12 +357,6 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) *config.Key {
 		u.caller = k
 		if !s.captureHeaderPrompt(w, r, k) {
 			return nil
-		}
-		// Captured once per request from the same lookup that authenticated the
-		// key; settlement and stream end never re-read a possibly rebound owner.
-		u.ownerKind, u.ownerID = "", ""
-		if s.current(r).Features["identity_ownership"] && k.Owner != nil {
-			u.ownerKind, u.ownerID = k.Owner.Kind, k.Owner.ID
 		}
 	}
 	return k

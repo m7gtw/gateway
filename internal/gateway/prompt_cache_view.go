@@ -272,7 +272,7 @@ func (s *Server) promptCacheView(w http.ResponseWriter, r *http.Request) {
 		if p, ok := cache[model]; ok {
 			return p
 		}
-		rate := s.rateOf(c, model, items)
+		rate := s.rateOf(c, model, items, nil)
 		p := promptCachePrice{input: rate.Input, known: rate.Known && rate.CacheRead != nil}
 		if p.known {
 			p.cacheRead = *rate.CacheRead

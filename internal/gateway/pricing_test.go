@@ -59,18 +59,18 @@ func TestAutomaticPricingIdentityFallbackAndUnknown(t *testing.T) {
 	}
 	// Catalog only: the manual book off leaves the catalog price.
 	c.Features["manual_price_catalog"] = false
-	if got := resolvePrices(c, feeds, now); got[0].InputPerMillion != "1" || got[0].Source != "cost_map" || got[0].Manual || got[0].Override {
-		t.Fatalf("catalog only: %+v", got[0])
+	if got := resolvePrices(c, feeds, now); len(got) != 4 || got[0].InputPerMillion != "1" || got[0].Source != "cost_map" || got[0].Manual || got[0].Override {
+		t.Fatalf("catalog only: %+v", got)
 	}
 	// Manual only: no catalog price, the entry prices it, no override.
 	c.Features["manual_price_catalog"] = true
 	feeds["cost_map"] = pricingFeed{err: errors.New("offline")}
 	items = resolvePrices(c, feeds, now)
-	if !items[0].Manual || items[0].Override || items[0].InputPerMillion != "99" || items[0].FetchedAt != nil {
-		t.Fatalf("manual only: %+v", items[0])
+	if len(items) != 4 || !items[0].Manual || items[0].Override || items[0].InputPerMillion != "99" || items[0].FetchedAt != nil {
+		t.Fatalf("manual only: %+v", items)
 	}
 	c.Features["manual_price_catalog"] = false
-	if got := resolvePrices(c, feeds, now); got[0].Status != "unknown" {
+	if got := resolvePrices(c, feeds, now); len(got) != 4 || got[0].Status != "unknown" {
 		t.Fatalf("manual flag ignored: %+v", got)
 	}
 }

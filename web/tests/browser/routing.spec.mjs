@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openModelFold, fixtures, editModel } from "./fixtures.mjs";
 
 async function mockRouting(
   page,
@@ -227,10 +228,8 @@ for (const viewport of [
       ),
     ).toBe(true);
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openModelFold(page, "Routing and health");
     const fields = page
       .getByRole("group", { name: "Target routing and admission" })
       .first();
@@ -244,12 +243,12 @@ for (const viewport of [
     await fields.getByLabel("Queue capacity", { exact: true }).fill("6");
     await fields.getByLabel("Queue timeout", { exact: true }).fill("250ms");
     await expect(
-      fields.getByText("Destination limits enabled", { exact: true }),
+      fields.getByLabel("Maximum concurrent requests", { exact: true }),
     ).toBeVisible();
     expect(
-      await page
-        .locator(".editor")
-        .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      await formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1,
+      ),
     ).toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
     await expect(
@@ -303,10 +302,8 @@ test("V6 retry draft presets stay separate from required and cross-field constra
 }) => {
   const requests = await mockRouting(page, { retry: true });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openModelFold(page, "Timeouts and retries");
   const group = page.getByRole("group", { name: "Inference retry policy" });
   await group.getByLabel("Configure inference retry policy").check();
   await expect(group.getByLabel("Total attempts")).toHaveValue("2");
@@ -326,10 +323,8 @@ test("F03 routing controls preserve zero selectors and continuous accepted value
 }) => {
   const requests = await mockRouting(page, { auto: true });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openModelFold(page, "Auto routing");
   const group = page.getByRole("group", { name: "Auto routing", exact: true });
   await group
     .getByLabel("Route by prompt meaning instead of fixed targets")
@@ -397,10 +392,8 @@ test("auto routing saves modality routing, score tuning and the input an alias t
 }) => {
   const requests = await mockRouting(page, { auto: true });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openModelFold(page, "Context and inputs");
   // A plain alias declares the input its models take.
   const input = page.getByRole("group", { name: "Input the alias takes" });
   await input.getByLabel("text", { exact: true }).check();
@@ -410,6 +403,7 @@ test("auto routing saves modality routing, score tuning and the input an alias t
   expect(
     requests.find((r) => r.method === "PUT").body.model.input_modalities,
   ).toEqual(["text", "image"]);
+  await openModelFold(page, "Auto routing");
   const group = page.getByRole("group", { name: "Auto routing", exact: true });
   await group
     .getByLabel("Route by prompt meaning instead of fixed targets")

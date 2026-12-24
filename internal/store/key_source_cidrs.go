@@ -14,7 +14,7 @@ func migrateKeySourceCIDRs(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (s *Store) ManagedKeySourceCIDRs(ctx context.Context, id string, teamIDs []string) (ManagedKey, error) {
-	k, err := scanManagedKey(s.pool.QueryRow(ctx, `SELECT `+managedKeyColumns+` FROM gateway_managed_keys k WHERE id=$1 AND deleted_at IS NULL AND ($2::text[] IS NULL OR team_id=ANY($2)) AND EXISTS(SELECT 1 FROM gateway_teams t WHERE t.id=k.team_id AND t.deleted_at IS NULL)`, id, teamIDs))
+	k, err := scanManagedKey(s.pool.QueryRow(ctx, `SELECT `+managedKeyColumns+` FROM gateway_managed_keys k WHERE id=$1 AND deleted_at IS NULL AND ($2::text[] IS NULL OR team_id=ANY($2)) AND EXISTS(SELECT 1 FROM gateway_teams t WHERE t.id=k.team_id AND t.deleted_at IS NULL)`, id, teamIDs), false)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return k, ErrIdentityNotFound
 	}
@@ -52,7 +52,7 @@ func (s *Store) SetManagedKeySourceCIDRs(ctx context.Context, id string, cidrs [
 	if current != version {
 		return k, ErrConflict
 	}
-	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET allowed_source_cidrs=$2,source_cidr_version=source_cidr_version+1 WHERE id=$1 RETURNING `+managedKeyColumns, id, normalized))
+	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET allowed_source_cidrs=$2,source_cidr_version=source_cidr_version+1,updated_at=CASE WHEN allowed_source_cidrs IS DISTINCT FROM $2 THEN clock_timestamp() ELSE updated_at END WHERE id=$1 RETURNING `+managedKeyColumns, id, normalized), false)
 	if err != nil {
 		return k, err
 	}

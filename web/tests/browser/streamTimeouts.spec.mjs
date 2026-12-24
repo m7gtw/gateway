@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { chooseRowAction, fixtures } from "./fixtures.mjs";
 
 async function openStreamTimeouts(
   page,
@@ -465,7 +465,7 @@ for (const width of [1440, 390])
       await expect(
         page.getByRole("tab", { name: tab, exact: true }),
       ).toHaveCount(0);
-    await expect(page.locator(".catalog-card,.catalog-grid")).toHaveCount(0);
+    await expect(page.locator(".provider-item,.provider-list")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Add provider", exact: true }),
     ).toHaveCount(0);
@@ -494,7 +494,7 @@ for (const width of [1440, 390])
       .getByRole("button", { name: "Save stream timeouts", exact: true })
       .click();
     await expect(panel).toHaveCount(0);
-    await expect(page.locator(".catalog-card,.catalog-grid")).toHaveCount(0);
+    await expect(page.locator(".provider-item,.provider-list")).toHaveCount(0);
   });
 
 test("a catalog revocation synchronously leaves Connections for the authorized editor", async ({
@@ -504,11 +504,7 @@ test("a catalog revocation synchronously leaves Connections for the authorized e
     revokeCatalogOnProviderSave: true,
   });
   await page.getByRole("tab", { name: "Connections", exact: true }).click();
-  await page
-    .locator(".catalog-card")
-    .first()
-    .getByRole("button", { name: "Edit", exact: true })
-    .click();
+  await chooseRowAction(page, page.locator(".provider-item").first(), "Edit");
   await page
     .getByRole("button", { name: "Save provider", exact: true })
     .click();
@@ -523,7 +519,7 @@ test("a catalog revocation synchronously leaves Connections for the authorized e
     page.getByRole("tab", { name: "Integrations", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.locator(".catalog-card,.catalog-grid,.identity-form"),
+    page.locator(".provider-item,.provider-list,.identity-form"),
   ).toHaveCount(0);
   expect(
     requests.filter(({ path }) => path === "/provider-presets"),

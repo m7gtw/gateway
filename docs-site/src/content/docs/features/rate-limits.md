@@ -23,7 +23,7 @@ The model-scope flags `model_rate_limits` and `key_model_rate_limits` are indepe
 | --- | --- |
 | What it does | Shared per-key, per-team (and, with the flags below, per-end-user and per-organization) inference RPM ceilings |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `rpm` policies count admitted requests in shared PostgreSQL counters on the database clock; a full bucket answers `429 rate_limit_exceeded` with `Retry-After` ([the 429 answer](#the-429-answer)) |
 | When off | No `rpm` ceiling is applied; declared policies are kept. `GET /api/v1/admin/rate-policies/status` answers `404 feature_disabled` "Rate limits are disabled" unless `concurrency_limits` is on |
 | Requires | PostgreSQL; without it startup fails with `PostgreSQL is required: set ... (storage.database_url_env), or ..._FILE with secret_files, to the database URL` |
@@ -40,7 +40,7 @@ features:
 | --- | --- |
 | What it does | Shared request ceilings on one canonical public model alias (`subject: model`), in fixed database-clock windows |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Matching `model` policies admit requests after authorized canonical resolution ([what consumes a slot](#what-consumes-a-slot)) |
 | When off | `model` policies are kept but staged: they neither admit nor count requests |
 | Requires | `rate_limits`, else startup fails with `model_rate_limits requires rate_limits` |
@@ -58,7 +58,7 @@ features:
 | --- | --- |
 | What it does | Shared request ceilings on one key calling one canonical alias (`subject: key_model`) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Matching `key_model` policies admit requests in the same group as `model` policies ([a key×model policy](#a-keymodel-policy)) |
 | When off | `key_model` policies are kept but staged: they neither admit nor count requests |
 | Requires | `rate_limits`, else startup fails with `key_model_rate_limits requires rate_limits` |
@@ -76,7 +76,7 @@ features:
 | --- | --- |
 | What it does | Hourly (`1h`) and UTC-day (`1d`) windows for `model` and `key_model` policies |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A `model` or `key_model` policy with `window: 1h` or `window: 1d` counts in that window ([when buckets reset](#when-buckets-reset)) |
 | When off | Only `1m` model policies apply; a `1h` or `1d` policy is kept but neither admits nor counts |
 | Requires | `rate_limits` (else startup fails with `long_window_rate_limits requires rate_limits`), plus `model_rate_limits` or `key_model_rate_limits` for the policy's profile |
@@ -95,7 +95,7 @@ features:
 | --- | --- |
 | What it does | Lets a policy with `mode: observe` count requests like an enforced one without ever refusing ([observe-only policies](#observe-only-policies)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request past an observed limit is admitted and reported as would-limit |
 | When off | A configuration with `mode: observe` is refused: `rate policy "<id>": mode observe requires the rate_limit_observe_mode feature` |
 | Requires | `rate_limits`, whose counters the observed policy uses |
@@ -113,7 +113,7 @@ features:
 | --- | --- |
 | What it does | Requests per minute for each end user declared in `X-Gateway-End-User`, per team (`subject: end_user`, `subject_id` = the team) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each end user of the team gets the policy's `rpm`; a request without the header is not counted per end user ([access control](/docs/features/access-control/#request-limits-rpm)) |
 | When off | An enabled `end_user` policy is refused at startup: `rate policy "<id>" with subject end_user requires end_user_rate_limits and end_user_tracking` |
 | Requires | `rate_limits` and `end_user_tracking`, else startup fails with `end_user_rate_limits requires rate_limits and end_user_tracking` |
@@ -133,7 +133,7 @@ features:
 | --- | --- |
 | What it does | The versioned rate policy editor: the API writers and the **Rate policies** console screen ([write a policy](#write-a-policy)) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An authorized administrator creates, edits and removes PostgreSQL overrides of the YAML policies with `PUT /api/v1/admin/rate-policies/{id}` |
 | When off | The writers answer `404 feature_disabled` "Rate policy management is disabled"; YAML policies keep applying |
 | Requires | `ui` (else `control plane editing requires ui`), `identity_management` and `team_management` (else `rate_policy_management requires identity_management and team_management`), and PostgreSQL |
@@ -364,6 +364,22 @@ Where the would-limit requests are reported:
 - **Old replicas** do not read `mode` and would enforce the policy: roll every replica to this release before writing `mode: observe`.
 
 ## API and console
+
+### Set requests per minute when creating a key
+
+In **Virtual keys → Create key → Limits**, fill in **Requests per minute** for a key-wide cap from 1 to 1,000,000 per UTC minute. Leave it blank to skip the cap. The field requires `rate_limits`, `rate_policy_management` and permission to read configuration and manage rate policies. The key's Overview shows current rate limits to readers with access.
+
+The API uses two writes. After `POST /api/v1/admin/keys`, take `key.id` from the response and retain the one-time secret. Read the current control `version` from `GET /api/v1/admin/config`, then use a session-authenticated, CSRF-protected `PUT /api/v1/admin/rate-policies/key-minute`. Send `{"version":0,"policy":{"id":"key-minute","subject":"key","subject_id":"batch-key","rpm":60}}` with the returned key ID, current version and a unique policy ID. Retry the policy write after checking the current version and policy if the key already exists.
+
+YAML declares the same cap under `rate_policies`, with `features.rate_limits: true` and the ID of an existing key.
+
+```yaml
+rate_policies:
+  - id: key-minute
+    subject: key
+    subject_id: batch-key
+    rpm: 60
+```
 
 ### Write a policy
 

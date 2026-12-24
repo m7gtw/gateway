@@ -381,16 +381,18 @@ type AttributionReportFilter struct {
 // estimate, never a provider charge. BudgetCharge is what the group's
 // budgets took for the same events.
 type AttributionGroupRow struct {
-	Team          string `json:"team"`
-	Group         string `json:"group"`
-	Source        string `json:"source"`
-	Requests      int64  `json:"requests"`
-	InputTokens   int64  `json:"input_tokens"`
-	OutputTokens  int64  `json:"output_tokens"`
-	EstimatedUSD  string `json:"estimated_usd"`
-	ValuedKnown   int64  `json:"valued_known"`
-	ValuedPartial int64  `json:"valued_partial"`
-	ValuedUnknown int64  `json:"valued_unknown"`
+	Team            string  `json:"team"`
+	Group           string  `json:"group"`
+	Source          string  `json:"source"`
+	Requests        int64   `json:"requests"`
+	InputTokens     int64   `json:"input_tokens"`
+	OutputTokens    int64   `json:"output_tokens"`
+	EstimatedUSD    string  `json:"estimated_usd"`
+	ValuedEstimated int64   `json:"valued_estimated"`
+	EstimatedShare  *string `json:"estimated_share"`
+	ValuedKnown     int64   `json:"valued_known"`
+	ValuedPartial   int64   `json:"valued_partial"`
+	ValuedUnknown   int64   `json:"valued_unknown"`
 	// ValuedCovered counts requests paid by the person's own provider plan
 	//: no dollar amount, and not an unknown one.
 	ValuedCovered int64 `json:"valued_covered"`
@@ -440,14 +442,14 @@ func (s *Store) AttributionGroupReport(ctx context.Context, f AttributionReportF
 	if f.BudgetCharges {
 		budgetColumns, budgetJoin = ","+budgetChargeColumns, budgetChargeJoin
 	}
-	rows, err := s.pool.Query(ctx, `SELECT e.team,coalesce(e.attribution_group,''),e.attribution_source,count(*),coalesce(sum(e.input_tokens),0),coalesce(sum(e.output_tokens),0),coalesce(sum(v.amount_usd) FILTER (WHERE v.state='known'),0)::text,count(*) FILTER (WHERE v.state='known'),count(*) FILTER (WHERE v.state='partial'),count(*) FILTER (WHERE v.state='unknown'),count(*) FILTER (WHERE v.state='covered'),count(*) FILTER (WHERE v.usage_id IS NULL),count(*) FILTER (WHERE e.input_tokens IS NULL OR e.output_tokens IS NULL),count(DISTINCT e.attribution_version)`+budgetColumns+` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id`+budgetJoin+` WHERE `+where+` AND e.attribution_source IS NOT NULL GROUP BY 1,2,3 ORDER BY 4 DESC,1,2,3 LIMIT $4`, f.From, f.To, f.Team, maxAttributionReportRows+1)
+	rows, err := s.pool.Query(ctx, `SELECT e.team,coalesce(e.attribution_group,''),e.attribution_source,count(*),coalesce(sum(e.input_tokens),0),coalesce(sum(e.output_tokens),0),coalesce(sum(v.amount_usd) FILTER (WHERE v.state IN ('known','estimated')),0)::text,count(*) FILTER (WHERE v.state='known'),count(*) FILTER (WHERE v.state='estimated'),(coalesce(sum(v.amount_usd) FILTER (WHERE v.state='estimated'),0)/nullif(sum(v.amount_usd),0))::text,count(*) FILTER (WHERE v.state='partial'),count(*) FILTER (WHERE v.state='unknown'),count(*) FILTER (WHERE v.state='covered'),count(*) FILTER (WHERE v.usage_id IS NULL),count(*) FILTER (WHERE e.input_tokens IS NULL OR e.output_tokens IS NULL),count(DISTINCT e.attribution_version)`+budgetColumns+` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id`+budgetJoin+` WHERE `+where+` AND e.attribution_source IS NOT NULL GROUP BY 1,2,3 ORDER BY 4 DESC,1,2,3 LIMIT $4`, f.From, f.To, f.Team, maxAttributionReportRows+1)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var r AttributionGroupRow
-		dest := []any{&r.Team, &r.Group, &r.Source, &r.Requests, &r.InputTokens, &r.OutputTokens, &r.EstimatedUSD, &r.ValuedKnown, &r.ValuedPartial, &r.ValuedUnknown, &r.ValuedCovered, &r.NotValued, &r.TokensUnknown, &r.RuleVersionsCount}
+		dest := []any{&r.Team, &r.Group, &r.Source, &r.Requests, &r.InputTokens, &r.OutputTokens, &r.EstimatedUSD, &r.ValuedKnown, &r.ValuedEstimated, &r.EstimatedShare, &r.ValuedPartial, &r.ValuedUnknown, &r.ValuedCovered, &r.NotValued, &r.TokensUnknown, &r.RuleVersionsCount}
 		if f.BudgetCharges {
 			r.BudgetCharge = &BudgetChargeSummary{}
 			dest = append(dest, &r.BudgetCharge.ChargedUSD, &r.BudgetCharge.Held, &r.BudgetCharge.Charged)

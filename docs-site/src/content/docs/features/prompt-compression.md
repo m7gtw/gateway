@@ -37,7 +37,7 @@ The policy needs the `chat` capability and is validated even with the flag off. 
 | --- | --- |
 | What it does | Turns on opt-in, deterministic Chat prompt compaction per alias: runs of empty lines in prose and consecutive exact repeated messages; no summarization or model call |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with `prompt_compression` compacts eligible Chat Completions prompts before guardrails, the quota reservation, caches and the provider; a changed request carries `X-Gateway-Prompt-Compression` and is no longer forwarded byte for byte |
 | When off | Prompts are forwarded as sent, immediately; the policy stays stored and validated |
 | Requires | A `prompt_compression` policy on a `chat` alias; with [plans](/docs/features/entitlements/), the `prompt_compression` entitlement (a model-policy feature) |

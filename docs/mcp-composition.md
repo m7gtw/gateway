@@ -12,7 +12,7 @@ It extends the [MCP ingress](mcp-ingress.md): same protocol revision (2025-11-25
 | --- | --- |
 | What it does | Serves one MCP ingress endpoint, `/v1/mcp`, over the servers listed in `mcp_execution.composition`, with tools namespaced `server__tool` and each call under that server's own grants |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST`, `GET`, `DELETE /v1/mcp` and its protected-resource metadata are served; under plan entitlements it is a public resource right (`mcp_composition`), needed besides `mcp_execution` and `mcp_ingress` |
 | When off | `/v1/mcp` answers `404 feature_disabled`; each server's own ingress endpoint keeps working |
 | Requires | `mcp_ingress` |
@@ -30,7 +30,7 @@ features:
 | --- | --- |
 | What it does | Labels each composed tool of a console-managed server with the reviewed snapshot its approval pins, in `_meta["m7gtw/snapshot_id"]` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | composed tools of [console-managed servers](mcp-discovery-history.md) carry the field, as described under [Names](#names) |
 | When off | no tool carries `m7gtw/snapshot_id` |
 | Requires | `mcp_composition` and `mcp_connect` |

@@ -30,10 +30,14 @@ func askWithActions(t *testing.T, s *Server, cookie, question string) askActionR
 
 func cookieCSRF(cookie string) string {
 	parts := strings.Split(cookie, ".")
-	if len(parts) == 4 {
+	switch len(parts) {
+	case 4:
 		return parts[2]
+	case 3:
+		return parts[1]
+	default:
+		return ""
 	}
-	return parts[1]
 }
 
 func decideProposal(s *Server, cookie, csrf, id, verb string) (*httptest.ResponseRecorder, map[string]any) {

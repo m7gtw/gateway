@@ -525,24 +525,29 @@ func listArtifactsSQL(reader ArtifactReader, q ArtifactQuery) (string, []any) {
 		}
 		return []string{`SELECT m.id FROM gateway_artifacts m WHERE m.organization_id=` + param(&organization, reader.ManageOrganization)}
 	}
-	var branches []string
 	switch q.View {
 	case "mine":
 		args = append(args, reader.UserID)
 		where += ` AND a.owner_user_id=$` + strconv.Itoa(len(args))
-		branches = []string{owned()}
 	case "shared":
 		args = append(args, reader.UserID)
 		where += ` AND a.owner_user_id<>$` + strconv.Itoa(len(args))
-		branches = append(shared(), managed()...)
 	case "managed":
 		where += ` AND ` + reader.manages(&args)
-		branches = managed()
-	default:
-		branches = append(append([]string{owned()}, shared()...), managed()...)
 	}
 	from := `gateway_artifacts a`
 	if !reader.ManageAll {
+		var branches []string
+		switch q.View {
+		case "mine":
+			branches = []string{owned()}
+		case "shared":
+			branches = append(shared(), managed()...)
+		case "managed":
+			branches = managed()
+		default:
+			branches = append(append([]string{owned()}, shared()...), managed()...)
+		}
 		if len(branches) == 0 {
 			branches = []string{`SELECT NULL::text WHERE false`}
 		}

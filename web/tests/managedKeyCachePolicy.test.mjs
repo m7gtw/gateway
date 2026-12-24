@@ -6,11 +6,8 @@ import {
   readManagedKeyCachePolicy,
   readManagedKeyCacheState,
 } from "../src/managedKeyCachePolicy.ts";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 const policy = {
   ttl: "0s",
   stale_on_database_error: "0s",

@@ -40,6 +40,7 @@ func TestDecisionBridgeRoutesPreserveTypedValuesAndCorrelation(t *testing.T) {
 			c.Providers[0].Protocol = protocol
 			c.Models[0].Capabilities = []string{"decisions", "systemone"}
 			c.Models[0].Targets[0].Model = "clef"
+			addTestTextPrices(c, c.Providers[0].ID, "clef")
 			payload := `{"model":"public","input":"ticket","questions":[{"type":"choice","name":"typed","instructions":"Pick","choices":[{"value":true},{"value":"true"}]}]}`
 			request := httptest.NewRequest("POST", "/v1/decisions", strings.NewReader(payload))
 			request.Header.Set("Content-Type", "application/json")

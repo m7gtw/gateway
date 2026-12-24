@@ -185,6 +185,14 @@ func TestQuotaProtocolAuthorMediaRoutesPreservePayloadAndSettlePostgres(t *testi
 			s.base.Models[0].Capabilities = []string{capability}
 			s.base.Models[0].Targets[0].Model = model
 			s.base.Models[0].Targets[0].Paths = map[string]string{capability: "/" + capability}
+			switch capability {
+			case "images":
+				addTestMediaPrices(s.base, "provider", "per_image", model)
+			case "audio_transcriptions":
+				addTestMediaPrices(s.base, "provider", "per_audio_second", model)
+			default:
+				addTestTextPrices(s.base, "provider", model)
+			}
 			for _, flag := range []string{"budget_limits", "durable_usage", "quota_media"} {
 				s.base.Features[flag] = true
 			}

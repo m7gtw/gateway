@@ -25,7 +25,7 @@ type aliasRate struct {
 	Known         bool
 }
 
-func (s *Server) rateOf(c *config.Config, alias string, items map[string]resolvedPrice) aliasRate {
+func (s *Server) rateOf(c *config.Config, alias string, items map[string]resolvedPrice, input *int64) aliasRate {
 	m, _ := c.ResolveModel(alias)
 	if m == nil || len(m.Targets) == 0 {
 		return aliasRate{}
@@ -34,12 +34,29 @@ func (s *Server) rateOf(c *config.Config, alias string, items map[string]resolve
 	if !ok || item.Status != "available" || item.Stale {
 		return aliasRate{}
 	}
+	raw := item.textPriceEvidence()
+	var snapshot store.RateSnapshot
+	if catalogTextPrices(item.Source, raw, &snapshot) != "" {
+		return aliasRate{}
+	}
+	if snapshot.LongContext != nil {
+		// Aggregated token totals cannot identify each request's tier.
+		if input == nil {
+			return aliasRate{}
+		}
+		if snapshot.AboveLongContext(*input) {
+			prices, reason := snapshot.TokenPricesForInput(*input)
+			in, okIn := perMillion(prices.Input)
+			out, okOut := perMillion(prices.Output)
+			return aliasRate{Input: in, Output: out, Known: reason == "" && okIn && okOut}
+		}
+	}
 	in, okIn := perMillion(item.InputPerMillion)
 	out, okOut := perMillion(item.OutputPerMillion)
 	if !okIn || !okOut {
 		return aliasRate{}
 	}
-	cacheRead := cacheReadPerMillion(item.PublishedPricing)
+	cacheRead := cacheReadPerMillion(raw)
 	if item.Source == "catalog_review" {
 		// Only the approved text rates are reviewed.
 		cacheRead = nil
@@ -130,7 +147,7 @@ func addBucket(total, day *savingsBucket, requests, tokens int64, saved float64,
 
 // buildSavings folds the per-day rows into the three drivers.
 func (s *Server) buildSavings(c *config.Config, items map[string]resolvedPrice, keyID string, from, to time.Time, rows []store.SavingsRow) keySavings {
-	out := keySavings{KeyID: keyID, From: from, To: to, Days: []savingsDay{}, Note: "Estimates at the current automatic price of each model. Requests without a published price count tokens and stay out of the dollar totals."}
+	out := keySavings{KeyID: keyID, From: from, To: to, Days: []savingsDay{}, Note: "Estimates at current model prices. Dollar totals cover groups with a published price and a determinable tier."}
 	days := map[string]*savingsDay{}
 	for _, r := range rows {
 		key := r.Day.Format("2006-01-02")
@@ -139,7 +156,7 @@ func (s *Server) buildSavings(c *config.Config, items map[string]resolvedPrice, 
 			d = &savingsDay{Day: key}
 			days[key] = d
 		}
-		rate := s.rateOf(c, r.Model, items)
+		rate := s.rateOf(c, r.Model, items, nil)
 		if r.CacheKind != "" {
 			saved := cost(r.AvoidedInputTokens, rate.Input) + cost(r.AvoidedOutputTokens, rate.Output)
 			addBucket(&out.GatewayCache, &d.GatewayCache, r.Requests, r.AvoidedInputTokens+r.AvoidedOutputTokens, saved, rate.Known)
@@ -153,7 +170,7 @@ func (s *Server) buildSavings(c *config.Config, items map[string]resolvedPrice, 
 			addBucket(&out.PromptCaching, &d.PromptCaching, r.Requests, r.CachedInputTokens, saved, priced)
 		}
 		if r.AutoRoute != "" && r.CacheKind == "" {
-			base := s.rateOf(c, r.Baseline, items)
+			base := s.rateOf(c, r.Baseline, items, nil)
 			priced := rate.Known && base.Known
 			saved := 0.0
 			if priced {
@@ -343,7 +360,12 @@ func (s *Server) buildRouterUsage(c *config.Config, items map[string]resolvedPri
 				u.CacheHitRate++
 			}
 		}
-		rate, base := s.rateOf(c, t.Model, items), s.rateOf(c, t.Baseline, items)
+		var input *int64
+		if t.InputTokens > 0 {
+			// The query also returns zero for an unreported input count.
+			input = &t.InputTokens
+		}
+		rate, base := s.rateOf(c, t.Model, items, input), s.rateOf(c, t.Baseline, items, input)
 		if rate.Known && base.Known {
 			actual := cost(t.InputTokens, rate.Input) + cost(t.OutputTokens, rate.Output)
 			baseline := cost(t.InputTokens, base.Input) + cost(t.OutputTokens, base.Output)

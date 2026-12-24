@@ -61,7 +61,7 @@ func (s *Store) SetManagedKeyStreamSettle(ctx context.Context, id, value string,
 	if current != version {
 		return k, ErrConflict
 	}
-	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET stream_settle_on_disconnect=$2,stream_settle_version=stream_settle_version+1 WHERE id=$1 RETURNING `+managedKeyColumns, id, value))
+	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET stream_settle_on_disconnect=$2,stream_settle_version=stream_settle_version+1,updated_at=CASE WHEN stream_settle_on_disconnect IS DISTINCT FROM $2 THEN clock_timestamp() ELSE updated_at END WHERE id=$1 RETURNING `+managedKeyColumns, id, value), false)
 	if err != nil {
 		return k, err
 	}

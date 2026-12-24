@@ -84,6 +84,9 @@ func localFixture(t *testing.T, edit func(*config.LocalInferencePool), replicas 
 	if err := c.ExpandLocalInference(true); err != nil {
 		t.Fatal(err)
 	}
+	for _, provider := range c.Providers {
+		addTestTextPrices(c, provider.ID, pool.Model)
+	}
 	if err := c.ValidateLocalInference(); err != nil {
 		t.Fatal(err)
 	}

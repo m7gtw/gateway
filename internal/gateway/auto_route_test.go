@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 // keywordVector embeds by topic so routing is deterministic in tests.
@@ -66,6 +67,7 @@ func autoRouteFixture(t *testing.T) (*Server, *atomic.Int64, *atomic.Bool) {
 			{Name: "forecast", Target: "weather", Utterances: []string{"will it rain tomorrow"}, Threshold: 0.9},
 		}}},
 	)
+	addTestTextPrices(c, "a", "embedder", "coder-upstream", "weather-upstream")
 	c.Keys[0].AllowedModels = []string{"auto", "public", "coder", "weather"}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
@@ -161,7 +163,7 @@ func TestAutoRouteAdminTestShowsEveryScore(t *testing.T) {
 
 func TestAutoRouteConfigRejectsChainsAndMissingAliases(t *testing.T) {
 	base := func() *config.Config {
-		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"auto"}, Scopes: []string{"route:chat"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: "http://localhost:1/v1", Auth: &config.ProviderAuth{Type: "none"}}},
+		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"auto"}, Scopes: []string{"route:chat"}}), Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: "http://localhost:1/v1", Auth: &config.ProviderAuth{Type: "none"}}},
 			Models: []config.Model{
 				{ID: "chat", Targets: []config.Target{{Provider: "a", Model: "m"}}},
 				{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "e"}}},

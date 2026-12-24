@@ -83,7 +83,7 @@ func insertChargeLinesTx(ctx context.Context, tx pgx.Tx, usageID int64, v *Usage
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO gateway_usage_charge_lines(usage_id,attempt,provider,model,outcome,status,final,state,reason,amount_usd,input_tokens,output_tokens,rate_snapshot_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::numeric,$11,$12,$13)`, usageID, l.Attempt, l.Provider, l.Model, l.Outcome, l.Status, l.Final, l.State, l.Reason, l.AmountUSD, l.InputTokens, l.OutputTokens, rateID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO gateway_usage_charge_lines(usage_id,attempt,provider,model,outcome,status,final,state,reason,amount_usd,input_tokens,output_tokens,rate_snapshot_id,basis) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::numeric,$11,$12,$13,$14)`, usageID, l.Attempt, l.Provider, l.Model, l.Outcome, l.Status, l.Final, l.State, l.Reason, l.AmountUSD, l.InputTokens, l.OutputTokens, rateID, l.Basis); err != nil {
 			return err
 		}
 	}
@@ -105,7 +105,7 @@ func valuationChargeLines(ctx context.Context, tx pgx.Tx, items []ValuationRow) 
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT e.internal_event_id,l.attempt,l.provider,l.model,l.outcome,l.status,l.final,l.state,l.reason,l.amount_usd::text,l.input_tokens,l.output_tokens,p.body FROM gateway_usage_charge_lines l JOIN gateway_usage_events e ON e.id=l.usage_id LEFT JOIN gateway_usage_rate_snapshots p ON p.id=l.rate_snapshot_id WHERE e.internal_event_id=ANY($1) ORDER BY e.internal_event_id,l.attempt`, ids)
+	rows, err := tx.Query(ctx, `SELECT e.internal_event_id,l.attempt,l.provider,l.model,l.outcome,l.status,l.final,l.state,l.reason,l.amount_usd::text,l.input_tokens,l.output_tokens,p.body,l.basis FROM gateway_usage_charge_lines l JOIN gateway_usage_events e ON e.id=l.usage_id LEFT JOIN gateway_usage_rate_snapshots p ON p.id=l.rate_snapshot_id WHERE e.internal_event_id=ANY($1) ORDER BY e.internal_event_id,l.attempt`, ids)
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func valuationChargeLines(ctx context.Context, tx pgx.Tx, items []ValuationRow) 
 		var id string
 		var l ChargeLine
 		var raw []byte
-		if err = rows.Scan(&id, &l.Attempt, &l.Provider, &l.Model, &l.Outcome, &l.Status, &l.Final, &l.State, &l.Reason, &l.AmountUSD, &l.InputTokens, &l.OutputTokens, &raw); err != nil {
+		if err = rows.Scan(&id, &l.Attempt, &l.Provider, &l.Model, &l.Outcome, &l.Status, &l.Final, &l.State, &l.Reason, &l.AmountUSD, &l.InputTokens, &l.OutputTokens, &raw, &l.Basis); err != nil {
 			return err
 		}
 		if len(raw) > 0 {

@@ -98,7 +98,7 @@ func decodeModelWriteInput(w http.ResponseWriter, r *http.Request) (modelWriteIn
 		if !strings.EqualFold(name, "system_prompt") {
 			continue
 		}
-		fields, e := exactProviderFields(value, []string{"prompt_id", "owner_team", "revision", "position"})
+		fields, e := exactProviderFields(value, []string{"prompt_id", "owner_team", "revision", "position", "playground_mcp_servers"})
 		if name != "system_prompt" || e != nil || fields["prompt_id"] == nil || fields["owner_team"] == nil || fields["revision"] == nil {
 			problem(w, 400, "invalid_model", "System prompt reference requires exact non-null fields")
 			return out, false

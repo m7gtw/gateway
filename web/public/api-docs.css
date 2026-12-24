@@ -2,7 +2,7 @@ body { margin: 0; background: #fafafa; }
 .api-docs-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #0b1220; color: #e2e8f0; font: 600 14px system-ui, sans-serif; }
 .api-docs-head a { color: #a5b4fc; text-decoration: none; }
 /* Swagger UI's own palette puts white on light fills and pale text on
-   white, under 4.5:1. The same hues, darker; the layout is untouched. */
+   white, under 4.5:1. */
 .swagger-ui .info .title small { background: #5b6270; }
 .swagger-ui .info .title small.version-stamp { background: #4a6b00; }
 .swagger-ui .info a, .swagger-ui .info .link .url { color: #1a5fb4; }
@@ -16,3 +16,11 @@ body { margin: 0; background: #fafafa; }
 .swagger-ui .parameter__name.required span, .swagger-ui .parameter__name.required::after { color: #b91c1c; }
 .swagger-ui .parameter__in, .swagger-ui .parameter__deprecated { color: #555b66; }
 .swagger-ui .json-schema-2020-12-expand-deep-button { color: #555b66; }
+.swagger-ui .opblock-summary :is(.opblock-summary-control, .authorization__btn, .opblock-control-arrow) {
+  min-height: 2.25rem;
+}
+@media (max-width: 850px) {
+  .swagger-ui .opblock-summary :is(.opblock-summary-control, .authorization__btn, .opblock-control-arrow) {
+    min-height: 2.75rem;
+  }
+}

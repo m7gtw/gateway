@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold, revealHelp } from "./fixtures.mjs";
 import { quotaCatalog, quotaLedger } from "./quota-fixture.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 async function changeConfig(page, patch) {
@@ -153,12 +154,13 @@ async function open(
       })
       .catch(() => {});
   });
-  await page.goto("/ui/#/quotas");
+  if (new URL(page.url()).hash === "#/quotas") await page.reload();
+  else await page.goto("/ui/#/quotas");
   await page
     .getByRole("heading", { name: "Budget & TPM", exact: true })
     .waitFor();
   await page
-    .getByRole("button", { name: "Edit quota budget_quarter", exact: true })
+    .getByRole("button", { name: "Manage budget_quarter", exact: true })
     .waitFor();
   return {
     config,
@@ -187,9 +189,12 @@ for (const width of [1440, 390])
       page.getByRole("region", { name: "Quota reservations ledger" }),
     ).toContainText("unknown");
     await page
+      .getByRole("button", { name: "Manage budget_quarter", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota budget_quarter", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Quota policy editor" });
+    const editor = formDialog(page, /^((New|Edit) quota policy)$/);
     await expect(
       editor.getByLabel("Budget period", { exact: true }),
     ).toHaveValue("quarter");
@@ -249,21 +254,31 @@ test("calendar readonly keeps legacy month editable and stale V2 counts unknown"
     flag: false,
     badStatus: true,
   });
-  await expect(page.locator(".quota-calendar-state")).toContainText(
-    "fail closed",
-  );
+  await openFold(page, "Enforcement status");
+  await expect(
+    await revealHelp(
+      page.getByLabel("Quota enforcement state"),
+      /fails closed/,
+    ),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Current quota usage" }),
   ).toContainText("Current usage unavailable");
   await page
+    .getByRole("button", { name: "Manage budget_quarter", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota budget_quarter", exact: true })
     .click();
-  const editor = page.getByRole("form", { name: "Quota policy editor" });
+  const editor = formDialog(page, /^((New|Edit) quota policy)$/);
   await expect(editor).toContainText("read only");
   await expect(
     editor.getByRole("button", { name: "Save quota policy" }),
   ).toBeDisabled();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Manage budget_month", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Edit quota budget_month", exact: true })
     .click();
@@ -277,28 +292,33 @@ test("calendar conflict preserves original CAS and denied writes discard authori
 }) => {
   const state = await open(page, { code: 409 });
   await page
+    .getByRole("button", { name: "Manage budget_quarter", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota budget_quarter", exact: true })
     .click();
-  const editor = page.getByRole("form", { name: "Quota policy editor" });
+  const editor = formDialog(page, /^((New|Edit) quota policy)$/);
   state.catalog.version++;
   await editor
     .getByRole("button", { name: "Save quota policy", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText("Quota version conflict");
+  await expect(editor.getByRole("alert")).toContainText(
+    "Quota version conflict",
+  );
   await expect(editor).toContainText("Reviewed version 7");
   expect(state.writes[0].body.version).toBe(7);
   await page.unrouteAll({ behavior: "wait" });
   const denied = await open(page, { code: 403 });
   await page
-    .getByRole("button", { name: "Edit quota budget_week", exact: true })
+    .getByRole("button", { name: "Manage budget_week", exact: true })
     .click();
   await page
-    .getByRole("form", { name: "Quota policy editor" })
+    .getByRole("button", { name: "Edit quota budget_week", exact: true })
+    .click();
+  await formDialog(page, /^((New|Edit) quota policy)$/)
     .getByRole("button", { name: "Save quota policy", exact: true })
     .click();
-  await expect(
-    page.getByRole("form", { name: "Quota policy editor" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, /^((New|Edit) quota policy)$/)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add quota policy", exact: true }),
   ).toHaveCount(0);
@@ -326,11 +346,13 @@ test("late calendar save cannot republish after role and CSRF authority change",
 }) => {
   const state = await open(page);
   await page
+    .getByRole("button", { name: "Manage budget_week", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota budget_week", exact: true })
     .click();
   state.hold();
-  await page
-    .getByRole("form", { name: "Quota policy editor" })
+  await formDialog(page, /^((New|Edit) quota policy)$/)
     .getByRole("button", { name: "Save quota policy", exact: true })
     .click();
   await expect.poll(() => state.held()).toBe(true);
@@ -340,9 +362,7 @@ test("late calendar save cannot republish after role and CSRF authority change",
     can_manage: false,
     quota_policy_access: { calendar_write: false },
   });
-  await expect(
-    page.getByRole("form", { name: "Quota policy editor" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, /^((New|Edit) quota policy)$/)).toHaveCount(0);
   state.release();
   await expect(
     page.getByRole("button", { name: "Add quota policy", exact: true }),

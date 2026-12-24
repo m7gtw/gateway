@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 async function mockCache(
   page,
@@ -154,10 +155,8 @@ for (const width of [1440, 390]) {
     );
     expect(purge.headers["x-csrf-token"]).toBe("synthetic-csrf");
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Caching");
     const fields = page.getByRole("group", {
       name: "Exact response cache policy",
       exact: true,
@@ -170,9 +169,9 @@ for (const width of [1440, 390]) {
       fields.getByLabel("Enable cache for this alias", { exact: true }),
     ).toBeChecked();
     expect(
-      await page
-        .locator(".editor")
-        .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+      await formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+        (e) => e.scrollWidth <= e.clientWidth + 1,
+      ),
     ).toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
     await expect(
@@ -280,10 +279,8 @@ test("V7 exact cache creation uses an explicit draft TTL and selected-backend co
 }) => {
   const calls = await mockCache(page);
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Caching");
   const fields = page.getByRole("group", {
     name: "Exact response cache policy",
     exact: true,

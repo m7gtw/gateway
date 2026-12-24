@@ -50,13 +50,14 @@ func TestStreamCostInBandMatchesTheTrailer(t *testing.T) {
 	if strings.Count(body, streamCostMember) != 1 {
 		t.Fatal("member repeated", body)
 	}
-	// Unknown cost: no trailer value and no member.
-	c.PriceBook = nil
+	// With valuation off, the stream has no cost trailer value or member.
+	c.Features["usage_valuation"] = false
 	resp, body = post(stream)
 	if resp.Trailer.Get(costHeader) != "" || strings.Contains(body, streamCostMember) || body != openAIChatStream(true, "\n") {
 		t.Fatal("unknown cost sent in band", body)
 	}
 	// Off: the stream is relayed as before.
+	c.Features["usage_valuation"] = true
 	c.Server.ResponseHeaders.StreamCost = false
 	if _, body = post(stream); strings.Contains(body, streamCostMember) {
 		t.Fatal("member with the option off")

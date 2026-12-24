@@ -27,12 +27,15 @@ export function MonitorsStrip({ version }: { version?: string | number }) {
   ].filter(Boolean);
   const worst = c.alert ? "alert" : c.warn ? "warn" : "";
   return (
-    <p className="monitors-strip" data-testid="monitors-strip" role="status">
-      <strong>Monitors</strong>
-      <span>{parts.join(" · ")}</span>
-      <a href={`#/evals?tab=monitors${worst ? `&state=${worst}` : ""}`}>
-        {worst ? "Open the ones that need attention" : "Open monitors"}
-      </a>
-    </p>
+    <details className="feature-group">
+      <summary>Evaluation monitors</summary>
+      <p className="monitors-strip" data-testid="monitors-strip" role="status">
+        <strong>Monitors</strong>
+        <span>{parts.join(" · ")}</span>
+        <a href={`#/evals?tab=monitors${worst ? `&state=${worst}` : ""}`}>
+          {worst ? "Open the ones that need attention" : "Open monitors"}
+        </a>
+      </p>
+    </details>
   );
 }

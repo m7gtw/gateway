@@ -40,7 +40,7 @@ func quotaCounterKey(c quotaCharge) string { return quotarepo.CounterKey(c) }
 // quotaMatchedTx reads the effective policies and returns the ones that
 // apply to the admission, and whether one of them is a budget.
 func quotaMatchedTx(ctx context.Context, tx pgx.Tx, base config.QuotaConfig, a QuotaAdmission) (quotaControl, []config.QuotaPolicy, bool, QuotaAttribution, *customerSynthesis, error) {
-	attribution := QuotaAttribution{KeyID: a.KeyID}
+	attribution := QuotaAttribution{KeyID: a.KeyID, ProjectID: a.ProjectID, UserID: a.OwnerUserID, OrganizationID: a.Tenant}
 	v, e := quotaControlTx(ctx, tx, base, false)
 	if e != nil {
 		return v, nil, false, attribution, nil, e
@@ -54,22 +54,7 @@ func quotaMatchedTx(ctx context.Context, tx pgx.Tx, base config.QuotaConfig, a Q
 	if e != nil {
 		return v, nil, false, attribution, nil, e
 	}
-	needsAttribution := false
-	// A policy over a subject list counts each listed subject on its own
-	// counter: it is matched as one policy per subject.
 	policies := config.ExpandQuotaSubjects(v.Policies)
-	for _, p := range policies {
-		if !p.Disabled && (p.Subject == "user" || p.Subject == "project" || p.Subject == "organization" || p.Subject == config.MembershipSubject || p.Child != nil && p.Child.Selector == "user") {
-			needsAttribution = true
-			break
-		}
-	}
-	if needsAttribution {
-		attribution, e = quotaAttributionTx(ctx, tx, a.KeyID, a.TeamID)
-		if e != nil {
-			return v, nil, false, attribution, nil, e
-		}
-	}
 	if !a.AttributionGroupsEnabled {
 		if e = quotaGroupsDisabledTx(ctx, tx, v.Policies, a); e != nil {
 			return v, nil, false, attribution, nil, e
@@ -137,7 +122,7 @@ func (s *Store) QuotaApplies(ctx context.Context, base config.QuotaConfig, a Quo
 				break
 			}
 		}
-		if !found {
+		if !found && a.EstimatedRate == nil {
 			return true, ErrQuotaProfile
 		}
 	}
@@ -309,6 +294,9 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 	var units int64
 	if budget {
 		rate = approved
+		if rate == nil {
+			rate = a.EstimatedRate
+		}
 		if rate == nil || (a.Realtime && !config.QuotaRateHasAudio(*rate)) {
 			return nil, ErrQuotaProfile
 		}
@@ -320,7 +308,7 @@ func (s *Store) reserveQuota(ctx context.Context, base config.QuotaConfig, a Quo
 			// refusal, not a 429): the lower bound proves nothing here.
 			return nil, nil
 		}
-		if precheck == nil {
+		if precheck == nil && !rate.Estimated {
 			if e = registerQuotaRates(ctx, tx, []config.QuotaRate{*rate}); e != nil {
 				return nil, e
 			}
@@ -803,6 +791,9 @@ func settleQuotaTx(ctx context.Context, tx pgx.Tx, id string, input, output *int
 		known = false
 	}
 	if state != "reserved" {
+		if state == "settled" && !known && !noAttempt && settledInput == nil && settledOutput == nil {
+			return nil
+		}
 		if state == "settled" && (unit != reservedUnit || (unit != "" && (count == nil || settledMeasurement == nil || *count != *settledMeasurement)) || noAttempt || !known || input == nil || output == nil || settledInput == nil || settledOutput == nil || *input != *settledInput || *output != *settledOutput) {
 			return ErrConflict
 		}
@@ -910,8 +901,7 @@ func settleQuotaTx(ctx context.Context, tx pgx.Tx, id string, input, output *int
 	var in, out *int64
 	var actual *int64
 	if target == "settled" {
-		in = input
-		out = output
+		in, out = input, output
 		actual = &units
 	}
 	_, e = tx.Exec(ctx, `UPDATE gateway_quota_reservations SET state=$2,input_tokens=$3,output_tokens=$4,actual_units=$5,actual_measurement=$6,settled_at=clock_timestamp() WHERE id=$1`, id, target, in, out, actual, count)

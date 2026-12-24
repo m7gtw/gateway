@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type AutoRoute, type Model } from "./api";
 import "./autoRouteTuning.css";
+import { Help } from "./Help";
 
 type Sample = {
   from: string;
@@ -184,13 +185,15 @@ export function ModelRouteTuning({
       className="auto-route-tuning"
       aria-label="Tune from logged prompts"
     >
-      <legend>Tune from logged prompts</legend>
-      <p>
-        Reads the captured requests this alias routed, within what your content
-        permissions cover, and proposes changes to the saved policy. The replay
-        decides the same requests again under your draft and calls no provider.
-        Nothing changes until you save the model.
-      </p>
+      <legend>
+        Tune from logged prompts
+        <Help>
+          Reads the captured requests this alias routed, within what your
+          content permissions cover, and proposes changes to the saved policy.
+          The replay decides the same requests again under your draft and calls
+          no provider. Nothing changes until you save the model.
+        </Help>
+      </legend>
       <div className="auto-route-tuning-inputs">
         <label>
           Window

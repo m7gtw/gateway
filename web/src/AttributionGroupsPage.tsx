@@ -1,3 +1,7 @@
+import { Modal } from "./Modal";
+import { PageTitle } from "./PageTitle";
+import { useTeamNames } from "./teamNames";
+import { Help } from "./Help";
 import type { BudgetChargeSummary } from "./BudgetChargeConsistency";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
@@ -95,6 +99,8 @@ export function AttributionGroupsPage({
   const [snapshot, setSnapshot] = useState<AttributionSnapshot | null>(null);
   const [history, setHistory] = useState<AttributionVersion[]>([]);
   const [report, setReport] = useState<AttributionReport | null>(null);
+  const [editing, setEditing] = useState(false);
+  const teamNames = useTeamNames();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -168,6 +174,7 @@ export function AttributionGroupsPage({
       if (!validAttributionSnapshot(value))
         throw new Error("Invalid attribution rules response");
       if (!controller.signal.aborted) {
+        setEditing(false);
         reloading = true;
         setReload((v) => v + 1);
       }
@@ -179,19 +186,31 @@ export function AttributionGroupsPage({
   }
 
   const c = report?.coverage;
+  const groups = new Map(
+    snapshot?.policy.groups.map((group) => [group.id, group]),
+  );
+  const budgetCharges = report?.groups.some((group) => group.budget_charge);
   return (
-    <div className="usage-tags-page">
+    <div className="usage-tags-page usage-tag-admin">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">
-            GOVERNANCE / FINANCIAL ATTRIBUTION
-          </div>
-          <h1>Attribution groups</h1>
-          <p>
-            Attribute each request to one application, harness, repository or
-            custom group of its team, from its authenticated key and model.
-          </p>
-        </div>
+        <PageTitle title="Attribution groups">
+          Attribute requests to a team’s application, harness, repository or
+          custom group based on the authenticated key and model. Groups track
+          financial ownership. Usage tags remain a separate, declared dimension.
+        </PageTitle>
+        {writable && (
+          <button
+            className="primary"
+            disabled={!snapshot || busy}
+            onClick={() => {
+              if (!snapshot) return;
+              setDraft(JSON.stringify(snapshot.policy, null, 2));
+              setEditing(true);
+            }}
+          >
+            Edit rules
+          </button>
+        )}
       </div>
       {!enabled ? (
         <section className="panel">
@@ -200,16 +219,130 @@ export function AttributionGroupsPage({
               ? "Global quota read access required"
               : "Attribution groups are disabled"}
           </h2>
-          <p>
-            Groups are financial ownership, not tenancy or access. Client labels
-            (usage tags) stay a separate, declared dimension.
-          </p>
         </section>
       ) : (
         <>
+          {editing && writable && snapshot && (
+            <Modal
+              title="Edit attribution rules"
+              onClose={() => setEditing(false)}
+              busy={busy}
+            >
+              {error && (
+                <p role="alert" className="identity-message">
+                  {error}
+                </p>
+              )}
+              <section className="usage-tag-policy">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void save();
+                  }}
+                >
+                  <div className="field-with-help">
+                    <label>
+                      Attribution rules JSON
+                      <textarea
+                        aria-label="Attribution rules JSON"
+                        rows={8}
+                        autoFocus
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        disabled={!writable || busy}
+                        spellCheck={false}
+                      />
+                    </label>
+                    <Help>
+                      A rule matches its group's team only, by key_ids and/or
+                      models; the lowest precedence wins. A team's unmatched
+                      setting is unattributed, default_group or deny (refused
+                      before any provider call). A group targeted by an enabled
+                      budget cannot be removed.
+                    </Help>
+                  </div>
+                  <div className="usage-tag-actions">
+                    <button
+                      className="identity-button"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setEditing(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button className="primary" disabled={busy} type="submit">
+                      Publish new version
+                    </button>
+                    <button
+                      className="identity-button"
+                      disabled={busy || !snapshot.base_differs}
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Publish the YAML rules again as a new version? Recorded requests keep their version.",
+                          )
+                        )
+                          void save(true);
+                      }}
+                    >
+                      Revert rules to YAML
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </Modal>
+          )}
+          {snapshot && (
+            <section
+              className="panel usage-tag-policy"
+              aria-label="Configured attribution groups"
+              data-records
+            >
+              <h2>Configured groups</h2>
+              {snapshot.policy.groups.length ? (
+                <div className="usage-tag-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Group</th>
+                        <th scope="col">Team</th>
+                        <th scope="col">Kind</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {snapshot.policy.groups.map((group) => (
+                        <tr key={group.id}>
+                          <td title={group.id}>
+                            <strong>{group.name || group.id}</strong>
+                          </td>
+                          <td title={group.team_id}>
+                            {teamNames[group.team_id] || group.team_id}
+                          </td>
+                          <td>{group.kind}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p>No attribution groups are configured.</p>
+              )}
+            </section>
+          )}
           <section className="panel usage-tag-policy">
             <header>
-              <h2>Spend by group (last 30 days)</h2>
+              <h2 aria-label="Spend by group (last 30 days)">
+                Spend by group (last 30 days)
+                <Help>
+                  Estimated USD sums known price book valuations, including
+                  discounts and margins. Partial, unknown and not valued
+                  requests are counted separately, never as zero. Charged
+                  against budget, when shown, is what the budgets took at the
+                  approved rates (or the reconciled invoice).
+                </Help>
+              </h2>
+
               <button
                 className="identity-button"
                 disabled={busy}
@@ -242,13 +375,7 @@ export function AttributionGroupsPage({
                 <span>Rule versions: {c.versions.join(", ") || "none"}</span>
               </div>
             )}
-            <p>
-              Estimated USD sums known valuations, priced from the price book
-              with discounts and margins; it is not a provider charge. Partial,
-              unknown and not valued requests are counted separately, never as
-              zero. Charged against budget, when shown, is what the budgets took
-              at the approved rates (or the reconciled invoice).
-            </p>
+
             {report && report.groups.length === 0 && (
               <p>No attributed requests in this window.</p>
             )}
@@ -263,24 +390,26 @@ export function AttributionGroupsPage({
                       <th>Requests</th>
                       <th>Tokens in/out</th>
                       <th>Estimated USD</th>
-                      {report.groups.some((g) => g.budget_charge) && (
-                        <th>Charged against budget</th>
-                      )}
+                      {budgetCharges && <th>Charged against budget</th>}
                       <th>Not priced</th>
                     </tr>
                   </thead>
                   <tbody>
                     {report.groups.map((g) => (
                       <tr key={`${g.team}/${g.group}/${g.source}`}>
-                        <td>{g.team}</td>
-                        <td>{g.group || "(unattributed)"}</td>
+                        <td title={g.team}>{teamNames[g.team] || g.team}</td>
+                        <td title={g.group}>
+                          {groups.get(g.group)?.name ||
+                            g.group ||
+                            "(unattributed)"}
+                        </td>
                         <td>{g.source}</td>
                         <td>{g.requests}</td>
                         <td>
                           {g.input_tokens} / {g.output_tokens}
                         </td>
                         <td>{g.estimated_usd}</td>
-                        {report.groups.some((x) => x.budget_charge) && (
+                        {budgetCharges && (
                           <td>
                             {g.budget_charge
                               ? `${g.budget_charge.charged_usd}${g.budget_charge.held ? ` (+${g.budget_charge.held} held)` : ""}`
@@ -305,10 +434,8 @@ export function AttributionGroupsPage({
               Download CSV
             </a>
           </section>
-          <section className="panel usage-tag-policy">
-            <header>
-              <h2>Rules</h2>
-            </header>
+          <details className="feature-group panel usage-tag-policy">
+            <summary>Rules and team defaults</summary>
             {snapshot && (
               <>
                 {(snapshot.orphaned_group_policies ?? []).length > 0 && (
@@ -361,7 +488,9 @@ export function AttributionGroupsPage({
                         )
                         .map(({ rule, team }) => (
                           <tr key={rule.id}>
-                            <td>{team || "—"}</td>
+                            <td title={team}>
+                              {teamNames[team] || team || "—"}
+                            </td>
                             <td>{rule.precedence}</td>
                             <td>{rule.id}</td>
                             <td>{rule.group}</td>
@@ -392,7 +521,9 @@ export function AttributionGroupsPage({
                     <tbody>
                       {snapshot.policy.teams.map((team) => (
                         <tr key={team.team_id}>
-                          <td>{team.team_id}</td>
+                          <td title={team.team_id}>
+                            {teamNames[team.team_id] || team.team_id}
+                          </td>
                           <td>{team.unmatched}</td>
                           <td>{team.default_group || "—"}</td>
                         </tr>
@@ -400,66 +531,20 @@ export function AttributionGroupsPage({
                     </tbody>
                   </table>
                 </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void save();
-                  }}
-                >
-                  <label>
-                    Attribution rules JSON
-                    <textarea
-                      aria-label="Attribution rules JSON"
-                      rows={14}
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      disabled={!writable || busy}
-                      spellCheck={false}
-                    />
-                  </label>
-                  <p>
-                    A rule matches its group's team only, by key_ids and/or
-                    models; the lowest precedence wins. A team's unmatched
-                    setting is unattributed, default_group or deny (refused
-                    before any provider call). A group targeted by an enabled
-                    budget cannot be removed.
-                  </p>
-                  <div className="usage-tag-actions">
-                    {writable ? (
-                      <>
-                        <button
-                          className="primary"
-                          disabled={busy}
-                          type="submit"
-                        >
-                          Publish new version
-                        </button>
-                        <button
-                          className="identity-button"
-                          disabled={busy || !snapshot.base_differs}
-                          type="button"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Publish the YAML rules again as a new version? Recorded requests keep their version.",
-                              )
-                            )
-                              void save(true);
-                          }}
-                        >
-                          Revert rules to YAML
-                        </button>
-                      </>
-                    ) : (
-                      <p>Publishing requires a global administrator.</p>
-                    )}
-                  </div>
-                </form>
+                <details className="feature-group">
+                  <summary>Effective rules JSON</summary>
+                  <pre aria-label="Effective attribution rules JSON">
+                    {JSON.stringify(snapshot.policy, null, 2)}
+                  </pre>
+                </details>
+                {!writable && (
+                  <p>Publishing requires a global administrator.</p>
+                )}
               </>
             )}
-          </section>
-          <section className="panel usage-tag-policy">
-            <h2>Version history</h2>
+          </details>
+          <details className="feature-group panel usage-tag-policy">
+            <summary>Version history</summary>
             {history.length === 0 ? (
               <p>No versions yet.</p>
             ) : (
@@ -490,10 +575,10 @@ export function AttributionGroupsPage({
                 </table>
               </div>
             )}
-          </section>
+          </details>
         </>
       )}
-      {error && (
+      {!(enabled && snapshot && writable && editing) && error && (
         <p role="alert" className="insight-error">
           Attribution unavailable: {error}
         </p>

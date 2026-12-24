@@ -1,5 +1,11 @@
+import {
+  openPlaygroundSettings,
+  playgroundCatalogFixture,
+} from "./playground-helpers.mjs";
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold, selectStripTab } from "./fixtures.mjs";
+import { openManage } from "./row-menu.mjs";
 
 const team = fixtures.teams[0];
 const runs = [
@@ -74,6 +80,7 @@ async function mock(
   config.permissions = [
     ...(config.permissions || []),
     "evals:read",
+    ...(play ? ["playground:use"] : []),
     ...(manage
       ? ["evals:manage", "review_queues:manage", "reviews:annotate"]
       : []),
@@ -152,6 +159,11 @@ async function mock(
     let data = { data: [], items: [] };
     if (path === "/session") data = { csrf_token: "synthetic-csrf" };
     else if (path === "/config") data = config;
+    else if (path === "/playground/catalog")
+      data = playgroundCatalogFixture(
+        config,
+        new URL(req.url()).searchParams.get("team"),
+      );
     else if (path === "/teams")
       data = { data: oneTeam ? fixtures.teams.slice(0, 1) : fixtures.teams };
     else if (path === "/evals/runs") data = { data: runsOverride || runs };
@@ -279,7 +291,7 @@ async function mock(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Evals", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
   return writes;
 }
 
@@ -287,7 +299,12 @@ test("a run shows its description, metadata and run scores, and takes a score", 
   page,
 }) => {
   const writes = await mock(page);
-  await page.getByRole("button", { name: "Open run fun-fact" }).click();
+  await page
+    .getByRole("button", { name: "Manage fun-fact", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open run fun-fact", exact: true })
+    .click();
   const overview = page.getByLabel("Run overview");
   await expect(overview).toContainText(
     "Verbose prompt against the capitals set",
@@ -337,7 +354,12 @@ test("runs list scores and compare against a baseline shows regressions", async 
   const list = page.locator('[aria-label="Experiment results"]');
   await expect(list).toContainText("correct 0.50 (2)");
   await expect(list).toContainText("prompt capital-verbose");
-  await page.getByRole("button", { name: "Open run fun-fact" }).click();
+  await page
+    .getByRole("button", { name: "Manage fun-fact", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open run fun-fact", exact: true })
+    .click();
   await page.getByLabel("Baseline run").selectOption("run_a");
   await expect(page.locator('[aria-label="Comparison"]')).toContainText(
     "1 regressed",
@@ -352,7 +374,7 @@ test("new experiment sends dataset, model, prompt and only the team's evaluators
 }) => {
   const writes = await mock(page);
   await page.getByRole("button", { name: "New experiment" }).click();
-  const form = page.locator('[aria-label="Experiment form"]');
+  const form = formDialog(page, "New experiment");
   await form.getByLabel("Name").fill("new");
   await form.getByLabel("Prompt ID (optional)").fill("capital");
   await form.getByLabel("Use evaluator correct").check();
@@ -385,10 +407,15 @@ test("mentions inbox shows unread comments and marks them read", async ({
   await expect(inbox).not.toContainText("Older note");
   await inbox.getByLabel("Unread only").uncheck();
   await expect(inbox).toContainText("Older note");
-  await inbox.getByRole("button", { name: "Mark comment by ana read" }).click();
+  await inbox
+    .getByRole("button", { name: "Manage mention by ana", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Mark comment by ana read", exact: true })
+    .click();
   await expect(tab).toHaveText("Mentions 0");
   await expect(
-    inbox.getByRole("button", { name: "Mark all read" }),
+    page.getByRole("button", { name: "Mark all read" }),
   ).toBeDisabled();
   expect(writes.find((w) => w.path === "/evals/mentions/read").body).toEqual({
     comment_ids: ["cm_m1"],
@@ -405,14 +432,33 @@ test("score configs edit their description and come back from the archive", asyn
   await expect(list).toContainText("old-tone · archived");
   await expect(list).toContainText("categorical: kind=1, rude=0");
   await list
-    .getByRole("button", { name: "Edit description of helpful" })
+    .getByRole("button", { name: "Manage helpful", exact: true })
     .click();
-  await list.getByLabel("Description of helpful").fill("Useful to the user");
+  await page
+    .getByRole("button", { name: "Edit description of helpful", exact: true })
+    .click();
+  await list
+    .getByRole("textbox", { name: "Description of helpful", exact: true })
+    .fill("Useful to the user");
   await list.getByRole("button", { name: "Save" }).click();
-  await list.getByRole("button", { name: "Unarchive old-tone" }).click();
-  await list.getByRole("button", { name: "Archive helpful" }).click();
+  await list
+    .getByRole("button", { name: "Manage old-tone", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Unarchive old-tone", exact: true })
+    .click();
+  await list
+    .getByRole("button", { name: "Manage helpful", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Archive helpful", exact: true })
+    .click();
   // A categorical config with a number per label.
-  const form = page.getByLabel("Score config form");
+  await expect(formDialog(page, "New score config")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "New score config", exact: true })
+    .click();
+  const form = formDialog(page, "New score config");
   await form.getByLabel("Team").selectOption({ index: 1 });
   await form.getByLabel("Name").fill("tone");
   await form.getByLabel("Type").selectOption("categorical");
@@ -438,7 +484,7 @@ test("read-only roles see results without actions", async ({ page }) => {
     page.getByRole("button", { name: "New experiment" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Open run city-only" }),
+    page.getByRole("button", { name: "Manage city-only" }),
   ).toBeVisible();
 });
 
@@ -454,6 +500,7 @@ test("annotation saves typed scores with Ctrl+Enter and agreement shows kappa", 
     "evals:manage",
     "review_queues:manage",
     "reviews:annotate",
+    "playground:use",
   ];
   const queue = {
     id: "queue_1",
@@ -496,6 +543,11 @@ test("annotation saves typed scores with Ctrl+Enter and agreement shows kappa", 
     let data = { data: [], items: [] };
     if (path === "/session") data = { csrf_token: "synthetic-csrf" };
     else if (path === "/config") data = config;
+    else if (path === "/playground/catalog")
+      data = playgroundCatalogFixture(
+        config,
+        new URL(req.url()).searchParams.get("team"),
+      );
     else if (path === "/teams") data = { data: fixtures.teams };
     else if (path === "/evals/queues") data = { data: [queue] };
     else if (path === "/evals/scores")
@@ -561,8 +613,13 @@ test("annotation saves typed scores with Ctrl+Enter and agreement shows kappa", 
     .getByRole("button", { name: "Evals", exact: true })
     .click();
   await page.getByRole("tab", { name: /Annotation/ }).click();
-  await page.getByRole("button", { name: "Review review" }).click();
-  const panel = page.locator('[aria-label="Annotate"]');
+  await page
+    .getByRole("button", { name: "Manage review", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Review review", exact: true })
+    .click();
+  const panel = formDialog(page, "Annotate");
   await expect(panel).toContainText("Paris");
   await panel.getByLabel("Score human-correct").selectOption("1");
   await panel.getByLabel("Score human-correct").press("Control+Enter");
@@ -574,7 +631,11 @@ test("annotation saves typed scores with Ctrl+Enter and agreement shows kappa", 
       scores: [{ name: "human-correct", value: 1 }],
     });
   await expect(panel).toContainText("Nothing left to review");
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("tab", { name: /Analytics/ }).click();
+  await page
+    .getByText("Score agreement and calibration", { exact: true })
+    .click();
   const agreement = page.locator('[aria-label="Score agreement"]');
   await agreement.getByLabel("Team").selectOption(team.id);
   await agreement.getByLabel("Score A").selectOption("correct");
@@ -616,6 +677,7 @@ test("a reviewer corrects the output with a diff and keeps a comment thread", as
     "evals:manage",
     "review_queues:manage",
     "reviews:annotate",
+    "playground:use",
   ];
   const queue = {
     id: "queue_1",
@@ -644,7 +706,7 @@ test("a reviewer corrects the output with a diff and keeps a comment thread", as
                 { role: "system", content: "Answer in one sentence." },
                 { role: "user", content: "capital of Japan?" },
               ],
-              model: "gpt-4o-mini",
+              model: config.models[0].id,
               output: "The capital is Tokyo.",
             },
             score_configs: [],
@@ -671,6 +733,11 @@ test("a reviewer corrects the output with a diff and keeps a comment thread", as
     let data = { data: [], items: [] };
     if (path === "/session") data = { csrf_token: "synthetic-csrf" };
     else if (path === "/config") data = config;
+    else if (path === "/playground/catalog")
+      data = playgroundCatalogFixture(
+        config,
+        new URL(req.url()).searchParams.get("team"),
+      );
     else if (path === "/teams") data = { data: fixtures.teams };
     else if (path === "/evals/queues") data = { data: [queue] };
     else if (path === "/evals/comments") {
@@ -695,7 +762,12 @@ test("a reviewer corrects the output with a diff and keeps a comment thread", as
     .getByRole("button", { name: "Evals", exact: true })
     .click();
   await page.getByRole("tab", { name: /Annotation/ }).click();
-  await page.getByRole("button", { name: "Review review" }).click();
+  await page
+    .getByRole("button", { name: "Manage review", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Review review", exact: true })
+    .click();
   const fix = page.locator('[aria-label="Corrected output"]');
   // The editor starts from the original answer; nothing to save yet.
   await expect(fix.getByLabel("Corrected output text")).toHaveValue(
@@ -734,14 +806,14 @@ test("a reviewer corrects the output with a diff and keeps a comment thread", as
   await expect(thread).not.toContainText("Check the tone too.");
   // Open in Playground: the conversation arrives once, with
   // its system prompt, and the last user turn waits in the prompt box.
-  await page
-    .locator('[aria-label="Annotate"]')
+  await formDialog(page, "Annotate")
     .getByRole("button", { name: "Open in Playground" })
     .click();
   await expect(page).toHaveURL(/#\/playground$/);
   await expect(
     page.getByRole("status").filter({ hasText: "Loaded from req-9" }),
   ).toBeVisible();
+  await openPlaygroundSettings(page);
   await expect(page.locator("#playground-system")).toHaveValue(
     "Answer in one sentence.",
   );
@@ -904,6 +976,11 @@ test("queues: sessions show their turns, items are managed and assignees edited"
     let data = { data: [], items: [] };
     if (path === "/session") data = { csrf_token: "synthetic-csrf" };
     else if (path === "/config") data = config;
+    else if (path === "/playground/catalog")
+      data = playgroundCatalogFixture(
+        config,
+        new URL(req.url()).searchParams.get("team"),
+      );
     else if (path === "/teams") data = { data: fixtures.teams };
     else if (path === "/users") data = { data: users };
     else if (path === "/evals/queues") data = { data: [conversations, locked] };
@@ -944,8 +1021,12 @@ test("queues: sessions show their turns, items are managed and assignees edited"
     0,
   );
 
-  await page.getByRole("button", { name: "Review conversations" }).click();
-  const panel = page.locator('[aria-label="Annotate"]');
+  await (
+    await openManage(page, "conversations")
+  )
+    .getByRole("button", { name: "Review conversations", exact: true })
+    .click();
+  const panel = formDialog(page, "Annotate");
   await expect(panel.locator('[aria-label="Session"]')).toContainText(
     "3 requests",
   );
@@ -954,9 +1035,14 @@ test("queues: sessions show their turns, items are managed and assignees edited"
   await expect(panel.locator(".evals-turns > li").nth(1)).toContainText(
     "second answer",
   );
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
 
-  await page.getByRole("button", { name: "Items of conversations" }).click();
-  const manage = page.locator('[aria-label="Queue items"]');
+  await (
+    await openManage(page, "conversations")
+  )
+    .getByRole("button", { name: "Items of conversations", exact: true })
+    .click();
+  const manage = formDialog(page, "Queue items");
   await expect(manage).toContainText("in review by Ana");
   await expect(manage.getByRole("button", { name: /^Remove/ })).toHaveCount(2);
   await manage.getByRole("button", { name: "Remove req-2" }).click();
@@ -982,8 +1068,13 @@ test("queues: sessions show their turns, items are managed and assignees edited"
       ],
     });
 
-  await page.getByRole("button", { name: "Edit conversations" }).click();
-  const form = page.locator('[aria-label="Queue form"]');
+  await manage.getByRole("button", { name: "Close", exact: true }).click();
+  await (
+    await openManage(page, "conversations")
+  )
+    .getByRole("button", { name: "Edit conversations", exact: true })
+    .click();
+  const form = formDialog(page, /^(New queue|Edit .+)$/);
   const assignees = form.locator('[aria-label="Queue assignees"]');
   // Only people who can annotate for the team are offered.
   await expect(assignees).toContainText("Ana");
@@ -1011,6 +1102,9 @@ test("a CSV file imports dataset items as one text/csv request", async ({
 }) => {
   const writes = await mock(page);
   await page.getByRole("tab", { name: /Datasets/ }).click();
+  await page
+    .getByRole("button", { name: "Manage capitals", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Open dataset capitals", exact: true })
     .click();
@@ -1060,7 +1154,10 @@ test("a capture opens in the Playground, and only with the Playground on", async
   await mock(page, { play: true });
   await page.getByRole("tab", { name: /Captures/ }).click();
   await page
-    .getByRole("button", { name: "Open req-live-1 in Playground" })
+    .getByRole("button", { name: "Manage req-live-1", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open req-live-1 in Playground", exact: true })
     .click();
   await expect(page).toHaveURL(/#\/playground$/);
   await expect(
@@ -1091,6 +1188,7 @@ for (const width of [1440, 390])
     });
     await page.goto("/ui/#/playground");
     await expect(page.locator("#playground-prompt")).toHaveValue("");
+    await openPlaygroundSettings(page);
     await expect(page.locator("#playground-system")).toHaveValue("");
     await expect(
       page.getByRole("status").filter({ hasText: "Loaded from" }),
@@ -1104,13 +1202,20 @@ for (const width of [1440, 390])
     await mock(page, { play: true });
     await page.getByRole("tab", { name: /Captures/ }).click();
     await page
-      .getByRole("button", { name: "Open req-live-1 in Playground" })
+      .getByRole("button", { name: "Manage req-live-1", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Open req-live-1 in Playground",
+        exact: true,
+      })
       .click();
     await expect(page.locator("#playground-prompt")).toHaveValue(
       "Where is my order?",
     );
     await page.reload();
     await expect(page.locator("#playground-prompt")).toHaveValue("");
+    await openPlaygroundSettings(page);
     await expect(page.locator("#playground-system")).toHaveValue("");
     await expect(
       page.getByRole("status").filter({ hasText: "Loaded from" }),
@@ -1171,7 +1276,13 @@ test("a capture finishing while logout is pending cannot navigate or restore its
   });
   try {
     await page
-      .getByRole("button", { name: "Open req-live-1 in Playground" })
+      .getByRole("button", { name: "Manage req-live-1", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Open req-live-1 in Playground",
+        exact: true,
+      })
       .click();
     await captureStarted;
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -1199,6 +1310,7 @@ test("a capture finishing while logout is pending cannot navigate or restore its
     await page.goto("/ui/#/playground");
     await page.reload();
     await expect(page.locator("#playground-prompt")).toHaveValue("");
+    await openPlaygroundSettings(page);
     await expect(page.locator("#playground-system")).toHaveValue("");
   } finally {
     finishCapture();
@@ -1237,7 +1349,13 @@ test("leaving the capture source cancels its pending handoff without changing id
   );
   try {
     await page
-      .getByRole("button", { name: "Open req-live-1 in Playground" })
+      .getByRole("button", { name: "Manage req-live-1", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Open req-live-1 in Playground",
+        exact: true,
+      })
       .click();
     await seen;
     await page.evaluate(() => {
@@ -1253,6 +1371,7 @@ test("leaving the capture source cancels its pending handoff without changing id
       () => new Promise((resolve) => requestAnimationFrame(resolve)),
     );
     await expect(page.locator("#playground-prompt")).toHaveValue("");
+    await openPlaygroundSettings(page);
     await expect(page.locator("#playground-system")).toHaveValue("");
     await expect(
       page.getByRole("status").filter({ hasText: "Loaded from" }),
@@ -1279,7 +1398,13 @@ for (const width of [1440, 390])
     await mock(page, { play: true });
     await page.getByRole("tab", { name: /Captures/ }).click();
     await page
-      .getByRole("button", { name: "Open req-live-1 in Playground" })
+      .getByRole("button", { name: "Manage req-live-1", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Open req-live-1 in Playground",
+        exact: true,
+      })
       .click();
     await expect(page.locator("#playground-prompt")).toHaveValue(
       "Where is my order?",
@@ -1328,26 +1453,27 @@ test("every Evals tab fits a phone and the Live and Analytics tabs are laid out"
   page,
 }) => {
   await mock(page);
-  const tabs = await page.getByRole("tab").allInnerTexts();
-  expect(tabs.length).toBeGreaterThan(5);
-  const tabSize = await page
-    .getByRole("tab")
+  const tablist = page.getByRole("tablist", { name: "Evals sections" });
+  await expect(tablist).toBeVisible();
+  const tabs = tablist.getByRole("tab");
+  const ids = await tabs.evaluateAll((items) =>
+    items.map((tab) => tab.dataset.tab),
+  );
+  expect(ids.length).toBeGreaterThan(5);
+  const tabSize = await tabs
     .first()
     .evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
   expect(tabSize).toBeLessThanOrEqual(13);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const label of tabs) {
-      await page
-        .getByRole("tab", {
-          name: new RegExp("^" + label.replace(/\s*\d+$/, "")),
-        })
-        .click();
+    for (const id of ids) {
+      const tab = await selectStripTab(tablist, id);
+      await expect(tab).toHaveAttribute("aria-selected", "true");
       const [scroll, client] = await page.evaluate(() => [
         document.documentElement.scrollWidth,
         document.documentElement.clientWidth,
       ]);
-      expect(scroll, `${label} at ${width}px`).toBeLessThanOrEqual(client);
+      expect(scroll, `${id} at ${width}px`).toBeLessThanOrEqual(client);
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1365,7 +1491,9 @@ test("every Evals tab fits a phone and the Live and Analytics tabs are laid out"
     );
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(20);
   await page.getByRole("tab", { name: /Analytics/ }).click();
+  await openFold(page, "Score agreement and calibration");
   const compare = page.getByRole("button", { name: "Compare", exact: true });
+  await expect(compare).toBeVisible();
   expect((await compare.boundingBox()).height).toBeLessThan(50);
   // The list tools (the filters among them) are drawn only for a list that
   // has rows; an empty list shows them just while its first page loads. The
@@ -1406,7 +1534,12 @@ test("every Evals tab fits a phone and the Live and Analytics tabs are laid out"
 // the console's size.
 test("the run detail has styled fields and small text", async ({ page }) => {
   await mock(page);
-  await page.getByRole("button", { name: "Open run fun-fact" }).click();
+  await page
+    .getByRole("button", { name: "Manage fun-fact", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open run fun-fact", exact: true })
+    .click();
   const field = page.getByLabel("Run score name");
   expect(
     await field.evaluate((e) => getComputedStyle(e).backgroundColor),
@@ -1429,8 +1562,10 @@ test("the capture policy form loads the saved policy of the chosen team", async 
 }) => {
   await mock(page);
   await page.getByRole("tab", { name: /Captures/ }).click();
+  await page.getByText("Capture policies", { exact: true }).click();
   await expect(page.getByLabel("Capture policies")).toContainText("50.0%");
-  const form = page.locator('[aria-label="Capture policy form"]');
+  await page.getByRole("button", { name: "Edit capture policy" }).click();
+  const form = formDialog(page, "Capture policy");
   await form.getByLabel("Team").selectOption(team.id);
   await expect(form.getByLabel(/^Sample rate/)).toHaveValue("0.5");
   await expect(form.getByLabel(/^Retention/)).toHaveValue("30");
@@ -1442,8 +1577,10 @@ test("the capture policy form loads the saved policy of the chosen team", async 
 test("the capture policy form sends its models", async ({ page }) => {
   const writes = await mock(page);
   await page.getByRole("tab", { name: /Captures/ }).click();
+  await page.getByText("Capture policies", { exact: true }).click();
   await expect(page.getByLabel("Capture policies")).toContainText("50.0%");
-  const form = page.locator('[aria-label="Capture policy form"]');
+  await page.getByRole("button", { name: "Edit capture policy" }).click();
+  const form = formDialog(page, "Capture policy");
   await form.getByLabel("Team").selectOption(team.id);
   await form.getByLabel(/^Models/).fill("chat-default, chat-alt");
   await form.getByRole("button", { name: "Save policy" }).click();
@@ -1463,9 +1600,14 @@ test("a single team and a single score are chosen for the operator", async ({
 }) => {
   await mock(page, { oneTeam: true });
   await page.getByRole("tab", { name: /Captures/ }).click();
+  await page.getByText("Capture policies", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit capture policy" }).click();
   await expect(
-    page.locator('[aria-label="Capture policy form"]').getByLabel("Team"),
+    formDialog(page, "Capture policy").getByLabel("Team"),
   ).toHaveValue(team.id);
+  await formDialog(page, "Capture policy")
+    .getByRole("button", { name: "Close" })
+    .click();
   await page.getByRole("tab", { name: /Analytics/ }).click();
   await expect(page.getByLabel("Analytics team")).toHaveValue(team.id);
 });
@@ -1495,7 +1637,7 @@ test("a partial API run says how many of the dataset's items it linked", async (
       },
     ],
   });
-  const row = page.getByRole("button", { name: "Open run ci-partial" });
+  const row = page.getByRole("button", { name: "Manage ci-partial" });
   await expect(row).toBeVisible();
   await expect(page.getByText("1 of 4 items linked")).toBeVisible();
   await expect(page.getByText("incomplete")).toBeVisible();

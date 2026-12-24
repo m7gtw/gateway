@@ -302,7 +302,11 @@ export function buildGraph(spans: ModelSpan[]): TraceGraph {
         (s.cost_usd !== undefined && s.cost_state !== "none"
           ? " · US$" +
             exactAmount(s.cost_usd) +
-            (s.cost_state === "partial" ? " (partial)" : "")
+            (s.cost_state === "estimated"
+              ? " (estimated)"
+              : s.cost_state === "partial"
+                ? " (partial)"
+                : "")
           : ""),
       agent,
       spanID: s.span_id,

@@ -25,8 +25,10 @@ func TestCatalogTokenPricesReadEachSourceShape(t *testing.T) {
 	if catalogTokenPrices("cost_map", json.RawMessage(two), &store.RateSnapshot{}) {
 		t.Fatal("two thresholds resolved as one tier")
 	}
-	if catalogTokenPrices("cost_map", json.RawMessage(`{"input_cost_per_token_above_200k_tokens":1e-06}`), &store.RateSnapshot{}) {
-		t.Fatal("tier without an output price")
+	incomplete := &store.RateSnapshot{}
+	if !catalogTokenPrices("cost_map", json.RawMessage(`{"input_cost_per_token_above_200k_tokens":1e-06}`), incomplete) ||
+		incomplete.LongContext == nil || incomplete.LongContext.ThresholdTokens != 200000 || incomplete.LongContext.OutputPerMillion != "" {
+		t.Fatal("an incomplete tier must retain its threshold", incomplete)
 	}
 	router := &store.RateSnapshot{}
 	catalogTokenPrices("openrouter", json.RawMessage(`{"prompt":"0.000001","completion":"0.000002","input_cache_read":"0.0000001","input_cache_write":"0.00000125"}`), router)
@@ -92,5 +94,14 @@ func TestValuationSplitsCacheByDialectAndUsesTheMeter(t *testing.T) {
 		if v.reason != tc.reason || tc.reason == "" && (v.tokens == nil || v.tokens.CacheRead != 4) {
 			t.Errorf("%s: %q %+v", name, v.reason, v.tokens)
 		}
+	}
+}
+
+func TestMissingTextUsageCountsRequestAndResponseBPE(t *testing.T) {
+	v := &valuationAttempt{model: "gpt-4o", inputPayload: []byte(`{"model":"ignored","messages":[{"role":"user","content":"hello world"}]}`)}
+	v.outputText = valuationText(nil, []byte(`{"choices":[{"message":{"role":"assistant","content":"お誕生日おめでとう"}}]}`))
+	in, out := v.estimatedCounts()
+	if in != 2 || out != 8 {
+		t.Fatalf("tokenizer counts = %d input, %d output", in, out)
 	}
 }

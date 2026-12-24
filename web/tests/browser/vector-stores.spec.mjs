@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -96,7 +97,9 @@ async function mock(page, { manage = true } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Vector stores", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Vector stores");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Vector stores",
+  );
   return { writes };
 }
 
@@ -112,12 +115,9 @@ test("lists stores with owner, capacity and sharing; YAML stores are read-only",
   await expect(list).toContainText("1536 dims");
   await expect(list).toContainText("declared in YAML");
   await expect(
-    page.getByRole("button", { name: /^Delete Handbook/ }),
+    page.getByRole("button", { name: "Manage Handbook" }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /^Share Handbook/ }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Documents of Runbooks" }).click();
+  await page.getByRole("button", { name: "Runbooks", exact: true }).click();
   await expect(page.locator('[aria-label="Documents"]')).toContainText(
     "Scheduling runbook",
   );
@@ -127,8 +127,9 @@ test("sharing sends teams other than the owner with the version", async ({
   page,
 }) => {
   const { writes } = await mock(page);
+  await page.getByRole("button", { name: "Manage Runbooks" }).click();
   await page.getByRole("button", { name: "Share Runbooks" }).click();
-  const panel = page.locator('[aria-label="Sharing"]');
+  const panel = formDialog(page, /^Share .+$/);
   // The owner is never offered as a reader of its own store.
   await expect(panel.getByLabel(`Share with ${owner.name}`)).toHaveCount(0);
   await panel.getByLabel(`Share with ${reader.name}`).uncheck();
@@ -146,7 +147,7 @@ test("create offers only embedding models and fits a phone screen", async ({
 }) => {
   const { writes } = await mock(page);
   await page.getByRole("button", { name: "New store" }).click();
-  const form = page.locator('[aria-label="Vector store form"]');
+  const form = formDialog(page, "New vector store");
   const models = await form
     .getByLabel("Embedding model")
     .locator("option")
@@ -179,9 +180,9 @@ test("read-only roles see stores without management actions", async ({
   await mock(page, { manage: false });
   await expect(page.getByRole("button", { name: "New store" })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Share Runbooks" }),
+    page.getByRole("button", { name: "Manage Runbooks" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Documents of Runbooks" }),
+    page.getByRole("button", { name: "Runbooks", exact: true }),
   ).toBeVisible();
 });

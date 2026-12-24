@@ -26,7 +26,7 @@ Their [Google/Microsoft setup](/docs/features/oidc-vendors/) has separate named-
 | --- | --- |
 | What it does | Federated OIDC login bound to existing named console users |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the login screen shows the SSO button with the configured `label`, and `GET /api/v1/admin/auth/providers` lists the provider; the gateway calls the provider's discovery, token and JWKS endpoints during a login |
 | When off | `GET /api/v1/admin/auth/providers` returns an empty list, and the start and callback routes answer `404 feature_disabled` ("OIDC login disabled"); local login and the admin bootstrap token keep working |
 | Requires | `ui`, `console_users` and an `admin.oidc` profile (or [named providers](/docs/features/oidc-providers/)); otherwise startup stops with `oidc_login requires ui, console_users and admin.oidc`. PostgreSQL comes with `console_users`, which refuses to start without a database (`PostgreSQL is required: set GATEWAY_DATABASE_URL ...`) |

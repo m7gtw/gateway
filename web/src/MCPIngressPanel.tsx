@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useState } from "react";
 import type { MCPExecutionView } from "./api.ts";
 import "./mcpExecution.css";
@@ -70,21 +71,23 @@ export function MCPIngressPanel({
       <div className="mcp-execution-heading">
         <div>
           <div className="eyebrow violet">MCP / INGRESS</div>
-          <h2>Connect an MCP client</h2>
-          <p>
-            Any MCP client speaking protocol {versions.join(" or ")} over
-            Streamable HTTP can use the tools its gateway key may run. Tools
-            only: no resources, prompts or sampling.{" "}
-            {versions.includes("2025-11-25") && (
-              <>
-                2025-11-25 sessions belong to the key that opened them and
-                expire after {ingress?.session_ttl_seconds || 3600} s idle; at
-                most {ingress?.max_sessions_per_key || 16} open per key.{" "}
-              </>
-            )}
-            {versions.includes("2026-07-28") &&
-              "2026-07-28 requests are stateless: each is authorized and audited on its own."}
-          </p>
+          <h2 aria-label="Connect an MCP client">
+            Connect an MCP client
+            <Help>
+              Any MCP client speaking protocol {versions.join(" or ")} over
+              Streamable HTTP can use the tools its gateway key may run. Tools
+              only: no resources, prompts or sampling.{" "}
+              {versions.includes("2025-11-25") && (
+                <>
+                  2025-11-25 sessions belong to the key that opened them and
+                  expire after {ingress?.session_ttl_seconds || 3600} s idle; at
+                  most {ingress?.max_sessions_per_key || 16} open per key.{" "}
+                </>
+              )}
+              {versions.includes("2026-07-28") &&
+                "2026-07-28 requests are stateless: each is authorized and audited on its own."}
+            </Help>
+          </h2>
           {protocol && (
             <p
               className="mcp-execution-note"

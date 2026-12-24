@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 async function open(
   page,
@@ -79,10 +80,11 @@ async function open(
   });
   await page.goto("/ui/#/models");
   await page.locator(".app-shell").waitFor();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   return {
     writes,
     errors,
@@ -104,7 +106,13 @@ for (const width of [1440, 390])
       exact: true,
     });
     await expect(group).toContainText("returns 503");
-    await expect(group.getByRole("checkbox")).toHaveCSS("width", "16px");
+    const expectedWidth = await page
+      .locator("html")
+      .evaluate((root) => parseFloat(getComputedStyle(root).fontSize));
+    const checkbox = await group.getByRole("checkbox").boundingBox();
+    expect(Math.abs(checkbox.width - expectedWidth)).toBeLessThanOrEqual(
+      1 / 64,
+    );
     await group.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: testInfo.outputPath(`target-when-${width}.png`),
@@ -157,10 +165,11 @@ test("a cancelled held save cannot overwrite or close a new editor with the same
   await page.getByRole("button", { name: "Save model", exact: true }).click();
   await expect.poll(() => state.writes.length).toBe(1);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   const group = page.getByRole("group", {
     name: "Target eligibility",
     exact: true,

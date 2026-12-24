@@ -1,8 +1,11 @@
+import { Help } from "./Help";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { validRetentionPolicy } from "./applicationPolicy.ts";
 import { matchingParameterCatalog } from "./parameterCatalog.ts";
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw, ShieldCheck } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api, can, time, type Config } from "./api";
 import { Empty } from "./components";
 import { RetentionPolicyEditor } from "./RetentionPolicyEditor";
@@ -191,47 +194,82 @@ export function RetentionPage({
     );
   return (
     <div className="retention-page">
-      <div className="page-heading">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">GOVERNANCE / DATA LIFECYCLE</div>
-          <h1>Metadata retention</h1>
-          <p>Opt-in, bounded deletion of expired persisted usage metadata.</p>
+          <PageTitle title="Metadata retention">
+            Opt-in, bounded deletion of expired persisted usage metadata. Zero
+            days or a disabled flag preserves data. Usage events, their
+            valuations and finalized receipts can expire. Pending and unfinished
+            receipts, rate snapshots, audit, identities and configuration are
+            preserved.
+          </PageTitle>
         </div>
-        <button
-          className="identity-button"
-          aria-label="Refresh retention policy"
-          disabled={busy}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={14} />
-          {loading ? "Refreshing…" : "Refresh"}
-        </button>
+        {view ? (
+          <button
+            className="identity-button primary"
+            disabled={busy}
+            onClick={() =>
+              setDraft({
+                policy: { ...view.effective },
+                version: view.version,
+                fingerprint: view.base_fingerprint,
+                confirmed: false,
+                revert: false,
+              })
+            }
+          >
+            Edit retention policy
+          </button>
+        ) : (
+          <button
+            className="identity-button"
+            aria-label="Refresh retention policy"
+            disabled={busy}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={14} />
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+        )}
       </div>
-      <div className="retention-notice">
-        <ShieldCheck size={18} />
-        <p>
-          Zero days or a disabled flag preserves data. Only usage events, their
-          valuations and corresponding finalized receipts can expire. Pending
-          and unfinished receipts, all rate snapshots, audit, identities and
-          configuration are preserved. This is not legal hold or backup erasure.
-        </p>
-      </div>
-      {message && (
+      {!(view && draft) && message && (
         <p className="error-banner" role="alert">
           {message}
         </p>
       )}
       {!view ? (
         message ? (
-          <Empty label="No retention policy data available" />
+          <p>No retention policy data available.</p>
         ) : (
           <p role="status">Loading retention policy…</p>
         )
       ) : (
         <>
+          {draft && (
+            <RetentionPolicyEditor
+              error={message}
+              draft={draft}
+              busy={busy}
+              onChange={setDraft}
+              onSave={() => void save()}
+              onCancel={() => setDraft(null)}
+              refresh={
+                <button
+                  type="button"
+                  className="identity-button"
+                  aria-label="Refresh retention policy"
+                  disabled={busy || loading}
+                  onClick={() => void load()}
+                >
+                  <RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}
+                </button>
+              }
+            />
+          )}
           <section
             className="panel retention-panel"
             aria-label="Effective retention policy"
+            data-records
           >
             <div className="retention-section-head">
               <div>
@@ -245,21 +283,15 @@ export function RetentionPage({
                   {view.metadata_retention.revision}
                 </p>
               </div>
-              <div className="retention-actions">
+              <RowMenu label="Manage retention policy">
                 <button
-                  className="identity-button primary"
+                  className="identity-button"
+                  aria-label="Refresh retention policy"
                   disabled={busy}
-                  onClick={() =>
-                    setDraft({
-                      policy: { ...view.effective },
-                      version: view.version,
-                      fingerprint: view.base_fingerprint,
-                      confirmed: false,
-                      revert: false,
-                    })
-                  }
+                  onClick={() => void load()}
                 >
-                  Edit retention policy
+                  <RefreshCw size={14} />
+                  {loading ? "Refreshing…" : "Refresh"}
                 </button>
                 {view.source === "console" && (
                   <button
@@ -278,101 +310,103 @@ export function RetentionPage({
                     Revert retention override
                   </button>
                 )}
-              </div>
+              </RowMenu>
             </div>
-            <dl className="retention-metrics">
-              <div>
-                <dt>Batch limit</dt>
-                <dd>{view.effective.batch_size} usage events</dd>
-              </div>
-              <div>
-                <dt>Run interval</dt>
-                <dd>{view.effective.interval}</dd>
-              </div>
-              <div>
-                <dt>Next opportunity</dt>
-                <dd>
-                  {view.effective.retain_days === 0
-                    ? "Preserving"
-                    : view.next_run_at
-                      ? time(view.next_run_at)
-                      : "Awaiting worker"}
-                </dd>
-              </div>
-              <div>
-                <dt>Last committed batch</dt>
-                <dd>
-                  {view.last_run_at ? time(view.last_run_at) : "None reported"}
-                </dd>
-              </div>
-              <div>
-                <dt>Usage removed in last batch</dt>
-                <dd>{view.last_run_at ? view.deleted_usage : "—"}</dd>
-              </div>
-              <div>
-                <dt>Finalized receipts removed</dt>
-                <dd>{view.last_run_at ? view.deleted_receipts : "—"}</dd>
-              </div>
-            </dl>
-            <p>
-              Deletion begins only after an explicit active policy and a shared
-              scheduling interval. The worker removes at most one bounded batch
-              per interval; this is not a guarantee that an existing backlog is
-              cleared immediately.
-            </p>
           </section>
-          <section
-            className="panel retention-panel"
-            aria-label="Retention eligibility preview"
-          >
-            <div className="retention-section-head">
-              <div>
-                <h2>Preview eligible metadata</h2>
-                <p>
-                  Read-only, bounded sample under the current policy. No
-                  payloads or request IDs are returned.
-                </p>
-              </div>
-              <button
-                className="identity-button"
-                disabled={busy || loading}
-                onClick={() => void inspect()}
-              >
-                Preview retention eligibility
-              </button>
-            </div>
-            {preview ? (
-              <div className="retention-preview">
-                <strong>
-                  {preview.preserving
-                    ? "Preserve policy: nothing is eligible for deletion"
-                    : `${preview.eligible_usage_sample} usage events and ${preview.eligible_receipts_sample} finalized receipts in this sample`}
-                </strong>
-                <p>
-                  {preview.cutoff
-                    ? `Cutoff: ${time(preview.cutoff)}.`
-                    : "No deletion cutoff."}{" "}
-                  Limit {preview.sample_limit}.{" "}
-                  {preview.truncated
-                    ? "Additional eligible records are omitted; this is a lower bound."
-                    : "The sample does not authorize deletion."}
-                </p>
-              </div>
-            ) : (
+          <details className="feature-group">
+            <summary>Worker status and batch limits</summary>
+            <div className="panel retention-panel">
+              <dl className="retention-metrics">
+                <div>
+                  <dt>Batch limit</dt>
+                  <dd>{view.effective.batch_size} usage events</dd>
+                </div>
+                <div>
+                  <dt>Run interval</dt>
+                  <dd>{view.effective.interval}</dd>
+                </div>
+                <div>
+                  <dt>Next opportunity</dt>
+                  <dd>
+                    {view.effective.retain_days === 0
+                      ? "Preserving"
+                      : view.next_run_at
+                        ? time(view.next_run_at)
+                        : "Awaiting worker"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Last committed batch</dt>
+                  <dd>
+                    {view.last_run_at
+                      ? time(view.last_run_at)
+                      : "None reported"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Usage removed in last batch</dt>
+                  <dd>{view.last_run_at ? view.deleted_usage : "—"}</dd>
+                </div>
+                <div>
+                  <dt>Finalized receipts removed</dt>
+                  <dd>{view.last_run_at ? view.deleted_receipts : "—"}</dd>
+                </div>
+              </dl>
               <p>
-                No preview requested. Previewing does not run the purge worker.
+                Deletion begins only after an explicit active policy and a
+                shared scheduling interval. The worker removes at most one
+                bounded batch per interval; this is not a guarantee that an
+                existing backlog is cleared immediately.
               </p>
-            )}
-          </section>
-          {draft && (
-            <RetentionPolicyEditor
-              draft={draft}
-              busy={busy}
-              onChange={setDraft}
-              onSave={() => void save()}
-              onCancel={() => setDraft(null)}
-            />
-          )}
+            </div>
+          </details>
+          <details className="feature-group">
+            <summary>Eligibility preview</summary>
+            <section
+              className="panel retention-panel"
+              aria-label="Retention eligibility preview"
+            >
+              <div className="retention-section-head">
+                <div>
+                  <div className="heading-with-help">
+                    <h2>Preview eligible metadata</h2>
+                    <Help>
+                      Read-only, bounded sample under the current policy. No
+                      payloads or request IDs are returned. Previewing never
+                      runs the purge worker.
+                    </Help>
+                  </div>
+                </div>
+                <button
+                  className="identity-button"
+                  disabled={busy || loading}
+                  onClick={() => void inspect()}
+                >
+                  Preview retention eligibility
+                </button>
+              </div>
+              {preview ? (
+                <div className="retention-preview">
+                  <strong>
+                    {preview.preserving
+                      ? "Preserve policy: nothing is eligible for deletion"
+                      : `${preview.eligible_usage_sample} usage events and ${preview.eligible_receipts_sample} finalized receipts in this sample`}
+                  </strong>
+                  <p>
+                    {preview.cutoff
+                      ? `Cutoff: ${time(preview.cutoff)}.`
+                      : "No deletion cutoff."}{" "}
+                    Limit {preview.sample_limit}.{" "}
+                    {preview.truncated
+                      ? "Additional eligible records are omitted; this is a lower bound."
+                      : "The sample does not authorize deletion."}
+                  </p>
+                </div>
+              ) : (
+                <p>No preview requested.</p>
+              )}
+            </section>
+          </details>
         </>
       )}
     </div>

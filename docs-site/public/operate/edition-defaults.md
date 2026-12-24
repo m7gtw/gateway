@@ -6,11 +6,11 @@ Edit `internal/config/edition/defaults.json` before building a distribution. Thi
 {"version":1,"defaults":{"docs_site":false}}
 ```
 
-The `defaults` object is deliberately sparse. An omitted flag preserves both its existing compiled fallback and its existing shipped profile value. The unmodified empty object preserves today's behavior. Explicit selections change the compiled fallback and the generated default profile.
+The `defaults` object is deliberately sparse. An omitted flag preserves both its existing compiled fallback and its existing shipped profile value. The shipped empty object uses the validation profile, which defaults every flag on in both editions. Missing configuration or an Enterprise licence keeps the affected feature inactive. Explicit selections change the compiled fallback and the generated default profile.
 
 Unknown flags, non-booleans, duplicate members, unsupported versions and missing prerequisites fail the build tools. Prerequisites involving storage, secrets and model policy are still checked at gateway startup; the builder never invents them.
 
-Run `go run ./cmd/edition -catalog` to list every known flag and its compiled fallback. `-template` prints an empty valid manifest; `-check` validates the manifest and the bundled profile. The catalog fallback differs from an explicit value in the shipped profile.
+Run `go run ./cmd/edition -catalog` to list every known flag and its compiled fallback. `-template` prints an empty valid manifest; `-check` validates the manifest and the bundled profile. An explicit value in a custom profile takes precedence over the catalog fallback.
 
 ## Change a build default, step by step
 

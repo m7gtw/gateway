@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 import { probeLayout } from "./layout-probe.mjs";
 
 // Custom dashboards. The list, one dashboard with its three kinds of
@@ -637,10 +638,10 @@ test.describe("custom dashboards", () => {
         await expect(page.getByText("24 (configuration)")).toBeVisible();
         expect(await probe(page)).toEqual(clean);
 
-        await list.getByRole("button", { name: /Team overview/ }).click();
+        await list.getByRole("button", { name: /^Team overview/ }).click();
         await expect(page).toHaveURL(new RegExp(`#/dashboards/${id}$`));
         await expect(
-          page.getByRole("heading", { level: 1, name: /Team overview/ }),
+          page.getByRole("heading", { level: 1, name: /^Team overview/ }),
         ).toBeVisible();
         // A figure in its unit, never a bare number.
         const requests = page.getByRole("region", {
@@ -724,13 +725,18 @@ test.describe("custom dashboards", () => {
         await page.goto(`/ui/#/dashboards/${id}`);
         await page.getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`#/dashboards/${id}/edit$`));
-        const form = page.getByRole("region", { name: "Dashboard settings" });
-        await expect(form.getByLabel("Dashboard name")).toHaveValue(
+        const form = page.getByRole("region", { name: "Dashboard builder" });
+        await form.getByRole("button", { name: "Dashboard settings" }).click();
+        const settings = formDialog(page, "Dashboard settings");
+        await expect(settings.getByLabel("Dashboard name")).toHaveValue(
           /Team overview/,
         );
         await expect(
-          form.getByText("Every widget reads team team-a alone"),
+          settings.getByText("Every widget reads team team-a alone"),
         ).toBeVisible();
+        await settings
+          .getByRole("button", { name: "Done", exact: true })
+          .click();
         await expect(form.getByText("9 of 24 widgets")).toBeVisible();
         expect(await probe(page)).toEqual(clean);
 
@@ -914,15 +920,18 @@ test.describe("custom dashboards", () => {
         await expect(linked.getByText("42", { exact: true })).toBeVisible();
         expect(await probe(page)).toEqual(clean);
 
-        // The built-in dashboards are listed apart, read-only, and copied.
+        // Built-in dashboards are listed with the other dashboards and can be copied.
         await page.goto("/ui/#/dashboards");
         const builtins = page.getByRole("region", {
-          name: "Built-in dashboards",
+          name: "Dashboards",
+          exact: true,
         });
-        await expect(builtins.getByText("Kept by the product")).toBeVisible();
+        await expect(
+          builtins.getByText("Built in", { exact: true }).first(),
+        ).toBeVisible();
         expect(await probe(page)).toEqual(clean);
         await builtins
-          .getByRole("button", { name: /Traffic and errors/ })
+          .getByRole("button", { name: /^Traffic and errors/ })
           .click();
         await expect(page).toHaveURL(/#\/dashboards\/dbb_traffic$/);
         await expect(
@@ -968,15 +977,20 @@ test.describe("custom dashboards", () => {
       }) => {
         const calls = await setup(page, { width, theme });
         await page.goto(`/ui/#/dashboards/${id}/edit`);
-        const form = page.getByRole("region", { name: "Dashboard settings" });
+        const form = page.getByRole("region", { name: "Dashboard builder" });
         // The library lists what the session sees and links it.
         await form.getByRole("button", { name: "Add from library" }).click();
         const drawer = page.getByRole("dialog", { name: "Widget library" });
         await expect(drawer.getByText("Single metric · Errors")).toBeVisible();
+        await drawer.getByRole("button", { name: "More information" }).click();
         await expect(
-          drawer.getByText("1 of 100 library widgets"),
+          drawer
+            .getByRole("tooltip")
+            .filter({ hasText: "1 of 100 library widgets" }),
         ).toBeVisible();
         expect(await probe(page)).toEqual(clean);
+        await page.keyboard.press("Escape");
+        await expect(drawer.getByRole("tooltip")).toHaveCount(0);
         await drawer
           .getByRole("button", {
             name: "Add Errors of the team to this dashboard",
@@ -1087,12 +1101,11 @@ test.describe("custom dashboards", () => {
         await page.goto(
           "/ui/#/traces?scope=spans&q=" + encodeURIComponent("status:error"),
         );
+        await openFold(page, "Query figures and chart");
         // The chart is on by default; the button sits beside its controls.
         await expect(page.getByLabel("Chart", { exact: true })).toBeChecked();
         await page.getByRole("button", { name: "Add to dashboard" }).click();
-        const form = page.getByRole("form", {
-          name: "Add this chart to a dashboard",
-        });
+        const form = formDialog(page, "Add this chart to a dashboard");
         // The dashboards the session may edit, and a new one.
         await expect(form.getByLabel("Dashboard", { exact: true })).toHaveValue(
           id,
@@ -1102,7 +1115,9 @@ test.describe("custom dashboards", () => {
         expect(await probe(page)).toEqual(clean);
         await form.getByRole("button", { name: "Add widget" }).click();
         await expect(
-          form.getByText(/Added to Team overview .* as version 3\./),
+          page
+            .getByRole("status")
+            .filter({ hasText: /Added to Team overview.* as version 3\./ }),
         ).toBeVisible();
         expect(calls.writes).toHaveLength(1);
         const saved = calls.writes[0].body;
@@ -1126,7 +1141,7 @@ test.describe("custom dashboards", () => {
           library: "lw_0123456789abcdef01234567",
           size: "small",
         });
-        await form.getByRole("link", { name: "Open the dashboard" }).click();
+        await page.getByRole("link", { name: "Open the dashboard" }).click();
         await expect(page).toHaveURL(new RegExp(`#/dashboards/${id}$`));
         await expect(
           page.getByRole("region", { name: "Failed spans" }),
@@ -1139,7 +1154,7 @@ test.describe("custom dashboards", () => {
   }) => {
     const calls = await setup(page, { width: 1440 });
     await page.goto(`/ui/#/dashboards/${id}/edit`);
-    const form = page.getByRole("region", { name: "Dashboard settings" });
+    const form = page.getByRole("region", { name: "Dashboard builder" });
     await form.waitFor();
     const order = () =>
       page
@@ -1194,8 +1209,11 @@ test.describe("custom dashboards", () => {
   }) => {
     await setup(page, { width: 1440 });
     await page.goto(`/ui/#/dashboards/${id}/edit`);
-    const form = page.getByRole("region", { name: "Dashboard settings" });
-    await form.getByLabel("Dashboard name").fill("Renamed");
+    const form = page.getByRole("region", { name: "Dashboard builder" });
+    await form.getByRole("button", { name: "Dashboard settings" }).click();
+    const settings = formDialog(page, "Dashboard settings");
+    await settings.getByLabel("Dashboard name").fill("Renamed");
+    await settings.getByRole("button", { name: "Done", exact: true }).click();
     const rail = page.locator(".sidebar nav");
     let asked = 0;
     page.once("dialog", (d) => {
@@ -1203,7 +1221,9 @@ test.describe("custom dashboards", () => {
       void d.dismiss();
     });
     await rail.getByRole("button", { name: "Usage" }).click();
-    await expect(form.getByLabel("Dashboard name")).toHaveValue("Renamed");
+    await form.getByRole("button", { name: "Dashboard settings" }).click();
+    await expect(settings.getByLabel("Dashboard name")).toHaveValue("Renamed");
+    await settings.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`#/dashboards/${id}/edit$`));
     expect(asked).toBe(1);
     page.once("dialog", (d) => {
@@ -1215,7 +1235,7 @@ test.describe("custom dashboards", () => {
     expect(asked).toBe(2);
     // Without changes the rail asks nothing.
     await page.goto(`/ui/#/dashboards/${id}/edit`);
-    await page.getByRole("region", { name: "Dashboard settings" }).waitFor();
+    await page.getByRole("region", { name: "Dashboard builder" }).waitFor();
     page.once("dialog", () => {
       asked++;
     });
@@ -1229,13 +1249,11 @@ test.describe("custom dashboards", () => {
   }) => {
     const calls = await setup(page, { width: 1440, list: [] });
     await page.goto("/ui/#/dashboards");
-    await expect(page.getByText("No dashboards yet")).toBeVisible();
+    await expect(page.getByText("No saved dashboards yet.")).toBeVisible();
     await page.getByRole("button", { name: "New dashboard" }).first().click();
-    const form = page.getByRole("form", { name: "New dashboard" });
+    const form = formDialog(page, "New dashboard");
     await form.getByLabel("Dashboard name").fill("On-call board");
-    await expect(
-      form.getByText("Every widget reads what you may read."),
-    ).toBeVisible();
+    await expect(form.getByLabel("Dashboard description")).toBeHidden();
     await form.getByRole("button", { name: "Create dashboard" }).click();
     await expect(page).toHaveURL(/#\/dashboards\/db_f{24}\/edit$/);
     expect(calls.writes[0].body).toMatchObject({
@@ -1269,12 +1287,17 @@ test.describe("custom dashboards", () => {
   test("unsaved changes are not lost to a slip", async ({ page }) => {
     const calls = await setup(page, { width: 1440 });
     await page.goto(`/ui/#/dashboards/${id}/edit`);
-    const form = page.getByRole("region", { name: "Dashboard settings" });
-    await form.getByLabel("Dashboard name").fill("Renamed");
+    const form = page.getByRole("region", { name: "Dashboard builder" });
+    await form.getByRole("button", { name: "Dashboard settings" }).click();
+    const settings = formDialog(page, "Dashboard settings");
+    await settings.getByLabel("Dashboard name").fill("Renamed");
+    await settings.getByRole("button", { name: "Done", exact: true }).click();
     // Leaving the builder asks first; declining keeps the draft.
     page.once("dialog", (d) => d.dismiss());
     await page.getByRole("button", { name: "All dashboards" }).click();
-    await expect(form.getByLabel("Dashboard name")).toHaveValue("Renamed");
+    await form.getByRole("button", { name: "Dashboard settings" }).click();
+    await expect(settings.getByLabel("Dashboard name")).toHaveValue("Renamed");
+    await settings.getByRole("button", { name: "Done", exact: true }).click();
     // A widget form with changes ignores Escape; an untouched one closes.
     await form.getByRole("button", { name: "Add widget" }).click();
     const dialog = page.getByRole("dialog", { name: "Add widget" });
@@ -1323,7 +1346,7 @@ test.describe("custom dashboards", () => {
       page.getByRole("button", { name: "Edit", exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("region", { name: "Dashboard settings" }),
+      page.getByRole("region", { name: "Dashboard builder" }),
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Versions" }).click();
     await expect(

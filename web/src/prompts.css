@@ -1,6 +1,6 @@
 .prompts-page {
   display: grid;
-  gap: 20px;
+  gap: 1.25rem;
   min-width: 0;
   color: var(--color-text);
 }
@@ -8,92 +8,59 @@
   margin-bottom: 0;
 }
 .prompts-page .panel {
-  padding: 22px;
+  padding: 1.375rem;
   min-width: 0;
 }
 .prompts-page h2 {
-  font-size: 17px;
-  margin: 0 0 10px;
+  font-size: 1.0625rem;
+  margin: 0 0 0.625rem;
 }
 .prompts-page h3 {
-  font-size: 14px;
-  margin: 0 0 10px;
+  font-size: 0.875rem;
+  margin: 0 0 0.625rem;
 }
 .prompts-page p {
   color: var(--color-text-soft);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
-  margin: 0 0 16px;
+  margin: 0 0 1rem;
 }
 .prompts-page header,
 .prompt-inventory footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 0.875rem;
   flex-wrap: wrap;
 }
 .prompts-page header span,
 .prompt-inventory footer {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
-.prompt-inventory ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 10px;
-  padding: 0;
-  margin: 0 0 18px;
-  list-style: none;
+.prompt-inventory .prompt-rows {
+  margin-block: var(--density-gap);
 }
-.prompts-page .prompt-select {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 16px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: 12px;
-  color: var(--color-text);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.prompts-page .prompt-select.is-selected {
-  border-color: var(--color-primary);
-  box-shadow: inset 0 0 0 1px var(--color-primary);
-}
-.prompt-select code,
-.prompt-select small,
-.prompt-select span {
-  font-size: 12px;
-  color: var(--color-text-soft);
-}
-.prompt-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+.prompt-rows .identity-link[aria-current] {
+  color: var(--color-primary);
 }
 .prompt-side {
   display: grid;
-  gap: 20px;
+  gap: 1.25rem;
   min-width: 0;
 }
 .prompt-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 0.875rem;
 }
 .prompts-page label {
   display: grid;
-  gap: 8px;
-  font-size: 12px;
+  gap: 0.5rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-text-soft);
-  margin-bottom: 14px;
+  margin-bottom: 0.875rem;
   min-width: 0;
 }
 .prompts-page input:not([type="checkbox"]),
@@ -101,12 +68,12 @@
 .prompts-page textarea {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 2.5rem;
   background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
-  padding: 11px 12px;
+  padding: 0.6875rem 0.75rem;
   font: inherit;
   box-sizing: border-box;
 }
@@ -121,11 +88,11 @@
 .prompts-page .prompt-check {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .prompts-page input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   accent-color: var(--color-primary-strong);
 }
 .prompts-page fieldset {
@@ -138,15 +105,15 @@
 .prompt-inventory footer > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .prompt-history ul {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 14px;
-  max-height: 360px;
+  gap: 0.875rem;
+  max-height: 22.5rem;
   overflow: auto;
 }
 .prompt-history li {
@@ -154,46 +121,41 @@
   justify-content: space-between;
   align-items: start;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 0.75rem;
   border-bottom: 1px solid var(--color-line-strong);
-  padding-bottom: 14px;
+  padding-bottom: 0.875rem;
 }
 .prompt-history li > div {
   display: grid;
-  gap: 7px;
+  gap: 0.4375rem;
   min-width: 0;
 }
 .prompt-history code,
 .prompt-history small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--color-text-soft);
   overflow-wrap: anywhere;
 }
 .prompts-page pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 420px;
+  max-height: 26.25rem;
   overflow: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   color: var(--color-text);
   border-radius: 9px;
-  padding: 14px;
-  font-size: 12px;
+  padding: 0.875rem;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 .prompt-inspected,
 .prompt-preview-result {
-  margin-top: 20px;
-}
-@media (max-width: 1100px) {
-  .prompt-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  margin-top: 1.25rem;
 }
 @media (max-width: 550px) {
   .prompts-page .panel {
-    padding: 17px;
+    padding: 1.0625rem;
   }
   .prompt-fields {
     grid-template-columns: minmax(0, 1fr);
@@ -203,29 +165,29 @@
   }
   .prompts-page .primary,
   .prompts-page .identity-button {
-    min-height: 40px;
+    min-height: 2.5rem;
   }
 }
 
 /* Read-only reader owns its layout; shared panels only supply surface styling. */
 .scoped-prompts .prompt-inventory {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .scoped-prompts .prompt-inventory > button {
   text-align: left;
   justify-content: flex-start;
   white-space: normal;
   overflow-wrap: anywhere;
-  min-height: 44px;
+  min-height: 2.75rem;
 }
 .scoped-prompts .prompt-actions {
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   flex-wrap: wrap;
 }
 .scoped-prompts .prompt-inspected > div {
-  margin: 16px 0;
+  margin: 1rem 0;
 }
 .scoped-prompts pre {
   max-width: 100%;
@@ -238,7 +200,7 @@
    evals review thread. */
 .comment-thread {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .comment-thread h2 {
   margin: 0;
@@ -251,7 +213,7 @@
   color: inherit;
   border: 1px solid var(--color-line-strong);
   border-radius: 6px;
-  padding: 8px;
+  padding: 0.5rem;
   font: inherit;
 }
 .comment-thread .evals-comments {
@@ -259,11 +221,11 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .comment-thread .evals-comments li {
   border-bottom: 1px solid var(--color-line-strong);
-  padding-bottom: 6px;
+  padding-bottom: 0.375rem;
 }
 .comment-thread .evals-comments p {
   margin: 2px 0;
@@ -273,45 +235,45 @@
 .comment-thread .evals-comments small,
 .comment-thread .evals-review-actions small {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .comment-thread .evals-review-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 12px;
+  gap: 0.375rem 0.75rem;
 }
 /* Traffic by revision (prompt_tracking). */
 .prompt-traffic {
   display: grid;
-  gap: 14px;
+  gap: 0.875rem;
 }
 .prompt-traffic header label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
 }
 .prompt-traffic-links,
 .prompt-revision-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .prompt-revision-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.75rem;
   padding: 0;
   margin: 0;
   list-style: none;
 }
 .prompt-revision-card {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
-  padding: 14px;
+  padding: 0.875rem;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: 12px;
@@ -322,30 +284,30 @@
 }
 .prompt-revision-card dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-  gap: 8px 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: 0.5rem 0.875rem;
   margin: 0;
 }
 .prompt-revision-card dt {
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .prompt-revision-card dd {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .prompt-evals,
 .prompt-compare-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .prompt-evals th,
 .prompt-evals td,
 .prompt-compare-table th,
 .prompt-compare-table td {
-  padding: 4px 6px;
+  padding: 0.25rem 0.375rem;
   text-align: left;
   border-bottom: 1px solid var(--color-line-strong);
   /* Cells are one line by default (style.css); a long value wraps here. */
@@ -354,28 +316,28 @@
 }
 .prompt-compare {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
 }
 .prompt-compare-pick {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .prompt-compare-pick label {
   display: grid;
-  gap: 4px;
-  font-size: 12px;
+  gap: 0.25rem;
+  font-size: 0.75rem;
 }
 .prompt-compare-table {
   overflow-x: auto;
 }
 .prompt-diff {
-  max-height: 360px;
+  max-height: 22.5rem;
   overflow: auto;
-  padding: 10px;
+  padding: 0.625rem;
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--color-surface);
@@ -390,7 +352,7 @@
 }
 .prompt-experiments ul {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -398,8 +360,8 @@
 .prompt-experiments li {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 13px;
+  gap: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
 }
 /* Grid items keep their track's width: long evaluator names and IDs wrap
    instead of widening the page (checked at 390 px). */
@@ -417,12 +379,12 @@
 /* Improve, a suggestion shown as a diff before any save. */
 .prompt-improve {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .prompt-improve h2 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .prompt-improve p {
   margin: 0;
@@ -430,7 +392,7 @@
 .prompt-improve-choice,
 .prompt-improve-suggestion {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .prompt-improve > .identity-button,
 .prompt-improve-choice .identity-button {
@@ -439,20 +401,20 @@
 .prompt-improve-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 /* Prompt labels and Deploy to. */
 .prompt-labels,
 .prompt-deploy {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .prompt-labels p {
   margin: 0;
 }
 .prompt-label-list {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -461,29 +423,36 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
 }
 .prompt-label-list small {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .prompt-label-pills {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-left: 6px;
+  gap: 0.25rem;
+  margin-left: 0.375rem;
 }
 .prompt-label-pill {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px 0.5rem;
   border: 1px solid var(--color-primary);
   border-radius: 999px;
   color: var(--color-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
 }
 .prompt-deploy .primary {
   justify-self: start;
+}
+
+@media (min-width: 901px) {
+  .prompt-rows .identity-row > :last-child:not(.agent-setup) {
+    grid-column: -2;
+    justify-self: end;
+  }
 }

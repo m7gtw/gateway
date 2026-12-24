@@ -24,7 +24,7 @@ All are operator controls under plan entitlements. With them off nothing is load
 | --- | --- |
 | What it does | Turns on the sandboxed plugin runtime, its admin API, its execution audit and the console page |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Signed plugin versions can be uploaded, activated and run in process, a fresh instance per call, within the ceilings of the [`extensions` block](#configuration); every execution writes one audit row, kept `extensions.audit_retention_days` |
 | When off | Every route under `/api/v1/admin/extensions` answers `404 feature_disabled`, and no plugin is loaded, compiled or run |
 | Requires | The gateway's control storage (without it the admin API answers `503 storage_unavailable`); at least one key in `extensions.trusted_keys` for a signature to verify |
@@ -41,7 +41,7 @@ features:
 | --- | --- |
 | What it does | Lets a guardrail with provider type `extension` run an approved plugin on the request and answer texts |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The [guardrail hook](#guardrail-hook) calls the plugin's active version; each check adds one sandbox call to the request ([cost of a call](#cost-of-a-call)) |
 | When off | A guardrail of type `extension` cannot run its plugin: the check is a failure and follows the guardrail's `on_error` |
 | Requires | `extensions` and `guardrails` |
@@ -60,7 +60,7 @@ features:
 | --- | --- |
 | What it does | Lets team administrators submit plugin versions for a global administrator to review |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/extensions/submissions` stores an unsigned version as `pending_review`; it runs nowhere until approved, and then only for the submitting team |
 | When off | `POST /api/v1/admin/extensions/submissions` answers `404 feature_disabled` |
 | Requires | `extensions` |
@@ -78,7 +78,7 @@ features:
 | --- | --- |
 | What it does | Adds the JavaScript runtime (QuickJS compiled to WebAssembly, pinned by digest) to the same sandbox |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | [MCP code mode](/docs/features/mcp-code-mode/) can run programs and, with `extension_guardrails`, signed [JavaScript plugins](#javascript-plugins) can be uploaded and run; each call pays a fresh QuickJS instance (about 1.7 ms before any work) |
 | When off | JavaScript versions cannot be uploaded, submitted or approved (`404 feature_disabled`); an active JavaScript version does not run, its execution is recorded as `runtime_disabled` and the guardrail follows `on_error` |
 | Requires | `extensions`; JavaScript guardrail plugins also need `extension_guardrails` |

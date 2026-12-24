@@ -76,11 +76,12 @@ func TestExactCacheManagedKeysTeamsRevocationFailureAndPaidUsagePostgres(t *test
 	defer conn.Close(ctx)
 	var input *int64
 	var reason, state string
-	if err = conn.QueryRow(ctx, `SELECT e.input_tokens,v.reason,v.state FROM gateway_usage_events e JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE request_id='cache-hit-0'`).Scan(&input, &reason, &state); err != nil {
+	var zeroCost bool
+	if err = conn.QueryRow(ctx, `SELECT e.input_tokens,v.reason,v.state,coalesce(v.amount_usd=0,false) FROM gateway_usage_events e JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE request_id='cache-hit-0'`).Scan(&input, &reason, &state, &zeroCost); err != nil {
 		t.Fatal(err)
 	}
-	if input != nil || reason != "cache_hit" || state != "unknown" {
-		t.Fatalf("hit repeated provider consumption input=%v reason=%s state=%s", input, reason, state)
+	if input != nil || reason != "cache_hit" || state != "known" || !zeroCost {
+		t.Fatalf("hit repeated provider consumption input=%v reason=%s state=%s zero_cost=%t", input, reason, state, zeroCost)
 	}
 	// A permission change must deny before cache lookup even if a response exists.
 	c.TeamPolicies[0].AllowedModels = []string{"other"}

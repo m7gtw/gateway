@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -200,7 +201,7 @@ async function open(
   });
   await page.goto("/ui/#/quotas");
   await page
-    .getByRole("button", { name: "Edit quota lifetime_limit", exact: true })
+    .getByRole("button", { name: "Manage lifetime_limit", exact: true })
     .waitFor();
   return {
     config,
@@ -225,9 +226,12 @@ for (const width of [1440, 390])
     await expect(usage).not.toContainText("1970");
     await expect(usage).toContainText("Dec 1, 2026");
     await page
+      .getByRole("button", { name: "Manage lifetime_limit", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota lifetime_limit", exact: true })
       .click();
-    const editor = page.getByRole("form", { name: "Quota policy editor" });
+    const editor = formDialog(page, /^((New|Edit) quota policy)$/);
     await expect(
       editor.getByLabel("Budget period", { exact: true }),
     ).toHaveValue("lifetime");
@@ -283,14 +287,20 @@ test("lifetime capability stays independent of calendar and status flags remain 
   const usage = page.getByRole("region", { name: "Current quota usage" });
   await expect(usage).toContainText("lifetime budget enforcement is disabled");
   await page
+    .getByRole("button", { name: "Manage lifetime_limit", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota lifetime_limit", exact: true })
     .click();
-  const editor = page.getByRole("form", { name: "Quota policy editor" });
+  const editor = formDialog(page, /^((New|Edit) quota policy)$/);
   await expect(editor).toContainText("read only");
   await expect(
     editor.getByRole("button", { name: "Save quota policy" }),
   ).toBeDisabled();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Manage calendar_limit", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Edit quota calendar_limit", exact: true })
     .click();
@@ -308,7 +318,9 @@ test("V2 or a private bucket date cannot certify lifetime headroom", async ({
   await expect(
     page.getByRole("region", { name: "Current quota usage" }),
   ).toContainText("Current usage unavailable");
-  await expect(page.locator(".quota-page")).not.toContainText("1970");
+  await expect(page.locator(".content > .quota-page")).not.toContainText(
+    "1970",
+  );
   await page.unrouteAll({ behavior: "wait" });
   await open(page, { statusVersion: 2 });
   await page.reload();
@@ -321,28 +333,31 @@ test("a late lifetime save cannot restore authority after its capability is revo
 }) => {
   const state = await open(page);
   await page
+    .getByRole("button", { name: "Manage lifetime_limit", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota lifetime_limit", exact: true })
     .click();
   state.hold();
-  await page
-    .getByRole("form", { name: "Quota policy editor" })
+  await formDialog(page, /^((New|Edit) quota policy)$/)
     .getByRole("button", { name: "Save quota policy", exact: true })
     .click();
   await expect.poll(() => state.held()).toBe(true);
   await changeConfig(page, {
     quota_policy_access: { calendar_write: true, lifetime_write: false },
   });
-  await expect(
-    page.getByRole("form", { name: "Quota policy editor" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, /^((New|Edit) quota policy)$/)).toHaveCount(0);
   state.release();
+  await page
+    .getByRole("button", { name: "Manage lifetime_limit", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Edit quota lifetime_limit", exact: true })
     .click();
   await expect(
-    page
-      .getByRole("form", { name: "Quota policy editor" })
-      .getByRole("button", { name: "Save quota policy" }),
+    formDialog(page, /^((New|Edit) quota policy)$/).getByRole("button", {
+      name: "Save quota policy",
+    }),
   ).toBeDisabled();
   expect(state.writes.length).toBe(1);
   expect(state.errors).toEqual([]);
@@ -352,7 +367,7 @@ test("lifetime alert presents real creation time and never the private counter a
 }) => {
   await open(page);
   await page
-    .getByRole("tab", { name: "Attribution & alerts", exact: true })
+    .getByRole("tab", { name: "Projects & alerts", exact: true })
     .click();
   const table = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Budget alerts", exact: true }),

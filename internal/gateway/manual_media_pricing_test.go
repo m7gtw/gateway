@@ -191,9 +191,9 @@ func TestManualMediaPriceReplicateCost(t *testing.T) {
 	if resp := draw(); resp.StatusCode != 200 || cost(resp) != "0.006" {
 		t.Fatalf("status %d cost %q", resp.StatusCode, cost(resp))
 	}
-	// Without the entry the cost is unknown and nothing is sent.
+	// Without the entry the request is refused and nothing is sent.
 	c.PriceBook = nil
-	if resp := draw(); resp.StatusCode != 200 || cost(resp) != "" {
+	if resp := draw(); resp.StatusCode != 422 || cost(resp) != "" {
 		t.Fatalf("unpriced cost sent: %d %q", resp.StatusCode, cost(resp))
 	}
 }

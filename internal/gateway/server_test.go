@@ -11,16 +11,37 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
 	"github.com/m7gtw/gateway/internal/testservices"
 )
+
+func addTestTextPrices(c *config.Config, provider string, models ...string) {
+	gatewaytest.AddTextPrices(c, provider, models...)
+}
+
+func addTestMediaPrices(c *config.Config, provider, unit string, models ...string) {
+	c.Features["manual_price_catalog"] = true
+	for _, model := range models {
+		price := gatewaytest.ManualTextPrice(provider, model)
+		if i := slices.IndexFunc(c.PriceBook, func(p config.ManualPrice) bool {
+			return p.ProviderID == provider && p.ModelID == model
+		}); i >= 0 {
+			c.PriceBook = slices.Delete(c.PriceBook, i, i+1)
+		}
+		price.InputPerMillion, price.OutputPerMillion = "", ""
+		price.Unit, price.UnitPrice = unit, "0.01"
+		c.PriceBook = append(c.PriceBook, price)
+	}
+}
 
 func call(s *Server, method, path, token, body string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -182,6 +203,15 @@ func TestCapabilityRoutesForwardConfiguredPaths(t *testing.T) {
 	})
 	s.config.Load().Models[0].Targets[0].Paths = map[string]string{"video": "/video", "rerank": "/rerank", "decisions": "/decide"}
 	for _, path := range []string{"/v1/embeddings", "/v1/images/generations", "/v1/audio/speech", "/v1/videos/generations", "/v1/rerank", "/v1/decisions", "/v1/moderations"} {
+		unit := map[string]string{"/v1/images/generations": "per_image", "/v1/audio/speech": "per_character", "/v1/videos/generations": "per_video_second"}[path]
+		editLiveConfig(s, func(c *config.Config) {
+			c.PriceBook = nil
+			if unit == "" {
+				addTestTextPrices(c, "a", "upstream-model")
+			} else {
+				addTestMediaPrices(c, "a", unit, "upstream-model")
+			}
+		})
 		body := `{"model":"public","input":"example"}`
 		if path == "/v1/decisions" {
 			body = `{"model":"public","input":"example","questions":[{"type":"predicate","name":"valid","instructions":"Is the input valid?"}]}`
@@ -247,7 +277,10 @@ func TestMultipartAudioRewritesModelAndPreservesFile(t *testing.T) {
 	}))
 	defer upstream.Close()
 	s := fixture(t, upstream.URL)
-	editLiveConfig(s, func(cfg *liveConfig) { cfg.Models[0].Capabilities = []string{"audio_transcriptions"} })
+	editLiveConfig(s, func(cfg *liveConfig) {
+		cfg.Models[0].Capabilities = []string{"audio_transcriptions"}
+		addTestMediaPrices(cfg, "a", "per_audio_second", "upstream-model")
+	})
 	var body bytes.Buffer
 	m := multipart.NewWriter(&body)
 	_ = m.WriteField("model", "public")
@@ -279,6 +312,9 @@ func TestUsageAnalyticsWithPostgres(t *testing.T) {
 	s := fixture(t, upstream.URL)
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["usage_analytics"] = true })
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Keys[0].Team = "platform" })
+	if err := db.EnsureDeclaredTeams(ctx, s.config.Load().Keys); err != nil {
+		t.Fatal(err)
+	}
 	s.SetStore(db, 0)
 	id := "usage-test-" + requestID("")
 	t.Cleanup(func() {

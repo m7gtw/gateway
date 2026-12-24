@@ -47,7 +47,7 @@ Each flag below adds one family of protected profiles. All of them are operator 
 | --- | --- |
 | What it does | Admits streamed calls (SSE) under a budget or token ceiling: reserved like the JSON call and settled from the stream's validated terminal usage |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Chat, Responses, Anthropic Messages, Gemini and Gemini Interactions streams fit their profile when the request and the stream carry what [the profiles](#the-profiles) list; a stream that ends without that proof keeps its reservation |
 | When off | A stream under an applicable policy is refused with `422 quota_profile_unsupported (stream_profile_not_supported)` before the provider is called |
 | Requires | `stream_usage` (startup refuses `quota_streaming requires stream_usage`) and `budget_limits` or `tpm_limits` (`quota_streaming requires budget_limits or tpm_limits`); native Messages and Gemini streams also need `quota_native_protocols` |
@@ -65,7 +65,7 @@ features:
 | --- | --- |
 | What it does | Turns on the native Anthropic and Gemini quota profiles |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `/v1/messages` on an `anthropic` provider, and Gemini `generateContent`, Interactions and Decisions on a `gemini` provider (Interactions and Decisions on the Gemini API only, not Vertex AI), are reserved and measured by their native profile |
 | When off | Those calls under an applicable policy are refused with `422 quota_profile_unsupported (unsupported_provider_or_profile)`. Routes translated to another provider use the chat profile and do not need this flag |
 | Requires | `budget_limits` or `tpm_limits` (startup refuses `quota_native_protocols requires budget_limits or tpm_limits`); streams also need `quota_streaming` |
@@ -82,7 +82,7 @@ features:
 | --- | --- |
 | What it does | Turns on quota reservations for supported embedding operations |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Embeddings on the openai protocol, Bedrock (Titan text, Cohere families), Cohere v2 and Vertex AI's token-priced models are reserved from their input texts and settled from the count the provider reports (the Embeddings row above) |
 | When off | An embeddings call under an applicable policy is refused with `422 quota_profile_unsupported (unsupported_provider_or_profile)` |
 | Requires | `budget_limits` or `tpm_limits` (startup refuses `quota_embeddings requires budget_limits or tpm_limits`) |
@@ -99,7 +99,7 @@ features:
 | --- | --- |
 | What it does | Turns on approved per-unit reservations for the supported media profiles |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | DALL-E images, Whisper transcription (WAV PCM) and Cohere rerank are reserved and settled at the approved [per-unit rate](#physical-units) (`unit`, `variant`, `unit_usd`). These units are not tokens, so a budget policy, not TPM, limits them ([what is left out](#what-is-left-out)) |
 | When off | Those calls under an applicable policy are refused with `422 quota_profile_unsupported (unsupported_media_profile)`; `quota_image_tokens` and `quota_video` admit nothing either |
 | Requires | `budget_limits` or `tpm_limits` (startup refuses `quota_media requires budget_limits or tpm_limits`) |
@@ -116,7 +116,7 @@ features:
 | --- | --- |
 | What it does | Admits GPT Image generations and edits under budgets and token limits, priced per token category; see [GPT Image budgets](#gpt-image-budgets) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request to a GPT Image model (`gpt-image-*` on the openai protocol) reserves `n` times the rate's approved `image_output_tokens` plus the prompt bytes and input image ceilings, and settles the reported text and image tokens at the approved image token prices |
 | When off | A GPT Image request under an applicable policy is refused with `422 quota_profile_unsupported (image_token_pricing_requires_separate_profile)` before the provider |
 | Requires | `quota_media`: the profile admits only with both on |
@@ -134,7 +134,7 @@ features:
 | --- | --- |
 | What it does | Admits Responses background mode (`background: true`) under budgets, TPM and TPD: the reservation made at create is kept in a durable row bound to the provider response and settled once, by any replica, when the response ends |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The reservation settles with the exact usage when a `GET`, a cancel or the background worker sees the terminal response, is released when the provider shows it ended with no output and no usage, and is held as unknown when it expires unobserved; the full rules are in [background responses](/docs/features/budgets-and-tpm/#background-responses). Background Gemini Interactions use the same tracking |
 | When off | A `background: true` request under a budget or TPM policy is refused with `422 quota_profile_unsupported (unsupported_parameter)`. Turning it off after use stops the polling and the settlement on `GET`; open reservations stay held, and the worker still holds those past their maximum age as unknown |
 | Requires | `responses_lifecycle` and `budget_limits` or `tpm_limits` (startup refuses `quota_background_responses requires responses_lifecycle and budget_limits or tpm_limits`); the PostgreSQL store |
@@ -153,7 +153,7 @@ features:
 | --- | --- |
 | What it does | Admits three OpenAI Responses options under budgets, TPM and TPD: `prompt_cache_options`, `access_programs` and `background_options`; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The options are checked for shape and sent as given; the reservation is the same as for the request without them |
 | When off | A Responses request that carries one of them under a budget or TPM policy is refused with `422 quota_profile_unsupported (unsupported_parameter)` before the provider. Without a policy they are sent as given, flag or not |
 | Requires | nothing; `background_options` also needs `quota_background_responses` and `background: true` |

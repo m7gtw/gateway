@@ -1,5 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
+import { openManage } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, controlHeight, fixtures } from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { scrollPageTop } from "./page-scroll.mjs";
 const fingerprint = "a".repeat(64);
@@ -157,19 +159,22 @@ async function setup(
   };
 }
 async function darkControl(control) {
-  return control.evaluate((el) => {
-    const s = getComputedStyle(el),
-      rgb = (value) => (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-    const bg = rgb(s.backgroundColor),
-      fg = rgb(s.color);
-    return (
-      bg.every((v) => v < 80) &&
-      fg.every((v) => v > 180) &&
-      parseFloat(s.borderRadius) >= 8 &&
-      el.getBoundingClientRect().height >= 40 &&
-      s.borderTopStyle === "solid"
-    );
-  });
+  return control.evaluate(
+    (el, minHeight) => {
+      const s = getComputedStyle(el),
+        rgb = (value) => (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const bg = rgb(s.backgroundColor),
+        fg = rgb(s.color);
+      return (
+        bg.every((v) => v < 80) &&
+        fg.every((v) => v > 180) &&
+        parseFloat(s.borderRadius) >= 8 &&
+        el.getBoundingClientRect().height >= minHeight &&
+        s.borderTopStyle === "solid"
+      );
+    },
+    await controlHeight(control.page()),
+  );
 }
 for (const width of [1440, 390])
   test(`retention opt-in is confirmed, versioned and themed at ${width}`, async ({
@@ -183,9 +188,17 @@ for (const width of [1440, 390])
         exact: true,
       }),
     ).toBeVisible();
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Worker status and batch limits$/ })
+      .click();
     await expect(
       page.getByText("None reported", { exact: true }),
     ).toBeVisible();
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Eligibility preview$/ })
+      .click();
     await page
       .getByRole("button", {
         name: "Preview retention eligibility",
@@ -201,7 +214,11 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Edit retention policy", exact: true })
       .click();
-    const form = page.getByRole("form", { name: "Retention policy editor" });
+    const form = formDialog(
+      page,
+      /^(Edit metadata retention|Revert retention override)$/,
+    );
+    await form.locator("summary").click();
     for (const label of ["Retain days", "Batch size", "Run interval"])
       expect(await darkControl(form.getByLabel(label, { exact: true }))).toBe(
         true,
@@ -284,7 +301,10 @@ test("retention draft preserves reviewed versions and rejects invalid active dur
   await page
     .getByRole("button", { name: "Edit retention policy", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Retention policy editor" });
+  const form = formDialog(
+    page,
+    /^(Edit metadata retention|Revert retention override)$/,
+  );
   await form.getByLabel("Retain days", { exact: true }).fill("1");
   await form.getByRole("checkbox").check();
   await form
@@ -296,6 +316,7 @@ test("retention draft preserves reviewed versions and rejects invalid active dur
   expect(requests.filter((x) => x.method === "PUT")).toHaveLength(0);
   await form.getByLabel("Retain days", { exact: true }).fill("7");
   await form.getByRole("checkbox").check();
+  await form.locator("summary").click();
   await form.getByLabel("Run interval", { exact: true }).fill("59.999999999s");
   await form
     .getByRole("button", { name: "Save retention policy", exact: true })
@@ -312,10 +333,15 @@ test("retention draft preserves reviewed versions and rejects invalid active dur
   expect(requests.filter((x) => x.method === "PUT")).toHaveLength(0);
   await form.getByRole("checkbox").check();
   advance();
-  await page
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).pathname.endsWith("/retention"),
+  );
+  await form
     .getByRole("button", { name: "Refresh retention policy", exact: true })
     .click();
-  await expect(page.getByText(/policy v3/)).toBeVisible();
+  expect((await (await refreshed).json()).version).toBe(3);
   await form
     .getByRole("button", { name: "Save retention policy", exact: true })
     .click();
@@ -345,10 +371,14 @@ test("reverting a retention override reviews the base and can restore preservati
   await page
     .getByRole("button", { name: "Save retention policy", exact: true })
     .click();
+  await page.getByRole("button", { name: "Manage retention policy" }).click();
   await page
     .getByRole("button", { name: "Revert retention override", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Retention policy editor" });
+  const form = formDialog(
+    page,
+    /^(Edit metadata retention|Revert retention override)$/,
+  );
   await expect(form).toContainText("preserve all metadata");
   await expect(form.getByRole("checkbox")).toHaveCount(0);
   expect(requests.filter((x) => x.method === "DELETE")).toHaveLength(0);
@@ -399,6 +429,10 @@ test("retention read scopes, disabled feature, errors and stale preview never fa
   await page.unrouteAll({ behavior: "wait" });
   await setup(page, { stalePreview: true });
   await page
+    .locator("summary")
+    .filter({ hasText: /^Eligibility preview$/ })
+    .click();
+  await page
     .getByRole("button", { name: "Preview retention eligibility", exact: true })
     .click();
   await expect(page.getByRole("alert")).toHaveText(
@@ -411,11 +445,19 @@ test("retention preserves uncapped duration spelling and accepts raw default sel
   page,
 }) => {
   const { requests } = await setup(page);
-  const edit = () =>
-    page.getByRole("button", { name: "Edit retention policy", exact: true });
-  await edit().click();
-  const form = page.getByRole("form", { name: "Retention policy editor" });
+  const edit = async () => {
+    await openManage(page, "retention policy");
+    await page
+      .getByRole("button", { name: "Edit retention policy", exact: true })
+      .click();
+  };
+  await edit();
+  const form = formDialog(
+    page,
+    /^(Edit metadata retention|Revert retention override)$/,
+  );
   const long = "0".repeat(100) + "1m";
+  await openFold(form, "Batch size and run interval");
   await form.getByLabel("Run interval", { exact: true }).fill(long);
   await expect(form.getByLabel("Run interval", { exact: true })).toHaveValue(
     long,
@@ -427,7 +469,8 @@ test("retention preserves uncapped duration spelling and accepts raw default sel
   expect(
     requests.filter((x) => x.method === "PUT").at(-1).body.policy.interval,
   ).toBe(long);
-  await edit().click();
+  await edit();
+  await openFold(form, "Batch size and run interval");
   await form.getByLabel("Batch size", { exact: true }).fill("0");
   await form.getByLabel("Run interval", { exact: true }).fill("");
   await form
@@ -447,7 +490,7 @@ test("malformed V8 authority on entry denies retention fetch and editor", async 
 }) => {
   const { requests } = await setup(page, { poisonedCatalog: true });
   await expect(
-    page.getByRole("form", { name: "Retention policy editor" }),
+    formDialog(page, /^(Edit metadata retention|Revert retention override)$/),
   ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit retention policy", exact: true }),

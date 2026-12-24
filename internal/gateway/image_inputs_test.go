@@ -342,6 +342,7 @@ func TestImageInputsEndToEndGemini(t *testing.T) {
 	c := s.config.Load()
 	c.Providers = append(c.Providers, config.Provider{ID: "g", Protocol: "gemini", BaseURL: upstream.URL + "/v1beta", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Targets = []config.Target{{Provider: "g", Model: "gemini-test"}}
+	addTestTextPrices(c, "g", "gemini-test")
 	send := func(u string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]any{"model": "public", "messages": json.RawMessage(imageMessages(u))})
 		r := httptest.NewRequest("POST", "/v1/chat/completions", bytes.NewReader(body))

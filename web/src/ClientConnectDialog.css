@@ -2,11 +2,11 @@
    only, every control at least the tap target. */
 .client-connect-dialog {
   box-sizing: border-box;
-  width: min(760px, calc(100vw - 24px));
+  width: min(47.5rem, calc(100vw - 1.5rem));
   max-width: none;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 1.5rem);
   margin: auto;
-  padding: 24px 28px;
+  padding: 1.5rem 1.75rem;
   border: 0;
   border-radius: var(--radius-panel);
   color: var(--color-text);
@@ -15,11 +15,27 @@
     var(--shadow-glass),
     inset 0 0 0 1px var(--color-line-strong);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .client-connect-dialog[open] {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0.875rem;
+}
+.client-connect-dialog > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.client-connect-dialog
+  :is(fieldset, .identity-grid > *, .identity-checks label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.client-connect-dialog .identity-checks label > span {
+  min-width: 0;
+}
+.client-connect-dialog.console-dialog-wide {
+  width: min(70rem, calc(100vw - 1.5rem));
 }
 .client-connect-dialog::backdrop {
   background: var(--color-bg-deep-ab3);
@@ -28,9 +44,13 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 1rem;
 }
 .client-connect-head h2 {
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  min-width: 0;
   margin: 0;
   font-family: var(--font-display);
   font-weight: var(--font-weight-regular);
@@ -39,7 +59,7 @@
 .client-connect-head p,
 .client-connect-dialog p,
 .client-connect-steps li {
-  margin: 6px 0 0;
+  margin: 0.375rem 0 0;
   font-size: var(--font-size-sm);
   line-height: 1.5;
   color: var(--color-text-soft);
@@ -61,20 +81,20 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .client-connect-segment {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
+  gap: 0.25rem;
+  padding: 0.25rem;
   border-radius: var(--radius-pill);
   background: var(--color-glass-tint-clear);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .client-connect-segment button {
   min-height: var(--size-tap-target);
-  padding: 0 16px;
+  padding: 0 1rem;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -95,26 +115,26 @@
 }
 .client-connect-missing,
 .client-connect-terms {
-  padding: 12px 16px;
+  padding: 0.75rem 1rem;
   border-radius: var(--radius-item);
   background: var(--color-surface-raised);
   font-size: var(--font-size-sm);
 }
 .client-connect-missing ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
+  margin: 0.5rem 0 0;
+  padding-left: 1.125rem;
   color: var(--color-text-soft);
 }
 .client-connect-missing li + li {
-  margin-top: 6px;
+  margin-top: 0.375rem;
 }
 .client-connect-terms p {
-  margin: 6px 0 0;
+  margin: 0.375rem 0 0;
   color: var(--color-text-soft);
 }
 .client-connect-link {
   min-height: var(--size-tap-target);
-  padding: 0 4px;
+  padding: 0 0.25rem;
   border: 0;
   background: transparent;
   color: var(--color-primary);
@@ -124,10 +144,10 @@
 }
 .client-connect-steps {
   margin: 0;
-  padding-left: 22px;
+  padding-left: 1.375rem;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .client-connect-steps li::marker {
   color: var(--color-text);
@@ -144,21 +164,21 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .client-connect-run span {
-  flex: 1 1 280px;
+  flex: 1 1 17.5rem;
 }
 .client-connect-copy {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   flex-shrink: 0;
 }
 .client-connect-command {
-  margin: 8px 0 0;
-  padding: 14px 18px;
-  max-height: 260px;
+  margin: 0.5rem 0 0;
+  padding: 0.875rem 1.125rem;
+  max-height: 16.25rem;
   overflow: auto;
   border-radius: var(--radius-field);
   background: var(--color-bg-deep);
@@ -172,12 +192,12 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .client-connect-key label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   font-size: var(--font-size-sm);
 }
 .client-connect-key select {
@@ -186,15 +206,15 @@
 .client-connect-status {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
   border-radius: var(--radius-item);
   background: var(--color-bg-deep);
   color: var(--color-text);
 }
 .client-connect-dot {
-  width: 9px;
-  height: 9px;
+  width: 0.5625rem;
+  height: 0.5625rem;
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--color-text-faint);
@@ -211,18 +231,6 @@
 .client-connect-dialog .client-connect-status {
   color: var(--color-text);
 }
-/* The button that opens the dialog, beside the page's count. */
-.client-connect-entry {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.client-connect-entry .identity-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 /* "Use it from an app" under a new key's secret. */
 /* It sits in the secret panel, whose direct div children are rows. */
 .secret-once > .key-usage {
@@ -230,8 +238,8 @@
   flex-direction: column;
   align-items: stretch;
   color: var(--color-text);
-  gap: 8px;
-  margin-top: 12px;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
   min-width: 0;
 }
 .key-usage pre {

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/m7gtw/gateway/internal/config"
-	"github.com/m7gtw/gateway/internal/store"
 )
 
 // Gemini media valuation. A generateContent answer reports its
@@ -227,23 +226,6 @@ func valuationGeminiMediaProfile(payload []byte, images bool, fileParts ...bool)
 	return "", m
 }
 
-// geminiMediaPriced says a text rate publishes a price for every media
-// category the request sends or asks for.
-func geminiMediaPriced(rate *store.RateSnapshot, m geminiMedia) bool {
-	if rate == nil || rate.Unit != "per_million_text_tokens" {
-		return false
-	}
-	for _, need := range []struct {
-		asked bool
-		price string
-	}{{m.audioIn, rate.AudioInputPerMillion}, {m.imageIn, rate.ImageInputPerMillion}, {m.videoIn, rate.VideoInputPerMillion}, {m.imageOut, rate.ImageOutputPerMillion}, {m.audioOut, rate.AudioOutputPerMillion}} {
-		if need.asked && need.price == "" {
-			return false
-		}
-	}
-	return true
-}
-
 // geminiMediaProven says the answer's usage counts the media the request
 // sent and the answer returned: without the modality details a usage is
 // read as text, which would price that media as text.
@@ -311,7 +293,7 @@ func (v *valuationAttempt) proveMedia() {
 	if v == nil || v.reason != "" || v.tokens == nil || geminiMediaProven(*v.tokens, v.media) {
 		return
 	}
-	v.reason, v.tokens = "media_usage_unreported", nil
+	v.reason = "media_usage_unreported"
 }
 
 // valuationChatFileProfile is valuationRequestProfile for a Chat

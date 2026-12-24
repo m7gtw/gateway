@@ -431,6 +431,34 @@ func TestOTLPCostEstimateStaysOutOfTheColumns(t *testing.T) {
 	}
 }
 
+func TestOTLPTextCostUsesLongContext(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, total string
+		input            int64
+	}{
+		{"at", `{"input_cost_per_token_above_100k_tokens":5e-7,"output_cost_per_token_above_100k_tokens":2.5e-6}`, "0.01005", 100_000},
+		{"above", `{"input_cost_per_token_above_100k_tokens":5e-7,"output_cost_per_token_above_100k_tokens":2.5e-6}`, "0.0502505", 100_001},
+		{"incomplete", `{"input_cost_per_token_above_100k_tokens":5e-7}`, "", 100_001},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prices := map[string]resolvedPrice{
+				priceKey("a", "model"): {ModelID: "model", Status: "available", Source: "cost_map", InputPerMillion: "0.1", OutputPerMillion: "0.5", PublishedPricing: json.RawMessage(tc.raw)},
+				priceKey("b", "model"): {ModelID: "model", Status: "available", InputPerMillion: "0.1", OutputPerMillion: "0.5"},
+			}
+			output := int64(100)
+			row := store.SpanRow{Model: "model", InputTokens: &tc.input, OutputTokens: &output, Attributes: json.RawMessage(`{}`)}
+			(&Server{}).estimateAppSpanCost(&config.Config{}, prices, &row)
+			if tc.total == "" {
+				if row.CostState != "unknown" || row.CostUSD != nil {
+					t.Fatal("unpriced tier was estimated", string(row.Attributes))
+				}
+			} else if row.CostState != "known" || row.CostUSD == nil || *row.CostUSD != tc.total {
+				t.Fatal("incorrect estimate", string(row.Attributes))
+			}
+		})
+	}
+}
+
 // TestOTLPAppCostCountsOnlyWhenTheGatewayDidNotServe: an application
 // model span's cost enters the trace totals only when no gateway request
 // span served its call; when one did, the ledger's cost is counted and a

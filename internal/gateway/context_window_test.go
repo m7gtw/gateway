@@ -90,6 +90,7 @@ func TestContextWindowCheckSkipsTargetsBeforeDispatch(t *testing.T) {
 		{ID: "unlimited", Targets: []config.Target{{Provider: "a", Model: "small"}, {Provider: "a", Model: "big"}}},
 	}
 	c.Keys[0].AllowedModels = []string{"public", "unlimited"}
+	addTestTextPrices(c, "a", "small", "big")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +148,7 @@ func TestContextWindowCheckFallbackAndRefusal(t *testing.T) {
 		{ID: "tiny", Targets: []config.Target{{Provider: "a", Model: "tiny", MaxInputTokens: 10}}},
 	}
 	c.Keys[0].AllowedModels = []string{"public", "long", "plain", "chained", "tiny"}
+	addTestTextPrices(c, "a", "small", "long", "small-2", "tiny", "broken", "big")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +253,9 @@ func TestContextWindowCheckNativeAndTranslatedRoutes(t *testing.T) {
 		{ID: "translated-only", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "b", Model: "small", MaxInputTokens: 100}}},
 	}
 	c.Keys[0].AllowedModels = []string{"claude", "claude-one", "resp", "resp-one", "gem", "translated", "translated-long", "translated-only"}
+	addTestTextPrices(c, "a", "small", "big")
+	addTestTextPrices(c, "b", "small", "big", "long")
+	addTestTextPrices(c, "c", "small")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

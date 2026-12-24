@@ -45,6 +45,8 @@ func newModerationGuard(t *testing.T, flags []string, configure func(c *config.C
 	s := g.s
 	// An approved rate needs a canonical provider ID.
 	s.base.Providers[0].ID = "upstream"
+	s.base.PriceBook[0].ProviderID = "upstream"
+	addTestTextPrices(s.base, "upstream", "omni-moderation-latest")
 	s.base.Models[0].Targets[0].Provider = "upstream"
 	s.base.Keys[0].Team = "platform"
 	for _, flag := range append([]string{"guardrails", "durable_usage", "usage_analytics"}, flags...) {

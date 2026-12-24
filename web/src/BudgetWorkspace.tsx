@@ -1,3 +1,4 @@
+import { PageTitle } from "./PageTitle";
 import { useState } from "react";
 import { can, type Config } from "./api";
 import { QuotaVideoJobs } from "./QuotaVideoJobs";
@@ -16,9 +17,11 @@ type Tab = "limits" | "governance" | "finance" | "video";
 export function BudgetWorkspace({
   config,
   csrf,
+  policyID,
 }: {
   config: Config;
   csrf: string;
+  policyID?: string;
 }) {
   const context = JSON.stringify([
     config.admin_role,
@@ -27,15 +30,24 @@ export function BudgetWorkspace({
     config.permissions,
     config.features,
   ]);
-  return <BudgetWorkspaceSession key={context} config={config} csrf={csrf} />;
+  return (
+    <BudgetWorkspaceSession
+      key={context}
+      config={config}
+      csrf={csrf}
+      policyID={policyID}
+    />
+  );
 }
 
 function BudgetWorkspaceSession({
   config,
   csrf,
+  policyID,
 }: {
   config: Config;
   csrf: string;
+  policyID?: string;
 }) {
   const [tab, setTab] = useState<Tab>("limits");
   const [financeEpoch, setFinanceEpoch] = useState(0);
@@ -47,27 +59,44 @@ function BudgetWorkspaceSession({
       ? [{ id: "video" as Tab, label: "Video jobs" }]
       : []),
     { id: "limits", label: "Limits & reservations" },
-    { id: "governance", label: "Attribution & alerts" },
+    { id: "governance", label: "Projects & alerts" },
     ...(config.features.quota_finance
       ? [{ id: "finance" as Tab, label: "Finance & reconciliation" }]
       : []),
   ];
+  const navigation = (
+    <div role="tablist" aria-label="Budget workspace" className="page-tabs">
+      {tabs.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={tab === item.id}
+          className={tab === item.id ? "active" : ""}
+          onClick={() => setTab(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+  if (tab === "limits")
+    return (
+      <QuotaPage
+        config={config}
+        csrf={csrf}
+        policyID={policyID}
+        tabs={navigation}
+      />
+    );
   return (
     <div className="budget-workspace">
-      <div role="tablist" aria-label="Budget workspace" className="page-tabs">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={tab === item.id ? "active" : ""}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="page-heading">
+        <PageTitle title="Budget &amp; TPM">
+          Review quota limits, projects, alerts and billing.
+        </PageTitle>
       </div>
+      {navigation}
       <div
         role="tabpanel"
         aria-label={tabs.find((item) => item.id === tab)?.label}
@@ -75,12 +104,12 @@ function BudgetWorkspaceSession({
         {tab === "video" && config.features.quota_video && (
           <QuotaVideoJobs config={config} />
         )}
-        {tab === "limits" && <QuotaPage config={config} csrf={csrf} />}
         {tab === "governance" && (
           <QuotaGovernancePage config={config} csrf={csrf} />
         )}
         {tab === "finance" && config.features.quota_finance && (
           <>
+            <QuotaFinancePage key={financeEpoch} config={config} csrf={csrf} />
             <QuotaNativeBillingImport
               config={config}
               csrf={csrf}
@@ -93,7 +122,6 @@ function BudgetWorkspaceSession({
             />
             <OptimizationInsights config={config} csrf={csrf} />
             <ExternalUsagePanel config={config} csrf={csrf} />
-            <QuotaFinancePage key={financeEpoch} config={config} csrf={csrf} />
             <QuotaManualRelease config={config} csrf={csrf} />
           </>
         )}

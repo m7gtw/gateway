@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { controlHeight, fixtures, openFold } from "./fixtures.mjs";
 
 async function open(
   page,
@@ -201,6 +201,10 @@ for (const width of [1440, 390])
         composed_app_only_tools: "refuse",
       },
     });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Connect an MCP client$/ })
+      .click();
     const panel = page.getByRole("region", { name: "MCP ingress" });
     await expect(panel.getByLabel("MCP Apps policy")).toContainText(
       "max_resource_bytes 1048576, allowed_domains https://api.example.com, https://*.cdn.example.com, permissions strip, composed_app_only_tools refuse",
@@ -241,6 +245,10 @@ test("the MCP Apps policy line shows only with mcp_apps on", async ({
     },
     appsFlag: false,
   });
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Connect an MCP client$/ })
+    .click();
   const panel = page.getByRole("region", { name: "MCP ingress" });
   await expect(panel).toContainText("expire after 900 s idle");
   await expect(panel.getByLabel("MCP Apps policy")).toHaveCount(0);
@@ -263,6 +271,10 @@ for (const width of [1440, 390])
         composed_app_only_tools: "refuse",
       },
     });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Apps policy$/ })
+      .click();
     const form = page.getByRole("form", { name: "MCP Apps content policy" });
     await expect(form).toContainText("YAML mcp_execution.apps block");
     await expect(form).toContainText("(yaml)");
@@ -328,6 +340,10 @@ for (const width of [1440, 390])
       apps: appsPolicy,
       calls: { writes: [], settings: () => overridden() },
     });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Apps policy$/ })
+      .click();
     const form = page.getByRole("form", { name: "MCP Apps content policy" });
     await expect(
       form.getByRole("button", { name: "Revert to YAML" }),
@@ -339,7 +355,7 @@ for (const width of [1440, 390])
       expect(
         box.height,
         await control.evaluate((el) => el.outerHTML.slice(0, 60)),
-      ).toBeGreaterThanOrEqual(44);
+      ).toBeGreaterThanOrEqual(await controlHeight(page));
     }
   });
 
@@ -352,6 +368,10 @@ test("Revert returns the MCP Apps content policy to the YAML block", async ({
     settings: (read) => (read === 1 ? overridden() : { version: 4 }),
   };
   await open(page, { apps: appsPolicy, calls });
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Apps policy$/ })
+    .click();
   const form = page.getByRole("form", { name: "MCP Apps content policy" });
   await expect(form).toContainText("console override");
   await expect(form.getByLabel("Largest document (bytes)")).toHaveValue("2048");
@@ -382,6 +402,10 @@ test("a refused MCP Apps content policy shows the validation message and keeps t
     }),
   };
   await open(page, { apps: appsPolicy, calls });
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Apps policy$/ })
+    .click();
   const form = page.getByRole("form", { name: "MCP Apps content policy" });
   const domains = form.getByLabel("Allowed domains, one origin per line");
   await domains.fill("ftp://files.example.com");
@@ -413,6 +437,10 @@ test("a stale MCP Apps content policy is reloaded, never saved over a newer one"
         : undefined,
   };
   await open(page, { apps: appsPolicy, calls });
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Apps policy$/ })
+    .click();
   const form = page.getByRole("form", { name: "MCP Apps content policy" });
   const size = form.getByLabel("Largest document (bytes)");
   await size.fill("4096");
@@ -434,10 +462,14 @@ test("MCP ingress is hidden when the flag is off, and lists servers only without
   page,
 }) => {
   await open(page, { enabled: false });
-  await expect(page.getByRole("region", { name: "MCP ingress" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("region", { name: "MCP ingress", includeHidden: true }),
+  ).toHaveCount(0);
   await open(page);
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Connect an MCP client$/ })
+    .click();
   const select = page
     .getByRole("region", { name: "MCP ingress" })
     .getByLabel("Endpoint");
@@ -465,6 +497,10 @@ for (const width of [1440, 390])
         composed_app_only_tools: "allow",
       },
     });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Connect an MCP client$/ })
+      .click();
     const panel = page.getByRole("region", { name: "MCP ingress" });
     await expect(panel).toContainText(
       "Any MCP client speaking protocol 2026-07-28 or 2025-11-25",
@@ -509,10 +545,9 @@ for (const width of [1440, 390])
       ],
     };
     await open(page, { width, management });
-    const strip = page.getByRole("complementary", {
-      name: "Pending agent changes",
-    });
+    const strip = await openFold(page, "Changes your agents proposed");
     await expect(strip).toContainText("Revoke key ci");
+    await openFold(page, "Management MCP");
     const form = page.getByRole("form", { name: "Management MCP" });
     await expect(form).toContainText(
       "https://gateway.example.com/v1/mcp/servers/m7gtw/mcp",
@@ -542,10 +577,10 @@ for (const width of [1440, 390])
 
 test("management MCP: nothing shows with the flag off", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("form", { name: "Management MCP" })).toHaveCount(
-    0,
-  );
   await expect(
-    page.getByRole("complementary", { name: "Pending agent changes" }),
+    page.getByRole("form", { name: "Management MCP", includeHidden: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('details[aria-label="Pending agent changes"]'),
   ).toHaveCount(0);
 });

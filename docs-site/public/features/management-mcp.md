@@ -13,7 +13,7 @@ Management MCP lets an MCP client such as Claude Code or Cursor read the gateway
 | --- | --- |
 | What it does | Serves the management tools on the MCP ingress as the gateway's own server, `m7gtw` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `/v1/mcp/servers/m7gtw/mcp` lists and runs the tools a key's user may use; with `m7gtw` in `mcp_execution.composition.servers` they are also on `/v1/mcp` as `m7gtw__<tool>`; the settings and proposal routes answer; no upstream server may use the ID `m7gtw` |
 | When off | the ID `m7gtw` answers like any unknown server, nothing is listed for it, and the settings and proposal routes answer `404 feature_disabled`; a stored console override is kept for when it is turned back on |
 | Requires | `mcp_ingress`, `console_users` and `identity_ownership` |

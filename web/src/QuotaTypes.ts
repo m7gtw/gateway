@@ -14,6 +14,7 @@ export type QuotaPolicy = {
     | "user"
     | "project"
     | "organization"
+    | "tenant"
     | "end_user"
     | "global"
     | "provider"
@@ -196,6 +197,7 @@ export type QuotaLongContext = {
 };
 export type QuotaCatalog = {
   configuration_version?: number;
+  organization_id?: string;
   quota_base_access?: { adopt_write: boolean };
   version: number;
   base_fingerprint: string;
@@ -241,6 +243,8 @@ type QuotaStatusItem = {
     | "user"
     | "project"
     | "organization"
+    | "tenant"
+    | "membership"
     | "end_user"
     | "global"
     | "provider";

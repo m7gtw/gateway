@@ -30,6 +30,7 @@ features:
 keys:
   - id: prometheus
     principal: prometheus
+    team: platform
     kind: service_account
     sha256_env: PROMETHEUS_KEY_SHA256
     scopes: [metrics:read]

@@ -1,7 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import {
   chatAnswer,
-  fakeKey,
+  choosePlaygroundWorkspace,
   noHorizontalScroll,
   openPlayground,
 } from "./playground-helpers.mjs";
@@ -109,7 +109,7 @@ for (const width of [1440, 390])
       permissions: ["prompts:read", "evals:manage"],
       bearer,
     });
-    await page.getByRole("tab", { name: "Prompt variants" }).click();
+    await choosePlaygroundWorkspace(page, "Prompt variants");
     await page.getByRole("button", { name: "Load prompts" }).click();
     const first = page.getByLabel("Revision of variant 1");
     const second = page.getByLabel("Revision of variant 2");
@@ -176,30 +176,48 @@ for (const width of [1440, 390])
     await openPlayground(page, {
       width,
       features,
-      admin: admin(renders, reads),
+      admin: (input) =>
+        input.path === "/playground/v1/chat/completions"
+          ? bearer({
+              path: "/v1/chat/completions",
+              headers: input.req.headers(),
+            })
+          : admin(renders, reads)(input),
       permissions: ["prompts:read"],
       bearer,
       key: "",
     });
-    // The trace chip's link, opened as a page of its own.
-    await page.goto("/ui/#/playground?prompt=greet&revision=3&request=req-old");
-    await page.reload();
-    await page.locator(".app-shell").waitFor();
-    await expect(
-      page.getByRole("tab", { name: "Prompt variants" }),
-    ).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByLabel("Revision of variant 1")).toHaveValue("3");
-    await expect(page.getByLabel("name (required)")).toHaveValue("Bea");
-    await expect(
-      page.getByText(
-        "Reopened request req-old at revision 3 with the variables it sent. The read was audited.",
-      ),
-    ).toBeVisible();
-    expect(reads).toHaveLength(1);
+    // Hold the team catalog until the replay has read the captured
+    // variables, so it cannot pick its initial model from the first render.
+    const catalog = Promise.withResolvers();
+    await page.route("**/api/v1/admin/playground/catalog", async (route) => {
+      await catalog.promise;
+      await route.fallback();
+    });
+    try {
+      // Reload the document so the one-use URL reaches the bootstrap.
+      await page.goto("about:blank");
+      await page.goto(
+        "/ui/#/playground?prompt=greet&revision=3&request=req-old",
+      );
+      await expect(
+        page.getByRole("tab", { name: "Prompts", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByLabel("Revision of variant 1")).toHaveValue("3");
+      await expect(page.getByLabel("name (required)")).toHaveValue("Bea");
+      await expect(
+        page.getByText(
+          "Reopened request req-old at revision 3 with the variables it sent. The read was audited.",
+        ),
+      ).toBeVisible();
+      expect(reads).toHaveLength(1);
+    } finally {
+      catalog.resolve();
+    }
+    await expect(page.getByLabel("Model alias of variant 1")).toHaveValue(
+      "chat-a",
+    );
     // Without evals:manage, no experiment link; a run still declares.
-    await page
-      .getByLabel("Gateway inference key", { exact: true })
-      .fill(fakeKey);
     await page.getByRole("button", { name: "Run variants" }).click();
     await expect(page.getByRole("region", { name: "Variant 1" })).toContainText(
       "Hello from r3",
@@ -216,8 +234,10 @@ test("the tab is absent with the flag off", async ({ page }) => {
     admin: admin([], []),
     permissions: ["prompts:read"],
   });
-  await expect(page.getByRole("tab", { name: "Compare" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Prompt variants" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("tab", { name: "Compare", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator("summary").filter({ hasText: /^Compare prompt revisions$/ }),
+  ).toHaveCount(0);
 });

@@ -51,7 +51,7 @@ The runtime flag `public_model_hub` defaults to false and requires `ui`. It is a
 | --- | --- |
 | What it does | Publishes explicitly selected safe alias metadata at the public model hub (`/hub` and `GET /v1/hub/models`) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor, with no credential, reads the ID, title, description, tags and enabled capabilities of each alias with `hub.published: true`; answers are `no-store`. It grants no inference |
 | When off | `/v1/hub/models` and the other hub endpoints answer `404 feature_disabled` (`Public model hub is disabled`) and the whole Hub is hidden; the **Unpublish** route answers `404` too. Publication metadata stays stored on the models |
 | Requires | `ui` (otherwise the configuration is refused with `public_model_hub requires ui`); `admin_model_editor` to edit publication in the console |

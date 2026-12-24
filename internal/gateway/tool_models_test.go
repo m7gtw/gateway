@@ -14,6 +14,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -84,6 +85,8 @@ func toolModelFixture(t *testing.T) (*Server, *toolModelUpstream) {
 		{ID: "elsewhere", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "b", Model: "claude-b-only"}}},
 		{ID: "painter", Capabilities: []string{"images"}, Targets: []config.Target{{Provider: "a", Model: "gpt-image-upstream"}}},
 	}
+	addTestMediaPrices(c, "a", "per_image", "gpt-image-upstream")
+	gatewaytest.PriceModels(c)
 	c.Keys[0].AllowedModels = []string{"public"}
 	return s, u
 }
@@ -220,6 +223,7 @@ func TestImageGenerationToolModelAdmission(t *testing.T) {
 		c.Providers[i].Protocol = "openai"
 	}
 	c.Models = append(c.Models, config.Model{ID: "resp", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "a", Model: "gpt-upstream"}}})
+	addTestTextPrices(c, "a", "gpt-upstream")
 	c.Keys[0].AllowedModels = []string{"resp"}
 	body := `{"model":"resp","input":"draw","stream":false,"tools":[{"type":"image_generation","model":"painter","quality":"low"}]}`
 	before := up.calls.Load()
@@ -369,6 +373,7 @@ func TestAdvisorToolModelOrganizationsPostgres(t *testing.T) {
 			{ID: "public", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "a", Model: "claude-cheap"}}},
 			{ID: "opus", Capabilities: []string{"messages"}, Targets: []config.Target{{Provider: "a", Model: "claude-opus-upstream"}}},
 		}
+		addTestTextPrices(c, "a", "claude-cheap", "claude-opus-upstream")
 	})
 	newTeam := func(name string) store.Team {
 		var team store.Team

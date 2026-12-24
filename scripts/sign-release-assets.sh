@@ -2,15 +2,15 @@
 # Sign the files a release attaches to its page: each of the six archives and
 # SHA256SUMS, which lists them with the OpenAPI document and the SBOM. One
 # Sigstore bundle per signed file, <file>.sigstore.json, next to it. The
-# publish job runs it only when the repository is public (a private repository
-# signs nothing), after scripts/release_assets.py has checked every file
+# publish job runs it for public releases,
+# after scripts/release_assets.py has checked every file
 # against the digest the build job recorded.
 # usage: scripts/sign-release-assets.sh MODE ASSETS_DIR VERSION SUMS_SHA256
 #   MODE        keyless, in the release workflow: signed with the job's OIDC
 #               token (Fulcio certifies the workflow's identity, Rekor v2
 #               logs the signature, each write retried:
-#               scripts/release-signing.sh). CERTIFICATE_IDENTITY, the release workflow at
-#               this tag, is required, and a key is refused, so a published
+#               scripts/release-signing.sh). CERTIFICATE_IDENTITY must name
+#               deliver.yml on main. A key is refused, so a published
 #               file has one kind of signature only.
 #               rehearsal, on a developer's machine: signed with COSIGN_KEY
 #               and verified with COSIGN_PUBLIC_KEY (a throw-away pair,
@@ -48,12 +48,11 @@ need() {
 case "$mode" in
   keyless)
     if [ -n "${COSIGN_KEY:-}" ]; then echo "a release is signed keyless; unset COSIGN_KEY" >&2; exit 2; fi
-    need CERTIFICATE_IDENTITY 'the workflow identity at this tag'
-    # The identity names this exact tag: a signature made for another
-    # version, a branch or a fork does not verify.
+    need CERTIFICATE_IDENTITY 'the delivery workflow identity'
+    # The bundle verifies against this exact workflow identity and file.
     case "$CERTIFICATE_IDENTITY" in
-      https://github.com/*/.github/workflows/release.yml@refs/tags/v"$version") ;;
-      *) echo "CERTIFICATE_IDENTITY must be the release workflow at refs/tags/v$version" >&2; exit 2 ;;
+      https://github.com/*/.github/workflows/deliver.yml@refs/heads/main) ;;
+      *) echo "CERTIFICATE_IDENTITY must be deliver.yml on main" >&2; exit 2 ;;
     esac
     # Written once every input is checked, so a refusal reaches no service.
     signing_config=$(mktemp)

@@ -342,6 +342,15 @@ func schemaMigrations() []schemaMigration {
 		{455, migrateArtifactObjectRecords},
 		{456, migrateArtifactLinkPolicies},
 		{457, migrateSCIMGroupTeamSyncMapping},
+		{458, migrateUsageRevaluation},
+		{460, migrateManagedKeyUpdatedAt},
+		{461, migrateEventWebhooks},
+		{462, migrateValuationEstimated},
+		{463, migrateValuationEstimatedValidate},
+		{465, migrateKeyOwnership},
+		{466, migrateValuationBackfill},
+		{467, migrateTraceEstimatedCost},
+		{468, migrateDurableUsageEstimate},
 	}
 }
 

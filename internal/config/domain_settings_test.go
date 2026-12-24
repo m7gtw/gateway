@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -23,19 +24,22 @@ func TestDomainSettingsOriginsAndDefaults(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, summary := range []DomainPolicySettings{c.Realtime.PolicySettings(false), c.VectorPolicySettings()} {
+			for _, summary := range []DomainPolicySettings{c.Realtime.PolicySettings(c.FeatureOn("realtime")), c.VectorPolicySettings()} {
 				for i, row := range summary.Settings {
 					source := tc.want
 					if tc.name == "zero" && row.Key == "realtime.max_session" {
 						source = "default"
 					}
-					if row.Value == nil || row.Source == nil || *row.Source != source || !row.RestartRequired || summary.Enabled {
+					if row.Value == nil || row.Source == nil || *row.Source != source || !row.RestartRequired || !summary.Enabled {
 						t.Fatalf("origin/default lost at %d: %+v", i, row)
 					}
 				}
 			}
 			realtime := c.Realtime.PolicySettings(true)
 			vector := c.VectorPolicySettings()
+			if len(realtime.Settings) != 4 || len(vector.Settings) != 6 {
+				t.Fatalf("incomplete domain settings: realtime=%d vector=%d", len(realtime.Settings), len(vector.Settings))
+			}
 			*realtime.Settings[0].Value = "private-canary"
 			*vector.Settings[0].Source = "private-canary"
 			if *c.Realtime.PolicySettings(true).Settings[0].Value == "private-canary" || *c.VectorPolicySettings().Settings[0].Source == "private-canary" {
@@ -70,7 +74,10 @@ log_destinations:
 		t.Fatal(err)
 	}
 	s := c.IntegrationPolicySettings()
-	if s.SecretManager.Configured == nil || !*s.SecretManager.Configured || s.SecretManager.Kind == nil || *s.SecretManager.Kind != "hashicorp_vault" || *s.SecretManager.Settings[0].Value != "300" || *s.SecretManager.Settings[0].Source != "yaml" || s.LogDestinations.ConfiguredCount == nil || *s.LogDestinations.ConfiguredCount != 1 {
+	if s.SecretManager.Configured == nil || !*s.SecretManager.Configured || s.SecretManager.Kind == nil || *s.SecretManager.Kind != "hashicorp_vault" ||
+		len(s.SecretManager.Settings) != 1 || s.SecretManager.Settings[0].Value == nil || s.SecretManager.Settings[0].Source == nil ||
+		*s.SecretManager.Settings[0].Value != "300" || *s.SecretManager.Settings[0].Source != "yaml" ||
+		s.LogDestinations.ConfiguredCount == nil || *s.LogDestinations.ConfiguredCount != 1 || len(s.LogDestinations.Entries) != 1 {
 		t.Fatal("declared policy or explicit zero origin lost")
 	}
 	for _, row := range s.LogDestinations.Entries[0].Settings {
@@ -84,11 +91,11 @@ log_destinations:
 			t.Fatalf("safe summary leaked %s", private)
 		}
 	}
-	if *c.Realtime.PolicySettings(true).Settings[2].Value != "1" {
+	if settings := c.Realtime.PolicySettings(true).Settings; len(settings) != 4 || settings[2].Value == nil || *settings[2].Value != "1" {
 		t.Fatal("per-key projection not count-only")
 	}
-	unknown := Config{Realtime: c.Realtime, SecretManager: c.SecretManager, VectorStores: c.VectorStores, LogDestinations: append([]LogDestination{}, c.LogDestinations...)}
-	if !reflect.DeepEqual(c.IntegrationPolicySettings(), unknown.IntegrationPolicySettings()) {
+	copy := Config{Features: maps.Clone(c.Features), Realtime: c.Realtime, SecretManager: c.SecretManager, VectorStores: c.VectorStores, LogDestinations: append([]LogDestination{}, c.LogDestinations...)}
+	if !reflect.DeepEqual(c.IntegrationPolicySettings(), copy.IntegrationPolicySettings()) {
 		t.Fatal("value copy dropped policy origins")
 	}
 	c, err = decodeConfig([]byte("version: 1"), true)

@@ -201,6 +201,9 @@ for (const width of [1440, 390])
     expect(cost.team).toBe(query.team);
     await page.getByRole("tab", { name: "Usage", exact: true }).click();
     await page
+      .getByRole("button", { name: "Manage chat-default", exact: true })
+      .click();
+    await page
       .getByRole("button", {
         name: "Inspect requests for chat-default",
         exact: true,
@@ -266,6 +269,7 @@ test("ambiguous taxonomy draft is never silently normalized and conflict keeps r
 }) => {
   const requests = await fixture(page);
   await navigate(page, "Usage tags");
+  await page.getByRole("button", { name: "Edit tag policy" }).click();
   const input = page.getByLabel("Allowed values policy JSON", { exact: true });
   await input.fill('{"allowed_values":{"env":["prod"],"env":["dev"]}}');
   await page

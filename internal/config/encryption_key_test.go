@@ -95,6 +95,9 @@ func TestShippedConfigurationAcceptsABase64KeyAndNoClientKey(t *testing.T) {
 		t.Fatalf("a malformed client key digest: %v", err)
 	}
 	t.Setenv("GATEWAY_CLIENT_KEY_SHA256", "")
+	if len(c.Keys) == 0 || c.Keys[0].ID != "local-app" {
+		t.Fatal("shipped bootstrap key fixture is missing")
+	}
 	c.Keys[0].SHA256 = strings.Repeat("a", 64)
 	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "use sha256 or sha256_env") {
 		t.Fatalf("an inline digest with an empty variable: %v", err)

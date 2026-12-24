@@ -1,8 +1,8 @@
 .quota-release form {
-  margin-top: 20px;
+  margin-top: 1.25rem;
 }
 .quota-release .quota-finance-filter {
-  margin-top: 16px;
+  margin-top: 1rem;
 }
 .quota-release-error {
   color: var(--color-danger);
@@ -11,8 +11,8 @@
 .quota-release-pages {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 0.75rem;
+  margin-top: 1rem;
 }
 .quota-release td small {
   color: var(--muted);

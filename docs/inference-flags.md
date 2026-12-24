@@ -18,7 +18,7 @@ Each family of inference routes has its own flag. A route whose flag is off does
 | `moderations` | `moderations` | `/v1/moderations` | `true` |
 | `decisions` | `openai_decisions` | `/v1/decisions` | `true` |
 | `systemone` | `systemone_decisions` | `/v1/systemone` | `true` |
-| `gemini_decisions` | `gemini_decisions` | `/v1beta/decisions` | `false` |
+| `gemini_decisions` | `gemini_decisions` | `/v1beta/decisions` | `true` |
 | `interactions` | `gemini_interactions` | `/v1beta/interactions`, `/v1/interactions` and the stored interaction's read, cancel and delete | `false` |
 | `fine_tuning` | `fine_tuning` | `/v1/fine_tuning/jobs` and the job's operations | `false` |
 
@@ -26,7 +26,7 @@ The console uses the same table to show which endpoints are available and which 
 
 ## How it works
 
-- **Omitted = off.** A flag missing from the YAML is `false`. Declare explicitly the routes you want to turn on.
+- The Community route flags for Playground inference default to on. Set a route flag to `false` to disable it, or check its compiled default in the [flag reference](variables.md).
 - **A flag is not a permission.** Turning on a route authorizes no one: the key still needs the route's scope, the alias in its list and the team policy.
 - **`GET /v1/models`** lists only active, authorized aliases with at least one capability turned on. An alias without `capabilities` serves only `chat`.
 - **Aliases with several capabilities:** turning one off does not turn off the others.
@@ -38,12 +38,12 @@ Options within a family, such as an image in a chat's content, do not have their
 
 ### Every route flag in the table
 
-Each flag of the table above follows the same contract; only the route and the shipped value differ.
+Each flag in the table follows the same contract. The compiled and shipped defaults are listed in the [flag reference](variables.md).
 
 | Field | Value |
 | --- | --- |
 | What it does | Exposes the route family named in its row |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets the value in the table's last column |
+| Default | The table lists the shipped value. See the [flag reference](variables.md) for each compiled default. |
 | When on | The route exists; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | The route responds `404 feature_disabled` before reading the body, counting RPM or calling the provider; the configuration is still validated, and streams already started are not interrupted |
 | Requires | An alias with the matching capability. `fine_tuning` also requires `batches` |
@@ -62,7 +62,7 @@ The eight flags below also have a block of their own. All eight are on in the sh
 | --- | --- |
 | What it does | Exposes the Chat Completions passthrough, `/v1/chat/completions` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `chat` capability (an alias without `capabilities` serves only `chat`); a call still needs the `route:chat` scope, the alias in the key's list and the team policy |
 | When off | `/v1/chat/completions` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider; streams already started are not interrupted |
 | Requires | Nothing else. `evals`, [`preserve_chat_body`](#preserve_chat_body-flag) and [`playground_streaming`](playground.md#playground_streaming-flag) require this flag, so the configuration is refused while one of them is on and this one is off |
@@ -79,7 +79,7 @@ features:
 | --- | --- |
 | What it does | Exposes the native OpenAI Responses passthrough, JSON and SSE, at `/v1/responses` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `responses` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | `/v1/responses` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider; streams already started are not interrupted |
 | Requires | Nothing else. `responses_lifecycle`, `conversations` and `containers` require this flag (for example `containers requires openai_responses`) |
@@ -96,7 +96,7 @@ features:
 | --- | --- |
 | What it does | Exposes the native Anthropic Messages passthrough at `/v1/messages` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `messages` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | `/v1/messages` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider; streams already started are not interrupted |
 | Requires | Nothing else. `native_skills` and `message_batches` require this flag (`native_skills requires anthropic_messages`, `message_batches requires batches and anthropic_messages`) |
@@ -113,7 +113,7 @@ features:
 | --- | --- |
 | What it does | Exposes the native Gemini GenerateContent passthrough and its SSE stream: `/v1beta/models/{alias}:generateContent` and `:streamGenerateContent` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The routes serve aliases with the `generate_content` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | Both routes respond `404 feature_disabled` before reading the body, counting RPM or calling the provider; streams already started are not interrupted |
 | Requires | Nothing else |
@@ -130,7 +130,7 @@ features:
 | --- | --- |
 | What it does | Exposes the embedding inference passthrough at `/v1/embeddings` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `embeddings` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | `/v1/embeddings` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider |
 | Requires | Nothing else. `vector_stores` requires this flag (`vector_stores requires embeddings`) |
@@ -147,7 +147,7 @@ features:
 | --- | --- |
 | What it does | Exposes the audio transcription passthrough at `/v1/audio/transcriptions` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `audio_transcriptions` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | `/v1/audio/transcriptions` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider |
 | Requires | Nothing else |
@@ -164,7 +164,7 @@ features:
 | --- | --- |
 | What it does | Exposes the video generation passthrough at `/v1/videos/generations` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `video` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | `/v1/videos/generations` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider |
 | Requires | Nothing else. `quota_video` requires this flag, with `quota_media` and `durable_usage` |
@@ -181,7 +181,7 @@ features:
 | --- | --- |
 | What it does | Exposes the document reranking passthrough at `/v1/rerank` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The route serves aliases with the `rerank` capability; a call still needs the route's scope, the alias in the key's list and the team policy |
 | When off | `/v1/rerank` responds `404 feature_disabled` before reading the body, counting RPM or calling the provider |
 | Requires | Nothing else |
@@ -202,7 +202,7 @@ features:
 | --- | --- |
 | What it does | Sends the original Chat Completions request bytes when the model and body are unchanged |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Eligible original Chat JSON is preserved after authorization and unchanged-body checks; the extra validation costs CPU and can reduce encoding allocations |
 | When off | Every Chat call keeps the existing encoding; Chat itself stays on |
 | Requires | `chat_completions`, else configuration validation fails with `preserve_chat_body requires chat_completions` |

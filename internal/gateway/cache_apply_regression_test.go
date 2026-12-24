@@ -233,6 +233,7 @@ func TestAutoRouteIndexFollowsEmbeddingAliasAndPrunesBuildLocks(t *testing.T) {
 	for i := range c.Models {
 		if c.Models[i].ID == "embed" {
 			c.Models[i].Targets[0].Model = "embedder-v2"
+			addTestTextPrices(c, c.Models[i].Targets[0].Provider, "embedder-v2")
 		}
 	}
 	before := embeddings.Load()

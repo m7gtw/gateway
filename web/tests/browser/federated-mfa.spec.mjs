@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup, controlHeight } from "./fixtures.mjs";
 import { mfaCatalog } from "../federatedMFAFixtures.mjs";
 import { scrollBelow } from "./page-scroll.mjs";
 async function open(
@@ -95,6 +95,8 @@ async function open(
     return route.fulfill({ json });
   });
   await page.goto("/ui/#/configuration");
+  await openSettingsGroup(page, "Access control");
+  await openSettingsGroup(page, "Cost attribution");
   await expect(
     page.getByRole("heading", { name: "Settings & sources", exact: true }),
   ).toBeVisible();
@@ -176,7 +178,7 @@ for (const width of [1440, 390])
     for (const s of styles) {
       expect(s.left).toBeGreaterThanOrEqual(0);
       expect(s.right).toBeLessThanOrEqual(width + 1);
-      expect(s.height).toBeGreaterThanOrEqual(38);
+      expect(s.height).toBeGreaterThanOrEqual(await controlHeight(page));
       expect(s.background).not.toBe("rgb(255, 255, 255)");
       expect(s.box).toBe("border-box");
     }
@@ -289,6 +291,7 @@ test("MFA denial discards drafts and a same-config remount cannot renew write au
     page.getByRole("heading", { name: "API reference", exact: true }),
   ).toBeVisible();
   await page.evaluate(() => (location.hash = "#/configuration"));
+  await openSettingsGroup(page, "Access control");
   await expect(
     p.getByRole("button", { name: "Review MFA requirements", exact: true }),
   ).toBeDisabled();

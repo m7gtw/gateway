@@ -85,7 +85,7 @@ func conversationIDIn(raw json.RawMessage) string {
 }
 
 // Keys of the conversation tests: alpha1 and alpha2 share team alpha, beta
-// is another team, and testToken/otherToken have no team.
+// is another team, and testToken and otherToken have separate teams.
 const (
 	alpha1Token = "gw_alpha_one_token_with_enough_entropy_1"
 	alpha2Token = "gw_alpha_two_token_with_enough_entropy_2"
@@ -191,7 +191,7 @@ func TestConversationsBelongToTheTeam(t *testing.T) {
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Admin.SessionKeyEnv = "CONV_SECRET_A" })
 	fromOtherDeployment := createdConversation(t, foreign, alpha1Token, `{}`)
 	signed := createdConversation(t, s, alpha1Token, `{}`)
-	// A key without a team owns its conversations alone.
+	// Conversations created by the platform key are scoped to its team.
 	own := createdConversation(t, s, testToken, `{}`)
 	if got := callAs(s, testToken, "GET", "/v1/conversations/"+own, ""); got.Code != 200 {
 		t.Fatalf("owner key: %d", got.Code)
@@ -200,8 +200,8 @@ func TestConversationsBelongToTheTeam(t *testing.T) {
 	_, before := lastCall(&calls, &mu)
 	for _, tc := range []struct{ name, token, id string }{
 		{"other team", betaToken, signed},
-		{"key without team", otherToken, own},
-		{"team key on a key-owned conversation", alpha1Token, own},
+		{"key from another team", otherToken, own},
+		{"alpha key on a platform conversation", alpha1Token, own},
 		{"tampered signature", alpha1Token, signed[:len(signed)-2] + "xx"},
 		{"tampered payload", alpha1Token, strings.Replace(signed, wrappedConversationPrefix+"e", wrappedConversationPrefix+"f", 1)},
 		{"raw provider ID", alpha1Token, "conv_a_1"},
@@ -238,6 +238,8 @@ func TestConversationsPinTheirProvider(t *testing.T) {
 	s := conversationsServer(t, a.URL, b.URL)
 	c := s.config.Load()
 	c.Models = append(c.Models, config.Model{ID: "only-b", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "b", Model: "b-model"}}}, config.Model{ID: "only-a", Capabilities: []string{"responses"}, Targets: []config.Target{{Provider: "a", Model: "a-model"}}})
+	addTestTextPrices(c, "a", "a-model")
+	addTestTextPrices(c, "b", "b-model")
 	c.Keys[0].AllowedModels = []string{"public", "only-b", "only-a"}
 	// The key reaches two providers: without model the choice is refused.
 	if got := callAs(s, testToken, "POST", "/v1/conversations", `{}`); got.Code != 422 || !strings.Contains(got.Body.String(), "model_required") {
@@ -315,7 +317,7 @@ func TestConversationsRefuseBeforeTheProvider(t *testing.T) {
 	big := `{"items":[` + strings.TrimSuffix(strings.Repeat(`{"type":"message","role":"user","content":"x"},`, 21), ",") + `]}`
 	noTeamScope := "gw_no_scope_token_with_enough_entropy_99"
 	h := sha256.Sum256([]byte(noTeamScope))
-	c.Keys = append(c.Keys, config.Key{ID: "noscope", Principal: "noscope", Kind: "service_account", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:chat"}})
+	c.Keys = append(c.Keys, config.Key{ID: "noscope", Team: "platform", Principal: "noscope", Kind: "service_account", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:chat"}})
 	for _, tc := range []struct {
 		name, token, method, path, body string
 		status                          int

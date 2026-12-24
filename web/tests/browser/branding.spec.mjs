@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 // 1x1 transparent PNG.
 const logo =
@@ -75,7 +75,6 @@ async function mock(
 }
 
 async function openSettings(page) {
-  await expect(page.locator(".content h1")).toBeVisible();
   const toggle = page.getByRole("button", {
     name: "Open navigation",
     exact: true,
@@ -86,7 +85,10 @@ async function openSettings(page) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Settings & sources");
+  await openSettingsGroup(page, "Settings");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Settings & sources",
+  );
   if (await toggle.isVisible())
     await expect
       .poll(() =>

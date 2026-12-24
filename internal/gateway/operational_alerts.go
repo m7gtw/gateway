@@ -253,18 +253,7 @@ func (m *operationalMonitor) evaluate(now time.Time, a config.AppliedOperational
 	}
 	snap := in.snapshot
 	m.prev = &snap
-	open := map[string]int{}
-	for _, b := range in.breakers {
-		key := b.Provider + "/" + b.Model
-		if _, ok := open[key]; !ok {
-			open[key] = 0
-		}
-		// half_open is still a failing destination waiting for its trial:
-		// counting it as closed would resolve and re-fire one outage.
-		if b.State == "open" || b.State == "half_open" {
-			open[key] += b.Destinations
-		}
-	}
+	open := circuitSampleTotals(in.breakers)
 	// A destination that left the snapshot (configuration change) is closed.
 	for k, c := range m.conds {
 		if event, subject := splitOpsKey(k); event == "provider_circuit_open" && c.firing {
@@ -288,6 +277,24 @@ func (m *operationalMonitor) evaluate(now time.Time, a config.AppliedOperational
 		m.observe(now, cool, "database_down", "postgresql", !in.dbUp, nil)
 	}
 	m.forget(now, cool)
+}
+
+// circuitSampleTotals preserves observed closed destinations and treats
+// half-open destinations as unhealthy until a trial succeeds.
+func circuitSampleTotals(samples []telemetry.BreakerSample) map[string]int {
+	open := map[string]int{}
+	for _, b := range samples {
+		key := b.Provider + "/" + b.Model
+		if _, ok := open[key]; !ok {
+			open[key] = 0
+		}
+		// half_open is still a failing destination waiting for its trial:
+		// counting it as closed would resolve and re-fire one outage.
+		if b.State == "open" || b.State == "half_open" {
+			open[key] += b.Destinations
+		}
+	}
+	return open
 }
 
 // providerErrorClass names a failed provider attempt for
@@ -464,6 +471,7 @@ func (s *Server) startOperationalAlerts(ctx context.Context) <-chan struct{} {
 	go func() {
 		defer corekit.RecoverWorker(s.log, "operationalAlerts")
 		defer close(done)
+		var webhookCircuits *operationalMonitor
 		for {
 			interval := config.DefaultOperationalInterval
 			if c := s.config.Load(); c != nil {
@@ -476,8 +484,44 @@ func (s *Server) startOperationalAlerts(ctx context.Context) <-chan struct{} {
 				return
 			case now := <-timer.C:
 				s.runOperationalAlerts(ctx, now)
+				c := s.config.Load()
+				if c == nil || !c.Features[config.EventWebhooksFlag] || s.store == nil {
+					webhookCircuits = nil
+					continue
+				}
+				if webhookCircuits == nil {
+					webhookCircuits = newOperationalMonitor()
+				}
+				webhookCircuits.evaluateWebhookCircuits(now, c.Alerting.Operational.Applied().Cooldown, s.breakerSamples())
+				if err := webhookCircuits.flush(ctx, s.store, s.backgroundStoreContext, func(string) bool { return true }); err != nil && ctx.Err() == nil {
+					s.log.WarnContext(ctx, "event_webhook_circuit_record_deferred", "error_class", "storage_unavailable")
+				}
 			}
 		}
 	}()
 	return done
+}
+
+// evaluateWebhookCircuits reports recovery only for a destination observed
+// closed. A removed destination has no health observation.
+func (m *operationalMonitor) evaluateWebhookCircuits(now time.Time, cooldown time.Duration, samples []telemetry.BreakerSample) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	const event = "webhook_provider_circuit"
+	open := circuitSampleTotals(samples)
+	for key := range m.conds {
+		_, target := splitOpsKey(key)
+		if _, exists := open[target]; !exists {
+			delete(m.conds, key)
+		}
+	}
+	targets := make([]string, 0, len(open))
+	for target := range open {
+		targets = append(targets, target)
+	}
+	sort.Strings(targets)
+	for _, target := range targets {
+		m.observe(now, cooldown, event, target, open[target] > 0, nil)
+	}
+	m.forget(now, cooldown)
 }

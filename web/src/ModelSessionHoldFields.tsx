@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import type { AutoRoute } from "./api";
 
 type Session = NonNullable<AutoRoute["session"]>;
@@ -62,16 +63,18 @@ export function ModelSessionHoldFields({
               </option>
             </select>
           </label>
-          <label>
-            Session header{" "}
-            <small>(letters, digits and dashes; one value per session)</small>
-            <input
-              value={session.header ?? ""}
-              maxLength={64}
-              placeholder="X-Gateway-Session-Id"
-              onChange={(e) => set({ header: e.target.value })}
-            />
-          </label>
+          <div className="field-with-help">
+            <label>
+              Session header{" "}
+              <input
+                value={session.header ?? ""}
+                maxLength={64}
+                placeholder="X-Gateway-Session-Id"
+                onChange={(e) => set({ header: e.target.value })}
+              />
+            </label>
+            <Help>(letters, digits and dashes; one value per session)</Help>
+          </div>
           <label>
             Hold lifetime after the last request <small>(1m to 24h)</small>
             <input

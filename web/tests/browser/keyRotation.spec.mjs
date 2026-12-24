@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { openManage, openManageIfAny } from "./row-menu.mjs";
+import { keySetting, openKeySettings } from "./row-menu.mjs";
 import { fixtures } from "./fixtures.mjs";
 
 const key = fixtures.keys[0];
@@ -101,10 +101,8 @@ async function openCredentials(
     .getByRole("button", { name: "Virtual keys", exact: true })
     .click();
   if (enabled) {
-    await openManage(page);
-    await page
-      .getByRole("button", { name: "Credentials", exact: true })
-      .first()
+    await keySetting(await openKeySettings(page, key.alias), "Credentials")
+      .getByRole("button", { name: "Edit", exact: true })
       .click();
   }
   return requests;
@@ -197,8 +195,6 @@ test("disabled rotation does not expose its history action", async ({
   page,
 }) => {
   await openCredentials(page, { enabled: false });
-  await openManageIfAny(page);
-  await expect(
-    page.getByRole("button", { name: "Credentials", exact: true }),
-  ).toHaveCount(0);
+  const settings = await openKeySettings(page, key.alias);
+  await expect(keySetting(settings, "Credentials")).toHaveCount(0);
 });

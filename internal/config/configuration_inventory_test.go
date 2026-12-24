@@ -214,6 +214,14 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 	// encoding, secret paths, the auto_migrate switch, the token_login and token_bearer switches the output refusal, the alias_of, the request_events destination, the write_mode, the service-tier prices and the content capture policies and key references are finite registered deltas. Preserve
 	// the immutable historical baseline and reject every unregistered delta.
 	delta := []configurationContractField{
+		{Path: "projects", Type: "[]Project", Owner: "Config", Source: "internal/config/config.go", Shape: "list"},
+		{Path: "projects[].id", Type: "string", Owner: "Project", Source: "internal/config/ownership.go", Shape: "scalar", Terminal: true},
+		{Path: "projects[].name", Type: "string", Owner: "Project", Source: "internal/config/ownership.go", Shape: "scalar", Terminal: true},
+		{Path: "projects[].team_id", Type: "string", Owner: "Project", Source: "internal/config/ownership.go", Shape: "scalar", Terminal: true},
+		{Path: "projects[].disabled", Type: "bool", Owner: "Project", Source: "internal/config/ownership.go", Shape: "scalar", Terminal: true},
+		{Path: "keys[].project_id", Type: "string", Owner: "Key", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
+		{Path: "keys[].reason", Type: "string", Owner: "Key", Source: "internal/config/config.go", Shape: "scalar", Terminal: true},
+		{Path: "keys[].tags", Type: "map[string]string", Owner: "Key", Source: "internal/config/config.go", Shape: "map", Terminal: true},
 		// Separate typed MFA policy; historical OIDC/SAML and parameter catalogs remain unchanged.
 		{Path: "admin.federated_mfa", Type: "FederatedMFAPolicies", Owner: "Admin", Source: "internal/config/config.go", Shape: "list", Terminal: false},
 		{Path: "admin.federated_mfa[].provider_id", Type: "string", Owner: "FederatedMFAPolicy", Source: "internal/config/federated_mfa.go", Shape: "scalar", Terminal: true},
@@ -304,6 +312,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "models[].passthrough.usage_profile", Type: "string", Owner: "PassthroughPolicy", Source: "internal/config/passthrough.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].system_prompt", Type: "*SystemPromptPolicy", Owner: "Model", Source: "internal/config/config.go", Shape: "object"},
 		{Path: "models[].system_prompt.owner_team", Type: "string", Owner: "SystemPromptPolicy", Source: "internal/config/system_prompt.go", Shape: "scalar", Terminal: true},
+		{Path: "models[].system_prompt.playground_mcp_servers", Type: "[]string", Owner: "SystemPromptPolicy", Source: "internal/config/system_prompt.go", Shape: "list", Terminal: true},
 		{Path: "models[].system_prompt.position", Type: "string", Owner: "SystemPromptPolicy", Source: "internal/config/system_prompt.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].system_prompt.prompt_id", Type: "string", Owner: "SystemPromptPolicy", Source: "internal/config/system_prompt.go", Shape: "scalar", Terminal: true},
 		{Path: "models[].system_prompt.revision", Type: "int", Owner: "SystemPromptPolicy", Source: "internal/config/system_prompt.go", Shape: "scalar", Terminal: true},
@@ -1536,6 +1545,16 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		{Path: "artifacts.storage.object_store.container", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
 		{Path: "artifacts.storage.object_store.endpoint", Type: "string", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
 		{Path: "artifacts.storage.object_store.allow_insecure_http", Type: "bool", Owner: "ArtifactObjectStore", Source: "internal/config/artifacts.go", Shape: "scalar", Terminal: true},
+		// Boot declarations for signed event webhook delivery.
+		{Path: "event_webhooks", Type: "EventWebhookSettings", Owner: "Config", Source: "internal/config/config.go", Shape: "object"},
+		{Path: "event_webhooks.endpoints", Type: "[]EventWebhookDeclaration", Owner: "EventWebhookSettings", Source: "internal/config/event_webhooks.go", Shape: "list"},
+		{Path: "event_webhooks.endpoints[].id", Type: "string", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "scalar", Terminal: true},
+		{Path: "event_webhooks.endpoints[].version", Type: "int64", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "scalar", Terminal: true},
+		{Path: "event_webhooks.endpoints[].delete", Type: "bool", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "scalar", Terminal: true},
+		{Path: "event_webhooks.endpoints[].url", Type: "string", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "scalar", Terminal: true},
+		{Path: "event_webhooks.endpoints[].events", Type: "[]string", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "list", Terminal: true},
+		{Path: "event_webhooks.endpoints[].enabled", Type: "*bool", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "scalar", Terminal: true},
+		{Path: "event_webhooks.endpoints[].signing_secret_env", Type: "string", Owner: "EventWebhookDeclaration", Source: "internal/config/event_webhooks.go", Shape: "scalar", Terminal: true},
 	}
 	deltaPaths := map[string]bool{}
 	for _, f := range delta {
@@ -1573,7 +1592,7 @@ func TestConfigurationInventoryFrozenReachableYAMLContract(t *testing.T) {
 		}
 	}
 	expected := map[string]int{"server-lifecycle": 5, "network-connections": 9, "network-storage": 3, "storage": 9, "admission-runtime": 11, "stream-clocks-resilience": 25, "cache": 28, "observability-limits": 84, "bootstrap-trust-providers": 74, "routing-guardrails-finance": 150, "entity-schemas-presentation": 121, "registry-closure": 1}
-	if len(current) != 1676 || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
+	if len(current) != len(baseline.Fields)+len(delta) || len(roots) != 43 || len(terminal) != 439 || containers != 81 || !reflect.DeepEqual(groups, expected) {
 		t.Fatal("finite registered inventory partition changed")
 	}
 	b, err := json.Marshal(ParameterDefinitionsV11())

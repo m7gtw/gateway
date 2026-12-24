@@ -11,6 +11,7 @@ func TestIdentityInventorySortRejectsSQLAndInvalidDirectionBeforeDatabase(t *tes
 		{Limit: 1, Sort: "name desc;drop table gateway_teams"},
 		{Limit: 1, Sort: "alias"},
 		{Limit: 1, Sort: "NAME"},
+		{Limit: 1, Sort: "updated_at"},
 		{Limit: 1, Order: "ASC"},
 		{Limit: 1, Order: "asc nulls first"},
 	} {

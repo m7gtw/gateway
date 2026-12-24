@@ -161,7 +161,7 @@ func (s *Store) Record(ctx context.Context, e UsageEvent) error {
 	}
 	splitInput, splitRead, splitWrite, splitWrite1h := usageTokenSplit(e, nil)
 	savedCost, savedLatency, saving := cacheSavingColumns(e)
-	_, err = s.pool.Exec(ctx, `INSERT INTO gateway_usage_events (occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,owner_kind,owner_id,end_user,ttfb_ms,session_id,attempts,cache_kind,avoided_input_tokens,avoided_output_tokens,cached_input_tokens,auto_route,auto_route_baseline,timeout_kind,requested_model,service_tier,error_code,guardrail_blocked,attribution_group,attribution_rule,attribution_version,attribution_source,measured_input_tokens,cache_read_tokens,cache_write_tokens,cache_write_1h_tokens,customer_org,customer_team,customer_member,tag_sources,organization_id,feedback_key,origin,helper_kind,parent_request_id,batch_id,auto_route_choice,auto_route_reason,auto_route_transition,prompt_id,prompt_revision,prompt_source,prompt_label,stream_settle,internal_event_id,client,saved_cost_usd,saved_latency_ms,cache_saving) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,NULLIF($15,''),NULLIF($16,''),NULLIF($17,''),$18,NULLIF($19,''),$20,NULLIF($21,''),$22,$23,$24,NULLIF($25,''),NULLIF($26,''),NULLIF($27,''),NULLIF($28,''),NULLIF($29,''),NULLIF($30,''),NULLIF($31,''),NULLIF($32,''),NULLIF($33,''),NULLIF($34,0),NULLIF($35,''),$36,$37,$38,$39,NULLIF($40,''),NULLIF($41,''),NULLIF($42,''),$43::jsonb,NULLIF($44,''),NULLIF($45,''),NULLIF($46,''),NULLIF($47,''),NULLIF($48,''),NULLIF($49,''),NULLIF($50,''),NULLIF($51,''),NULLIF($52,''),NULLIF($53,''),NULLIF($54,0),NULLIF($55,''),NULLIF($56,''),NULLIF($57,''),NULLIF($58,''),NULLIF($59,''),$60::numeric,$61,$62::jsonb) ON CONFLICT (internal_event_id) DO NOTHING`, e.At, e.RequestID, e.TraceID, e.Principal, e.KeyID, e.Team, e.Operation, e.Model, e.Provider, e.Status, e.DurationMS, e.InputTokens, e.OutputTokens, tags, e.OwnerKind, e.OwnerID, e.EndUser, e.TTFBMS, e.SessionID, e.Attempts, e.CacheKind, e.AvoidedInputTokens, e.AvoidedOutputTokens, e.CachedInputTokens, e.AutoRoute, e.AutoRouteBaseline, e.TimeoutKind, e.RequestedModel, e.ServiceTier, e.ErrorCode, e.GuardrailBlocked, e.AttributionGroup, e.AttributionRule, e.AttributionVersion, e.AttributionSource, splitInput, splitRead, splitWrite, splitWrite1h, e.CustomerOrg, e.CustomerTeam, e.CustomerMember, tagSourcesJSON(e.TagSources), e.Organization, e.FeedbackKey, e.Origin, e.HelperKind, e.ParentRequestID, e.BatchID, e.AutoRouteChoice, e.AutoRouteReason, e.AutoRouteTransition, e.PromptID, e.PromptRevision, e.PromptSource, e.PromptLabel, e.StreamSettle, e.InternalID, e.Client, savedCost, savedLatency, saving)
+	_, err = s.pool.Exec(ctx, `INSERT INTO gateway_usage_events (occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,owner_kind,owner_id,end_user,ttfb_ms,session_id,attempts,cache_kind,avoided_input_tokens,avoided_output_tokens,cached_input_tokens,auto_route,auto_route_baseline,timeout_kind,requested_model,service_tier,error_code,guardrail_blocked,attribution_group,attribution_rule,attribution_version,attribution_source,measured_input_tokens,cache_read_tokens,cache_write_tokens,cache_write_1h_tokens,customer_org,customer_team,customer_member,tag_sources,organization_id,feedback_key,origin,helper_kind,parent_request_id,batch_id,auto_route_choice,auto_route_reason,auto_route_transition,prompt_id,prompt_revision,prompt_source,prompt_label,stream_settle,internal_event_id,client,saved_cost_usd,saved_latency_ms,cache_saving,project_id,key_created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,NULLIF($15,''),NULLIF($16,''),NULLIF($17,''),$18,NULLIF($19,''),$20,NULLIF($21,''),$22,$23,$24,NULLIF($25,''),NULLIF($26,''),NULLIF($27,''),NULLIF($28,''),NULLIF($29,''),NULLIF($30,''),NULLIF($31,''),NULLIF($32,''),NULLIF($33,''),NULLIF($34,0),NULLIF($35,''),$36,$37,$38,$39,NULLIF($40,''),NULLIF($41,''),NULLIF($42,''),$43::jsonb,NULLIF($44,''),NULLIF($45,''),NULLIF($46,''),NULLIF($47,''),NULLIF($48,''),NULLIF($49,''),NULLIF($50,''),NULLIF($51,''),NULLIF($52,''),NULLIF($53,''),NULLIF($54,0),NULLIF($55,''),NULLIF($56,''),NULLIF($57,''),NULLIF($58,''),NULLIF($59,''),$60::numeric,$61,$62::jsonb,NULLIF($63,''),NULLIF($64,'')) ON CONFLICT (internal_event_id) DO NOTHING`, e.At, e.RequestID, e.TraceID, e.Principal, e.KeyID, e.Team, e.Operation, e.Model, e.Provider, e.Status, e.DurationMS, e.InputTokens, e.OutputTokens, tags, e.OwnerKind, e.OwnerID, e.EndUser, e.TTFBMS, e.SessionID, e.Attempts, e.CacheKind, e.AvoidedInputTokens, e.AvoidedOutputTokens, e.CachedInputTokens, e.AutoRoute, e.AutoRouteBaseline, e.TimeoutKind, e.RequestedModel, e.ServiceTier, e.ErrorCode, e.GuardrailBlocked, e.AttributionGroup, e.AttributionRule, e.AttributionVersion, e.AttributionSource, splitInput, splitRead, splitWrite, splitWrite1h, e.CustomerOrg, e.CustomerTeam, e.CustomerMember, tagSourcesJSON(e.TagSources), e.Organization, e.FeedbackKey, e.Origin, e.HelperKind, e.ParentRequestID, e.BatchID, e.AutoRouteChoice, e.AutoRouteReason, e.AutoRouteTransition, e.PromptID, e.PromptRevision, e.PromptSource, e.PromptLabel, e.StreamSettle, e.InternalID, e.Client, savedCost, savedLatency, saving, e.ProjectID, e.KeyCreatedBy)
 	return err
 }
 
@@ -201,6 +201,7 @@ type LogFilter struct {
 	Sort  string
 	Order string
 	Filter
+	ProjectID  string
 	RequestID  string
 	TraceID    string
 	Status     string // all, success, error
@@ -221,6 +222,7 @@ type LogFilter struct {
 
 type LogPage struct {
 	Items      []UsageEvent `json:"items"`
+	RowIDs     []int64      `json:"-"`
 	HasMore    bool         `json:"has_more"`
 	NextOffset int          `json:"next_offset"`
 	// ReadStore names the store that answered when analytics_store_request_logs
@@ -238,7 +240,7 @@ func logWhere(f LogFilter) (string, []any, error) {
 		return "", nil, ErrConflict
 	}
 	tags, _ := usageTagsJSON(f.Tags)
-	args := []any{f.From, f.To, f.Principal, f.Model, f.Team, f.RequestID, f.TraceID, f.KeyID, f.Provider, f.Operation, f.Status, f.StatusCode, tags, f.Limit + 1, f.Offset, f.OwnerKind, f.OwnerID, f.EndUser, f.SessionID, f.ClientPrefix, f.Origin}
+	args := []any{f.From, f.To, f.Principal, f.Model, f.Team, f.RequestID, f.TraceID, f.KeyID, f.Provider, f.Operation, f.Status, f.StatusCode, tags, f.Limit + 1, f.Offset, f.OwnerKind, f.OwnerID, f.EndUser, f.SessionID, f.ClientPrefix, f.Origin, f.ProjectID}
 	query, err := logQueryClause(f.Query, &args)
 	if err != nil {
 		return "", nil, err
@@ -250,7 +252,7 @@ func logWhere(f LogFilter) (string, []any, error) {
 	AND ($11 = 'all' OR ($11 = 'success' AND NOT ` + failedRow + `) OR ($11 = 'error' AND ` + failedRow + `))
 	AND ($12 = 0 OR status = $12) AND ($13::jsonb='{}'::jsonb OR tags @> $13::jsonb)
 	AND ($16 = '' OR (owner_kind = $16 AND owner_id = $17)) AND ($18 = '' OR end_user = $18) AND ($19 = '' OR session_id = $19)
-	AND ` + clientSourcePredicate("$20") + ` AND ` + originPredicate("origin", "$21") + helperKindClause("helper_kind", f.HelperKind) + query, args, nil
+	AND ` + clientSourcePredicate("$20") + ` AND ` + originPredicate("origin", "$21") + helperKindClause("helper_kind", f.HelperKind) + " AND ($22 = '' OR project_id = $22)" + query, args, nil
 }
 
 // LogFacet counts the rows of a request log filter by the values of one
@@ -297,7 +299,7 @@ func (s *Store) ListUsage(ctx context.Context, f LogFilter) (LogPage, error) {
 	if err != nil {
 		return page, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(organization_id,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,''),model_parts
+	rows, err := s.pool.Query(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(organization_id,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,''),model_parts,id
 	FROM gateway_usage_events
 	WHERE `+where+`
 	ORDER BY `+ordering+` LIMIT $14 OFFSET $15`, args...)
@@ -307,7 +309,8 @@ func (s *Store) ListUsage(ctx context.Context, f LogFilter) (LogPage, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var e UsageEvent
-		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Organization, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle, &e.ModelParts); err != nil {
+		var rowID int64
+		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Organization, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle, &e.ModelParts, &rowID); err != nil {
 			return page, err
 		}
 		if len(page.Items) == f.Limit {
@@ -315,6 +318,7 @@ func (s *Store) ListUsage(ctx context.Context, f LogFilter) (LogPage, error) {
 			break
 		}
 		page.Items = append(page.Items, e)
+		page.RowIDs = append(page.RowIDs, rowID)
 	}
 	if err := rows.Err(); err != nil {
 		return page, err
@@ -407,7 +411,7 @@ type ReadSource struct {
 // should use TraceID as the disambiguator if clients reuse the same ID.
 func (s *Store) Request(ctx context.Context, requestID string) (UsageEvent, error) {
 	var e UsageEvent
-	err := s.pool.QueryRow(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,''),model_parts FROM gateway_usage_events WHERE request_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 1`, requestID).Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle, &e.ModelParts)
+	err := s.pool.QueryRow(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(organization_id,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,''),model_parts FROM gateway_usage_events WHERE request_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 1`, requestID).Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Organization, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle, &e.ModelParts)
 	return e, err
 }
 
@@ -416,7 +420,7 @@ func (s *Store) Request(ctx context.Context, requestID string) (UsageEvent, erro
 // each team, only the events recorded in its current organization.
 func (s *Store) RequestInTeams(ctx context.Context, requestID string, teamIDs []string) (UsageEvent, error) {
 	var e UsageEvent
-	err := s.pool.QueryRow(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,''),model_parts FROM gateway_usage_events WHERE request_id=$1 AND `+teamRows("team", "organization_id", "$2")+` ORDER BY occurred_at DESC,id DESC LIMIT 1`, requestID, teamIDs).Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle, &e.ModelParts)
+	err := s.pool.QueryRow(ctx, `SELECT occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(organization_id,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,''),model_parts FROM gateway_usage_events WHERE request_id=$1 AND `+teamRows("team", "organization_id", "$2")+` ORDER BY occurred_at DESC,id DESC LIMIT 1`, requestID, teamIDs).Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Organization, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle, &e.ModelParts)
 	return e, err
 }
 

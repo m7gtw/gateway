@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,15 @@ import (
 
 func envOf(values map[string]string) func(string) string {
 	return func(name string) string { return values[name] }
+}
+
+// bootFixtureFlags keeps focused boot fixtures independent of optional feature defaults.
+func bootFixtureFlags(enabled ...string) string {
+	var flags strings.Builder
+	for _, f := range config.FeatureCatalog {
+		fmt.Fprintf(&flags, "  %s: %t\n", f.ID, slices.Contains(enabled, f.ID))
+	}
+	return flags.String()
 }
 
 // A failed health check says why on stderr instead of a bare exit 1.
@@ -142,14 +152,16 @@ func TestRunRefusesToStartWithoutPostgreSQL(t *testing.T) {
 		if declared != "" {
 			storage = "storage: {database_url_env: " + declared + "}\n"
 		}
+		// Reach the independent serving guard after the logger is started.
+		// Keep database-backed features out of this particular fixture.
 		path := filepath.Join(t.TempDir(), "gateway.yaml")
 		raw := fmt.Sprintf(`version: 1
 listen: %q
-features: {chat_completions: true, otlp_logs: true}
-%skeys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+features:
+%s%s%s
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: NO_DB_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
-`, address, storage, strings.Repeat("c", 64))
+`, address, bootFixtureFlags("chat_completions", "otlp_logs"), storage, bootTestKeyYAML())
 		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -173,6 +185,10 @@ models: [{id: public, capabilities: [chat], targets: [{provider: provider, model
 	if !strings.Contains(exported.String(), "PostgreSQL is required") {
 		t.Fatal("the refusal was not exported over OTLP before run returned")
 	}
+}
+
+func bootTestKeyYAML() string {
+	return fmt.Sprintf("keys: [{id: test, team: platform, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]", strings.Repeat("c", 64))
 }
 
 // bootDatabase is the owned PostgreSQL a full boot needs: the gateway never
@@ -207,10 +223,10 @@ func TestRunStartupFailureIsFlushedBeforeExit(t *testing.T) {
 	config := fmt.Sprintf(`version: 1
 listen: %q
 features: {otlp_logs: true, otlp_traces: true, chat_completions: true}
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+%s
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: STARTUP_REVIEW_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
-`, address, strings.Repeat("c", 64))
+`, address, bootTestKeyYAML())
 	if err := os.WriteFile(path, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -290,15 +306,15 @@ func TestBundledStartupUsesEditionProfileAndExplicitFilesRemainStrict(t *testing
 	}
 	// A missing credential is never manufactured: without its digest the
 	// declared client key authenticates nothing, and without the session
-	// key the configuration is refused.
+	// key the console remains inactive.
 	t.Setenv("GATEWAY_CLIENT_KEY_SHA256", "")
 	c, err = loadStartupConfig(envOf(nil))
 	if err != nil || len(c.Keys) != 1 || c.Keys[0].SHA256 != "" || len(c.KeysMissingCredential()) != 1 {
 		t.Fatal("a declared key without its digest must load without a credential", err)
 	}
 	t.Setenv("GATEWAY_UI_SESSION_KEY", "")
-	if _, err := loadStartupConfig(envOf(nil)); err == nil {
-		t.Fatal("missing operator credential was manufactured")
+	if c, err := loadStartupConfig(envOf(nil)); err != nil || c.Features["ui"] || c.FeatureRequirements()["ui"].Detail == "" {
+		t.Fatal("the console must wait for a session credential", err)
 	}
 }
 

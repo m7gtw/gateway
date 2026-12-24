@@ -1,6 +1,8 @@
+import { PageTitle } from "./PageTitle";
 import { useEffect, useState } from "react";
-import { api, can, time, type Config, type Team } from "./api";
-import { Empty } from "./components";
+import { api, can, time, type Config } from "./api";
+import { DataResourceList } from "./DataResourceList";
+import { useTeamNames } from "./teamNames";
 import "./mcpServers.css";
 
 type Batch = {
@@ -41,22 +43,26 @@ export function BatchesPage({
   csrf: string;
 }) {
   const [items, setItems] = useState<Batch[]>([]);
-  const [teams, setTeams] = useState<Team[]>([]);
+  const teams = useTeamNames();
+  const teamName = (id: string) =>
+    config.features.team_management &&
+    can(config, "teams:read") &&
+    (["admin", "viewer", "operator"].includes(config.admin_role) ||
+      config.viewer_team_ids?.includes(id))
+      ? teams[id] || id
+      : id;
+  const keyName = (id: string) =>
+    config.keys.find((key) => key.id === id)?.principal || id;
   const [settings, setSettings] = useState<ProviderBatchSettings | null>(null);
   const [message, setMessage] = useState("");
   async function load() {
     try {
-      // Team names are a nicety: /teams needs team_management, and its
-      // absence must not hide the batches (the row then shows the team ID).
-      const [b, t] = await Promise.all([
-        api<{ data: Batch[]; provider_batches?: ProviderBatchSettings }>(
-          "/batches",
-        ),
-        api<{ data: Team[] }>("/teams").catch(() => ({ data: [] as Team[] })),
-      ]);
+      const b = await api<{
+        data: Batch[];
+        provider_batches?: ProviderBatchSettings;
+      }>("/batches");
       setItems(b.data || []);
       setSettings(b.provider_batches || null);
-      setTeams(t.data || []);
     } catch (e) {
       setMessage((e as Error).message);
     }
@@ -74,98 +80,103 @@ export function BatchesPage({
     const timer = window.setTimeout(() => void load(), 2000);
     return () => window.clearTimeout(timer);
   }, [items]);
-  const teamName = (id: string) => teams.find((t) => t.id === id)?.name || id;
   return (
     <div className="mcp-servers-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">DEVELOPER / BATCHES</div>
-          <h1>Batches</h1>
-          <p>
-            Keys upload JSONL to <code>/v1/files</code> and start{" "}
-            <code>/v1/batches</code>. The gateway runs every line through its
-            own pipeline, so any provider works and quotas, guardrails and costs
-            apply line by line.
-          </p>
-        </div>
+        <PageTitle title="Batches">
+          Keys upload JSONL to <code>/v1/files</code> and start{" "}
+          <code>/v1/batches</code>. The gateway runs every line through its own
+          pipeline, so any provider works and quotas, guardrails and costs apply
+          line by line.
+        </PageTitle>
       </div>
       {message && <div className="identity-message">{message}</div>}
-      {config.features.provider_batches && settings && (
-        <p className="panel" aria-label="Provider batches">
-          Provider batches: files of aliases marked <code>batch: provider</code>{" "}
-          go to the provider&apos;s own batch API. Polled every{" "}
-          {settings.poll_seconds} s, waited for up to {settings.max_wait_hours}{" "}
-          h; a job the provider fails as a whole{" "}
-          {settings.on_failure === "gateway"
-            ? "runs line by line"
-            : "ends failed"}
-          . Boot settings (<code>provider_batches</code>), read-only.
-        </p>
-      )}
-      {!items.length ? (
-        <Empty label="No batches yet" />
-      ) : (
-        <div className="panel identity-list" aria-label="Batch results">
-          <div className="identity-list-head">
-            <span>BATCH</span>
-            <span>STATUS</span>
-            <span>PROGRESS</span>
-            <span></span>
-          </div>
-          {items.map((b) => (
-            <div className="identity-row" key={b.id}>
-              <div>
-                <strong>{b.id}</strong>
-                <small>
-                  {teamName(b.team_id)} · key {b.key_id} · {b.endpoint} ·{" "}
-                  {b.models.join(", ")} · {time(b.created_at)}
-                  {b.mode === "provider" &&
-                    ` · provider batch on ${b.provider_id}${b.phase ? ` (${b.phase}${b.provider_state ? `, ${b.provider_state}` : ""})` : ""}`}
-                </small>
-              </div>
-              <span>
-                <span
-                  className={
-                    b.status === "completed" && !b.failed
-                      ? "status-on"
-                      : "status-off"
-                  }
-                >
-                  {b.status}
-                </span>
-                {b.error && <small>{b.error}</small>}
-              </span>
-              <span>
-                {b.completed + b.failed}/{b.total}
-                {b.failed ? ` · ${b.failed} failed` : ""}
-              </span>
-              <span>
-                {can(config, "batches:manage") &&
+      <DataResourceList
+        key={config.admin_user_id || config.admin_role}
+        viewer={config.admin_user_id || config.admin_role}
+        label="Batch results"
+        items={items}
+        columns={[
+          { label: "Batch", width: "3fr" },
+          { label: "Status", width: "1.1fr" },
+          { label: "Progress", width: "1.4fr" },
+        ]}
+        empty="No batches yet."
+        search={(b) => [
+          b.endpoint,
+          b.status,
+          ...b.models,
+          teamName(b.team_id),
+          keyName(b.key_id),
+        ]}
+        detail={(b) => (
+          <small>
+            {b.completed} completed · {b.failed} failed
+            {b.completed_at && <> · Completed {time(b.completed_at)}</>}
+          </small>
+        )}
+        cells={(b) => [
+          <div>
+            <small>
+              <span title={b.team_id}>{teamName(b.team_id)}</span> · key{" "}
+              <span title={b.key_id}>{keyName(b.key_id)}</span> · {b.endpoint} ·{" "}
+              {b.models.join(", ")} · {time(b.created_at)}
+              {b.mode === "provider" &&
+                ` · provider batch on ${b.provider_id}${b.phase ? ` (${b.phase}${b.provider_state ? `, ${b.provider_state}` : ""})` : ""}`}
+            </small>
+          </div>,
+          <span>
+            <span
+              className={
+                b.status === "completed" && !b.failed
+                  ? "status-on"
+                  : "status-off"
+              }
+            >
+              {b.status}
+            </span>
+            {b.error && <small>{b.error}</small>}
+          </span>,
+          <span>
+            {b.completed + b.failed}/{b.total}
+            {b.failed ? ` · ${b.failed} failed` : ""}
+          </span>,
+        ]}
+        action={
+          can(config, "batches:manage")
+            ? {
+                label: "Cancel",
+                eligible: (b) =>
                   ["validating", "in_progress", "finalizing"].includes(
                     b.status,
-                  ) && (
-                    <button
-                      className="identity-link"
-                      onClick={async () => {
-                        try {
-                          await api(
-                            `/batches/${encodeURIComponent(b.id)}/cancel`,
-                            { method: "POST" },
-                            csrf,
-                          );
-                          await load();
-                        } catch (e) {
-                          setMessage((e as Error).message);
-                        }
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  )}
-              </span>
-            </div>
-          ))}
-        </div>
+                  ),
+                describe: (b) => `Cancel ${b.id}`,
+                run: (b) =>
+                  api(
+                    `/batches/${encodeURIComponent(b.id)}/cancel`,
+                    { method: "POST" },
+                    csrf,
+                  ),
+                reload: load,
+              }
+            : undefined
+        }
+      />
+
+      {config.features.provider_batches && settings && (
+        <details className="feature-group">
+          <summary>Provider batches</summary>
+          <div className="list-empty">
+            Provider batches: files of aliases marked{" "}
+            <code>batch: provider</code> go to the provider&apos;s own batch
+            API. Polled every {settings.poll_seconds} s, waited for up to{" "}
+            {settings.max_wait_hours} h; a job the provider fails as a whole{" "}
+            {settings.on_failure === "gateway"
+              ? "runs line by line"
+              : "ends failed"}
+            . Boot settings (<code>provider_batches</code>), read-only.
+          </div>
+        </details>
       )}
     </div>
   );

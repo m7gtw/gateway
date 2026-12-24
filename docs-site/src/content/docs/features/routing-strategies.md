@@ -20,7 +20,7 @@ Four ways to decide which target serves a request, beyond the declared order and
 | --- | --- |
 | What it does | Applies an alias's `routing_strategy`: `cost` (cheapest resolved price first) or `least_busy` (fewest in-flight requests first) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Stateless calls of an alias with `routing_strategy: cost` or `least_busy` try targets in that order; stateful calls keep the declared order; the routing status (`GET /api/v1/admin/routing-status`) reports the flag |
 | When off | Every alias uses the declared target order; `routing_strategy` is still validated but not applied |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), an alias that sets `routing_strategy` needs the team's `routing_strategies` entitlement |
@@ -37,7 +37,7 @@ features:
 | --- | --- |
 | What it does | Reserves targets with `targets[].tags` for requests whose usage tags (header and team defaults) carry them; untagged targets are the general pool |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Tagged targets serve only matching requests; with no eligible target the answer is `403 no_target_for_tags` |
 | When off | `targets[].tags` is ignored for routing: every target of the alias serves every request |
 | Requires | [Usage tags](/docs/features/usage-tags/#usage_tags-flag) so requests carry tags; a target tag must be a permitted usage tag (validation) |
@@ -54,7 +54,7 @@ features:
 | --- | --- |
 | What it does | Retries a chat request once on `context_window_fallback` or `content_policy_fallback` when the provider refuses it for context length or content policy |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | One second attempt on the fallback alias, admitted like a direct request of the same key and recorded as a separate request (`<request id>.fallback`) |
 | When off | The provider's refusal comes back to the client unchanged; the fallback fields are kept in the configuration but not used |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), an alias with a fallback needs the team's `semantic_fallbacks` entitlement |

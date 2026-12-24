@@ -1,5 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { setupQuotas } from "./quota-fixture.mjs";
+import { openFold } from "./fixtures.mjs";
 const report = (version = 4) => ({
   version,
   currency: "USD",
@@ -232,7 +233,8 @@ async function setup(page, { role = "admin", conflict = false } = {}) {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByText("US$1.1", { exact: true })).toBeVisible();
+  const totals = await openFold(page, "Imported billing totals");
+  await expect(totals.getByText("US$1.1", { exact: true })).toBeVisible();
   return { ...fixture, writes, reads, advance: () => version++ };
 }
 test("finance import freezes version, preserves raw JSON for server validation and reports conflicts", async ({

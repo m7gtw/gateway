@@ -23,11 +23,6 @@ func TestQuotaSubjectListsAndMembershipsPostgres(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	for _, id := range []string{"key_a1", "key_a2", "key_b1"} {
-		if _, e = s.WriteQuotaAttribution(ctx, QuotaAttribution{KeyID: id, UserID: person.ID}, "l-attr-"+id); e != nil {
-			t.Fatal(e)
-		}
-	}
 	// Each admission reserves 0.5 USD; each listed subject may spend 1 USD.
 	q := hierarchyQuota(
 		config.QuotaPolicy{ID: "shared_limits", Subject: config.QuotaSubjectListSubject, Subjects: []config.QuotaSubjectRef{{Subject: "key", ID: "key_a1"}, {Subject: "key", ID: "key_b1"}}, BudgetUSD: "1", BudgetPeriod: "lifetime"},
@@ -37,7 +32,11 @@ func TestQuotaSubjectListsAndMembershipsPostgres(t *testing.T) {
 		t.Fatal(e)
 	}
 	reserve := func(key string) error {
-		_, err := s.ReserveQuota(ctx, q, hierarchyAdmission(key, keys[key]))
+		a := hierarchyAdmission(key, keys[key])
+		if key != "key_other" {
+			a.OwnerUserID = person.ID
+		}
+		_, err := s.ReserveQuota(ctx, q, a)
 		return err
 	}
 	// key_a1 and key_b1 each have their own 1 USD: two admissions each.

@@ -36,7 +36,7 @@ Every flag below changes at run time from the console (**Settings & sources**) o
 | --- | --- |
 | What it does | Persisted usage and aggregate analytics |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted without a database (compiled default); `true` when omitted and a PostgreSQL database is configured, its data-integrity value; the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every usage event is recorded in PostgreSQL (best effort) and the **Usage** and **Analytics** screens and the analytics API read them |
 | When off | No usage history is recorded or shown; every flag that requires it is refused by configuration validation |
 | Requires | PostgreSQL (`storage.database_url_env`). Tenant read: with plan entitlements, the team's plan must include it |
@@ -52,7 +52,7 @@ Turned off, the gateway records no usage row for the requests it serves: no toke
 | --- | --- |
 | What it does | Compares usage with the preceding period of the same length |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The screens and the [CSV export](analytics-export.md) add the previous period |
 | When off | Only the selected period is shown |
 | Requires | `usage_analytics` |
@@ -64,7 +64,7 @@ Turned off, the gateway records no usage row for the requests it serves: no toke
 | --- | --- |
 | What it does | Breaks down inference requests by HTTP status |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Performance** shows the distribution by HTTP status |
 | When off | The distribution is not shown |
 | Requires | `usage_analytics` |
@@ -76,7 +76,7 @@ Turned off, the gateway records no usage row for the requests it serves: no toke
 | --- | --- |
 | What it does | Daily usage rollups rebuilt every five minutes for today and yesterday, readable by API with explicit missing days |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/analytics/rollups` and `POST /api/v1/admin/analytics/rollups/rebuild` work ([routes below](#admin-api-routes)) |
 | When off | No rollup is built |
 | Requires | `usage_analytics` and storage; operator control |
@@ -88,7 +88,7 @@ Turned off, the gateway records no usage row for the requests it serves: no toke
 | --- | --- |
 | What it does | Analytics over more than seven days reads complete, settled days from the rollups and only the edges from raw events |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Long periods read the closed days from the aggregates; P95 is then shown as unavailable |
 | When off | Every period reads the raw events |
 | Requires | `analytics_rollups`; operator control |
@@ -165,7 +165,7 @@ A model call is a `POST` to a `/v1` or `/v1beta` inference route, or the realtim
 | --- | --- |
 | What it does | Counts inference requests at each stage, refusals before persistence included |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | One in-memory atomic add per stage reached, flushed to PostgreSQL every 15 seconds; **Coverage per stage** on **Usage** and `GET /api/v1/admin/analytics/stages` |
 | When off | Counting stops at once; stored minutes are kept for their 90 days |
 | Requires | `usage_analytics` and PostgreSQL; operator control |
@@ -224,7 +224,7 @@ features:
 | --- | --- |
 | What it does | **Usage → Tools** and `GET /api/v1/admin/traces/tools`: per tool, the calls, errors, success and error rate and average latency, with calls over time |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The tab reads the tool spans the span store already keeps, on either span engine, within the reader's teams |
 | When off | The **Tools** tab is not shown |
 | Requires | `trace_explorer` (which needs `span_store` and `ui`). Tenant read: with plan entitlements, the team's plan must include it |

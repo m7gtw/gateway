@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // The Topics screen. The maps with their states and actions, the
 // table, treemap and scatter of a facet, one topic (with summary text
@@ -1780,7 +1781,7 @@ test.describe("topics: facets and findings", () => {
       await expect(custom).toContainText(`team ${team}`);
       await expect(custom).toContainText("version 2");
       await custom.getByRole("button", { name: "Edit" }).click();
-      const form = page.getByRole("form", { name: "Custom facet" });
+      const form = formDialog(page, "Custom facet");
       await expect(form.locator('input[name="key"]')).toHaveValue(
         "product_area",
       );
@@ -1863,7 +1864,10 @@ test.describe("topics: facets and findings", () => {
     await expect(
       page.getByRole("list", { name: "Facets" }).locator(":scope > li"),
     ).toHaveCount(3);
-    await expect(page.getByText(/need the topics_custom_facets/)).toBeVisible();
+    const about = await openFold(page, "About facets");
+    await expect(
+      about.getByText(/need the topics_custom_facets/),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "New facet" })).toHaveCount(
       0,
     );

@@ -207,21 +207,27 @@ func (s *Server) authorizeUpstream(ctx context.Context, req *http.Request, p *co
 	case "azure_entra", "gcp_adc", "ibm_iam", "oauth_client_credentials":
 		token, err := s.cloudAuth.source(p).(cloudauth.TokenSource).Token(ctx)
 		if err != nil {
-			s.log.ErrorContext(ctx, "provider_auth_failed", "provider", p.ID, "auth", p.AuthType(), "error", err)
+			if !quietModelListing(ctx) {
+				s.log.ErrorContext(ctx, "provider_auth_failed", "provider", p.ID, "auth", p.AuthType(), "error", err)
+			}
 			return errProviderAuth
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 		return nil
 	case "oci_api_key":
 		if err := s.cloudAuth.source(p).(cloudauth.OCISigner).Sign(req, payload, time.Now()); err != nil {
-			s.log.ErrorContext(ctx, "provider_auth_failed", "provider", p.ID, "auth", p.AuthType(), "error", err)
+			if !quietModelListing(ctx) {
+				s.log.ErrorContext(ctx, "provider_auth_failed", "provider", p.ID, "auth", p.AuthType(), "error", err)
+			}
 			return errProviderAuth
 		}
 		return nil
 	case "aws_sigv4":
 		creds, err := s.cloudAuth.source(p).(cloudauth.AWSSource).Credentials(ctx)
 		if err != nil {
-			s.log.ErrorContext(ctx, "provider_auth_failed", "provider", p.ID, "auth", p.AuthType(), "error", err)
+			if !quietModelListing(ctx) {
+				s.log.ErrorContext(ctx, "provider_auth_failed", "provider", p.ID, "auth", p.AuthType(), "error", err)
+			}
 			return errProviderAuth
 		}
 		service := p.SigningService()

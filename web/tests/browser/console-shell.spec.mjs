@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, navigateRail } from "./fixtures.mjs";
 import { busy } from "./layout-audit-fixtures.mjs";
 import { eachTab, everything, routeFixtures } from "./layout-probe.mjs";
 
@@ -152,7 +152,7 @@ for (const choice of ["dark", "light"])
     await expect(page.locator("html")).toHaveAttribute("data-theme", choice);
     const rail = page.locator(".sidebar nav");
     const labels = await rail
-      .locator(".nav-item")
+      .locator(".nav-item:not([aria-haspopup])")
       .evaluateAll((items) => items.map((item) => item.textContent.trim()));
     expect(labels.length).toBeGreaterThan(25);
     const findings = {};
@@ -164,13 +164,17 @@ for (const choice of ["dark", "light"])
     };
     const drawn = () => page.waitForLoadState("networkidle");
     for (const label of labels) {
-      const entry = rail.getByRole("button", { name: label, exact: true });
-      await entry.click();
-      await expect(entry).toHaveAttribute("aria-current", "page");
+      await navigateRail(page, label);
       await drawn();
       await check(label);
       await eachTab(page, (trail) => check(`${label} / ${trail}`), drawn);
     }
+    await rail.getByRole("button", { name: "And more…", exact: true }).click();
+    const hidden = page.getByRole("dialog", { name: "And more…" });
+    await expect(hidden).toBeVisible();
+    await check("And more…");
+    await page.keyboard.press("Escape");
+    await expect(hidden).toBeHidden();
     expect(findings).toEqual({});
     // The walk met pages longer than the window, so "scrolls inside the
     // column" was measured and not merely allowed.
@@ -181,7 +185,8 @@ for (const choice of ["dark", "light"])
 test("on desktop a long page scrolls inside the content column, from the keyboard too", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Leave room for two complete steps in the denser key list.
+  await page.setViewportSize({ width: 1440, height: 820 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const data = busy();
   await routeFixtures(page, data);
@@ -203,6 +208,7 @@ test("on desktop a long page scrolls inside the content column, from the keyboar
   await page.keyboard.press("PageDown");
   const paged = await top();
   expect(paged).toBeGreaterThan(500);
+  expect(await end()).toBeGreaterThanOrEqual(paged * 2);
   await page.keyboard.press("Space");
   expect(await top()).toBeGreaterThan(paged);
   await page.keyboard.press("Shift+Space");
@@ -281,7 +287,9 @@ test("on desktop a long page scrolls inside the content column, from the keyboar
   // A layer over the page keeps the keys: the page behind does not move.
   await column.evaluate((el) => (el.scrollTop = 0));
   await page.goto("/ui/#/logs");
-  await expect(page.locator(".content h1")).toHaveText("Request logs");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Request logs",
+  );
   await page.locator("tbody tr").first().click();
   await expect(page.locator(".drawer")).toBeVisible();
   await page.evaluate(() => document.activeElement?.blur());
@@ -343,7 +351,7 @@ for (const choice of ["dark", "light"])
     const found = await page.evaluate(async () => {
       const root = document.scrollingElement;
       const column = document.querySelector(".main > .page-scroll");
-      window.scrollTo(0, root.scrollHeight);
+      window.scrollTo({ top: root.scrollHeight, behavior: "instant" });
       await new Promise((r) =>
         requestAnimationFrame(() => requestAnimationFrame(r)),
       );
@@ -356,7 +364,7 @@ for (const choice of ["dark", "light"])
         rail: getComputedStyle(document.querySelector(".sidebar")).position,
         barTop: document.querySelector(".topbar").getBoundingClientRect().top,
       };
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: "instant" });
       return out;
     });
     expect(found).toEqual({
@@ -368,22 +376,10 @@ for (const choice of ["dark", "light"])
       rail: "fixed",
       barTop: 12,
     });
-    // The page keys are the browser's own here.
-    await page.keyboard.press("End");
-    // The browser animates a key's scroll: Home pressed while End's scroll
-    // still runs was overtaken by it, and the page stayed at the end (daily
-    // run, 2026-12-14). Home waits for End to arrive.
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            window.scrollY >=
-            document.scrollingElement.scrollHeight - window.innerHeight - 1,
-        ),
-      )
-      .toBe(true);
-    await page.keyboard.press("Home");
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    // The browser animates the page keys. Reaching the last pixel can be
+    // observed before the scroll finishes, so wait for scrollend at each edge.
+    await pressDocumentScrollKey(page, "End");
+    await pressDocumentScrollKey(page, "Home");
     const rail = page.locator(".sidebar");
     await expect(rail).not.toBeInViewport();
     await page.getByRole("button", { name: "Open navigation" }).click();
@@ -396,3 +392,30 @@ for (const choice of ["dark", "light"])
       .click({ position: { x: 380, y: 422 } });
     await expect(rail).not.toHaveClass(/open/);
   });
+
+async function pressDocumentScrollKey(page, key) {
+  const scroll = await page.evaluateHandle((key) => {
+    const state = { finished: false };
+    function onScrollEnd() {
+      const root = document.scrollingElement;
+      state.finished =
+        key === "Home"
+          ? window.scrollY === 0
+          : window.scrollY >= root.scrollHeight - window.innerHeight - 1;
+      if (state.finished)
+        document.removeEventListener("scrollend", onScrollEnd);
+    }
+    document.addEventListener("scrollend", onScrollEnd);
+    return state;
+  }, key);
+  try {
+    await page.keyboard.press(key);
+    await expect
+      .poll(() => scroll.evaluate((state) => state.finished), {
+        message: `${key} should finish scrolling the document to its edge`,
+      })
+      .toBe(true);
+  } finally {
+    await scroll.dispose();
+  }
+}

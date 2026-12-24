@@ -69,12 +69,12 @@ export function quotaPolicyError(
   if (!/^[a-z][a-z0-9_-]{1,63}$/.test(policy.id))
     return "Policy ID must use 2–64 lowercase letters, numbers, underscores or hyphens and start with a letter.";
   const canonical = /^[a-z][a-z0-9_-]{1,63}$/;
-  const membership = (id: string) => {
-    const [user, team, extra] = id.split("/");
+  const qualified = (id: string) => {
+    const [parent, child, extra] = id.split("/");
     return (
       extra === undefined &&
-      canonical.test(user || "") &&
-      canonical.test(team || "")
+      canonical.test(parent || "") &&
+      canonical.test(child || "")
     );
   };
   if (policy.subject === "subjects") {
@@ -85,15 +85,20 @@ export function quotaPolicyError(
     for (const r of refs) {
       const valid =
         ["key", "team", "user", "project", "membership"].includes(r.subject) &&
-        (r.subject === "membership" ? membership(r.id) : canonical.test(r.id));
+        (r.subject === "membership" || r.subject === "project"
+          ? qualified(r.id)
+          : canonical.test(r.id));
       if (!valid || seen.has(`${r.subject}:${r.id}`))
-        return "Each listed subject is a unique key:, team:, user:, project: or membership:<user>/<team> with an exact ID.";
+        return "Each listed subject is a unique key:, team:, user:, project:<team>/<project> or membership:<user>/<team> with an exact ID.";
       seen.add(`${r.subject}:${r.id}`);
     }
     if (policy.child) return "A subject list has no per-child template.";
   } else if (policy.subject === "membership") {
-    if (!membership(policy.subject_id))
+    if (!qualified(policy.subject_id))
       return "A membership is <user ID>/<team ID>.";
+  } else if (policy.subject === "project") {
+    if (!qualified(policy.subject_id))
+      return "A project is <team ID>/<project ID>.";
   } else if (
     ![
       "key",

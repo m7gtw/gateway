@@ -5,11 +5,8 @@ import {
   parseSourceCIDRDraft,
   readKeySourcePolicy,
 } from "../src/keySourcePolicy.ts";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 
 test("source CIDR draft canonicalizes both families and rejects ambiguous or duplicate networks", () => {
   for (const [input, expected] of [

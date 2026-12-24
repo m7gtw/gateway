@@ -17,6 +17,7 @@ async function setup(
     global = false,
     legacy = false,
     hold = false,
+    entry = "/ui/",
   } = {},
 ) {
   const config = structuredClone(fixtures.config);
@@ -87,7 +88,7 @@ async function setup(
               : { items: [] },
     });
   });
-  await page.goto("/ui/");
+  await page.goto(entry);
   await page.locator(".app-shell").waitFor();
   return { config, requests, entered, release, done };
 }
@@ -116,6 +117,7 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const state = await setup(page);
+    await select(page, "Usage");
     await expect(
       page.getByRole("heading", { name: "Usage", exact: true }),
     ).toBeVisible();
@@ -175,7 +177,10 @@ test("denied main features hide navigation and prevent their report requests", a
 test("missing scoped metadata fails closed before analytics fetch", async ({
   page,
 }) => {
-  const state = await setup(page, { missing: true });
+  const state = await setup(page, {
+    missing: true,
+    entry: "/ui/#/analytics",
+  });
   await expect(
     page.getByText("This page is outside your console permissions", {
       exact: true,

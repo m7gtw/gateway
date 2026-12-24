@@ -27,7 +27,7 @@ Both are operator controls under plan entitlements and can be changed at runtime
 | --- | --- |
 | What it does | Runs the copy and makes usage analytics (view, comparison and status panel) read the analytics store copy |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/analytics` and its export read ClickHouse while the copy is current, with p95 over the whole window, and name the store in `read_store` ([details](#usage-analytics-from-the-analytics-store)); one more PostgreSQL connection per replica for the copy |
 | When off | Usage analytics reads PostgreSQL and `read_store` is absent; when both flags are off the copy turns the change log off, and the next enable copies everything again |
 | Requires | `usage_analytics` and the `analytics_store` block with an endpoint; operator control under plan entitlements |
@@ -39,7 +39,7 @@ Both are operator controls under plan entitlements and can be changed at runtime
 | --- | --- |
 | What it does | Runs the copy and makes request log pages and their CSV export read the analytics store copy |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/logs` and `GET /api/v1/admin/logs/export` read ClickHouse under the same conditions as analytics ([details](#request-logs-from-the-analytics-store)) |
 | When off | Request log pages read PostgreSQL; the copy follows the rule above |
 | Requires | `request_logs` and the `analytics_store` block with an endpoint; operator control under plan entitlements |

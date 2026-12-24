@@ -80,12 +80,16 @@ func TestCacheBackendManagementLiveSwapAndSafety(t *testing.T) {
 	if read().Source != "yaml" {
 		t.Fatal("failed check persisted an override")
 	}
-	// Distributed use with a memory backend is rejected by whole-snapshot validation.
-	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["distributed_exact_cache"] = true })
-	if code, _ := put(map[string]any{"backend": "memory"}); code != 400 {
-		t.Fatal("distributed cache over memory accepted", code)
+	// The distributed flag is requested, but needs a remote backend to act.
+	featureBody := cacheBody(s.version.Load(), map[string]any{"enabled": true})
+	if got := adminProviderRequest(s, "PUT", "/api/v1/admin/features/distributed_exact_cache", admin, csrf, featureBody); got.Code != 200 {
+		t.Fatal("request distributed cache", got.Code, got.Body.String())
 	}
-	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["distributed_exact_cache"] = false })
+	configured := s.config.Load()
+	if !configured.FeatureRequested("distributed_exact_cache") || configured.FeatureOn("distributed_exact_cache") ||
+		configured.FeatureRequirements()["distributed_exact_cache"].Detail == "" || s.exactCache.Load().remote != nil {
+		t.Fatal("distributed cache activated without a remote backend")
+	}
 	for _, body := range []string{`{"version":0,"Backend":"redis"}`, `{"version":0,"backend":"redis","allow_insecure":null}`, `{"version":0,"backend":"mongo"}`, `{"version":0,"backend":"memcached","tls_ca_pem":"not a certificate"}`, `{"version":0,"backend":"memory","url":"redis://x:1/0"}`} {
 		if got := adminProviderRequest(s, "PUT", path, admin, csrf, body); got.Code != 400 {
 			t.Fatal("invalid body accepted", body, got.Code)
@@ -103,7 +107,7 @@ func TestCacheBackendManagementLiveSwapAndSafety(t *testing.T) {
 		t.Fatal("redis switch", code, body)
 	}
 	state = read()
-	if state.Source != "console" || state.Effective.Backend != "redis" || !state.Effective.URLConfigured || state.Process.State != "applied" || s.exactCache.Load().remote == nil || s.exactCache.Load().remote.Kind() != "redis" {
+	if !s.config.Load().FeatureOn("distributed_exact_cache") || state.Source != "console" || state.Effective.Backend != "redis" || !state.Effective.URLConfigured || state.Process.State != "applied" || s.exactCache.Load().remote == nil || s.exactCache.Load().remote.Kind() != "redis" {
 		t.Fatal("redis not applied", state)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -143,8 +147,8 @@ func TestCacheBackendManagementLiveSwapAndSafety(t *testing.T) {
 	if s.exactCache.Load().remote == nil || s.exactCache.Load().remote.Kind() != "memcached" {
 		t.Fatal("memcached not applied")
 	}
-	if code, _ := put(map[string]any{"backend": "memory"}); code != 200 || s.exactCache.Load().remote != nil {
-		t.Fatal("memory not applied", code)
+	if code, _ := put(map[string]any{"backend": "memory"}); code != 200 || s.config.Load().FeatureOn("distributed_exact_cache") || s.exactCache.Load().remote != nil {
+		t.Fatal("memory not applied or distributed cache still active", code)
 	}
 	if got := adminProviderRequest(s, "DELETE", path, admin, csrf, cacheBody(s.version.Load(), map[string]any{})); got.Code != 200 || read().Source != "yaml" {
 		t.Fatal("revert", got.Code, got.Body.String())

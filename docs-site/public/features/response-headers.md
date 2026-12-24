@@ -66,7 +66,7 @@ A [realtime](/docs/features/realtime/#what-the-client-receives-from-the-provider
 
 **Served model.** The `model` of the target that answered, from the alias configuration. It is sent only when it is a plain model name: a path or an ARN (for example a Bedrock inference profile, which contains the AWS account number) is not sent. The header never carries a provider credential or internal identifier.
 
-**Cost.** The same exact decimal the request log and request events value, without trailing zeros. It needs `usage_valuation` and a price for the model that answered, and for streams the [`stream_usage` flag](/docs/features/stream-usage/#stream_usage-flag), which meters them. It is never estimated: when the cost is unknown (no price, no reported usage, an error answer, several provider sends, an indeterminate durable outcome) the header is absent, never `0`.
+**Cost.** The same USD amount recorded in the request log, without trailing zeros. Detailed valuation uses `usage_valuation`, and streamed usage meters use [`stream_usage`](/docs/features/stream-usage/#stream_usage-flag). An estimated amount includes `X-Gateway-Cost-State: estimated`. An indeterminate durable request can report its estimate with `usage_valuation` off. If pricing evidence is unavailable, the cost header is absent.
 
 A buffered answer that the gateway holds until the request is recorded (with budgets, TPM or usage analytics on) gets the cost as an ordinary header. A stream, or an answer already on its way, is sent before its cost is known, so the cost follows it as an HTTP trailer: the response announces `Trailer: X-Gateway-Cost-USD` and the value arrives after the body, or not at all when unknown.
 

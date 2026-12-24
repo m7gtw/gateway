@@ -208,7 +208,7 @@ Retrieval adds a data store to the model's input. Weak access control leaks one 
 
 **Defense**
 
-- [Vector stores](/docs/features/vector-stores/) (`vector_stores` flag, off by default) belong to a team, are denied by default and can be shared only inside the organization of the team that owns them.
+- [Vector stores](/docs/features/vector-stores/) (`vector_stores` flag, on by default) belong to a team, are denied by default and can be shared only inside the organization of the team that owns them.
 - Embeddings are computed as the caller and charged to it, so a key without access cannot spend or write.
 - The [semantic cache](/docs/features/semantic-cache/) never answers across keys, teams or organizations unless you enable sharing explicitly.
 

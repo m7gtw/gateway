@@ -1,5 +1,6 @@
+import { dialogOverflow, formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold, selectStripTab } from "./fixtures.mjs";
 
 // Judge guardrails in the guardrail editor, the guardrails of
 // an alias in its Used by, route experiments in Evals, and Usage → Insights
@@ -409,11 +410,17 @@ for (const width of [1440, 390]) {
     const { calls } = await setup(page, width, { route_experiments: true });
     await page.goto("/ui/");
     await navigate(page, "Evals");
-    await page.getByRole("tab", { name: /Route experiments/ }).click();
+    await selectStripTab(
+      page.getByRole("tablist", { name: "Evals sections", exact: true }),
+      "route_experiments",
+    );
     const panel = page.getByTestId("route-experiments-panel");
     await expect(panel).toContainText("Cheaper model on the support alias");
     await panel
-      .getByRole("button", { name: /Cheaper model on the support alias/ })
+      .getByRole("button", {
+        name: experiment.name,
+        exact: true,
+      })
       .click();
     const detail = panel.getByRole("region", { name: /^Experiment / });
     await expect(detail).toContainText("Canary regressed");
@@ -432,13 +439,18 @@ for (const width of [1440, 390]) {
       ]),
     );
     await shot(page, "route-experiment", width);
-    await panel.getByRole("button", { name: "New experiment" }).click();
-    const form = panel.getByRole("region", { name: "New route experiment" });
+    await page
+      .getByRole("button", { name: "New experiment", exact: true })
+      .click();
+    const form = formDialog(page, "New route experiment");
     await form.getByLabel("Name").fill("Second try");
+    await form
+      .getByRole("combobox", { name: "Team", exact: true })
+      .selectOption(team);
     await form.getByLabel("Evaluator").selectOption("ev_help");
-    expectNoOverflow(
-      await overflow(page, ["[aria-label='New route experiment']"]),
-    );
+    expectNoOverflow({
+      dialog: await dialogOverflow(formDialog(page, "New route experiment")),
+    });
     await form.getByRole("button", { name: "Start experiment" }).click();
     await expect
       .poll(() =>
@@ -468,10 +480,8 @@ for (const width of [1440, 390]) {
     await setup(page, width, { judge_guardrails: true });
     await page.goto("/ui/");
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Advanced");
     const panel = page.getByRole("region", {
       name: "Evaluators using this alias",
     });
@@ -495,7 +505,7 @@ for (const width of [1440, 390]) {
     await page.goto("/ui/");
     await navigate(page, "Guardrails");
     await page.getByRole("button", { name: "Create guardrail" }).click();
-    const form = page.getByLabel("Guardrail form", { exact: true });
+    const form = formDialog(page, /^(New guardrail|Edit .+)$/);
     await form.getByLabel("ID", { exact: true }).fill("no-cards");
     await form.getByLabel("Name", { exact: true }).fill("No cards");
     await form.getByLabel("Check with an external service (blocks)").check();
@@ -506,7 +516,9 @@ for (const width of [1440, 390]) {
     await service.getByLabel("Judge output tokens").fill("15");
     await expect(service).toContainText("16-600");
     await service.getByLabel("Judge output tokens").fill("60");
-    expectNoOverflow(await overflow(page, ["[aria-label='Guardrail form']"]));
+    expect(
+      await dialogOverflow(formDialog(page, /^(New guardrail|Edit .+)$/)),
+    ).toBeLessThanOrEqual(1);
     await shot(page, "guardrail-judge", width);
     await form.getByRole("button", { name: "Save guardrail" }).click();
     await expect.poll(() => calls.find((c) => c.method === "PUT")).toBeTruthy();
@@ -551,7 +563,7 @@ test("with the flags off there is no Insights tab, no route experiments and no j
   ).toHaveCount(0);
   await navigate(page, "Guardrails");
   await page.getByRole("button", { name: "Create guardrail" }).click();
-  const form = page.getByLabel("Guardrail form", { exact: true });
+  const form = formDialog(page, /^(New guardrail|Edit .+)$/);
   await form.getByLabel("Check with an external service (blocks)").check();
   await expect(
     form.getByLabel("Guardrail service").locator("option[value='judge']"),

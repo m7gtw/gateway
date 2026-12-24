@@ -3,7 +3,7 @@
    design token; a state is always written in words too. */
 .monitors-panel {
   display: grid;
-  gap: 14px;
+  gap: 0.875rem;
   min-width: 0;
 }
 .monitors-head {
@@ -11,28 +11,28 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
 }
 .monitors-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .monitors-count {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 999px;
   background: transparent;
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .monitors-count strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--color-text-high);
 }
 .monitors-count.selected {
@@ -55,7 +55,7 @@
   color: var(--color-text-faint);
 }
 .monitor-state {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -64,7 +64,7 @@
 .monitors-note {
   margin: 0;
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 .monitors-note a,
@@ -80,7 +80,7 @@
 .monitors-editor small {
   display: block;
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 .monitors-editor input,
@@ -89,18 +89,18 @@
   min-width: 0;
 }
 .monitors-sentence {
-  margin: 0 0 14px;
-  padding: 10px 12px;
+  margin: 0 0 0.875rem;
+  padding: 0.625rem 0.75rem;
   border-left: 3px solid var(--color-primary);
   background: var(--color-surface-raised);
   color: var(--color-text-high);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .monitors-inline {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   align-items: center;
   min-width: 0;
 }
@@ -113,45 +113,45 @@
 }
 .monitors-unit {
   color: var(--color-text-faint);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .monitors-problem {
-  margin: 10px 0 0;
+  margin: 0.625rem 0 0;
   color: var(--color-warning-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .monitors-backtest {
-  margin-top: 16px;
-  padding: 14px 16px;
+  margin-top: 1rem;
+  padding: 0.875rem 1rem;
   border: 1px solid var(--color-line-strong);
   border-radius: 10px;
   display: grid;
-  gap: 8px;
-  font-size: 12px;
+  gap: 0.5rem;
+  font-size: 0.75rem;
   min-width: 0;
 }
 .monitors-backtest small {
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.6;
 }
 .monitors-transitions-brief {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 1.125rem;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.7;
 }
 .monitors-code {
-  margin: 8px 0 0;
-  padding: 10px 12px;
-  max-height: 320px;
+  margin: 0.5rem 0 0;
+  padding: 0.625rem 0.75rem;
+  max-height: 20rem;
   overflow: auto;
   border: 1px solid var(--color-line);
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text-body);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -169,7 +169,7 @@
 }
 .monitor-chart-tick {
   fill: var(--color-text-faint);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .monitor-chart-line {
   fill: none;
@@ -201,18 +201,18 @@
 .monitor-chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 4px 0 0;
+  gap: 0.25rem 0.875rem;
+  margin: 0.25rem 0 0;
   color: var(--color-text-faint);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .monitor-legend-line::before,
 .monitor-legend-threshold::before,
 .monitor-legend-warning::before {
   content: "";
   display: inline-block;
-  width: 16px;
-  margin-right: 5px;
+  width: 1rem;
+  margin-right: 0.3125rem;
   vertical-align: middle;
   border-top: 2px solid var(--color-chart-eval-trend-bar);
 }
@@ -222,83 +222,14 @@
 .monitor-legend-warning::before {
   border-top: 2px dotted var(--color-warning-text);
 }
-.monitors-list {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.monitors-card {
-  padding: 14px 16px;
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  border-left: 3px solid var(--color-line-strong);
-}
-.monitors-card.is-alert {
-  border-left-color: var(--color-danger-text);
-}
-.monitors-card.is-warn {
-  border-left-color: var(--color-warning-text);
-}
-.monitors-card.is-ok {
-  border-left-color: var(--color-success-text);
-}
-.monitors-card header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
-  min-width: 0;
-}
-.monitors-card h3 {
-  margin: 0;
-  font-size: 14px;
-  color: var(--color-text-high);
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.monitors-meta {
-  color: var(--color-text-faint);
-  font-size: 11px;
-}
-.monitors-card p {
-  margin: 0;
-  color: var(--color-text-body);
-  font-size: 12px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.monitors-card .monitors-status {
-  color: var(--color-text-soft);
-}
-.monitors-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin-top: 4px;
-  font-size: 12px;
-}
-.monitors-actions .identity-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.monitors-mute {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-text-soft);
-}
-.monitors-mute select {
-  padding: 2px 6px;
-  font-size: 12px;
+.monitors-row .monitors-detail {
+  grid-column: 1 / -1;
 }
 .monitors-detail {
   display: grid;
-  gap: 10px;
-  margin-top: 8px;
-  padding-top: 10px;
+  gap: 0.625rem;
+  margin-top: 0.5rem;
+  padding-top: 0.625rem;
   border-top: 1px solid var(--color-line);
   min-width: 0;
 }
@@ -306,7 +237,7 @@
 .monitors-backtest summary {
   cursor: pointer;
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .monitors-detail .identity-button {
   justify-self: start;
@@ -319,25 +250,25 @@
 }
 .evaluator-monitors small,
 .evaluator-monitors .identity-link {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .evaluator-monitor-add {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 2px 0.5rem;
 }
 /* The monitors strip of the Traces screen. */
 .monitors-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 12px;
-  margin: 0 0 10px;
-  padding: 8px 12px;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.625rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--color-line);
   border-radius: 8px;
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   min-width: 0;
 }
 .monitors-strip strong {
@@ -345,10 +276,7 @@
 }
 @media (max-width: 640px) {
   .monitors-head {
-    padding: 12px;
-  }
-  .monitors-card {
-    padding: 12px;
+    padding: 0.75rem;
   }
   .monitors-editor .identity-form-foot {
     flex-wrap: wrap;

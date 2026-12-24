@@ -130,7 +130,7 @@ func (f *flakyUsageRepo) RecordValuedUsage(_ context.Context, id string, e store
 	e.InternalID = id
 	return f.write(e)
 }
-func (f *flakyUsageRepo) BeginDurableUsage(context.Context, string, store.UsageEvent) error {
+func (f *flakyUsageRepo) BeginDurableUsage(context.Context, string, store.UsageEvent, *store.UsageValuation) error {
 	return errNoStorage
 }
 func (f *flakyUsageRepo) FinalizeDurableUsage(context.Context, string, store.UsageEvent, *store.UsageValuation, bool) error {

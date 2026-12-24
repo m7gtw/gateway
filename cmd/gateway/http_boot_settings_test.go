@@ -69,7 +69,7 @@ server: {read_timeout: 30s, read_header_timeout: 7s, idle_timeout: 60s, listen_b
 features: {chat_completions: true}
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: HTTP_BOOT_PROVIDER}]
 models: [{id: public, targets: [{provider: provider, model: exact-model}]}]
-keys: [{id: local, kind: virtual, principal: app, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+keys: [{id: local, kind: virtual, team: platform, principal: app, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 `, listener.Addr().String(), strings.Repeat("c", 64))
 	file := filepath.Join(t.TempDir(), "gateway.yaml")
 	if err := os.WriteFile(file, []byte(raw), 0600); err != nil {

@@ -1,3 +1,7 @@
+import { createPortal } from "react-dom";
+import { PlaygroundCode } from "./PlaygroundCode";
+import type { PlaygroundToolbar } from "./Playground";
+import type { TraceSelection } from "./PlaygroundTrace";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Plus, X } from "lucide-react";
 import {
@@ -39,8 +43,7 @@ const empty = (model: string): Column => ({
 });
 
 // Playground Compare: the same question to up to three models at once. Each
-// column is its own request with its own request ID; nothing becomes
-// conversation history.
+// column sends its own request and retains its own history in multi-turn mode.
 export function PlaygroundCompare({
   enabled,
   gatewayKey,
@@ -53,6 +56,11 @@ export function PlaygroundCompare({
   costModel = (alias) => alias,
   multiTurn = false,
   session = 0,
+  onTrace,
+  onInspect,
+  onBusy,
+  codeHost,
+  toolbar,
 }: {
   enabled: boolean;
   gatewayKey: string;
@@ -74,6 +82,11 @@ export function PlaygroundCompare({
   // Answers become each column's history for the next message.
   multiTurn?: boolean;
   session?: number;
+  onTrace: (trace: TraceSelection | null) => void;
+  onInspect: () => void;
+  onBusy: (busy: boolean) => void;
+  codeHost: HTMLElement | null;
+  toolbar: PlaygroundToolbar;
 }) {
   const [columns, setColumns] = useState<Column[]>(() =>
     [aliases[0] ?? "", aliases[1] ?? aliases[0] ?? ""].map(empty),
@@ -81,6 +94,41 @@ export function PlaygroundCompare({
   const [prompt, setPrompt] = useState("");
   const controllers = useRef<AbortController[]>([]);
   const [error, setError] = useState("");
+  const [inspectedID, setInspectedID] = useState("");
+  const firstAlias = aliases[0] ?? "";
+  const secondAlias = aliases[1] ?? firstAlias;
+  useEffect(() => {
+    if (!firstAlias) return;
+    setColumns((all) =>
+      all.some((column) => !column.model)
+        ? all.map((column, index) =>
+            column.model
+              ? column
+              : { ...column, model: index === 1 ? secondAlias : firstAlias },
+          )
+        : all,
+    );
+  }, [firstAlias, secondAlias]);
+  const inspected = columns.find(
+    (column) => column.reply?.requestID === inspectedID,
+  );
+  useEffect(() => {
+    if (!inspected?.reply) {
+      onTrace(null);
+      return;
+    }
+    const { requestID, traceID, model, inputTokens, outputTokens } =
+      inspected.reply;
+    onTrace({
+      requestID,
+      traceID,
+      model,
+      inputTokens,
+      outputTokens,
+      elapsed: inspected.latency,
+      cost: inspected.cost,
+    });
+  }, [inspected?.reply, inspected?.latency, inspected?.cost, onTrace]);
   useEffect(() => () => controllers.current.forEach((c) => c.abort()), []);
   // Clear session empties the key: drop the answers and any cost lookup.
   useEffect(() => {
@@ -95,6 +143,8 @@ export function PlaygroundCompare({
     setPrompt("");
   }, [session]);
   const busy = columns.some((c) => c.pending);
+  useEffect(() => onBusy(busy), [busy, onBusy]);
+  const codeColumn = inspected ?? columns[0];
   const turns = Math.max(0, ...columns.map((c) => c.history.length));
   function update(index: number, patch: Partial<Column>) {
     setColumns((all) =>
@@ -126,6 +176,7 @@ export function PlaygroundCompare({
         signal,
       });
       if (signal.aborted) return;
+      setInspectedID(reply.requestID);
       // Only a completed text answer enters the column's conversation.
       const answered =
         multiTurn && !reply.toolsRequested && reply.completed !== false;
@@ -158,6 +209,7 @@ export function PlaygroundCompare({
           startedAt,
           streamed: false,
           header: reply.costHeader,
+          costState: reply.costState,
           signal,
         }).catch(() => null);
         if (valued && !signal.aborted)
@@ -228,7 +280,7 @@ export function PlaygroundCompare({
     setError("");
   }
   return (
-    <div className="playground-compare">
+    <div className="playground-compare playground-compare-turns">
       <div className="compare-columns">
         {columns.map((column, index) => (
           <section
@@ -282,7 +334,11 @@ export function PlaygroundCompare({
                 <p className="muted">Waiting for the provider…</p>
               )}
               {column.error && (
-                <p className="form-error" role="alert">
+                <p
+                  className="form-error playground-error"
+                  role="alert"
+                  title={column.error}
+                >
                   {column.error}
                 </p>
               )}
@@ -298,6 +354,21 @@ export function PlaygroundCompare({
             </div>
             {column.reply && (
               <dl className="compare-metrics">
+                <div>
+                  <dt>Trace</dt>
+                  <dd>
+                    <button
+                      type="button"
+                      className="identity-button"
+                      onClick={() => {
+                        setInspectedID(column.reply!.requestID);
+                        onInspect();
+                      }}
+                    >
+                      Inspect reply
+                    </button>
+                  </dd>
+                </div>
                 <div>
                   <dt>Latency</dt>
                   <dd>{column.latency} ms</dd>
@@ -344,49 +415,69 @@ export function PlaygroundCompare({
             {error}
           </div>
         )}
-        <div className="playground-composer-actions">
-          {multiTurn && turns > 0 && (
-            <span className="muted">
-              {turns / 2} {turns === 2 ? "turn" : "turns"} per model
-            </span>
-          )}
-          {multiTurn && turns > 0 && (
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy}
-              onClick={restart}
-            >
-              New comparison
-            </button>
-          )}
-          {columns.length < 3 && (
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy}
-              onClick={() =>
-                setColumns((all) => [...all, empty(aliases[0] ?? "")])
-              }
-            >
-              <Plus size={14} /> Add model
-            </button>
-          )}
-          <button
-            className="primary"
-            type="submit"
-            disabled={
-              !enabled ||
-              busy ||
-              !gatewayKey.trim() ||
-              !prompt.trim() ||
-              columns.some((c) => !c.model.trim())
-            }
-          >
-            <ArrowUp size={15} /> Compare
-          </button>
-        </div>
+        {toolbar({
+          routing: false,
+          actions: (
+            <>
+              {multiTurn && turns > 0 && (
+                <span className="muted">
+                  {turns / 2} {turns === 2 ? "turn" : "turns"} per model
+                </span>
+              )}
+              {multiTurn && turns > 0 && (
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={busy}
+                  onClick={restart}
+                >
+                  New comparison
+                </button>
+              )}
+              {columns.length < 3 && (
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={busy}
+                  onClick={() =>
+                    setColumns((all) => [...all, empty(aliases[0] ?? "")])
+                  }
+                >
+                  <Plus size={14} /> Add model
+                </button>
+              )}
+              <button
+                className="primary"
+                type="submit"
+                disabled={
+                  !enabled ||
+                  busy ||
+                  !gatewayKey.trim() ||
+                  !prompt.trim() ||
+                  columns.some((c) => !c.model.trim())
+                }
+              >
+                <ArrowUp size={15} /> Compare
+              </button>
+            </>
+          ),
+        })}
       </form>
+      {codeHost &&
+        createPortal(
+          codeColumn?.model ? (
+            <PlaygroundCode
+              baseURL={window.location.origin + "/v1"}
+              model={codeColumn.model}
+              prompt={prompt || codeColumn.history.at(-2)?.content || ""}
+            />
+          ) : (
+            <p className="playground-status muted">
+              Choose a model to generate request code.
+            </p>
+          ),
+          codeHost,
+        )}
     </div>
   );
 }

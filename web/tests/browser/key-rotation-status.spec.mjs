@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openSettingsGroup, fixtures } from "./fixtures.mjs";
 import { scrollBelow } from "./page-scroll.mjs";
 
 async function setup(
@@ -112,6 +112,7 @@ async function setup(
     });
   });
   await page.goto("/ui/#/configuration");
+  if (!operator) await openSettingsGroup(page, "Gateway");
   await page.locator(".app-shell").waitFor();
   return {
     panel: page.getByRole("region", {
@@ -131,7 +132,9 @@ for (const width of [1440, 390])
     await expect(panel).toContainText("Restart required");
     await expect(panel).toContainText("2030-01-01T00:00:00Z");
     await expect(panel).toContainText("no embedded expiry");
-    await expect(panel.locator("input,button,form")).toHaveCount(0);
+    await expect(
+      panel.locator("input, form, button:not(.help-tip-button)"),
+    ).toHaveCount(0);
     await panel.evaluate(scrollBelow, 88);
     expect(
       await page.evaluate(

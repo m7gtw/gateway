@@ -38,7 +38,7 @@ The end user is the value of `X-Gateway-End-User`, or the request's `user` field
 | --- | --- |
 | What it does | Applies the request ceilings of organizations, teams, keys and end users to every request, and enables their console and API |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each chat, Responses, Messages and generateContent request, and every attempt of it (fallbacks included), and each Realtime session event by event, is capped as described here. Native passthrough, which the gateway cannot cap, is refused for a caller with an output or effort ceiling. With a database, the stored ceilings are read once per 30 seconds per replica (at once on the replica that saved one); if they cannot be read and none was read yet, requests answer `503 request_ceilings_unavailable` rather than run uncapped |
 | When off | No ceiling applies and the routes answer `404`; `request_ceilings` in the YAML is still validated when the configuration loads |
 | Requires | Nothing else; operator control. Stored ceilings (console and API) need PostgreSQL; without it the YAML list applies alone |

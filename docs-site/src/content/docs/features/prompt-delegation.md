@@ -44,7 +44,7 @@ features:
 | --- | --- |
 | What it does | Opens the parent boundary for explicitly delegated scoped mutations: owner-team draft authoring and destructive prompt actions |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A named `user` or `team_admin` of the owning team whose team holds the grant saves drafts (`prompts:write`) and reverts or deletes (`prompts:delete`). It never publishes implicitly |
 | When off | A prompt write by a session that is not a global administrator answers `404 feature_disabled`. Global administrator workflows are not affected. Policy can still be staged with `prompt_delegation_management` |
 | Requires | `prompt_management`, `prompt_scoped_read`, `console_users` and `granular_rbac`; an explicit team grant in `prompt_delegations`; with feature plans, the relevant rights of the team and applicable organization |
@@ -56,7 +56,7 @@ features:
 | --- | --- |
 | What it does | Adds the switch for owner-team publication of existing revisions, and for publication-affecting withdrawal |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A team member whose team holds `prompts:publish` selects an existing owned revision, numbered 1 or higher, as the publication |
 | When off | The `prompts:publish` action is removed from every delegated team: members may still author and delete with their grants, but not publish or withdraw a publication |
 | Requires | `prompt_scoped_write`; the `prompts:publish` grant; with feature plans, the publication right of the team and applicable organization |
@@ -68,7 +68,7 @@ features:
 | --- | --- |
 | What it does | Lets global administrators manage and stage the prompt team delegation policy: override, version/base CAS, base adoption and revert |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Prompt authoring delegations** in the console and the write routes of `/api/v1/admin/prompt-delegations` accept changes, each audited |
 | When off | `PUT`, `DELETE` and `adopt-base` on `/api/v1/admin/prompt-delegations` answer `404 feature_disabled`; `GET` still shows the policy to a global administrator. The admitted policy keeps applying |
 | Requires | `prompt_management`, `console_users` and `granular_rbac`; the global administrator role |

@@ -86,6 +86,7 @@ type QuotaBackfillLine struct {
 	At                                     time.Time
 	RequestID, TraceID, KeyID, Team, Model string
 	Provider, UpstreamModel, EndUser       string
+	ProjectID, OwnerUserID                 string
 	// Client is the recognized client the request log recorded.
 	Client                                    string
 	AttributionGroup, Organization            string
@@ -117,7 +118,7 @@ func (s *Store) BackfillQuotaPeriod(ctx context.Context, base config.QuotaConfig
 	// whose upstream model the caller resolves from the alias.
 	rows, err := s.pool.Query(ctx, `SELECT e.id,coalesce(l.attempt,0),e.occurred_at,e.request_id,e.trace_id,e.key_id,e.team,e.model,coalesce(l.provider,e.provider),coalesce(l.model,''),
  coalesce(l.input_tokens,e.input_tokens),coalesce(l.output_tokens,e.output_tokens),coalesce(l.final,true),
- coalesce(e.end_user,''),coalesce(e.client,''),coalesce(e.attribution_group,''),coalesce(e.organization_id,''),coalesce(e.customer_org,''),coalesce(e.customer_team,''),coalesce(e.customer_member,''),
+ coalesce(e.end_user,''),coalesce(e.client,''),coalesce(e.attribution_group,''),coalesce(e.organization_id,''),coalesce(e.project_id,''),CASE WHEN e.owner_kind='user' THEN coalesce(e.owner_id,'') ELSE '' END,coalesce(e.customer_org,''),coalesce(e.customer_team,''),coalesce(e.customer_member,''),
  e.measured_input_tokens,e.cache_read_tokens,e.cache_write_tokens,e.cache_write_1h_tokens,coalesce(e.service_tier,''),
  EXISTS(SELECT 1 FROM gateway_usage_valuations v WHERE v.usage_id=e.id AND v.state='covered')
 FROM gateway_usage_events e LEFT JOIN gateway_usage_charge_lines l ON l.usage_id=e.id
@@ -134,7 +135,7 @@ ORDER BY e.id,2`, p.StartedAt, p.EndedAt)
 		var measured, read, write, write1h *int64
 		var tier string
 		if err := rows.Scan(&l.UsageID, &l.Attempt, &l.At, &l.RequestID, &l.TraceID, &l.KeyID, &l.Team, &l.Model, &l.Provider, &l.UpstreamModel, &l.Input, &l.Output, &l.Final,
-			&l.EndUser, &l.Client, &l.AttributionGroup, &l.Organization, &l.CustomerOrg, &l.CustomerTeam, &l.CustomerMember, &measured, &read, &write, &write1h, &tier, &l.Covered); err != nil {
+			&l.EndUser, &l.Client, &l.AttributionGroup, &l.Organization, &l.ProjectID, &l.OwnerUserID, &l.CustomerOrg, &l.CustomerTeam, &l.CustomerMember, &measured, &read, &write, &write1h, &tier, &l.Covered); err != nil {
 			rows.Close()
 			return 0, 0, err
 		}

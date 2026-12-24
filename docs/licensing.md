@@ -47,7 +47,7 @@ The vendor trust catalog starts empty, so production activation requires a vendo
 | --- | --- |
 | What it does | Offline vendor-signed enterprise license availability; never grants operational flags or identity |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The key from `license.key` or `license.key_env` is captured at startup and verified against the compiled trust catalog; a key that does not verify stops the startup with `invalid enterprise license`. A valid key supplies availability only |
 | When off | No license is read and no enterprise availability is supplied; the status reports `disabled`, and `/api/v1/admin/license` answers `404 feature_disabled` |
 | Requires | A vendor build whose `internal/license/trust-keys.json` holds the public key that signed the license |
@@ -66,7 +66,7 @@ license:
 | --- | --- |
 | What it does | Durable vendor-signed fourteen-day trial |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A `temp-` trial token can be activated, from the YAML or the API; storage for the activation ledger is initialized even without console management ([fourteen-day trial](#fourteen-day-trial)) |
 | When off | A trial token is refused: at startup with `trial activation requires enterprise_trial`, through the API with `422 trial_disabled` |
 | Requires | `enterprise_license` (otherwise `enterprise_trial requires enterprise_license`) and PostgreSQL |
@@ -84,7 +84,7 @@ features:
 | --- | --- |
 | What it does | Versioned enterprise license activation for a global administrator, from Settings or `/api/v1/admin/license` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | GET, PUT and DELETE on `/api/v1/admin/license` work for a global administrator; keys are stored encrypted in PostgreSQL |
 | When off | The license comes only from the YAML; `/api/v1/admin/license` answers `404 feature_disabled` (`License management disabled`) |
 | Requires | `enterprise_license`, `ui`, PostgreSQL and the control encryption key (otherwise `license_management requires enterprise_license, ui and control encryption`) |

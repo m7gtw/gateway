@@ -196,7 +196,7 @@ func CheckConsoleAdministrator(ctx context.Context, db *store.Store, c *config.C
 	}
 	switch {
 	case !ever && !c.SetupTokenConfigured():
-		return c.NoAdministratorCredential()
+		log.Warn("console_without_administrator", "detail", c.NoAdministratorCredential().Error())
 	case !ever:
 		log.Info("console_setup_pending", "detail", "this gateway has no administrator yet: open /ui/ and create the first one with the setup token", "variable", c.Admin.SetupTokenEnv)
 	case active == 0:

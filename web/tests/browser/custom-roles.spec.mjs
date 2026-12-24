@@ -1,6 +1,8 @@
+import { fillKeyPrincipal, newKeyDialog } from "./form-dialog.mjs";
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { openManage } from "./row-menu.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, controlHeight } from "./fixtures.mjs";
 import { roleCatalog, customUser } from "../customRolesFixtures.mjs";
 import { keyCatalog, keySettings } from "../keyPolicyFixtures.mjs";
 async function open(
@@ -132,6 +134,12 @@ async function open(
     });
   });
   await page.goto(keyProfile ? "/ui/#/keys" : "/ui/#/users");
+  if (!keyProfile && rolesManage) {
+    await page
+      .locator("summary")
+      .filter({ hasText: "Custom role ceilings and user assignments" })
+      .click();
+  }
   await page.locator(".app-shell").waitFor();
   return {
     config,
@@ -186,7 +194,7 @@ for (const width of [1440, 390])
       ),
     ).toBeVisible();
     await create(page);
-    const form = page.getByRole("form", { name: "Custom role definition" });
+    const form = formDialog(page, "Custom role definition");
     const controls = await form
       .locator("input:not([type=checkbox]),select")
       .evaluateAll((nodes) =>
@@ -205,7 +213,7 @@ for (const width of [1440, 390])
     for (const x of controls) {
       expect(x.left).toBeGreaterThanOrEqual(0);
       expect(x.right).toBeLessThanOrEqual(width);
-      expect(x.height).toBeGreaterThanOrEqual(36);
+      expect(x.height).toBeGreaterThanOrEqual(await controlHeight(page));
       expect(x.bg).not.toBe("rgba(0, 0, 0, 0)");
       expect(x.box).toBe("border-box");
     }
@@ -269,9 +277,7 @@ test("known denial discards drafts and same-config remount cannot restore custom
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(
-    page.getByRole("form", { name: "Custom role definition" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, "Custom role definition")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Reload custom roles", exact: true })
     .click();
@@ -281,6 +287,10 @@ test("known denial discards drafts and same-config remount cannot restore custom
   await page.evaluate(() => (location.hash = "#/teams"));
   await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
   await page.evaluate(() => (location.hash = "#/users"));
+  await page
+    .locator("summary")
+    .filter({ hasText: "Custom role ceilings and user assignments" })
+    .click();
   await expect(
     page.getByRole("button", { name: "Create custom role", exact: true }),
   ).toBeDisabled();
@@ -348,13 +358,16 @@ test("custom key-action ceiling hides unqualified attribution while preserving r
   await expect(
     page.getByRole("button", { name: "Delete", exact: true }),
   ).toHaveCount(0);
-  await openManage(page);
+  await openManage(page, fixtures.keys[0].alias);
   await expect(
     page.getByRole("button", { name: /^Attribution of / }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Credentials", exact: true })
-    .first()
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator(".key-detail");
+  await settings
+    .locator(".key-setting-row")
+    .filter({ hasText: "Credentials" })
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Rotate credential", exact: true }),
@@ -362,28 +375,25 @@ test("custom key-action ceiling hides unqualified attribution while preserving r
   expect(restricted.writes).toEqual([]);
   expect(restricted.reads).toContain("/keys");
   expect(restricted.reads).not.toContain("/teams");
-  const rawTeamRow = page
-    .locator(".identity-row")
-    .filter({ hasText: fixtures.keys[0].id });
-  const renderedTeam = await rawTeamRow
-    .locator(":scope > span")
-    .first()
-    .evaluate((element) =>
-      Array.from(element.childNodes)
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent)
-        .join("")
-        .trim(),
-    );
-  expect(renderedTeam).toBe(fixtures.keys[0].team);
+  await expect(
+    settings
+      .locator(".key-detail-meta")
+      .getByText(`Team ${fixtures.keys[0].team}`, {
+        exact: true,
+      }),
+  ).toBeVisible();
   const legacy = await page.context().newPage();
   await open(legacy, { keyProfile: true, unbound: true });
   await expect(
     legacy.getByRole("button", { name: "Create key", exact: true }),
   ).toBeVisible();
-  await openManage(legacy);
+  await openManage(legacy, fixtures.keys[0].alias);
+  await legacy.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(
-    legacy.getByRole("button", { name: /^Attribution of / }).first(),
+    legacy
+      .locator(".key-setting-row")
+      .filter({ hasText: "Attribution" })
+      .getByRole("button", { name: "Edit", exact: true }),
   ).toBeVisible();
   await legacy.close();
 });
@@ -403,9 +413,9 @@ test("creator-only custom permission explains console policy-catalog dependency 
     page.getByRole("button", { name: "Create key", exact: true }),
   ).toBeDisabled();
   await expect(
-    page
-      .getByRole("note")
-      .filter({ hasText: "this role also needs teams:read" }),
+    page.getByRole("note").filter({
+      hasText: "Creating a key here also needs the teams:read permission.",
+    }),
   ).toBeVisible();
   expect(f.reads).toContain("/keys");
   expect(f.reads).not.toContain("/teams");
@@ -420,10 +430,9 @@ test("creator with team policy read but no key read enters the key page and rece
     page.getByRole("heading", { name: "Virtual keys", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(
-      "Key inventory is not granted to this role. Authorized key creation remains available; existing keys are not listed.",
-      { exact: true },
-    ),
+    page.getByText("This role may create keys but not list them.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("search", { name: "Virtual keys filters", exact: true }),
@@ -433,14 +442,12 @@ test("creator with team policy read but no key read enters the key page and rece
   await page
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(fixtures.teams[0].id);
-  await page
-    .getByRole("textbox", { name: "Alias", exact: true })
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
     .fill("Creator-only fixture");
-  await page
-    .getByRole("textbox", { name: "Principal", exact: true })
-    .fill("fixture-app");
+  await fillKeyPrincipal(newKeyDialog(page), "fixture-app");
   await expect(
-    page.getByRole("button", { name: "Generate key", exact: true }),
+    newKeyDialog(page).getByRole("button", { name: "Create key", exact: true }),
   ).toBeEnabled();
   expect(f.reads).toContain("/teams");
   expect(f.reads).not.toContain("/keys");
@@ -456,7 +463,7 @@ for (const width of [1440, 390])
   }) => {
     const f = await open(page, { width });
     await create(page);
-    const form = page.getByRole("form", { name: "Custom role definition" });
+    const form = formDialog(page, "Custom role definition");
     const structure = form.getByRole("checkbox", {
       name: "Content: structure (record metadata and span shape, no text) (content_structure:read)",
       exact: true,

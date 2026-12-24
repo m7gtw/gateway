@@ -104,23 +104,28 @@ func TestServiceTierSelectsTheExactRate(t *testing.T) {
 		t.Fatalf("recorded rate does not prove the tier price: %+v", priority.Rate)
 	}
 	exactAmount(t, measure("flex").AmountUSD, "0.0030125")
-	// A tier no source prices stays unknown, never the standard price.
+	// An unpublished tier uses the standard rates with estimate provenance.
 	for _, tier := range []string{"scale", "unheard-of"} {
-		if v := measure(tier); v.State != "unknown" || v.Reason != "service_tier_unpriced" || v.AmountUSD != nil {
-			t.Fatalf("%s tier: %+v", tier, v)
+		v := measure(tier)
+		if v.State != "estimated" || v.Reason != "nearest_field_estimate" || len(v.Basis) == 0 {
+			t.Fatalf("%s tier estimate: %+v", tier, v)
 		}
+		exactAmount(t, v.AmountUSD, "0.006025")
 	}
-	// batch publishes no cache read price: a cache read in it is unknown.
-	if v := measure("batch"); v.State != "unknown" || v.Reason != "cache_price_unavailable" {
+	// Batch publishes no cache read price. Its estimate uses the standard cache read price.
+	if v := measure("batch"); v.State != "estimated" || v.Reason != "nearest_field_estimate" {
 		t.Fatalf("batch cache read: %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.003025")
 	}
-	// A standard long-context tier the service tier does not price: an
-	// input above the threshold is unknown in that tier.
+	// Above the standard long-context threshold, estimate missing priority long-context rates.
 	rate := tierRate()
 	rate.LongContext = &store.RateSnapshotLongTier{ThresholdTokens: 500, InputPerMillion: "2.5", OutputPerMillion: "15"}
 	tokens := config.QuotaTokens{Input: 1000, Output: 500, ServiceTier: "priority"}
-	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: &tokens}, rate, ""); v.State != "unknown" || v.Reason != "service_tier_long_context_unpriced" {
+	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: &tokens}, rate, ""); v.State != "estimated" || v.Reason != "nearest_field_estimate" {
 		t.Fatalf("tier above the long-context threshold: %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.0125")
 	}
 	// Discounts and margins apply to the tier price like any other.
 	rate = tierRate()
@@ -338,11 +343,11 @@ func TestServiceTierPricesResolveWithTheirSource(t *testing.T) {
 	c := &config.Config{Features: map[string]bool{"manual_price_catalog": true, "price_source_cost_map": true}, Providers: []config.Provider{{ID: "openai", Protocol: "openai", Preset: "openai", BaseURL: "https://api.openai.com/v1"}}, Models: []config.Model{{ID: "public", Targets: []config.Target{{Provider: "openai", Model: "gpt-5"}}}}}
 	fetched := time.Date(2026, 11, 8, 8, 39, 2, 0, time.UTC)
 	feeds := map[string]pricingFeed{"cost_map": {snapshot: catalogSnapshot{Source: "cost_map", SourceURL: catalogURLs["cost_map"], FetchedAt: fetched, Models: []catalogModel{{ID: "gpt-5", Source: "cost_map", Provider: "openai", Mode: "chat", Pricing: json.RawMessage(tierCostMapEntry)}}}}}
-	prices := resolvePrices(c, feeds, fetched)
-	if len(prices) != 1 || prices[0].Status != "available" {
-		t.Fatalf("prices %+v", prices)
+	price := oneResolvedPrice(t, c, feeds, fetched)
+	if price.Status != "available" {
+		t.Fatalf("price %+v", price)
 	}
-	priority := prices[0].ServiceTiers["priority"]
+	priority := price.ServiceTiers["priority"]
 	if priority.InputPerMillion != "2.5" || priority.OutputPerMillion != "20" || priority.Source != "cost_map" || priority.FetchedAt == nil || !priority.FetchedAt.Equal(fetched) {
 		t.Fatalf("priority %+v", priority)
 	}
@@ -353,28 +358,28 @@ func TestServiceTierPricesResolveWithTheirSource(t *testing.T) {
 	c.PriceBook[0].ServiceTiers = map[string]config.ManualTierPrice{"priority": {InputPerMillion: "99", OutputPerMillion: "99"}}
 	entry := strings.Replace(tierCostMapEntry, `"input_cost_per_token_priority":2.5e-06,"output_cost_per_token_priority":2e-05,"cache_read_input_token_cost_priority":2.5e-07,`, "", 1)
 	feeds["cost_map"].snapshot.Models[0].Pricing = json.RawMessage(entry)
-	prices = resolvePrices(c, feeds, fetched)
-	manual := prices[0].ServiceTiers["priority"]
-	if manual.Source != "manual" || !manual.Manual || manual.Override || manual.InputPerMillion != "99" || prices[0].ServiceTiers["flex"].Source != "cost_map" || prices[0].ServiceTiers["flex"].Manual {
-		t.Fatalf("gap-filled tiers %+v", prices[0].ServiceTiers)
+	price = oneResolvedPrice(t, c, feeds, fetched)
+	manual := price.ServiceTiers["priority"]
+	if manual.Source != "manual" || !manual.Manual || manual.Override || manual.InputPerMillion != "99" || price.ServiceTiers["flex"].Source != "cost_map" || price.ServiceTiers["flex"].Manual {
+		t.Fatalf("gap-filled tiers %+v", price.ServiceTiers)
 	}
 	// The standard rate is the manual one, over the catalog's.
-	if prices[0].Source != "manual" || prices[0].InputPerMillion != "9" || !prices[0].Override {
-		t.Fatalf("standard rate %+v", prices[0])
+	if price.Source != "manual" || price.InputPerMillion != "9" || !price.Override {
+		t.Fatalf("standard rate %+v", price)
 	}
 	// A manual tier wins over the catalog's published price for that tier,
 	// marked as an override.
 	feeds["cost_map"].snapshot.Models[0].Pricing = json.RawMessage(tierCostMapEntry)
-	prices = resolvePrices(c, feeds, fetched)
-	if won := prices[0].ServiceTiers["priority"]; won.Source != "manual" || won.InputPerMillion != "99" || !won.Override || prices[0].ServiceTiers["flex"].Source != "cost_map" {
-		t.Fatalf("manual tier over a published one %+v", prices[0].ServiceTiers)
+	price = oneResolvedPrice(t, c, feeds, fetched)
+	if won := price.ServiceTiers["priority"]; won.Source != "manual" || won.InputPerMillion != "99" || !won.Override || price.ServiceTiers["flex"].Source != "cost_map" {
+		t.Fatalf("manual tier over a published one %+v", price.ServiceTiers)
 	}
 	// A tier the catalog publishes in a shape the reader cannot price is
 	// priced by the manual tier too, and that is also an override.
 	feeds["cost_map"].snapshot.Models[0].Pricing = json.RawMessage(strings.Replace(tierCostMapEntry, `"input_cost_per_token_priority":2.5e-06,`, `"input_cost_per_token_priority":2.5e-06,"cache_creation_input_token_cost_above_12hr_priority":5e-06,`, 1))
-	prices = resolvePrices(c, feeds, fetched)
-	if won := prices[0].ServiceTiers["priority"]; won.Source != "manual" || won.InputPerMillion != "99" || !won.Override {
-		t.Fatalf("unreadable published tier %+v", prices[0].ServiceTiers)
+	price = oneResolvedPrice(t, c, feeds, fetched)
+	if won := price.ServiceTiers["priority"]; won.Source != "manual" || won.InputPerMillion != "99" || !won.Override {
+		t.Fatalf("unreadable published tier %+v", price.ServiceTiers)
 	}
 	// The valuation snapshot carries only fresh tiers.
 	stale := map[string]resolvedServiceTier{"flex": {RateSnapshotServiceTier: store.RateSnapshotServiceTier{InputPerMillion: "1", OutputPerMillion: "1"}, Stale: true}}
@@ -403,7 +408,7 @@ func TestAdvisoryQuoteServiceTier(t *testing.T) {
 			t.Fatalf("generic tier warning kept on a tier quote: %v", quote.Warnings)
 		}
 	}
-	if !strings.Contains(strings.Join(quote.Warnings, ","), "service_tier_priority_only") || quote.Coverage[0] != "published_service_tier_rates_only" {
+	if !strings.Contains(strings.Join(quote.Warnings, ","), "service_tier_priority_only") || len(quote.Coverage) == 0 || quote.Coverage[0] != "published_service_tier_rates_only" {
 		t.Fatalf("tier coverage %v %v", quote.Warnings, quote.Coverage)
 	}
 	standard := newAdvisoryQuote(costEstimateRequest{Source: "cost_map", ModelID: "gpt-5"})
@@ -468,9 +473,10 @@ func TestServiceTierValuationEndToEndPostgres(t *testing.T) {
 				t.Fatalf("priority rate %+v %q", item.Rate, item.ServiceTier)
 			}
 		case "tier-scale":
-			if item.State != "unknown" || item.Reason != "service_tier_unpriced" || item.AmountUSD != nil || item.ServiceTier != "scale" {
+			if item.State != "estimated" || item.Reason != "nearest_field_estimate" || len(item.Basis) == 0 || item.ServiceTier != "scale" {
 				t.Fatalf("scale valued %+v", item.UsageValuation)
 			}
+			exactAmount(t, item.AmountUSD, "0.000175")
 		case "tier-default":
 			exactAmount(t, item.AmountUSD, "0.000175")
 		default:

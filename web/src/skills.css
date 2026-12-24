@@ -1,6 +1,7 @@
 .skills-page {
   display: grid;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
   min-width: 0;
 }
 .skills-page .page-heading {
@@ -10,17 +11,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 14px;
-  padding: 20px;
+  gap: var(--density-gap);
 }
 .skill-toolbar label {
-  flex: 1;
-  min-width: 180px;
+  width: 13rem;
+  max-width: 100%;
 }
 .skills-page label {
   display: grid;
-  gap: 7px;
-  font-size: 12px;
+  gap: 0.4375rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .skills-page input,
@@ -30,7 +30,7 @@
   border-radius: 9px;
   background: var(--input-bg);
   color: var(--text);
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   font: inherit;
   min-width: 0;
   max-width: 100%;
@@ -51,18 +51,18 @@
 .skill-history,
 .skill-editor,
 .skill-notice {
-  padding: 22px;
+  padding: 1.375rem;
   min-width: 0;
 }
 .skills-page h2 {
-  font-size: 17px;
+  font-size: 1.0625rem;
   margin: 0;
 }
 .skills-page h3 {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .skills-page p {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 .skills-page header,
@@ -70,63 +70,35 @@
   display: flex;
   align-items: start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
   flex-wrap: wrap;
 }
 .skills-page header span,
 .skills-page footer {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .skills-page footer {
-  margin-top: 20px;
+  margin-top: 1.25rem;
   align-items: center;
 }
 .skills-page footer > div,
 .skill-actions {
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   flex-wrap: wrap;
 }
-.skill-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
-  margin: 18px 0;
+.skill-rows {
+  margin-block: var(--density-gap);
 }
-.skill-select {
-  display: grid;
-  text-align: left;
-  gap: 9px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--color-surface-raised-a80);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  min-width: 0;
-}
-.skill-select.is-selected {
-  border-color: var(--color-primary);
-  background: var(--color-primary-a1f);
-}
-.skill-select strong {
-  font-size: 14px;
-}
-.skill-select span,
-.skill-select small,
-.skill-select code {
-  color: var(--muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
+.skill-rows .identity-link[aria-current] {
+  color: var(--color-primary);
 }
 .skill-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 20px;
+  gap: 1rem;
+  margin-top: 1.25rem;
 }
 .skill-wide {
   grid-column: 1/-1;
@@ -134,7 +106,7 @@
 .skills-page .skill-checkbox {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .skill-checkbox input {
   accent-color: var(--color-primary-strong);
@@ -143,26 +115,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  margin-top: 24px;
+  gap: 0.875rem;
+  margin-top: 1.5rem;
 }
 .skill-file-editor {
   border: 1px solid var(--border);
   border-radius: 12px;
-  margin: 18px 0;
-  padding: 16px;
+  margin: 1.125rem 0;
+  padding: 1rem;
   min-width: 0;
 }
 .skill-file-editor legend {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
-  padding: 0 8px;
+  padding: 0 0.5rem;
 }
 .skill-file-editor > div {
   display: flex;
   align-items: end;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }
 .skill-file-editor > div label {
   flex: 1;
@@ -171,59 +143,56 @@
 .skill-file-editor textarea {
   width: 100%;
   font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .skill-metadata {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-  margin: 20px 0;
+  gap: 1.125rem;
+  margin: 1.25rem 0;
 }
 .skill-metadata dt {
   color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 7px;
+  font-size: 0.6875rem;
+  margin-bottom: 0.4375rem;
 }
 .skill-metadata dd {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .skill-preview pre {
   background: var(--color-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 18px;
-  font-size: 12px;
+  padding: 1.125rem;
+  font-size: 0.75rem;
   line-height: 1.7;
-  max-height: 520px;
+  max-height: 32.5rem;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .skill-history-scroll {
   overflow-x: auto;
-  margin-top: 18px;
+  margin-top: 1.125rem;
   max-width: 100%;
 }
 .skill-history table {
-  min-width: 720px;
   width: 100%;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .skill-history td {
-  max-width: 260px;
+  max-width: 16.25rem;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 .skill-history td button {
-  margin: 3px;
+  margin: 0.1875rem;
 }
 @media (max-width: 650px) {
   .skill-fields,
   .skill-metadata {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .skill-cards {
     grid-template-columns: minmax(0, 1fr);
   }
   .skill-toolbar {
@@ -231,7 +200,7 @@
     flex-direction: column;
   }
   .skill-toolbar label {
-    min-width: 0;
+    width: 100%;
   }
   .skill-file-editor > div {
     align-items: stretch;
@@ -242,47 +211,47 @@
   .skill-lifecycle,
   .skill-preview,
   .skill-history {
-    padding: 18px;
+    padding: 1.125rem;
   }
 }
 
 .skill-declarative {
-  padding: 20px;
+  padding: 1.25rem;
   min-width: 0;
 }
 .skill-declarative summary {
   cursor: pointer;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 650;
 }
 .skill-declarative > p {
   overflow-wrap: anywhere;
 }
 .skill-declarative .skill-preview {
-  margin-top: 18px;
+  margin-top: 1.125rem;
 }
 
 .skill-actions {
-  margin-top: 18px;
+  margin-top: 1.125rem;
 }
 .skill-history table {
   table-layout: fixed;
-  min-width: 870px;
+  min-width: 54.375rem;
 }
 .skill-history th:nth-child(1) {
-  width: 90px;
+  width: 7rem;
 }
 .skill-history th:nth-child(2) {
-  width: 100px;
+  width: 6.25rem;
 }
 .skill-history th:nth-child(3) {
-  width: 160px;
+  width: 10rem;
 }
 .skill-history th:nth-child(4) {
-  width: 260px;
+  width: 16.25rem;
 }
 .skill-history th:nth-child(5) {
-  width: 260px;
+  width: 16.25rem;
 }
 .skill-history td code {
   display: block;
@@ -299,34 +268,34 @@
 }
 .skill-snippet {
   margin: 0;
-  padding: 12px;
+  padding: 0.75rem;
   max-width: 100%;
   overflow-x: auto;
   background: var(--color-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
 .skill-submissions,
 .skill-marketplace {
-  padding: 22px;
+  padding: 1.375rem;
   min-width: 0;
 }
 .skill-submissions > header {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .skill-submissions .skill-actions {
   align-items: flex-end;
 }
 .skill-submission-detail {
-  margin-top: 16px;
+  margin-top: 1rem;
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
 }
 .skill-submission-detail code {
@@ -334,19 +303,19 @@
 }
 .skill-findings {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 1.125rem;
   color: var(--color-danger-text);
 }
 .skill-review-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: flex-end;
 }
 .skill-review-actions label {
   display: grid;
-  gap: 4px;
-  flex: 1 1 240px;
+  gap: 0.25rem;
+  flex: 1 1 15rem;
 }
 
 .skill-submissions .link-button {
@@ -359,4 +328,11 @@
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+@media (min-width: 901px) {
+  .skill-rows .identity-row > :last-child:not(.agent-setup) {
+    grid-column: -2;
+    justify-self: end;
+  }
 }

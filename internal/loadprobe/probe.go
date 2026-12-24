@@ -151,7 +151,20 @@ func Run(parent context.Context, options Options) (Report, error) {
 	defer provider.Close()
 	token := "gw_synthetic_load_probe_token_never_a_real_credential"
 	digest := sha256.Sum256([]byte(token))
-	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "destination_limits": true}, Providers: []config.Provider{{ID: "synthetic", Protocol: "openai", BaseURL: provider.URL, APIKey: "synthetic-upstream-not-a-real-key"}}, Keys: []config.Key{{ID: "probe", Principal: "synthetic-probe", Kind: "service_account", SHA256: hex.EncodeToString(digest[:]), AllowedModels: []string{"probe"}, Scopes: []string{"route:chat"}}}, Models: []config.Model{{ID: "probe", Targets: []config.Target{{Provider: "synthetic", Model: "synthetic-model", Admission: &config.TargetAdmission{MaxConcurrency: options.DestinationConcurrency, QueueCapacity: options.Concurrency, QueueTimeout: "5s"}}}}}}
+	c := &config.Config{
+		Version:   1,
+		Features:  map[string]bool{"chat_completions": true, "destination_limits": true, "manual_price_catalog": true},
+		Providers: []config.Provider{{ID: "synthetic", Protocol: "openai", BaseURL: provider.URL, APIKey: "synthetic-upstream-not-a-real-key"}},
+		Keys:      []config.Key{{ID: "probe", Team: "probe", Principal: "synthetic-probe", Kind: "service_account", SHA256: hex.EncodeToString(digest[:]), AllowedModels: []string{"probe"}, Scopes: []string{"route:chat"}}},
+		Models: []config.Model{{ID: "probe", Targets: []config.Target{{
+			Provider: "synthetic", Model: "synthetic-model",
+			Admission: &config.TargetAdmission{MaxConcurrency: options.DestinationConcurrency, QueueCapacity: options.Concurrency, QueueTimeout: "5s"},
+		}}}},
+		PriceBook: []config.ManualPrice{{
+			ProviderID: "synthetic", ModelID: "synthetic-model", InputPerMillion: "1", OutputPerMillion: "2",
+			EffectiveFrom: "2000-01-01T00:00:00Z", SourceURL: "https://example.test/pricing",
+		}},
+	}
 	if err := c.Validate(); err != nil {
 		return report, fmt.Errorf("synthetic config: %w", err)
 	}

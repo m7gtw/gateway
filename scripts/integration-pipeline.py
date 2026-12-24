@@ -286,6 +286,58 @@ def step_checks(context, sleep=time.sleep, clock=time.monotonic):
         sleep(POLL_SECONDS)
 
 
+def gh_json(*args):
+    status, out, err = gh(*args)
+    if status:
+        raise PipelineError(f"gh {' '.join(args[:3])} failed: {err.strip()[:300]}")
+    return json.loads(out or "null")
+
+
+def final_version(name):
+    match = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)", name)
+    return tuple(map(int, match.groups())) if match else None
+
+
+def candidate_still_next(squashed, sleep=time.sleep, clock=time.monotonic):
+    """The merge publishes the version the pull request's run stamped into its
+    candidate (deliver.yml). A delivery still running for the previous merge,
+    or one that published since that run, makes the stamp stale: wait for the
+    first, refuse the second before main moves."""
+    deadline = clock() + CHECKS_MINUTES * 60
+    while gh_json("run", "list", "--repo", REPOSITORY, "--workflow", "deliver.yml", "--branch", "main",
+                  "--json", "status", "--jq", '[.[] | select(.status != "completed")] | length'):
+        if clock() > deadline:
+            raise PipelineError("the previous merge's delivery is still running: run this again with --from merge")
+        print("merge: waiting for the previous merge's delivery to finish", flush=True)
+        sleep(POLL_SECONDS)
+    tags = git("ls-remote", "--tags", "--refs", "origin", "v*").split()
+    published = max((v for ref in tags[1::2] if (v := final_version(ref.rsplit("/", 1)[-1]))), default=None)
+    runs = gh_json("run", "list", "--repo", REPOSITORY, "--workflow", "pipeline.yml", "--commit", squashed,
+                   "--event", "pull_request", "--status", "success", "--json", "databaseId")
+    tree = git("rev-parse", f"{squashed}^{{tree}}")
+    for run in runs or []:
+        names = gh_json("api", f"repos/{REPOSITORY}/actions/runs/{run['databaseId']}/artifacts?per_page=100",
+                        "--jq", "[.artifacts[].name]")
+        for name in names or []:
+            match = re.fullmatch(rf"candidate-{tree}-(.+)-checksums", name)
+            stamped = final_version(match.group(1)) if match else None
+            if stamped and published and stamped <= published:
+                raise PipelineError(f"the candidate was stamped {match.group(1)} but v{'.'.join(map(str, published))} "
+                                    f"is already published: rerun the pull request's pipeline (gh run rerun "
+                                    f"{run['databaseId']}) and run this again with --from checks")
+
+
+def wait_merged(context, sleep=time.sleep, attempts=24):
+    """GitHub marks the pull request merged once it sees main at its head;
+    deleting the branch before that closes it unmerged instead, and the
+    delivery then finds no merged pull request."""
+    for _ in range(attempts):
+        if gh_json("pr", "view", context["branch"], "--repo", REPOSITORY, "--json", "mergedAt", "--jq", ".mergedAt != null"):
+            return
+        sleep(5)
+    raise PipelineError("main moved, but GitHub has not marked the pull request merged: check it, then delete the branch")
+
+
 def step_merge(context):
     squashed = context.get("squashed") or git("rev-parse", f"origin/{context['branch']}")
     git("fetch", "--quiet", "origin", "main", context["branch"])
@@ -293,7 +345,9 @@ def step_merge(context):
         raise PipelineError("the pull request's branch moved after its checks: run this again with --from pull-request")
     if subprocess.run(["git", "merge-base", "--is-ancestor", "origin/main", squashed], cwd=ROOT).returncode:
         raise PipelineError("main moved since the squash: rebase the branch on origin/main and run this again")
+    candidate_still_next(squashed)
     call(["git", "push", "origin", f"{squashed}:refs/heads/main"])
+    wait_merged(context)
     call(["git", "push", "origin", "--delete", context["branch"]])
     context["merged"] = squashed
     print(f"merge: main is at {squashed}", flush=True)

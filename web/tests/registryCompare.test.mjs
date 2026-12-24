@@ -15,7 +15,8 @@ import {
   familyID,
   otherID,
 } from "./registryCompareFixtures.mjs";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 test("comparison URL preserves exact unique ordered selection and explicit opt-in", () => {
   const ids = [otherID, familyID],
     url = registryCompareURL(ids, true);
@@ -148,7 +149,9 @@ test("public compare example requires explicit IDs and ECI defaults off", () => 
   const endpoint = endpoints.find((e) => e.path === "/v1/registry/compare");
   assert.equal(endpoint.publicAuth, true);
   assert.equal(endpoint.feature, "model_registry_compare");
-  const example = exampleFor(endpoint, null, "http://localhost:8080");
+  const fromAsset = JSON.parse(JSON.stringify(endpoint));
+  const example = exampleFor(fromAsset, null, "http://localhost:8080");
+  assert.ok(example.startsWith("BASE_URL='http://localhost:8080'\n"));
   assert.match(example, /INCLUDE_GENERAL_ECI:-false/);
   assert.match(example, /--data-urlencode "models=\$REGISTRY_MODEL_IDS"/);
   assert.doesNotMatch(example, /admin|Bearer|PRIVATE/);

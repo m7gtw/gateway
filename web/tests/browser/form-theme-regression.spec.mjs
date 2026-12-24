@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect, endsOnPlantedDefect } from "./audited.mjs";
 import { dropBaseFieldRule } from "./layout-probe.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -199,7 +200,24 @@ for (const width of [1440, 390]) {
     await mock(page);
     await navigate(page, "Plans & entitlements");
     await page
+      .locator('tr:has(strong[title="review-plan"])')
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page
       .getByRole("button", { name: "Edit plan review-plan", exact: true })
+      .click();
+    await formDialog(page, "Edit plan")
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await page
+      .locator("summary")
+      .filter({ hasText: "Team assignments" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: `Manage ${fixtures.teams[0].name}`,
+        exact: true,
+      })
       .click();
     await page
       .getByRole("button", {
@@ -207,9 +225,7 @@ for (const width of [1440, 390]) {
         exact: true,
       })
       .click();
-    await expect(
-      page.getByRole("form", { name: "Team plan editor", exact: true }),
-    ).toBeVisible();
+    await expect(formDialog(page, "Assign team plan")).toBeVisible();
     const before = await controlsTheme(page, ".entitlement-editor");
     expect(before.some((item) => item.disabled)).toBe(true);
     expect(before.some((item) => item.type === "select-one")).toBe(true);

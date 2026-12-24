@@ -67,6 +67,8 @@ test("availability context changes invalidate a held response or export", () => 
   for (const mutate of [
     (c) => (c.feature_access.request_logs = false),
     (c) => (c.admin_user_id = "other"),
+    (c) => (c.admin_organization_id = "other"),
+    (c) => (c.admin_team_ids = ["two"]),
     (c) => (c.viewer_team_ids = ["two"]),
     (c) => (c.features.feature_plan_entitlements = false),
   ]) {

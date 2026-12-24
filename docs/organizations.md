@@ -53,7 +53,7 @@ Organizations declared in the YAML are read-only in the console and the API (`40
 | --- | --- |
 | What it does | Puts organizations above teams: every team belongs to one (`org_default` unless another is set) and an organization model ceiling applies on every request |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every team belongs to exactly one organization; the [model ceiling](#model-ceiling) applies on every request; each request records the organization its team was in when it was admitted, and usage, logs and cost can be filtered by organization |
 | When off | No organization ceiling applies and requests are recorded with no organization; the organization routes answer `404 feature_disabled`; an `organizations` block in the YAML stops startup |
 | Requires | `team_management` and PostgreSQL (without storage the organization routes answer `503 storage_unavailable`) |
@@ -71,7 +71,7 @@ features:
 | --- | --- |
 | What it does | Lets global administrators create, rename and set the model ceiling of organizations and move teams between them from the API and the console |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/organizations`, `PUT` and `DELETE /api/v1/admin/organizations/{id}` and `PUT /api/v1/admin/teams/{id}/organization` accept writes, and `organization_id` can be named when a team is created |
 | When off | Organizations are still listed, but writes answer `404 feature_disabled` and `organization_id` on team creation answers `400 invalid_team`; organizations come from the YAML only |
 | Requires | `organizations` and `ui` |
@@ -281,7 +281,7 @@ rate_policies:
   - {id: acme-ceiling, subject: tenant, subject_id: acme, rpm: 6000, max_concurrent: 200}
 ```
 
-Both are ceilings the global administrator sets; an organization admin reads them. The `organization` quota subject is a financial account a key is attributed to, not this tenant.
+Both are ceilings the global administrator sets; an organization admin reads them. The `organization` quota subject uses this organization's ID. All keys belonging to its teams use that organization for quota accounting. Each project belongs to one team and follows it on a move.
 
 ## JIT routing
 

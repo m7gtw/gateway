@@ -107,6 +107,7 @@ func TestRequestPolicyNeverInjectsWhatTheTargetCannotCarry(t *testing.T) {
 	c := s.config.Load()
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: srv.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Capabilities = []string{"chat"}
+	addTestTextPrices(c, "claude", "claude-test")
 	c.Models[0].Targets = []config.Target{{Provider: "claude", Model: "claude-test",
 		RequestDefaults:  map[string]any{"seed": 1, "verbosity": "low", "temperature": 0.3},
 		RequestOverrides: map[string]any{"store": false}}}

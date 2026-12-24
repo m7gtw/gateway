@@ -1,3 +1,4 @@
+import { PageTitle } from "./PageTitle";
 import { useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -37,10 +38,10 @@ export function SkillRegistryPage({
     <SkillRegistryWorkspace key={access} config={config} csrf={csrf} />
   ) : (
     <section className="panel skill-notice">
-      <h1>Skill registry</h1>
-      <p>
-        This registry is unavailable for the current session or configuration.
-      </p>
+      <PageTitle title="Skill registry">
+        Read and publish versioned text bundles.
+      </PageTitle>
+      <p className="table-note">Skill registry access is unavailable.</p>
     </section>
   );
 }
@@ -292,24 +293,16 @@ function SkillRegistryWorkspace({
     <div className="skills-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">
-            GOVERNANCE / REUSABLE INSTRUCTIONS
-          </div>
-          <h1>Skill registry</h1>
-          <p>
+          <PageTitle title="Skill registry">
             Review, version and share bounded text bundles. Publishing grants
             reading to explicit teams; nothing runs automatically.
-          </p>
+          </PageTitle>
         </div>
         {writable && (
           <button
             className="primary"
             disabled={busy}
             onClick={() => {
-              setSelected("");
-              setDetail(null);
-              setHistory(null);
-              setInspected(null);
               setEditing({
                 skill: newSkill(),
                 guard: { version: 0, base_fingerprint: "" },
@@ -322,8 +315,30 @@ function SkillRegistryWorkspace({
           </button>
         )}
       </div>
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
+      {editing && writable ? (
+        <SkillEditor
+          key={`${editing.skill.id}:${editing.guard.version}:${editing.existing}`}
+          initial={editing.skill}
+          existing={editing.existing}
+          busy={busy}
+          onCancel={() => setEditing(null)}
+          onSave={async (skill) => {
+            await mutate("PUT", skillPath(skill.id), {
+              ...editing.guard,
+              skill: { ...skill, published: false },
+            });
+            setSelected(skill.id);
+          }}
+        />
+      ) : null}
       <form
-        className="panel skill-toolbar"
+        className="skill-toolbar"
+        data-records-filter
         onSubmit={(e) => {
           e.preventDefault();
           setOffset(0);
@@ -376,13 +391,9 @@ function SkillRegistryWorkspace({
           Refresh skills
         </button>
       </form>
-      {error && (
-        <p className="error-banner" role="alert">
-          {error}
-        </p>
-      )}
       <SkillInventory
         inventory={inventory}
+        viewer={config.admin_user_id || ""}
         scoped={scope !== null}
         entitlementCeiling={!!config.features.skill_entitlements}
         loading={loading}
@@ -392,57 +403,38 @@ function SkillRegistryWorkspace({
         offset={offset}
         onOffset={setOffset}
       />
-      {editing && writable ? (
-        <SkillEditor
-          key={`${editing.skill.id}:${editing.guard.version}:${editing.existing}`}
-          initial={editing.skill}
-          existing={editing.existing}
+      {detail && (
+        <SkillDetailPanels
+          detail={detail}
+          history={history}
+          inspected={inspected}
+          writable={writable}
           busy={busy}
-          onCancel={() => setEditing(null)}
-          onSave={async (skill) => {
-            await mutate("PUT", skillPath(skill.id), {
-              ...editing.guard,
-              skill: { ...skill, published: false },
-            });
-            setSelected(skill.id);
-          }}
+          scoped={scope !== null}
+          onEdit={() =>
+            setEditing({
+              skill: structuredClone(detail.skill),
+              guard: skillGuard(detail.entry),
+              existing: true,
+            })
+          }
+          onDownload={download}
+          onInspect={inspect}
+          onMutate={mutate}
         />
-      ) : (
-        detail && (
-          <SkillDetailPanels
-            detail={detail}
-            history={history}
-            inspected={inspected}
-            writable={writable}
-            busy={busy}
-            scoped={scope !== null}
-            onEdit={() =>
-              setEditing({
-                skill: structuredClone(detail.skill),
-                guard: skillGuard(detail.entry),
-                existing: true,
-              })
-            }
-            onDownload={download}
-            onInspect={inspect}
-            onMutate={mutate}
-          />
-        )
       )}
       {config.features.skill_submissions &&
         config.features.skill_management && (
-          <SkillSubmissionsPanel
-            config={config}
-            csrf={csrf}
-            onPublished={() => setReload((v) => v + 1)}
-          />
+          <details className="feature-group">
+            <summary>Submission review</summary>
+            <SkillSubmissionsPanel
+              config={config}
+              csrf={csrf}
+              onPublished={() => setReload((v) => v + 1)}
+            />
+          </details>
         )}
       {config.features.skill_marketplace && <SkillMarketplacePanel />}
-      <div className="info-strip">
-        Text-only product inventory · no MCP execution, provider Skills API,
-        archive extraction or remote fetch. Feature flags do not grant
-        permissions.
-      </div>
     </div>
   );
 }

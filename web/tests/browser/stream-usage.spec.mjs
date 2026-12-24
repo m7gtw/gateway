@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // The alias editor's Stream usage choice: it saves stream_usage with
 // the rest of the model, keeps a stored value visible when the flag is off,
@@ -43,10 +44,11 @@ async function openEditor(page, { enabled = true, existing = false } = {}) {
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Request and streaming",
+  );
   return writes;
 }
 
@@ -58,7 +60,7 @@ for (const width of [1440, 390])
     const writes = await openEditor(page);
     const field = page.getByRole("group", { name: "Stream usage" });
     await expect(
-      field.getByText("Stream usage metering enabled"),
+      field.getByRole("combobox", { name: "Usage of streamed chat" }),
     ).toBeVisible();
     const select = field.getByLabel("Usage of streamed chat");
     await expect(select).toHaveValue("client");

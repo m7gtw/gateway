@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 const endpoints = {
   openrouter: "https://openrouter.ai/api/v1/models",
@@ -116,6 +116,7 @@ async function setup(page, { hold = false, malformed = false } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
+  await openFold(page, "Discover available models");
   if (await nav.isVisible())
     await expect
       .poll(() =>

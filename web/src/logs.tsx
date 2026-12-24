@@ -1,3 +1,5 @@
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { FormerTeamOptions } from "./formerTeams";
 import { originOptions } from "./requestOrigin";
 import { ReadSourceNote } from "./AnalyticsStoreStatus";
@@ -18,7 +20,18 @@ import {
 import { inventoryAccessKey } from "./identityInventory";
 import { UsageTagFields } from "./UsageTagFields";
 import "./usageTags.css";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  subscribeToTestCalls,
+  testCalls,
+  testCallLifetimeMS,
+} from "./testCallHint";
 import { Clock3, Download, RefreshCw, Search } from "lucide-react";
 import { api, can, type Config, type Event, type LogPage } from "./api";
 import { Empty, EventTable } from "./components";
@@ -65,6 +78,8 @@ const moreFilterKeys: (keyof LogFilters)[] = [
   "session_id",
   "origin",
   "client_ip",
+  "organization",
+  "project_id",
   "owner",
   "status_code",
   "principal",
@@ -119,6 +134,8 @@ export function LogsPage({
     !!team &&
     (config.viewer_team_ids.includes(team) ||
       (config.former_teams || []).some((t) => t.id === team));
+  const organizationFilter =
+    !!config.admin_organization_id || featureAvailable(config, "organizations");
   const offeredTeam = (team?: string) =>
     listedTeam(team) ||
     (!!config.admin_organization_id &&
@@ -267,6 +284,51 @@ export function LogsPage({
   currentQuery.current = querySignature;
   const page =
     pageResult?.signature === querySignature ? pageResult.page : null;
+  const calls = useSyncExternalStore(subscribeToTestCalls, testCalls);
+  const now = Date.now();
+  const recentTestIDs = new Set(
+    calls.filter(({ at }) => now - at < testCallLifetimeMS).map(({ id }) => id),
+  );
+  const pendingTestID = calls.find(
+    ({ id }) =>
+      recentTestIDs.has(id) &&
+      (!active.request_id || active.request_id === id) &&
+      !page?.items.some((event) => event.request_id === id),
+  )?.id;
+  const latestTestID = calls[0]?.id;
+  const testRetries = useRef({ id: "", count: 0 });
+  // A test can finish before its log row is visible. Refresh the existing
+  // query briefly without moving the reader to another team or filter.
+  useEffect(() => {
+    if (
+      !latestTestID ||
+      !pendingTestID ||
+      !page ||
+      (live && liveAvailable) ||
+      offset ||
+      active.range === "custom"
+    )
+      return;
+    if (testRetries.current.id !== latestTestID)
+      testRetries.current = { id: latestTestID, count: 0 };
+    if (testRetries.current.count >= 4) return;
+    const timer = window.setTimeout(
+      () => {
+        testRetries.current.count++;
+        setAnchor(new Date());
+      },
+      500 * 2 ** testRetries.current.count,
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    latestTestID,
+    pendingTestID,
+    page,
+    live,
+    liveAvailable,
+    offset,
+    active.range,
+  ]);
   // The evaluation results of the requests on this page.
   const evaluations = useRequestEvaluations(
     page?.items.map((e) => e.request_id) ?? [],
@@ -296,6 +358,7 @@ export function LogsPage({
           ? active.status_code
           : "",
         tags: config.features.usage_tags ? active.tags : "",
+        organization: organizationFilter ? active.organization : "",
         owner: config.features.identity_ownership ? active.owner : "",
         end_user: config.features.end_user_tracking ? active.end_user : "",
         session_id: config.features.session_tracking ? active.session_id : "",
@@ -407,7 +470,7 @@ export function LogsPage({
     setActive(next);
     setRefresh((n) => n + 1);
   }
-  async function exportCSV() {
+  async function exportLogs(format: "csv" | "json") {
     if (!readable || !featureAvailable(config, "request_log_export")) return;
     const scope = scopeSignature;
     const queryVersion = querySignature;
@@ -420,6 +483,7 @@ export function LogsPage({
       const query = new URLSearchParams(queryFor(0));
       query.delete("limit");
       query.delete("offset");
+      if (format === "json") query.set("format", format);
       const response = await fetch(`/api/v1/admin/logs/export?${query}`, {
         credentials: "same-origin",
         signal: controller.signal,
@@ -436,7 +500,7 @@ export function LogsPage({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "m7gtw-requests.csv";
+      link.download = `m7gtw-requests.${format}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -507,7 +571,10 @@ export function LogsPage({
         to: query.get("to") ?? "",
         field: "tag",
       });
-      if (query.get("team")) range.set("team", query.get("team") ?? "");
+      for (const field of ["team", "organization", "project_id"]) {
+        const value = query.get(field);
+        if (value) range.set(field, value);
+      }
       api<{ values: { value: string; count: number }[] }>(
         "/logs/facets?" + range,
         { signal: controller.signal },
@@ -519,7 +586,15 @@ export function LogsPage({
     }
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryLanguage, active.range, active.from, active.to, active.team]);
+  }, [
+    queryLanguage,
+    active.range,
+    active.from,
+    active.to,
+    active.team,
+    active.organization,
+    active.project_id,
+  ]);
   // The facet of the chosen field, over the same rows as the page.
   useEffect(() => {
     if (!queryLanguage || !facetField || !readable) return;
@@ -556,11 +631,10 @@ export function LogsPage({
       <div className="page-heading">
         <div>
           <div className="eyebrow violet">OBSERVABILITY / EXPLORER</div>
-          <h1>Request logs</h1>
-          <p>
+          <PageTitle title="Request logs">
             Investigate persisted request metadata across time, identity and
             provider.
-          </p>
+          </PageTitle>
         </div>
         <div className="log-header-actions">
           {featureAvailable(config, "request_log_live_tail") && (
@@ -585,9 +659,18 @@ export function LogsPage({
             <button
               className="secondary"
               disabled={!readable || exporting}
-              onClick={() => void exportCSV()}
+              onClick={() => void exportLogs("csv")}
             >
               <Download size={15} /> {exporting ? "Exporting…" : "Export CSV"}
+            </button>
+          )}
+          {featureAvailable(config, "request_log_export") && (
+            <button
+              className="secondary"
+              disabled={!readable || exporting}
+              onClick={() => void exportLogs("json")}
+            >
+              Export JSON
             </button>
           )}
           <button
@@ -603,7 +686,11 @@ export function LogsPage({
         </div>
       </div>
       {queryLanguage && (
-        <section className="logs-query" aria-label="Request log query">
+        <section
+          className="logs-query"
+          aria-label="Request log query"
+          data-records-filter
+        >
           <div className="logs-query-tools">
             <SavedViewsMenu
               config={config}
@@ -844,7 +931,7 @@ export function LogsPage({
                 set("status", e.target.value as LogFilters["status"])
               }
             >
-              <option value="all">All statuses</option>
+              <option value="all">Any status</option>
               <option value="success">Success</option>
               <option value="error">Errors</option>
             </select>
@@ -934,6 +1021,26 @@ export function LogsPage({
           className="log-filter-grid log-filter-more"
           hidden={!moreFilters}
         >
+          {organizationFilter && (
+            <label>
+              Organization
+              <input
+                placeholder="Exact organization ID"
+                maxLength={64}
+                value={draft.organization || ""}
+                onChange={(e) => set("organization", e.target.value)}
+              />
+            </label>
+          )}
+          <label>
+            Project
+            <input
+              placeholder="Exact project ID"
+              maxLength={64}
+              value={draft.project_id || ""}
+              onChange={(e) => set("project_id", e.target.value)}
+            />
+          </label>
           {config.features.end_user_tracking && (
             <label>
               End user
@@ -1176,11 +1283,21 @@ export function LogsPage({
           {exportNotice}
         </div>
       )}
-      <div className="panel activity-panel">
+      <div className="panel activity-panel" data-records>
         <div className="panel-head">
           <div>
             <div className="eyebrow">RESULTS</div>
-            <h3>Matching requests</h3>
+            <h3 aria-label="Matching requests">
+              Matching requests
+              {columnsEnabled && (
+                <Help>
+                  Request ID remains visible for correlation. Column selection
+                  affects this table only; CSV exports the full authorized
+                  metadata. Preferences stay in memory for this authenticated
+                  scope.
+                </Help>
+              )}
+            </h3>
           </div>
           <span className="subtle">
             {loading ? "Loading…" : `${page?.items.length || 0} on this page`}
@@ -1189,11 +1306,7 @@ export function LogsPage({
         {columnsEnabled && (
           <details className="request-log-columns">
             <summary>Columns · {columns.length} selected</summary>
-            <p>
-              Request ID remains visible for correlation. Column selection
-              affects this table only; CSV exports the full authorized metadata.
-              Preferences stay in memory for this authenticated scope.
-            </p>
+
             <div className="request-log-column-options">
               {logColumnCatalog
                 .filter(
@@ -1256,6 +1369,7 @@ export function LogsPage({
           columnsEnabled ? (
             <RequestLogTable
               events={page.items}
+              testCallIDs={recentTestIDs}
               onSelect={onSelect}
               onOpenTrace={onOpenTrace}
               evaluations={evaluations}
@@ -1269,7 +1383,12 @@ export function LogsPage({
               }
             />
           ) : (
-            <EventTable events={page.items} onSelect={onSelect} />
+            <EventTable
+              showOrganization
+              events={page.items}
+              onSelect={onSelect}
+              testCallIDs={recentTestIDs}
+            />
           )
         ) : (
           <Empty label="Apply filters to explore request history" />

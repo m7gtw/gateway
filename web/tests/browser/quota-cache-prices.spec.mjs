@@ -1,5 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
+import { openFold } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
-import { setupQuotas } from "./quota-fixture.mjs";
+import { setupQuotas, openQuotaFold } from "./quota-fixture.mjs";
 
 const cacheRate = {
   provider_id: "synthetic",
@@ -18,12 +20,12 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { requests } = await setupQuotas(page);
+    await openQuotaFold(page, "Approved rates");
+    await openFold(page.locator(".quota-page details"), "Approved rates");
     await page
       .getByRole("button", { name: "Edit approved rates", exact: true })
       .click();
-    const form = page.getByRole("form", {
-      name: "Approved quota rates editor",
-    });
+    const form = formDialog(page, "Edit approved quota rates");
     await expect(form).toContainText("cache_read_usd_per_million");
     const field = form.getByLabel("Approved rates JSON");
     const save = form.getByRole("button", {
@@ -61,6 +63,8 @@ for (const width of [1440, 390])
     await expect(row).toContainText("Cache write:");
     // A long-context tier, one-hour writes and an image ceiling save as
     // sent and show beside the base prices.
+    await openQuotaFold(page, "Approved rates");
+    await openFold(page.locator(".quota-page details"), "Approved rates");
     await page
       .getByRole("button", { name: "Edit approved rates", exact: true })
       .click();
@@ -76,9 +80,7 @@ for (const width of [1440, 390])
       image_input_tokens: 1600,
       max_images: 20,
     };
-    const again = page.getByRole("form", {
-      name: "Approved quota rates editor",
-    });
+    const again = formDialog(page, "Edit approved quota rates");
     await again
       .getByLabel("Approved rates JSON")
       .fill(JSON.stringify([tiered]));
@@ -119,6 +121,8 @@ for (const width of [1440, 390])
     // A ceiling below what an image can bill on the model's family is
     // warned beside the rate, and still saved: the operator decides.
     await expect(row.getByRole("note")).toHaveCount(0);
+    await openQuotaFold(page, "Approved rates");
+    await openFold(page.locator(".quota-page details"), "Approved rates");
     await page
       .getByRole("button", { name: "Edit approved rates", exact: true })
       .click();
@@ -128,9 +132,7 @@ for (const width of [1440, 390])
       revision: "nova-1",
       image_input_tokens: 2000,
     };
-    const third = page.getByRole("form", {
-      name: "Approved quota rates editor",
-    });
+    const third = formDialog(page, "Edit approved quota rates");
     await third
       .getByLabel("Approved rates JSON")
       .fill(JSON.stringify([tiered, nova]));

@@ -1,3 +1,4 @@
+import { keySetting, openKeySettings } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -76,11 +77,8 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Virtual keys", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: `Cache-only of ${key.alias}` })
+    await keySetting(await openKeySettings(page, key.alias), "Cache-only")
+      .getByRole("button", { name: "Edit", exact: true })
       .click();
     const panel = page.getByRole("region", {
       name: `Cache-only of ${key.alias}`,
@@ -121,11 +119,8 @@ test("a stored setting says it is inactive while cache_only_requests is off", as
     }),
   );
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: `Cache-only of ${key.alias}` })
+  await keySetting(await openKeySettings(page, key.alias), "Cache-only")
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const panel = page.getByRole("region", {
     name: `Cache-only of ${key.alias}`,
@@ -152,10 +147,6 @@ test("the key action is hidden without the chat answer cache", async ({
   const key = fixtures.keys[0];
   await openConsole(page, { semantic_cache: false });
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: `Cache-only of ${key.alias}` }),
-  ).toHaveCount(0);
+  const settings = await openKeySettings(page, key.alias);
+  await expect(keySetting(settings, "Cache-only")).toHaveCount(0);
 });

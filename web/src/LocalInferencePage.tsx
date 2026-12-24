@@ -1,7 +1,12 @@
+import { Modal } from "./Modal";
+import { useRecordColumns } from "./DataResourceList";
+import { RowMenu } from "./RowMenu";
+import { DataList } from "./DataList";
+import { PageTitle } from "./PageTitle";
+import { Help, More } from "./Help";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Play, Plus, RefreshCw, RotateCw, Square, Trash2 } from "lucide-react";
 import { api, can, time, type Config } from "./api";
-import { Empty } from "./components";
 import {
   actionLabels,
   emptyPool,
@@ -49,6 +54,12 @@ export function LocalInferencePage({
   // someone else saved meanwhile, although the screen keeps refreshing.
   const [draftVersion, setDraftVersion] = useState(0);
   const [editing, setEditing] = useState(0);
+  const [selectedPool, selectPool] = useState("");
+  const { visible, menu } = useRecordColumns(
+    config.admin_user_id || config.admin_role,
+    "local-pools",
+    ["Replicas", "Status"],
+  );
   const [message, setMessage] = useState({ text: "", ok: true });
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
@@ -141,6 +152,14 @@ export function LocalInferencePage({
     });
   }
 
+  function openEditor(index: number, add = false) {
+    if (!view) return;
+    const pools = view.pools.map(poolOfView);
+    setDraft(add ? [...pools, emptyPool()] : pools);
+    setDraftVersion(view.version);
+    setEditing(index);
+  }
+
   const flags = view?.flags || config.local_inference?.flags || {};
   const pool = draft?.[editing];
   const supervise = pool?.mode === "supervise";
@@ -148,25 +167,34 @@ export function LocalInferencePage({
   return (
     <div className="local-inference-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">GATEWAY / LOCAL INFERENCE</div>
-          <h1>Local inference</h1>
-          <p>
-            Model servers you host: llama.cpp, MLX and Ollama on a Mac, vLLM on
-            NVIDIA. Each replica is a destination of its own. It receives
-            traffic only while its health check passes; a replica the gateway
-            started is restarted when it dies. The weights are yours: the
-            gateway never downloads them.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="identity-button"
-          disabled={busy}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={15} /> Refresh
-        </button>
+        <PageTitle title="Local inference">
+          Model servers you host: llama.cpp, MLX and Ollama on a Mac, vLLM on
+          NVIDIA. Each replica is a destination of its own. It receives traffic
+          only while its health check passes; a replica the gateway started is
+          restarted when it dies. The weights are yours: the gateway never
+          downloads them.
+        </PageTitle>
+        {view && canManage ? (
+          <button
+            type="button"
+            className="identity-button primary"
+            disabled={
+              busy || !!draft || view.pools.length >= view.limits.max_pools
+            }
+            onClick={() => openEditor(view.pools.length, true)}
+          >
+            <Plus size={15} /> Add pool
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="identity-button primary"
+            disabled={busy}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+        )}
       </div>
       {message.text && (
         <div
@@ -179,257 +207,37 @@ export function LocalInferencePage({
         </div>
       )}
 
-      <section className="panel local-panel" aria-label="Capabilities">
-        <h2>Capabilities</h2>
-        <p className="feature-help">
-          Each GPU capability has its own flag, off by default. With all of them
-          off, pools still serve on the CPU. Flags are changed in Settings &amp;
-          sources.
-        </p>
-        <ul className="local-flags">
-          {Object.entries(localFlagLabels).map(([id, [label, help]]) => (
-            <li key={id}>
-              <span
-                className={`local-state ${flags[id] ? "ok" : "wait"}`}
-                aria-label={`${label}: ${flags[id] ? "on" : "off"}`}
-              >
-                {flags[id] ? "On" : "Off"}
-              </span>
-              <div>
-                <strong>{label}</strong> <code>{id}</code>
-                <div>{help}</div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {view && (
-        <section className="panel local-panel" aria-label="This host">
-          <h2>This host</h2>
-          <p className="feature-help">
-            What this gateway may start is read from{" "}
-            <code>local_inference</code> in the gateway YAML when it starts and
-            is never set from here.
-          </p>
-          <dl className="local-facts">
-            <div>
-              <dt>Starts model servers (supervise)</dt>
-              <dd>
-                {view.boot.supervise
-                  ? "Yes"
-                  : "No: pools here are registered only"}
-              </dd>
-            </div>
-            <div>
-              <dt>Admitted executables (runtimes)</dt>
-              <dd>
-                {(
-                  [
-                    ["llama_cpp", view.boot.runtimes.llama_cpp],
-                    ["mlx", view.boot.runtimes.mlx],
-                    ["ollama", view.boot.runtimes.ollama],
-                    ["container", view.boot.runtimes.container],
-                    ["nvidia_smi", view.boot.runtimes.nvidia_smi],
-                  ] as [string, boolean][]
-                )
-                  .filter(([, admitted]) => admitted)
-                  .map(([name]) => name)
-                  .join(", ") || "none"}
-              </dd>
-            </div>
-            <div>
-              <dt>Weights directories (model_dirs)</dt>
-              <dd>{view.boot.model_dirs.join(", ") || "none"}</dd>
-            </div>
-            <div>
-              <dt>Container images (container_images)</dt>
-              <dd>{view.boot.container_images.join(", ") || "none"}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-
       {view?.override_ignored && (
         <p className="local-note bad" role="alert">
           The pool list saved here is set aside and the gateway YAML's pools are
           in force: {view.override_ignored}
         </p>
       )}
-      {view && view.pools.length === 0 && (
-        <section className="panel local-panel" aria-label="Pools">
-          <h2>Pools</h2>
-          <Empty label="No pools. Declare one under local_inference.pools in the gateway YAML, or add one below." />
-        </section>
-      )}
-      {view?.pools.map((p) => (
-        <section
-          key={p.id}
-          className="panel local-panel"
-          aria-label={`Pool ${p.id}`}
+      {view && canManage && draft && (
+        <Modal
+          title="Pool configuration"
+          onClose={() => setDraft(null)}
+          busy={busy}
+          wide
         >
-          <div className="local-pool-head">
-            <h2>{p.id}</h2>
-            {p.disabled && <span className="local-state wait">Disabled</span>}
-          </div>
-          <p className="feature-help">{poolSummary(p)}</p>
-          {p.missing_flags.length > 0 && (
-            <p className="local-note bad" role="alert">
-              Blocked: turn on {p.missing_flags.join(", ")} for this pool to
-              run.
+          {!message.ok && message.text && (
+            <p role="alert" className="identity-message">
+              {message.text}
             </p>
           )}
-          {p.warnings.map((warning) => (
-            <p key={warning} className="local-note warn">
-              {warning}
-            </p>
-          ))}
-          {p.replica_status.length === 0 ? (
-            <Empty label="No replicas" />
-          ) : (
-            <div className="local-replicas">
-              <table className="data-table" aria-label={`Replicas of ${p.id}`}>
-                <thead>
-                  <tr>
-                    <th>Replica</th>
-                    <th>State</th>
-                    <th>Health</th>
-                    <th>GPU or slice</th>
-                    <th>Load</th>
-                    <th>Restarts</th>
-                    {canOperate && <th>Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.replica_status.map((r) => (
-                    <tr key={r.id}>
-                      <td data-label="Replica">
-                        <strong>{r.id}</strong>
-                        <div>{r.base_url}</div>
-                        {r.pid ? <div>process {r.pid}</div> : null}
-                        {r.container && r.pid ? (
-                          <div>container {r.container}</div>
-                        ) : null}
-                      </td>
-                      <td data-label="State">
-                        <span
-                          className={`local-state ${replicaStateTone(r.state)}`}
-                        >
-                          {replicaStateLabel(r.state)}
-                        </span>
-                      </td>
-                      <td data-label="Health">
-                        {replicaReason(r) && <div>{replicaReason(r)}</div>}
-                        {r.ready_at && r.state === "ready" && (
-                          <div>ready since {time(r.ready_at)}</div>
-                        )}
-                        {r.next_start_at && r.state === "backoff" && (
-                          <div>next start {time(r.next_start_at)}</div>
-                        )}
-                        {r.last_probe_at && (
-                          <div>last check {time(r.last_probe_at)}</div>
-                        )}
-                        <div>
-                          circuit {r.circuit === "open" ? "open" : "closed"}
-                        </div>
-                      </td>
-                      <td data-label="GPU or slice">
-                        {replicaDevice(r)}
-                        {r.memory_fraction ? (
-                          <div>
-                            memory fraction {r.memory_fraction.toFixed(2)}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td data-label="Load">
-                        {r.in_flight} in flight here
-                        {r.load && (
-                          <div>
-                            {r.load.requests_running} running ·{" "}
-                            {r.load.requests_waiting} waiting at its last scrape
-                          </div>
-                        )}
-                        {!r.load && p.metrics_path && !view.metrics_scrape && (
-                          <div>
-                            its own queue shows with provider_metrics_scrape on
-                          </div>
-                        )}
-                      </td>
-                      <td data-label="Restarts">
-                        {r.restarts_total} total · {r.restarts_last_hour} in the
-                        last hour
-                        {r.last_exit && <div>last end: {r.last_exit}</div>}
-                        {r.last_output && (
-                          <div className="local-output">{r.last_output}</div>
-                        )}
-                      </td>
-                      {canOperate && (
-                        <td data-label="Actions">
-                          <div className="local-actions">
-                            {replicaActions(r).map((action) => (
-                              <button
-                                key={action}
-                                type="button"
-                                className="identity-button"
-                                disabled={busy}
-                                aria-label={`${actionLabels[action]} ${r.id}`}
-                                onClick={() => void act(r, action)}
-                              >
-                                {actionIcons[action]} {actionLabels[action]}
-                              </button>
-                            ))}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <section className="local-panel">
+            <div className="heading-with-help">
+              <Help>
+                {view.source === "console"
+                  ? "This list was saved here and replaces the pools of the gateway YAML."
+                  : view.declared
+                    ? "These pools come from the gateway YAML. Saving a list here replaces them until you revert."
+                    : "No pools are declared. A list saved here is stored and applies to every gateway replica."}{" "}
+                At most {view.limits.max_pools} pools,{" "}
+                {view.limits.max_replicas_per_pool} replicas per pool and{" "}
+                {view.limits.max_replicas} replicas in all.
+              </Help>
             </div>
-          )}
-        </section>
-      ))}
-
-      {view && canManage && (
-        <section className="panel local-panel" aria-label="Pool configuration">
-          <h2>Pool configuration</h2>
-          <p className="feature-help">
-            {view.source === "console"
-              ? "This list was saved here and replaces the pools of the gateway YAML."
-              : view.declared
-                ? "These pools come from the gateway YAML. Saving a list here replaces them until you revert."
-                : "No pools are declared. A list saved here is stored and applies to every gateway replica."}{" "}
-            At most {view.limits.max_pools} pools,{" "}
-            {view.limits.max_replicas_per_pool} replicas per pool and{" "}
-            {view.limits.max_replicas} replicas in all.
-          </p>
-          {!draft && (
-            <div className="local-actions">
-              <button
-                type="button"
-                className="identity-button"
-                disabled={busy}
-                onClick={() => {
-                  setDraft(view.pools.map(poolOfView));
-                  setDraftVersion(view.version);
-                  setEditing(0);
-                }}
-              >
-                Edit pools
-              </button>
-              {view.source === "console" && (
-                <button
-                  type="button"
-                  className="identity-button"
-                  disabled={busy}
-                  onClick={() => void save(true)}
-                >
-                  Revert to YAML
-                </button>
-              )}
-            </div>
-          )}
-          {draft && (
             <div className="local-editor">
               <div className="local-actions" role="tablist" aria-label="Pools">
                 {draft.map((d, index) => (
@@ -854,88 +662,101 @@ export function LocalInferencePage({
                       </label>
                     </>
                   )}
-                  <label>
-                    Health path
-                    <input
-                      value={pool.health?.path || ""}
-                      placeholder="default of the backend"
-                      onChange={(e) =>
-                        edit(editing, (p) => {
-                          p.health = { ...p.health, path: e.target.value };
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Health check interval
-                    <input
-                      value={pool.health?.interval || ""}
-                      placeholder="5s"
-                      onChange={(e) =>
-                        edit(editing, (p) => {
-                          p.health = { ...p.health, interval: e.target.value };
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Time to get ready (ready_timeout)
-                    <input
-                      value={pool.health?.ready_timeout || ""}
-                      placeholder="5m"
-                      onChange={(e) =>
-                        edit(editing, (p) => {
-                          p.health = {
-                            ...p.health,
-                            ready_timeout: e.target.value,
-                          };
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Failed checks before it leaves routing (unhealthy_after)
-                    <input
-                      type="number"
-                      min={0}
-                      max={20}
-                      value={pool.health?.unhealthy_after || ""}
-                      placeholder="3"
-                      onChange={(e) =>
-                        edit(editing, (p) => {
-                          p.health = {
-                            ...p.health,
-                            unhealthy_after: Number(e.target.value),
-                          };
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="local-check">
-                    <input
-                      type="checkbox"
-                      checked={pool.scrape_metrics !== false}
-                      onChange={(e) =>
-                        edit(editing, (p) => {
-                          p.scrape_metrics = e.target.checked;
-                        })
-                      }
-                    />
-                    Scrape the replicas' own metrics (scrape_metrics; llama.cpp
-                    and vLLM)
-                  </label>
-                  <label className="local-check">
-                    <input
-                      type="checkbox"
-                      checked={!!pool.disabled}
-                      onChange={(e) =>
-                        edit(editing, (p) => {
-                          p.disabled = e.target.checked;
-                        })
-                      }
-                    />
-                    Disabled: keep the pool, run and route nothing
-                  </label>
+                  <div className="local-wide">
+                    <More summary="Health checks, metrics and state">
+                      <div className="local-form">
+                        <label>
+                          Health path
+                          <input
+                            value={pool.health?.path || ""}
+                            placeholder="default of the backend"
+                            onChange={(e) =>
+                              edit(editing, (p) => {
+                                p.health = {
+                                  ...p.health,
+                                  path: e.target.value,
+                                };
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Health check interval
+                          <input
+                            value={pool.health?.interval || ""}
+                            placeholder="5s"
+                            onChange={(e) =>
+                              edit(editing, (p) => {
+                                p.health = {
+                                  ...p.health,
+                                  interval: e.target.value,
+                                };
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Time to get ready (ready_timeout)
+                          <input
+                            value={pool.health?.ready_timeout || ""}
+                            placeholder="5m"
+                            onChange={(e) =>
+                              edit(editing, (p) => {
+                                p.health = {
+                                  ...p.health,
+                                  ready_timeout: e.target.value,
+                                };
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Failed checks before it leaves routing
+                          (unhealthy_after)
+                          <input
+                            type="number"
+                            min={0}
+                            max={20}
+                            value={pool.health?.unhealthy_after || ""}
+                            placeholder="3"
+                            onChange={(e) =>
+                              edit(editing, (p) => {
+                                p.health = {
+                                  ...p.health,
+                                  unhealthy_after: Number(e.target.value),
+                                };
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="local-check">
+                          <input
+                            type="checkbox"
+                            checked={pool.scrape_metrics !== false}
+                            onChange={(e) =>
+                              edit(editing, (p) => {
+                                p.scrape_metrics = e.target.checked;
+                              })
+                            }
+                          />
+                          Scrape the replicas' own metrics (scrape_metrics;
+                          llama.cpp and vLLM)
+                        </label>
+                        <label className="local-check">
+                          <input
+                            type="checkbox"
+                            checked={!!pool.disabled}
+                            onChange={(e) =>
+                              edit(editing, (p) => {
+                                p.disabled = e.target.checked;
+                              })
+                            }
+                          />
+                          Disabled: keep the pool, run and route nothing
+                        </label>
+                      </div>
+                    </More>
+                  </div>
                   <div className="local-actions local-wide">
                     <button
                       type="button"
@@ -969,9 +790,315 @@ export function LocalInferencePage({
                 </button>
               </div>
             </div>
-          )}
-        </section>
+          </section>
+        </Modal>
       )}
+      {view &&
+        (view.pools.length ? (
+          <>
+            <div className="list-toolbar">{menu}</div>
+            <DataList
+              records
+              label="Pools"
+              columns={[
+                { label: "Pool", width: "3fr" },
+                { label: "Replicas" },
+                { label: "Status" },
+                { label: "", width: "6rem" },
+              ].filter((column) => visible(column.label))}
+            >
+              {view.pools.map((p, index) => (
+                <div className="identity-row" key={p.id}>
+                  <div>
+                    <button
+                      type="button"
+                      className="identity-link"
+                      aria-expanded={selectedPool === p.id}
+                      onClick={() =>
+                        selectPool(selectedPool === p.id ? "" : p.id)
+                      }
+                    >
+                      {p.id}
+                    </button>
+                    <small>{poolSummary(p)}</small>
+                  </div>
+                  {visible("Replicas") && (
+                    <span>{p.replica_status.length}</span>
+                  )}
+                  {visible("Status") && (
+                    <span
+                      className={
+                        p.disabled || p.missing_flags.length
+                          ? "status-off"
+                          : "status-on"
+                      }
+                    >
+                      {p.disabled
+                        ? "Disabled"
+                        : p.missing_flags.length
+                          ? "Blocked"
+                          : "Enabled"}
+                    </span>
+                  )}
+                  <div>
+                    {canManage && (
+                      <RowMenu label={`Manage ${p.id}`}>
+                        <button
+                          type="button"
+                          disabled={busy || !!draft}
+                          onClick={() => openEditor(index)}
+                        >
+                          Edit pool
+                        </button>
+                      </RowMenu>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </DataList>
+          </>
+        ) : (
+          <div className="panel list-empty" data-records>
+            No pools configured.
+          </div>
+        ))}
+      {view?.pools
+        .filter((p) => p.id === selectedPool)
+        .map((p) => (
+          <section
+            key={p.id}
+            className="panel local-panel"
+            aria-label={`Pool ${p.id}`}
+          >
+            <div className="local-pool-head">
+              <h2>{p.id}</h2>
+              {p.disabled && <span className="local-state wait">Disabled</span>}
+            </div>
+            <p className="feature-help">{poolSummary(p)}</p>
+            {p.missing_flags.length > 0 && (
+              <p className="local-note bad" role="alert">
+                Blocked: turn on {p.missing_flags.join(", ")} for this pool to
+                run.
+              </p>
+            )}
+            {p.warnings.map((warning) => (
+              <p key={warning} className="local-note warn">
+                {warning}
+              </p>
+            ))}
+            {p.replica_status.length === 0 ? (
+              <div className="list-empty">No replicas.</div>
+            ) : (
+              <div className="local-replicas">
+                <table
+                  className="data-table"
+                  aria-label={`Replicas of ${p.id}`}
+                >
+                  <thead>
+                    <tr>
+                      <th>Replica</th>
+                      <th>State</th>
+                      <th>Health</th>
+                      <th>GPU or slice</th>
+                      <th>Load</th>
+                      <th>Restarts</th>
+                      {canOperate && <th>Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {p.replica_status.map((r) => (
+                      <tr key={r.id}>
+                        <td data-label="Replica">
+                          <strong>{r.id}</strong>
+                          <div>{r.base_url}</div>
+                          {r.pid ? <div>process {r.pid}</div> : null}
+                          {r.container && r.pid ? (
+                            <div>container {r.container}</div>
+                          ) : null}
+                        </td>
+                        <td data-label="State">
+                          <span
+                            className={`local-state ${replicaStateTone(r.state)}`}
+                          >
+                            {replicaStateLabel(r.state)}
+                          </span>
+                        </td>
+                        <td data-label="Health">
+                          {replicaReason(r) && <div>{replicaReason(r)}</div>}
+                          {r.ready_at && r.state === "ready" && (
+                            <div>ready since {time(r.ready_at)}</div>
+                          )}
+                          {r.next_start_at && r.state === "backoff" && (
+                            <div>next start {time(r.next_start_at)}</div>
+                          )}
+                          {r.last_probe_at && (
+                            <div>last check {time(r.last_probe_at)}</div>
+                          )}
+                          <div>
+                            circuit {r.circuit === "open" ? "open" : "closed"}
+                          </div>
+                        </td>
+                        <td data-label="GPU or slice">
+                          {replicaDevice(r)}
+                          {r.memory_fraction ? (
+                            <div>
+                              memory fraction {r.memory_fraction.toFixed(2)}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td data-label="Load">
+                          {r.in_flight} in flight here
+                          {r.load && (
+                            <div>
+                              {r.load.requests_running} running ·{" "}
+                              {r.load.requests_waiting} waiting at its last
+                              scrape
+                            </div>
+                          )}
+                          {!r.load &&
+                            p.metrics_path &&
+                            !view.metrics_scrape && (
+                              <div>
+                                its own queue shows with provider_metrics_scrape
+                                on
+                              </div>
+                            )}
+                        </td>
+                        <td data-label="Restarts">
+                          {r.restarts_total} total · {r.restarts_last_hour} in
+                          the last hour
+                          {r.last_exit && <div>last end: {r.last_exit}</div>}
+                          {r.last_output && (
+                            <div className="local-output">{r.last_output}</div>
+                          )}
+                        </td>
+                        {canOperate && (
+                          <td data-label="Actions">
+                            <RowMenu label={`Manage ${r.id}`}>
+                              {replicaActions(r).map((action) => (
+                                <button
+                                  key={action}
+                                  type="button"
+                                  className="identity-button"
+                                  disabled={busy}
+                                  aria-label={`${actionLabels[action]} ${r.id}`}
+                                  onClick={() => void act(r, action)}
+                                >
+                                  {actionIcons[action]} {actionLabels[action]}
+                                </button>
+                              ))}
+                            </RowMenu>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ))}
+
+      <details className="feature-group">
+        <summary>Capabilities and host configuration</summary>
+        <section className="panel local-panel" aria-label="Capabilities">
+          <h2 aria-label="Capabilities">
+            Capabilities
+            <Help>
+              Each GPU capability has its own flag, off by default. With all of
+              them off, pools still serve on the CPU. Flags are changed in
+              Settings &amp; sources.
+            </Help>
+          </h2>
+          <ul className="local-flags">
+            {Object.entries(localFlagLabels).map(([id, [label, help]]) => (
+              <li key={id}>
+                <span
+                  className={`local-state ${flags[id] ? "ok" : "wait"}`}
+                  aria-label={`${label}: ${flags[id] ? "on" : "off"}`}
+                >
+                  {flags[id] ? "On" : "Off"}
+                </span>
+                <div>
+                  <strong>{label}</strong> <code>{id}</code>
+                  <div>{help}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {view && (
+          <section className="panel local-panel" aria-label="This host">
+            <h2 aria-label="This host">
+              This host
+              <Help>
+                What this gateway may start is read from{" "}
+                <code>local_inference</code> in the gateway YAML when it starts
+                and is never set from here.
+              </Help>
+            </h2>
+            <dl className="local-facts">
+              <div>
+                <dt>Starts model servers (supervise)</dt>
+                <dd>
+                  {view.boot.supervise
+                    ? "Yes"
+                    : "No: pools here are registered only"}
+                </dd>
+              </div>
+              <div>
+                <dt>Admitted executables (runtimes)</dt>
+                <dd>
+                  {(
+                    [
+                      ["llama_cpp", view.boot.runtimes.llama_cpp],
+                      ["mlx", view.boot.runtimes.mlx],
+                      ["ollama", view.boot.runtimes.ollama],
+                      ["container", view.boot.runtimes.container],
+                      ["nvidia_smi", view.boot.runtimes.nvidia_smi],
+                    ] as [string, boolean][]
+                  )
+                    .filter(([, admitted]) => admitted)
+                    .map(([name]) => name)
+                    .join(", ") || "none"}
+                </dd>
+              </div>
+              <div>
+                <dt>Weights directories (model_dirs)</dt>
+                <dd>{view.boot.model_dirs.join(", ") || "none"}</dd>
+              </div>
+              <div>
+                <dt>Container images (container_images)</dt>
+                <dd>{view.boot.container_images.join(", ") || "none"}</dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
+        {view && canManage && (
+          <div className="local-actions">
+            <button
+              type="button"
+              className="identity-button"
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              <RefreshCw size={15} /> Refresh
+            </button>
+            {view.source === "console" && (
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy || !!draft}
+                onClick={() => void save(true)}
+              >
+                Revert to YAML
+              </button>
+            )}
+          </div>
+        )}
+      </details>
     </div>
   );
 }

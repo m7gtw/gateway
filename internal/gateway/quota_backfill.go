@@ -114,7 +114,7 @@ func quotaBackfillAdmission(c *config.Config, l store.QuotaBackfillLine) (store.
 	a := store.QuotaAdmission{RequestID: l.RequestID, TraceID: l.TraceID, KeyID: l.KeyID, TeamID: l.Team, Model: l.Model,
 		ProviderID: provider.ID, UpstreamModel: l.UpstreamModel, Connection: config.QuotaConnection(*provider),
 		InputTokens: l.Input, OutputTokens: l.Output, ReasoningBounded: true,
-		AttributionGroup: l.AttributionGroup, Tenant: l.Organization,
+		AttributionGroup: l.AttributionGroup, Tenant: l.Organization, ProjectID: l.ProjectID, OwnerUserID: l.OwnerUserID,
 		CustomerOrg: l.CustomerOrg, CustomerTeam: l.CustomerTeam, CustomerMember: l.CustomerMember}
 	if c.Features["end_user_budgets"] {
 		a.EndUser = l.EndUser

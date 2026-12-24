@@ -118,6 +118,10 @@ func (s *Server) publishProviderNetworkSnapshot(c *config.Config) error {
 	old := s.providerNetworks.Swap(b)
 	old.retire()
 	proxyPoolHealth.retain(c)
+	select {
+	case s.modelListingChanged <- struct{}{}:
+	default:
+	}
 	return nil
 }
 func (s *Server) providerNetworkCheck(ctx context.Context, p *config.Provider) error {

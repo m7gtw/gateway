@@ -1,3 +1,5 @@
+import { openFold } from "./fixtures.mjs";
+import { fillKeyPrincipal, formDialog, newKeyDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -71,7 +73,7 @@ async function open(page, label) {
     .locator(".sidebar nav")
     .getByRole("button", { name: label, exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText(label);
+  await expect(page.locator(".content h1")).toHaveAccessibleName(label);
   if (await toggle.isVisible()) {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect
@@ -97,12 +99,25 @@ test("editing a referenced group confirms impact and sends the exact group", asy
   await expect(page.getByLabel("Access group results")).toContainText(
     "2 managed key(s)",
   );
+  const results = page.getByLabel("Access group results");
+  const listBefore = await results.boundingBox();
+  const manage = page.getByRole("button", {
+    name: `Manage ${group.name}`,
+    exact: true,
+  });
+  await manage.click();
   await page.getByRole("button", { name: "Edit" }).click();
-  await page
-    .getByLabel("Access group form")
-    .getByLabel(/Disabled/)
-    .check();
-  await page.getByRole("button", { name: "Save group" }).click();
+  const form = formDialog(page, `Edit ${group.id}`);
+  await expect(form).toBeVisible();
+  expect(await results.boundingBox()).toEqual(listBefore);
+  await form
+    .locator("summary")
+    .filter({ hasText: "Description and status" })
+    .click();
+  await form.getByLabel(/Disabled/).check();
+  await form.getByRole("button", { name: "Save group" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(manage).toBeFocused();
   await expect.poll(() => writes.length).toBe(1);
   expect(dialogs[0]).toContain("3 referencing");
   expect(writes[0]).toEqual({
@@ -126,15 +141,19 @@ test("keys can reference a group instead of listing aliases", async ({
   const { writes } = await mock(page);
   await open(page, "Virtual keys");
   await page.getByRole("button", { name: "Create key" }).click();
-  await page.getByLabel("Alias").fill("grouped");
-  await page.getByLabel("Principal").fill("app");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("grouped");
+  await fillKeyPrincipal(newKeyDialog(page), "app");
   await page
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(fixtures.teams[0].id);
   const checked = page.locator(".identity-checks input[type=checkbox]:checked");
   while (await checked.count()) await checked.first().uncheck();
   await page.getByLabel(/group:chat-models/).check();
-  await page.getByRole("button", { name: "Generate key" }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.allowed_models).toEqual(["group:chat-models"]);
 });
@@ -152,7 +171,9 @@ for (const [width, height] of [
     await expect(page.getByLabel("Access group results")).toContainText(
       "Chat models",
     );
-    await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Manage ${group.name}` }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Create group" }),
     ).toHaveCount(0);
@@ -175,24 +196,39 @@ test("a group can grant MCP servers and sends them exactly", async ({
   page.on("dialog", (d) => d.accept());
   const { writes, config } = await mock(page);
   await open(page, "Access groups");
+  await page
+    .getByRole("button", { name: `Manage ${group.name}`, exact: true })
+    .click();
   await page.getByRole("button", { name: "Edit" }).click();
-  const form = page.getByLabel("Access group form");
-  await expect(form).toContainText(`must also require group:${group.id}`);
+  const form = formDialog(page, `Edit ${group.id}`);
+  await form.getByRole("button", { name: "About MCP servers" }).click();
+  await expect(
+    form
+      .getByRole("tooltip")
+      .filter({ hasText: `must also require group:${group.id}` }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(form).toBeVisible();
   await form
     .getByRole("checkbox", { name: config.mcp_servers[0].id, exact: true })
     .check();
+  await openFold(form, "Description, status and toolset");
   await form
     .getByLabel(/MCP toolset/)
     .fill(
       `${config.mcp_servers[0].id}/search, ${config.mcp_servers[0].id}/fetch`,
     );
-  const name = await form.getByLabel("ID", { exact: true }).boundingBox();
-  const toolset = await form.getByLabel(/MCP toolset/).boundingBox();
+  const name = await form
+    .getByLabel("Description", { exact: true })
+    .boundingBox();
+  const toolset = await form
+    .getByRole("textbox", { name: "MCP toolset", exact: true })
+    .boundingBox();
   expect(Math.abs(name.x - toolset.x)).toBeLessThanOrEqual(1);
   await form.screenshot({
     path: "test-results/screenshots/access-group-toolset.png",
   });
-  await page.getByRole("button", { name: "Save group" }).click();
+  await form.getByRole("button", { name: "Save group", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.group.mcp_servers).toEqual([config.mcp_servers[0].id]);
   expect(writes[0].body.group.mcp_tools).toEqual([

@@ -2,6 +2,8 @@ import {
   PlaygroundError,
   playgroundLimits,
   reportedCount,
+  unsupportedPlaygroundResponse,
+  playgroundStreamTooLarge,
 } from "./playgroundProtocol.ts";
 
 import type { ToolCall } from "./playgroundToolSpec.ts";
@@ -165,9 +167,7 @@ class TextChatStream {
         this.content.length + delta[field].length >
         playgroundLimits.streamTextCharacters
       )
-        throw new PlaygroundError(
-          "The response exceeded the playground display limit. No turn was saved.",
-        );
+        throw new PlaygroundError(playgroundStreamTooLarge);
       this.content += delta[field];
       this.progress(this.shown());
     }
@@ -288,9 +288,7 @@ export async function readPlaygroundStream(
       .toLowerCase() !== "text/event-stream"
   ) {
     await response.body?.cancel();
-    throw new PlaygroundError(
-      "The provider returned an unsupported response format.",
-    );
+    throw new PlaygroundError(unsupportedPlaygroundResponse);
   }
   signal.throwIfAborted();
   const reader = response.body.getReader();
@@ -370,9 +368,7 @@ export async function readPlaygroundStream(
       }
       bytes += part.value.byteLength;
       if (bytes > byteLimit)
-        throw new PlaygroundError(
-          "The response exceeded the playground display limit. No turn was saved.",
-        );
+        throw new PlaygroundError(playgroundStreamTooLarge);
       consume(decoder.decode(part.value, { stream: true }));
       if (stream.done) return stream.result();
     }

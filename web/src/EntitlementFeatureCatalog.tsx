@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useState } from "react";
 import type { EntitlementFeature } from "./entitlementTypes";
 
@@ -32,12 +33,14 @@ export function EntitlementFeatureCatalog({
     >
       <div className="entitlement-section-header">
         <div>
-          <h2>Feature applicability</h2>
-          <p>
-            Tenant features can be assigned to plans. Instance controls stay
-            with the operator; quotas, authentication and other protections are
-            never disabled by a plan.
-          </p>
+          <h2 aria-label="Feature applicability">
+            Feature applicability
+            <Help>
+              Tenant features can be assigned to plans. Instance controls stay
+              with the operator; quotas, authentication and other protections
+              are never disabled by a plan.
+            </Help>
+          </h2>
         </div>
       </div>
       <div className="entitlement-feature-filters">

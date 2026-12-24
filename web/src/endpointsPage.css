@@ -1,0 +1,59 @@
+.endpoint-index > button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0.375rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--color-text-body);
+  font-size: 0.6875rem;
+  text-align: left;
+}
+.endpoint-index > button:is(:hover, .active) {
+  background: var(--color-surface-strong);
+}
+.endpoint-index-title {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint-index small {
+  display: block;
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+.endpoint-detail span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint-index :is(.status-on, .status-off) {
+  grid-column: 3;
+  justify-self: end;
+}
+@media (max-width: 900px) {
+  .endpoint-index :is(.status-on, .status-off) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+.endpoint-pagination,
+.endpoint-resources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  padding: 0.375rem;
+}
+.endpoint-resources {
+  justify-content: flex-start;
+  padding: 0 0.75rem 0.75rem;
+}
+
+[aria-label="Endpoints filters"] > select {
+  width: 10rem;
+}

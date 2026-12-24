@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import {
@@ -38,7 +39,16 @@ export function KeyUsageSnippets({
   const label = keySnippetClients.find((c) => c.id === chosen)!.label;
   return (
     <div className="key-usage">
-      <strong>Use it from an app</strong>
+      <strong>
+        Use it from an app
+        {code && (
+          <Help>
+            {chosen === "claude_code"
+              ? "Claude Code then uses this key instead of a plan sign-in: requests are billed per token to the gateway's connection."
+              : `This gateway's address, the key and the model ${model} are filled in.`}
+          </Help>
+        )}
+      </strong>
       <div role="group" aria-label="App" className="client-connect-segment">
         {keySnippetClients
           .filter((c) => clients.includes(c.id))
@@ -74,14 +84,11 @@ export function KeyUsageSnippets({
       )}
       {code && (
         <div className="client-connect-run">
-          <span>
-            {chosen === "claude_code"
-              ? "Claude Code then uses this key instead of a plan sign-in: requests are billed per token to the gateway's connection."
-              : `This gateway's address, the key and the model ${model} are filled in.`}
-          </span>
           <button
             type="button"
-            className="identity-button client-connect-copy"
+            className="identity-button client-connect-copy copy-icon-button"
+            aria-label={copied ? "Copied" : "Copy"}
+            title={copied ? "Copied" : "Copy"}
             onClick={() =>
               void navigator.clipboard
                 .writeText(code)
@@ -93,8 +100,7 @@ export function KeyUsageSnippets({
               <Check size={15} aria-hidden="true" />
             ) : (
               <Copy size={15} aria-hidden="true" />
-            )}{" "}
-            {copied ? "Copied" : "Copy"}
+            )}
           </button>
         </div>
       )}

@@ -1,14 +1,18 @@
+import { Help } from "./Help";
 import { number, type Report } from "./api";
 export function UsageTagBreakdown({ report }: { report: Report }) {
   if (!report.tag_dimension) return null;
   return (
     <section className="panel usage-tag-breakdown" aria-label="Usage by tag">
-      <h2>Usage by tag · {report.tag_dimension}</h2>
-      <p>
-        Client-declared metadata within the authorized interval. Empty labels
-        mean untagged events. Top {report.dimension_limit || 20}; this is not a
-        billing dimension or proof of origin.
-      </p>
+      <div className="heading-with-help">
+        <h2>Usage by tag · {report.tag_dimension}</h2>
+        <Help>
+          Client-declared metadata within the authorized interval. Empty labels
+          mean untagged events. Top {report.dimension_limit || 20}; this is not
+          a billing dimension or proof of origin.
+        </Help>
+      </div>
+
       {report.truncated_dimensions?.includes("by_tag") && (
         <p>Additional values are omitted from this ranking.</p>
       )}

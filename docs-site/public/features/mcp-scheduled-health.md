@@ -10,7 +10,7 @@ Scheduled checks never run on a request path, never take a request admission slo
 | --- | --- |
 | What it does | With `mcp_scheduled_health` on, the gateway runs background health and discovery checks of trusted MCP servers that opt in, one replica per server at a time |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the background worker, the schedule routes and the registry card line; results, latency, tool count and drift are stored in PostgreSQL. An operator control |
 | When off | no replica checks anything; the schedule routes answer `404 feature_disabled`; manual checks keep working |
 | Requires | `mcp_health_checks` (and so `mcp_execution`), and PostgreSQL |

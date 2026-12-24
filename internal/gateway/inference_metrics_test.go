@@ -70,8 +70,7 @@ func TestInferenceMetricsObservedOnTheRequestPath(t *testing.T) {
 	}
 	// Buffered on a: 9 input and 4 output tokens, valued at 0.000017 USD.
 	post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
-	// a answers 429, b serves: one target fallback, and a cost the
-	// valuation does not know (several sends), so none is counted for b.
+	// A refuses with 429 before doing work, then B serves the request.
 	fail.Store(true)
 	post(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
 	// Streamed on a: time to first token.
@@ -90,8 +89,8 @@ func TestInferenceMetricsObservedOnTheRequestPath(t *testing.T) {
 	if v := sampleValue(t, text, `gateway_cost_usd_total{provider="a",model="public"}`); v < 0.0000339 || v > 0.0000341 {
 		t.Fatal("known cost", v)
 	}
-	if strings.Contains(text, `gateway_cost_usd_total{provider="b"`) {
-		t.Fatal("an unknown cost was counted")
+	if v := sampleValue(t, text, `gateway_cost_usd_total{provider="b",model="public"}`); v != 0.000017 {
+		t.Fatal("fallback provider cost", v)
 	}
 	if v := sampleValue(t, text, `gateway_time_to_first_token_seconds_count{provider="a",model="public"}`); v != 1 {
 		t.Fatal("time to first token is for streams only", v)

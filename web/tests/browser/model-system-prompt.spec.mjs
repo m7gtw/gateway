@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 async function patchConfig(page, patch) {
   await page.evaluate((patch) => {
@@ -110,10 +111,11 @@ async function open(
   });
   await page.goto("/ui/#/models");
   await page.locator(".app-shell").waitFor();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Prompt and passthrough",
+  );
   return {
     config,
     writes,
@@ -179,6 +181,10 @@ test("operator preserves an unchanged binding without fetching any prompt invent
   await expect(
     page.getByRole("button", { name: "Save model", exact: true }),
   ).toBeEnabled();
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Timeouts and retries",
+  );
   await page
     .getByRole("textbox", { name: "Upstream request timeout", exact: true })
     .fill("15s");
@@ -222,10 +228,11 @@ test("cancelling a pending inventory discards its editor before another draft op
     .poll(() => s.reads.filter((p) => p === "/prompts").length)
     .toBe(1);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Prompt and passthrough",
+  );
   await page
     .getByRole("textbox", { name: "Prompt ID", exact: true })
     .fill("fresh.draft");

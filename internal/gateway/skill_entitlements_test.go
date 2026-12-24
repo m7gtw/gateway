@@ -38,11 +38,25 @@ func TestSkillEntitlementsHTTPFlagInverseAndNoPrivatePlanLeakPostgres(t *testing
 	cookie := w.Result().Cookies()[0].String()
 	paths := []string{"/api/v1/admin/skills/" + p.ID, "/api/v1/admin/skills/" + p.ID + "/versions", "/api/v1/admin/skills/" + p.ID + "/versions/0", "/api/v1/admin/skills/" + p.ID + "/bundle"}
 	for _, path := range paths {
-		if got := adminGet(s, path, cookie); got.Code != 404 || strings.Contains(got.Body.String(), "PRIVATE SKILL BODY") {
-			t.Fatal("missing plan granted content", path, got.Code)
+		if got := adminGet(s, path, cookie); got.Code != 200 {
+			t.Fatal("unbound plan enforcement must be inert", path, got.Code, got.Body.String())
 		}
 	}
-	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["skill_entitlements"] = false })
+	editLiveConfig(s, func(cfg *liveConfig) {
+		cfg.PlanEntitlements = config.PlanEntitlementsConfig{
+			Plans:        []config.EntitlementPlan{{ID: "restricted", Name: "Restricted", Rights: []string{}}},
+			TeamBindings: []config.TeamPlanBinding{{TeamID: "platform", PlanID: "restricted"}},
+		}
+	})
+	for _, path := range paths {
+		if got := adminGet(s, path, cookie); got.Code != 404 || strings.Contains(got.Body.String(), "PRIVATE SKILL BODY") {
+			t.Fatal("restricted plan granted content", path, got.Code)
+		}
+	}
+	editLiveConfig(s, func(cfg *liveConfig) {
+		cfg.Features["skill_entitlements"] = false
+		cfg.Features["feature_plan_entitlements"] = false
+	})
 	for _, path := range paths {
 		if got := adminGet(s, path, cookie); got.Code != 200 {
 			t.Fatal("legacy inverse", path, got.Code, got.Body.String())

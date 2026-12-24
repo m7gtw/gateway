@@ -16,7 +16,7 @@ Every time someone opens it, the gateway answers each widget with that person's 
 ```yaml
 features:
   usage_analytics: true
-  custom_dashboards: true   # off by default
+  custom_dashboards: true   # on in the shipped profile
 ```
 
 ### `custom_dashboards` flag
@@ -25,7 +25,7 @@ features:
 | --- | --- |
 | What it does | Custom dashboards: pages of widgets over the usage query and the trace explorer's query language, private, of a team or of an organization |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Observability → Dashboards** and the `/api/v1/admin/dashboards` routes answer; every widget is answered with the reader's own authorization; every save is a version |
 | When off | No route answers (`404 feature_disabled`), the console shows no **Dashboards** entry and no table is read; stored dashboards are kept |
 | Requires | `usage_analytics` and a database. Tenant feature: with team plans, a team role uses it only for the teams whose plan includes it. Permissions `dashboards:read`, `dashboards:save`, `dashboards:share` |

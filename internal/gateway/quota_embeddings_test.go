@@ -119,7 +119,7 @@ func TestQuotaEmbeddingsOnTranslatedProvidersWithPostgres(t *testing.T) {
 		{ID: "up-bedrock", Protocol: "bedrock", BaseURL: srv.URL, CustomEndpoint: true, AllowInsecureHTTP: true, APIKeyEnv: "TEST_PROVIDER_KEY"},
 		{ID: "up-cohere", Protocol: "cohere", BaseURL: srv.URL + "/v2", APIKeyEnv: "TEST_PROVIDER_KEY"},
 	}
-	c := &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: sha256Hex(testToken), AllowedModels: []string{"titan", "cohere"}, Scopes: []string{"route:*"}}},
+	c := &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "test", Principal: "app", Kind: "service_account", SHA256: sha256Hex(testToken), AllowedModels: []string{"titan", "cohere"}, Scopes: []string{"route:*"}}),
 		Providers: providers,
 		Models: []config.Model{
 			{ID: "titan", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "up-bedrock", Model: "amazon.titan-embed-text-v2:0"}}},

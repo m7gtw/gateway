@@ -20,12 +20,13 @@ func adaptiveServer(t *testing.T, urls ...string) *Server {
 	t.Helper()
 	t.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 	hash := sha256.Sum256([]byte(testToken))
-	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "adaptive_routing": true}, Keys: []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}}
+	c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "adaptive_routing": true}, Keys: []config.Key{{ID: "test", Team: "platform", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}}}
 	model := config.Model{ID: "public", Capabilities: []string{"chat"}, AdaptiveRouting: &config.AdaptiveRoutingPolicy{History: 10, FailureThreshold: 2, Cooldown: "30s"}}
 	for i, u := range urls {
 		id := string(rune('a' + i))
 		c.Providers = append(c.Providers, config.Provider{ID: "p" + id, Protocol: "openai", BaseURL: u, APIKeyEnv: "TEST_PROVIDER_KEY"})
 		model.Targets = append(model.Targets, config.Target{Provider: "p" + id, Model: "upstream-model"})
+		addTestTextPrices(c, "p"+id, "upstream-model")
 	}
 	c.Models = []config.Model{model}
 	if err := c.ValidateAdaptiveRouting(); err != nil {

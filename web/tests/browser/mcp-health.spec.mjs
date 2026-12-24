@@ -225,16 +225,33 @@ async function openRegistry(
   return calls;
 }
 
-const card = (page, name) =>
-  page
-    .locator(".catalog-card")
-    .filter({ has: page.getByRole("heading", { name }) });
+const serverRow = (page, name) =>
+  page.locator(".mcp-server-row").filter({
+    has: page.getByText(name, { exact: true }),
+  });
+
+async function openServerDetails(page) {
+  await page
+    .getByRole("button", { name: "Manage knowledge", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Server details", exact: true })
+    .click();
+  return serverRow(page, "Knowledge base").locator(".mcp-server-details");
+}
+
+async function openExecutionConfiguration(page) {
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Execution settings$/ })
+    .click();
+}
 
 test("cached result shows without contacting a server; check is explicit", async ({
   page,
 }) => {
   const calls = await openRegistry(page);
-  const knowledge = card(page, "Knowledge base");
+  const knowledge = serverRow(page, "Knowledge base");
   await expect(knowledge.locator(".mcp-health-badge")).toHaveText(
     "4 tools · 120 ms · 1 granted missing · tools changed · stale",
   );
@@ -243,11 +260,14 @@ test("cached result shows without contacting a server; check is explicit", async
   );
   await expect(knowledge.locator(".mcp-health-badge")).toHaveClass(/warn/);
   // Registry-only servers never offer a check.
-  await expect(card(page, "Registry only").locator(".mcp-health")).toHaveCount(
-    0,
-  );
+  await expect(
+    serverRow(page, "Registry only").locator(".mcp-health"),
+  ).toHaveCount(0);
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
-  await knowledge.getByRole("button", { name: "Check health" }).click();
+  await knowledge
+    .getByRole("button", { name: "Manage knowledge", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Check health", exact: true }).click();
   await expect(knowledge.locator(".mcp-health-badge")).toHaveText("Timed out");
   await expect(knowledge.locator(".mcp-health-badge")).toHaveClass(/bad/);
   const posts = calls.filter((c) => c.method === "POST");
@@ -263,10 +283,10 @@ test("cached result shows without contacting a server; check is explicit", async
 
 test("viewer sees results but cannot run checks", async ({ page }) => {
   await openRegistry(page, { role: "viewer" });
-  const knowledge = card(page, "Knowledge base");
+  const knowledge = serverRow(page, "Knowledge base");
   await expect(knowledge.locator(".mcp-health-badge")).toBeVisible();
   await expect(
-    knowledge.getByRole("button", { name: "Check health" }),
+    knowledge.getByRole("button", { name: "Manage knowledge", exact: true }),
   ).toHaveCount(0);
 });
 
@@ -276,9 +296,9 @@ test("flag off hides health and never reads results", async ({ page }) => {
   expect(calls.some((c) => c.path === "/mcp/health")).toBe(false);
 });
 
-test("health row fits the card at mobile width", async ({ page }) => {
+test("health fits the server row at mobile width", async ({ page }) => {
   await openRegistry(page, { width: 390 });
-  const knowledge = card(page, "Knowledge base");
+  const knowledge = serverRow(page, "Knowledge base");
   const row = await knowledge.locator(".mcp-health").boundingBox();
   const box = await knowledge.boundingBox();
   expect(row.x).toBeGreaterThanOrEqual(box.x);
@@ -297,9 +317,7 @@ test("health row fits the card at mobile width", async ({ page }) => {
 
 test("team credentials are write-only and sent exactly", async ({ page }) => {
   const calls = await openRegistry(page, { byok: true });
-  const card = page
-    .locator(".catalog-card")
-    .filter({ has: page.getByRole("heading", { name: "Knowledge base" }) });
+  const card = await openServerDetails(page);
   await card.getByText(/Team credentials/).click();
   await expect(card).toContainText("team_old");
   await card.getByLabel("Credential team").selectOption(fixtures.teams[0].id);
@@ -315,12 +333,19 @@ test("team credentials are write-only and sent exactly", async ({ page }) => {
   });
   await expect(card.getByLabel("Team credential")).toHaveValue("");
   // Registry-only servers never offer credentials.
+  const manage = serverRow(page, "Registry only").getByRole("button", {
+    name: "Manage untrusted",
+    exact: true,
+  });
+  await manage.click();
+  const menu = page.getByRole("group", {
+    name: "Manage untrusted",
+    exact: true,
+  });
   await expect(
-    page
-      .locator(".catalog-card")
-      .filter({ has: page.getByRole("heading", { name: "Registry only" }) })
-      .getByText(/Team credentials/),
+    menu.getByRole("button", { name: "Server details" }),
   ).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 for (const width of [1440, 390])
@@ -330,7 +355,7 @@ for (const width of [1440, 390])
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const calls = await openRegistry(page, { width, scheduled: true });
-    const knowledge = card(page, "Knowledge base");
+    const knowledge = serverRow(page, "Knowledge base");
     // The scheduled result is newer than the cached manual one.
     await expect(knowledge.locator(".mcp-health-badge")).toHaveText(
       "5 tools · 80 ms · tools changed · MCP 2026-07-28",
@@ -338,6 +363,7 @@ for (const width of [1440, 390])
     await expect(knowledge.locator(".mcp-drift")).toHaveText(
       "added: export_all",
     );
+    await openExecutionConfiguration(page);
     const boot = page.getByRole("region", {
       name: "MCP execution boot settings",
     });
@@ -351,9 +377,10 @@ for (const width of [1440, 390])
     await expect(
       boot.getByRole("table", { name: "MCP boot servers" }),
     ).toContainText("per_user_static");
-    const line = knowledge.getByLabel("Scheduled health checks");
+    const details = await openServerDetails(page);
+    const line = details.getByLabel("Scheduled health checks");
     await expect(line).toContainText("Scheduled every 300 s (YAML) · next");
-    await knowledge.getByLabel("Scheduled checks").selectOption("off");
+    await details.getByLabel("Scheduled checks").selectOption("off");
     await expect(line).toContainText("Scheduled checks off (console)");
     const put = calls.find((c) => c.method === "PUT");
     expect(put.path).toBe("/mcp/servers/knowledge/scheduled-health");
@@ -372,9 +399,9 @@ test("viewer sees the schedule but cannot change it; flag off reads nothing", as
   page,
 }) => {
   await openRegistry(page, { role: "viewer", scheduled: true });
-  const knowledge = card(page, "Knowledge base");
-  await expect(knowledge.getByLabel("Scheduled health checks")).toBeVisible();
-  await expect(knowledge.getByLabel("Scheduled checks")).toHaveCount(0);
+  const details = await openServerDetails(page);
+  await expect(details.getByLabel("Scheduled health checks")).toBeVisible();
+  await expect(details.getByLabel("Scheduled checks")).toHaveCount(0);
   const calls = await openRegistry(page, { scheduled: false });
   await expect(page.getByLabel("Scheduled health checks")).toHaveCount(0);
   expect(calls.some((c) => c.path === "/mcp/scheduled-health")).toBe(false);
@@ -387,7 +414,7 @@ for (const width of [1440, 390])
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const calls = await openRegistry(page, { width, history: true });
-    const knowledge = card(page, "Knowledge base");
+    const knowledge = await openServerDetails(page);
     expect(calls.some((c) => c.path.includes("/boot-servers/"))).toBe(false);
     await knowledge.getByText("Discovery history").click();
     await expect(knowledge.getByLabel("Latest changes")).toHaveText(
@@ -419,6 +446,7 @@ for (const width of [1440, 390])
     page.on("pageerror", (e) => errors.push(e.message));
     // Off: the identity is not shown, it only matters to per-user OAuth.
     await openRegistry(page, { width });
+    await openExecutionConfiguration(page);
     const boot = page.getByRole("region", {
       name: "MCP execution boot settings",
     });
@@ -439,6 +467,7 @@ for (const width of [1440, 390])
           "https://gateway.example.test/mcp/oauth/client-metadata.json",
       },
     });
+    await openExecutionConfiguration(page);
     const identity = boot.getByLabel("OAuth client identity");
     await expect(identity).toContainText(
       "Authorization servers see this gateway as Acme AI (console branding, site https://gateway.example.test (this gateway's origin), logo https://cdn.example.test/logo.png)",
@@ -465,6 +494,7 @@ for (const width of [1440, 390])
         metadata_document: false,
       },
     });
+    await openExecutionConfiguration(page);
     await expect(identity).toContainText(
       "Client ID Metadata Document off (it needs an https mcp_execution.oauth_redirect_url)",
     );

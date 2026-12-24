@@ -5,6 +5,7 @@ import {
   type ChargeLine,
   type PlaygroundCost,
 } from "./playgroundCost";
+import { smallUSD } from "./format";
 
 // costLookupContext is what the cost resolver may use from the console
 // session: the flags and whether this role may read valuation records.
@@ -56,7 +57,13 @@ export function PlaygroundCostLabel({
         }
       >
         {prefix}
-        {formatUSD(cost.amountUSD)}
+        {smallUSD(Number(cost.amountUSD))}
+        {cost.estimated && (
+          <>
+            {" "}
+            <EstimatedCost basis={cost.basis} />
+          </>
+        )}
         <ChargeLines lines={cost.lines} />
       </span>
     );
@@ -64,6 +71,14 @@ export function PlaygroundCostLabel({
     <span className="playground-cost muted">
       {prefix}unknown, {cost.reason}
       <ChargeLines lines={cost.lines} />
+    </span>
+  );
+}
+
+export function EstimatedCost({ basis }: { basis?: string }) {
+  return (
+    <span className="tag" title={basis || "Estimated by the gateway"}>
+      estimated
     </span>
   );
 }

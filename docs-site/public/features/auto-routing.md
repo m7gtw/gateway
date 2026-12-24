@@ -18,7 +18,7 @@ Choose `semantic` when the topics are known in advance, `complexity` when the op
 | --- | --- |
 | What it does | Lets an alias with `auto_route` choose the model per request: semantic matching or complexity tiers, with an optional caller-authorized classifier and bounded stall escalation |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Requests to an auto alias are routed by its strategy; a strategy that calls a model (embeddings, classifier, judge) makes that call as the calling key, metered |
 | When off | Requests to an auto alias answer `404 feature_disabled` ("Auto routing is disabled"); the `auto_route` policy stays in the configuration |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), the team's `auto_routing` entitlement. The trajectory strategy also needs [`tool_aware_routing`](#tool_aware_routing-flag) |
@@ -312,7 +312,7 @@ Semantic routes have no order, so `hold_highest` is refused on a semantic router
 | --- | --- |
 | What it does | Lets a semantic or complexity auto route hold a session on the tier or route that served it (`auto_route.session`), so it never routes down while the hold lives |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with `auto_route.session` holds sessions; routing status adds the `session_holds` field |
 | When off | An alias with `auto_route.session` is refused at load (`auto-routed model "auto": session requires the auto_route_session_hold feature`) and by the API; aliases without the block are unchanged |
 | Requires | `auto_routing` (the configuration fails to load with `auto_route_session_hold requires auto_routing`). With [plans](/docs/features/entitlements/), the team's `auto_route_session_hold` entitlement. [`shared_routing_state`](/docs/features/routing-and-admission/#shared_routing_state-flag) to share holds across replicas |
@@ -389,7 +389,7 @@ Then open **Model catalog → Edit routing** on the router: **Tune from logged p
 | --- | --- |
 | What it does | Suggestions for a semantic or complexity auto route from its logged prompts, and a replay of the same sample under a draft that calls no provider |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/auto-routes/tuning/suggest` and `POST /api/v1/admin/auto-routes/tuning/replay` answer, and the model editor shows **Tune from logged prompts**; each read of the sample is audited as a content read |
 | When off | Both routes answer `404 feature_disabled` (`Auto route tuning is disabled`) and the editor hides the panel; routing is unchanged either way |
 | Requires | `auto_routing` and [`content_capture`](/docs/features/content-capture/#content_capture-flag) (the configuration fails to load with `auto_route_tuning requires auto_routing and content_capture`), PostgreSQL, `models:manage`, and `content_sent:read` or `content_received:read` of the teams whose requests are read |
@@ -484,7 +484,7 @@ That is a complete configuration: every setting below has a default. `tiers` tak
 | --- | --- |
 | What it does | Turns on the `trajectory` strategy: an agent's tool results move its session one tier up or down across `auto_route.tiers`, with holds kept per key in the routing state |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Decided locally from the request, with an optional judge for undecided turns; routing status adds the `trajectory` field |
 | When off | An alias with `strategy: trajectory` is refused at load (`auto-routed model "agent": the trajectory strategy requires the tool_aware_routing feature`) and by the API; other strategies are unchanged |
 | Requires | `auto_routing` (the configuration fails to load with `tool_aware_routing requires auto_routing`). With [plans](/docs/features/entitlements/), the team's `tool_aware_routing` entitlement. [`shared_routing_state`](/docs/features/routing-and-admission/#shared_routing_state-flag) to share holds across replicas |

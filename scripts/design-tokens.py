@@ -60,6 +60,8 @@ BRANDING_INK_TS = re.compile(r'const ink = "(#[0-9a-fA-F]{6})";')
 # Color-bearing JSX attributes and style keys whose value may be a named color.
 JSX_COLOR_KEYS = r"(?:fill|stroke|color|stopColor|floodColor|lightingColor|background|backgroundColor|borderColor|outlineColor|caretColor|accentColor|textDecorationColor|fillStyle|strokeStyle)"
 TOKEN_PREFIXES = ("color", "font", "line-height", "letter-spacing", "space", "size", "radius", "blur", "saturate", "opacity", "shadow", "motion", "breakpoint")
+# Lengths that follow the console's desktop rem scale (scale_vars).
+REM_GROUPS = ("space", "size", "radius", "breakpoint")
 SCALE_GROUPS = ("space", "size", "radius", "blur", "saturate", "shadow", "motion", "breakpoint")
 THEMES = ("dark", "light")
 HEADER = "/* Generated from design-tokens/tokens.json ({target}).\n   Do not edit: change the JSON and regenerate it with the design-token tool. */\n"
@@ -239,9 +241,18 @@ def scale_vars(tokens):
     out += [(f"line-height-{k}", v) for k, v in font["line-height"].items()]
     out += [(f"letter-spacing-{k}", v) for k, v in font["letter-spacing"].items()]
     for group in SCALE_GROUPS:
-        out += [(f"{group}-{k}", v) for k, v in public(tokens[group]).items()]
+        out += [(f"{group}-{k}", rem(v) if group in REM_GROUPS else v) for k, v in public(tokens[group]).items()]
     out += themed_vars(tokens, "dark")
     return out
+
+
+def rem(value):
+    """A length of 3px or more in rem at a 16px root, so the console's desktop
+    rem scale (web/src/density.css) moves spacing, sizes and radii with the
+    type; hairlines (edges, rims, sheens under 3px) stay in px."""
+    if isinstance(value, str) and re.fullmatch(r"[0-9.]+px", value) and float(value[:-2]) >= 3:
+        return f"{float(value[:-2]) / 16:g}rem"
+    return value
 
 
 def themed_vars(tokens, theme):

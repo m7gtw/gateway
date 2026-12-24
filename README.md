@@ -7,7 +7,7 @@
 > [!NOTE]
 > **In active development.** m7gtw runs today, and its console, defaults and APIs still change between releases. Pin a version and read the [change log](CHANGELOG.md) before you upgrade.
 
-<p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
+<p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/pipeline.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/pipeline.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
 
 m7gtw is written in Go and runs on your own infrastructure. Your apps and agents call one gateway, in the OpenAI, Anthropic or Gemini format or over MCP, A2A and AG-UI, and m7gtw routes each call to a model provider, a tool server or an agent. It handles cost, budgets, guardrails, evals and traces along the way, and keeps its records in your PostgreSQL. No request passes through our servers.
 
@@ -120,13 +120,13 @@ You need Go 1.26+, Node 22+ and PostgreSQL 16+. Build the console before the fir
 npm --prefix web ci && npm --prefix web run build
 ```
 
-The checks are `scripts/quality-gate.sh public`, which CI runs on every push and pull request. It builds the gateway and the console, runs the Go tests (the PostgreSQL ones against a database it starts and removes), the console and client tests, and the static checks. Never commit a token or a provider key.
+CI runs the static checks on every pull request and selects the Go, PostgreSQL, console, browser journeys and site jobs by what changed. Product changes build a release candidate in that run. Never commit a token or a provider key.
 
-The gate runs in CI only: on a workstation the script refuses and names the one path, a branch, then `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` (FILE is the pull request's description, with its verification section; it runs the tests of what the change touches in the isolated runner and opens the pull request), then the pull request's CI. That run also holds the release gate and the release build; the race round, the fuzzing and the browser suite run daily on `main`.
+Run `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` from your branch. It runs focused tests in the isolated runner, opens the pull request, waits for `required` and fast-forwards `main`. A product merge publishes the candidate. Race tests, fuzzing and the browser suite run daily. [Continuous integration](docs/ci.md)
 
 The [validation runner](docs/validation-isolation.md) supplies isolated PostgreSQL and cache fixtures. Maintainers also read the [architecture](docs/architecture.md). The docs site build is `npm --prefix docs-site ci && npm --prefix docs-site run build`.
 
-[AGENTS.md](AGENTS.md) holds the engineering rules for anyone changing this repository. Contributions follow the [contributor licence agreement](CLA.md): sign each commit with `git commit -s`. [CHANGELOG](CHANGELOG.md) and [RELEASED.md](RELEASED.md) record what changed and what each version published.
+[AGENTS.md](AGENTS.md) holds the engineering rules for anyone changing this repository. Contributions follow the [contributor licence agreement](CLA.md): sign each commit with `git commit -s`. See the [changelog](CHANGELOG.md) and [GitHub releases](https://github.com/m7gtw/gateway/releases).
 
 ## Security
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 const systemOneRequest = `{"model":"public","state":{"text":"Customer requests a refund"},"questions":{"refund":{"type":"noul","instructions":"Is this a refund request?"},"priority":{"type":"choice","criteria":{"low":"Can wait","high":"Act today"}}}}`
@@ -79,6 +80,8 @@ func TestSystemOneManagementAndAdaptersWithPostgres(t *testing.T) {
 		t.Fatalf("provider secrets exposed: %d %s", got.Code, got.Body.String())
 	}
 	setModel := func(provider, model string) {
+		addTestTextPrices(s.base, provider, model)
+		addTestTextPrices(s.config.Load(), provider, model)
 		body, _ := json.Marshal(map[string]any{"version": s.version.Load(), "model": map[string]any{"id": "public", "capabilities": []string{"systemone"}, "targets": []map[string]string{{"provider": provider, "model": model}}}})
 		if got := adminProviderRequest(s, "PUT", "/api/admin/models/public", cookie, csrf, string(body)); got.Code != 200 {
 			t.Fatalf("model %s = %d %s", provider, got.Code, got.Body.String())
@@ -173,6 +176,8 @@ func TestSystemOneFallbackAfterInvalidCloudflareEnvelope(t *testing.T) {
 	s.config.Load().Models[0].Targets[0].Model = "clef"
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Providers[1].Protocol = "systemone" })
 	s.config.Load().Models[0].Targets[1].Model = "jev"
+	addTestTextPrices(s.config.Load(), "a", "clef")
+	addTestTextPrices(s.config.Load(), "b", "jev")
 	r := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(systemOneRequest))
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	r.Header.Set("Content-Type", "application/json")
@@ -210,6 +215,7 @@ func TestSystemOneTypeSafeOptInsForImagesBoxAndLongContext(t *testing.T) {
 	c.Models[0].Capabilities = []string{"systemone"}
 	c.Models[0].Targets = c.Models[0].Targets[:1]
 	c.Models = append(c.Models, config.Model{ID: "clef", Capabilities: []string{"systemone"}, Targets: []config.Target{{Provider: "b", Model: "clef"}}})
+	gatewaytest.PriceModels(c)
 	c.Keys[0].AllowedModels = []string{"public", "clef"}
 	png := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\nfake"))
 	send := func(model string, body map[string]any, headers map[string]string) *httptest.ResponseRecorder {

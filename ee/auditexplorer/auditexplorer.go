@@ -140,13 +140,13 @@ func (m *module) adminAuditExport(w http.ResponseWriter, r *http.Request) {
 	}
 	var output bytes.Buffer
 	writer := csv.NewWriter(&output)
-	_ = writer.Write([]string{"at", "source", "action", "target_id", "actor", "request_id", "version"})
+	_ = writer.Write([]string{"at", "source", "action", "target_id", "actor", "request_id", "version", "key_ownership"})
 	for _, event := range page.Items {
 		version := ""
 		if event.Version != nil {
 			version = strconv.FormatInt(*event.Version, 10)
 		}
-		_ = writer.Write([]string{event.At.UTC().Format(time.RFC3339Nano), m.h.CSVCell(event.Source), m.h.CSVCell(event.Action), m.h.CSVCell(event.TargetID), m.h.CSVCell(event.Actor), m.h.CSVCell(event.RequestID), version})
+		_ = writer.Write([]string{event.At.UTC().Format(time.RFC3339Nano), m.h.CSVCell(event.Source), m.h.CSVCell(event.Action), m.h.CSVCell(event.TargetID), m.h.CSVCell(event.Actor), m.h.CSVCell(event.RequestID), version, m.h.CSVCell(string(event.KeyOwnership))})
 	}
 	writer.Flush()
 	if err := writer.Error(); err != nil {

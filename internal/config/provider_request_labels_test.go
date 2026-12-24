@@ -11,8 +11,8 @@ func TestProviderRequestLabelsDefaultsAndBounds(t *testing.T) {
 	if l.OrganizationLabel() != "organization" || l.TeamLabel() != "team" || l.KeyIDLabel() != "key_id" || l.ValuesMode() != "policy" {
 		t.Fatalf("defaults: %s %s %s %s", l.OrganizationLabel(), l.TeamLabel(), l.KeyIDLabel(), l.ValuesMode())
 	}
-	if !KnownFeature("provider_request_labels") || !RuntimeMutableFeature("provider_request_labels") || (&Config{}).FeatureOn("provider_request_labels") {
-		t.Fatal("provider_request_labels must be a runtime flag that is off by default")
+	if !KnownFeature("provider_request_labels") || !RuntimeMutableFeature("provider_request_labels") || !(&Config{}).FeatureOn("provider_request_labels") {
+		t.Fatal("provider_request_labels must be a runtime flag that is on by default")
 	}
 	for name, bad := range map[string]ProviderRequestLabelsConfig{
 		"uppercase":         {Team: "Team"},

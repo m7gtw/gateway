@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 async function open(page, { enabled = true } = {}) {
   const config = structuredClone(fixtures.config);
@@ -153,10 +154,11 @@ for (const width of [1440, 390])
     await expect(region).toContainText("42 ms");
     await expect(region).toContainText("best health");
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Routing and health",
+    );
     const group = page.getByRole("group", { name: "Adaptive routing policy" });
     await group.getByLabel("Configure adaptive routing policy").check();
     await group.getByLabel("Outcomes kept per target").fill("120");
@@ -164,9 +166,9 @@ for (const width of [1440, 390])
     await group.getByLabel("Cooldown duration", { exact: true }).fill("90s");
     await expect
       .poll(() =>
-        page
-          .locator(".editor")
-          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+          (e) => e.scrollWidth <= e.clientWidth + 1,
+        ),
       )
       .toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
@@ -195,10 +197,11 @@ test("adaptive flag off hides the editor section and observations", async ({
 }) => {
   const calls = await open(page, { enabled: false });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   await expect(
     page.getByRole("group", { name: "Adaptive routing policy" }),
   ).toHaveCount(0);

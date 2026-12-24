@@ -46,9 +46,8 @@ func (s *Server) buildControlCandidate(snapshot controlrepo.Snapshot) (*config.C
 	if snapshot.FederatedMFA != nil && snapshot.FederatedMFA.Override != nil {
 		c.Admin.FederatedMFA = config.CloneFederatedMFAPolicies(*snapshot.FederatedMFA.Override)
 	}
-	for id, enabled := range featureOverrides {
-		c.Features[id] = enabled
-	}
+	c.DeclaredFeatures = s.base.DeclaredFeatures
+	c.ApplyFeatureOverrides(featureOverrides)
 	// Approved catalog rows are data the store owns; the snapshot's
 	// slice is private to this candidate.
 	c.CatalogArchive = append([]config.CatalogApproval(nil), snapshot.CatalogArchive...)

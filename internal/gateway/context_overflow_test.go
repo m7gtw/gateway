@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 func rawMessages(t *testing.T, v ...map[string]any) []json.RawMessage {
@@ -91,6 +92,7 @@ func newOverflowLab(t *testing.T, policy *config.ContextOverflowPolicy, windows 
 	}
 	c.Models[0].ContextOverflow = policy
 	c.Models = append(c.Models, config.Model{ID: "summ", Targets: []config.Target{{Provider: "a", Model: "summarizer-upstream"}}})
+	addTestTextPrices(c, "a", "summarizer-upstream")
 	c.Keys[0].AllowedModels = []string{"public", "summ"}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
@@ -232,7 +234,7 @@ func TestContextOverflowRefusesEscalatesAndReportsNone(t *testing.T) {
 func TestContextOverflowPolicyValidation(t *testing.T) {
 	t.Setenv("X", "synthetic")
 	base := func(p *config.ContextOverflowPolicy, window int) error {
-		c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true}, Keys: []config.Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: "https://api.example.com/v1", APIKeyEnv: "X"}},
+		c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}), Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: "https://api.example.com/v1", APIKeyEnv: "X"}},
 			Models: []config.Model{{ID: "m", ContextOverflow: p, Targets: []config.Target{{Provider: "a", Model: "x", MaxInputTokens: window}}}, {ID: "s", Targets: []config.Target{{Provider: "a", Model: "y"}}}}}
 		return c.Validate()
 	}

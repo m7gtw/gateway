@@ -16,7 +16,7 @@ Artifacts let an agent publish a page: a self-contained HTML report, a dashboard
 | --- | --- |
 | What it does | Serves five artifact tools on the gateway's own MCP server, `m7gtw`, stores the pages, and serves them in the viewer at `/artifacts/view/{id}` |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `/v1/mcp/servers/m7gtw/mcp` lists the artifact tools to keys that hold `mcp:artifacts` and are bound to a console user; with `m7gtw` in `mcp_execution.composition.servers` they are also on `/v1/mcp` as `m7gtw__artifact_*`; the library, settings and viewer routes answer; no upstream server may use the ID `m7gtw` |
 | When off | no artifact tool is listed, and the library, settings and viewer routes answer 404; stored pages and a stored console override are kept for when it is turned back on |
 | Requires | `mcp_ingress`, `console_users` and `identity_ownership` |

@@ -1,3 +1,14 @@
+import { remInPixels } from "./fixtures.mjs";
+import {
+  playgroundAttachment,
+  requestDetails,
+  openRequestCode,
+  choosePlaygroundWorkspace,
+  playgroundCatalogFixture,
+  usePlaygroundKey,
+  openPlaygroundSettings,
+  closePlaygroundSettings,
+} from "./playground-helpers.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { pageScrollTop, scrollPageTop } from "./page-scroll.mjs";
@@ -44,6 +55,8 @@ async function openPlayground(
         status: 405,
         json: { error: { message: "Fixtures reject administrative writes" } },
       });
+    if (path === "/playground/catalog")
+      return route.fulfill({ json: playgroundCatalogFixture(config) });
     const data =
       path === "/session"
         ? { csrf_token: "synthetic-csrf" }
@@ -78,8 +91,14 @@ async function openPlayground(
   ).toBeVisible();
 }
 async function populate(page) {
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(fakeKey);
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-default");
+  await usePlaygroundKey(page, fakeKey);
+  const alias = page.getByRole("textbox", { name: "Model alias", exact: true });
+  if (await alias.isVisible()) await alias.fill("chat-default");
+  else
+    await page
+      .getByLabel("Model", { exact: true })
+      .selectOption("chat-default");
+  await openPlaygroundSettings(page);
   await page
     .getByLabel("Message", { exact: true })
     .fill("A short synthetic question");
@@ -131,11 +150,9 @@ for (const width of [1440, 390])
     expect(requests[0].headers.authorization).toBe(`Bearer ${fakeKey}`);
     expect(requests[0].body.stream).toBe(false);
     expect(JSON.stringify(requests[0].body)).not.toContain(fakeKey);
-    await expect(page.getByLabel("Last request metadata")).toContainText(
-      "playground-returned",
-    );
-    await expect(page.getByLabel("Last request metadata")).toContainText(
-      "Input 5 · Output 4",
+    await expect(requestDetails(page)).toContainText("playground-returned");
+    await expect(requestDetails(page)).toContainText(
+      "Input tokens5Output tokens4",
     );
     expect(await page.getByRole("log").locator("img").count()).toBe(0);
     expect(await page.evaluate(() => window.playgroundUnsafe)).toBeUndefined();
@@ -160,9 +177,9 @@ for (const width of [1440, 390])
       path: `test-results/playground-${width}.png`,
       fullPage: true,
     });
-    await page
-      .getByRole("button", { name: "Clear session", exact: true })
-      .click();
+    await closePlaygroundSettings(page);
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
+    await openPlaygroundSettings(page);
     await expect(page.getByLabel("Gateway inference key")).toHaveValue("");
     await expect(page.getByRole("log")).not.toContainText("synthetic answer");
     expect(requests).toHaveLength(1);
@@ -220,9 +237,8 @@ test("cancel and clear prevent a late answer from restoring a conversation or ke
     .click();
   release();
   await expect(page.getByRole("alert")).toContainText("cancelled");
-  await page
-    .getByRole("button", { name: "Clear session", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await openPlaygroundSettings(page);
   await expect(page.getByLabel("Gateway inference key")).toHaveValue("");
   await expect(page.getByRole("log")).not.toContainText("late answer");
   await expect(page.getByRole("log")).not.toContainText(
@@ -334,11 +350,13 @@ for (const width of [1440, 390])
       name: "Stream text response",
       exact: true,
     });
+    await openPlaygroundSettings(page);
     await expect(toggle).not.toBeChecked();
     await toggle.check();
     await expect
       .poll(() => page.evaluate(() => window.__streamRequests.length))
       .toBe(0);
+    await closePlaygroundSettings(page);
     await page
       .getByRole("button", { name: "Send message", exact: true })
       .click();
@@ -354,9 +372,8 @@ for (const width of [1440, 390])
     await expect(page.getByLabel("Playground conversation")).toContainText(
       "Receiving, not yet saved",
     );
-    await expect(page.getByLabel("Last request metadata")).not.toContainText(
-      "Input 0",
-    );
+    await expect(requestDetails(page)).not.toContainText("Input tokens0");
+    await openPlaygroundSettings(page);
     await expect(toggle).toBeDisabled();
     expect(await page.getByRole("log").locator("img").count()).toBe(0);
     expect(
@@ -369,7 +386,7 @@ for (const width of [1440, 390])
       width: getComputedStyle(node).width,
     }));
     expect(style.accent).toBe("rgb(41, 191, 212)");
-    expect(style.width).toBe("16px");
+    expect(parseFloat(style.width)).toBeCloseTo(await remInPixels(page, 1), 1);
     await toggle.evaluate((node) =>
       node
         .closest(".playground-stream-control")
@@ -413,8 +430,8 @@ for (const width of [1440, 390])
       page.getByLabel("Streaming answer, not yet saved"),
     ).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("Olá <img");
-    await expect(page.getByLabel("Last request metadata")).toContainText(
-      "Input 0 · Output 3",
+    await expect(requestDetails(page)).toContainText(
+      "Input tokens0Output tokens3",
     );
     expect(
       await page.evaluate(() => window.__streamRequests[0].body),
@@ -429,9 +446,8 @@ for (const width of [1440, 390])
     expect(await page.evaluate(() => window.__playgroundStorageWrites)).toEqual(
       [],
     );
-    await page
-      .getByRole("button", { name: "Clear session", exact: true })
-      .click();
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
+    await openPlaygroundSettings(page);
     await expect(page.getByLabel("Gateway inference key")).toHaveValue("");
   });
 
@@ -474,9 +490,8 @@ test("cancel discards partial stream and cannot submit a second request or save 
   expect(
     await page.evaluate(() => window.__streamRequests[1].body.messages),
   ).toHaveLength(1);
-  await page
-    .getByRole("button", { name: "Clear session", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await openPlaygroundSettings(page);
   await expect(page.getByLabel("Gateway inference key")).toHaveValue("");
   await expect(page.getByRole("log")).not.toContainText("partial answer");
 });
@@ -534,9 +549,11 @@ test("an attached image is sent as OpenAI image content once per session", async
   });
   await openPlayground(page, { images: true });
   await populate(page);
-  await page
-    .getByLabel(/Attach image/)
-    .setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
+  await playgroundAttachment(page, /Attach image/).setInputFiles({
+    name: "dot.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
   await expect(page.getByAltText("Image to send")).toBeVisible();
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("a dot");
@@ -551,7 +568,9 @@ test("an attached image is sent as OpenAI image content once per session", async
     ],
   });
   await expect(page.getByAltText("Attached to this message")).toBeVisible();
-  await expect(page.getByLabel(/Attach image/)).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Attach image", exact: true }),
+  ).toBeDisabled();
 });
 
 test("image attachment is hidden without its flag", async ({ page }) => {
@@ -586,10 +605,10 @@ test("compare sends the same question to each model with system and temperature"
       headers: { "X-Request-Id": route.request().headers()["x-request-id"] },
     });
   });
-  await page.getByLabel("Gateway inference key", { exact: true }).fill(fakeKey);
+  await usePlaygroundKey(page, fakeKey);
   await page.getByLabel("System prompt", { exact: true }).fill("Be brief.");
   await page.getByLabel("Temperature", { exact: true }).fill("0.2");
-  await page.getByRole("tab", { name: "Compare", exact: true }).click();
+  await choosePlaygroundWorkspace(page, "Compare");
   await page.getByLabel("Model alias 1", { exact: true }).fill("alpha-chat");
   await page.getByLabel("Model alias 2", { exact: true }).fill("beta-chat");
   await page
@@ -619,22 +638,80 @@ test("compare sends the same question to each model with system and temperature"
   ).toContainText("7 in · 3 out");
 });
 
-test("get code shows the current request without the typed key", async ({
-  page,
-}) => {
+test("code shows the basic call without the typed key", async ({ page }) => {
   await openPlayground(page);
   await populate(page);
   await page.getByLabel("Temperature", { exact: true }).fill("0.5");
-  await page.getByRole("button", { name: "Get code", exact: true }).click();
+  await openRequestCode(page);
   const code = page.getByRole("region", { name: "Request code" });
   await expect(code.locator("pre")).toContainText('"model": "chat-default"');
-  await expect(code.locator("pre")).toContainText('"temperature": 0.5');
+  await expect(code.locator("pre")).not.toContainText('"temperature"');
   await expect(code.locator("pre")).toContainText("$GATEWAY_KEY");
   await code.getByRole("tab", { name: "Python", exact: true }).click();
   await expect(code.locator("pre")).toContainText("from openai import OpenAI");
   await expect(code.locator("pre")).toContainText(/\/v1"/);
   await expect(code).not.toContainText(fakeKey);
+  await openPlaygroundSettings(page);
   await page.getByLabel("Temperature", { exact: true }).fill("3");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Review the key");
+});
+
+test("Logs highlights the matching Playground request when its row arrives", async ({
+  page,
+}) => {
+  const id = "playground-test-logged";
+  await page.clock.install();
+  await openPlayground(page);
+  await populate(page);
+  await page.route("**/v1/chat/completions", (route) =>
+    route.fulfill({
+      headers: { "X-Request-Id": id },
+      json: {
+        model: "synthetic-text-model",
+        choices: [
+          { message: { role: "assistant", content: "Test is complete" } },
+        ],
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("log")).toContainText("Test is complete");
+  let reads = 0;
+  const neighbor = { ...fixtures.event, request_id: `${id}-other` };
+  await page.route(/\/api\/v1\/admin\/logs\?/, (route) =>
+    route.fulfill({
+      json: {
+        items:
+          ++reads === 1
+            ? [neighbor]
+            : [neighbor, { ...fixtures.event, request_id: id }],
+        has_more: false,
+        next_offset: 0,
+      },
+    }),
+  );
+  await page
+    .locator(".sidebar nav")
+    .getByRole("button", { name: "Logs", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: `Open request ${neighbor.request_id}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.clock.runFor(1000);
+  const row = (requestID) =>
+    page.getByRole("row").filter({
+      has: page.getByRole("button", {
+        name: `Open request ${requestID}`,
+        exact: true,
+      }),
+    });
+  await expect(row(id)).toHaveAttribute("data-test-call", "true");
+  await expect(row(id).getByText("Test call", { exact: true })).toBeVisible();
+  await expect(
+    row(neighbor.request_id).getByText("Test call", { exact: true }),
+  ).toHaveCount(0);
 });

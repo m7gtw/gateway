@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -328,18 +329,20 @@ export function QualityPanel({
             aria-label="Pass rate per evaluator"
           >
             <div className="analysis-section-head">
-              <h2>Pass rate per evaluator</h2>
-              <span className="muted">
-                100 × pass / (pass + fail) of the results with status ok; n is
-                what each rate stands on. A sampled evaluator gives the rate of
-                its sample.
-                {truncated
-                  ? " This selection has more evaluations than one answer holds: the table and the tiles cover the 500 with the most results."
-                  : ""}
-                {readStore.includes("analytics_store")
-                  ? " Read from the database and the analytics store."
-                  : ""}
-              </span>
+              <h2 aria-label="Pass rate per evaluator">
+                Pass rate per evaluator
+                <Help>
+                  100 × pass / (pass + fail) of the results with status ok; n is
+                  what each rate stands on. A sampled evaluator gives the rate
+                  of its sample.
+                  {truncated
+                    ? " This selection has more evaluations than one answer holds: the table and the tiles cover the 500 with the most results."
+                    : ""}
+                  {readStore.includes("analytics_store")
+                    ? " Read from the database and the analytics store."
+                    : ""}
+                </Help>
+              </h2>
             </div>
             <ScrollTable label="Evaluations in this selection" stack="sm">
               <table className="quality-table">

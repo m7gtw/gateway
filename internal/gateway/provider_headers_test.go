@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 // Fixed headers reach the provider through the real admin API and the
@@ -52,6 +54,7 @@ func TestProviderHeadersThroughAdminAPIWithPostgres(t *testing.T) {
 	if got := adminGet(s, "/api/admin/config", cookie); !strings.Contains(got.Body.String(), `"headers":{"OpenAI-Project":"proj_123"}`) || !strings.Contains(got.Body.String(), `"effective_http":"http1"`) || !strings.Contains(got.Body.String(), `"http_version":"http1"`) {
 		t.Fatalf("config view lacks headers: %s", got.Body.String())
 	}
+	editLiveConfig(s, func(c *config.Config) { addTestTextPrices(c, "hdr", "m") })
 	modelBody, _ := json.Marshal(map[string]any{"version": s.version.Load(), "model": map[string]any{"id": "public", "targets": []map[string]string{{"provider": "hdr", "model": "m"}}}})
 	if got := adminProviderRequest(s, "PUT", "/api/admin/models/public", cookie, csrf, string(modelBody)); got.Code != 200 {
 		t.Fatalf("model = %d %s", got.Code, got.Body.String())

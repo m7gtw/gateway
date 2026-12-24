@@ -74,6 +74,7 @@ for (const width of [1440, 390])
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = await mock(page, { width });
+    await page.getByText("Credential reuse", { exact: true }).click();
     const panel = page.getByRole("region", { name: "Reuse MCP connections" });
     await expect(panel).toContainText("your docs connection");
     await expect(panel).toContainText(
@@ -103,7 +104,9 @@ for (const width of [1440, 390])
 
 test("credential reuse is hidden with the flag off", async ({ page }) => {
   await mock(page, { enabled: false });
-  await expect(page.locator(".content h1")).toHaveText("MCP connections");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "MCP connections",
+  );
   await expect(
     page.getByRole("region", { name: "Reuse MCP connections" }),
   ).toHaveCount(0);

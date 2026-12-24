@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 export function usageTagExampleFor(endpoint: Endpoint, origin: string): string {
@@ -7,7 +8,7 @@ BASE_URL=${quote(origin)}
 COOKIE_FILE=$(mktemp)
 POLICY_SNAPSHOT=$(mktemp)
 trap 'rm -f "$COOKIE_FILE" "$POLICY_SNAPSHOT"' EXIT
-CSRF_TOKEN=$(printf '%s' "$GATEWAY_ADMIN_TOKEN" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)
+${consoleLogin()}
 curl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL/api/v1/admin/usage-tags" > "$POLICY_SNAPSHOT"`;
   if (endpoint.method === "GET") return `${setup}\ncat "$POLICY_SNAPSHOT"`;
   const guard = `
@@ -24,5 +25,5 @@ jq -e 'type=="object" and (.allowed_values|type=="object")' "$USAGE_TAG_POLICY_F
  printf '}')`
       : `
 jq -n --argjson version "$POLICY_VERSION" --arg base "$BASE_FINGERPRINT" '{version:$version,expected_base_fingerprint:$base}'`;
-  return `${setup}${guard}${body} | curl --fail-with-body -sS -X ${endpoint.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/usage-tags"`;
+  return `${setup}${guard}${body} | curl --fail-with-body -sS -X ${endpoint.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL/api/v1/admin/usage-tags"`;
 }

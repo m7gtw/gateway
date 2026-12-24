@@ -1,0 +1,681 @@
+/* Home: KPI tiles and leaderboards, built on the console's panel tokens. */
+/* One vertical rhythm: the page's gap is the only space between sections
+   (a margin on a section would add to it and push the page past the screen). */
+.home-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.home-page .page-heading h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.home-periods {
+  display: inline-flex;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.home-periods button {
+  padding-inline: 0.875rem;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+.home-periods button[aria-pressed="true"] {
+  background: var(--color-line);
+  font-weight: 600;
+}
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-glass);
+}
+.home-tile {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 1.25rem 1.375rem;
+  border-left: 1px solid var(--color-line);
+}
+.home-tile:first-child {
+  border-left: 0;
+}
+.home-tile-label {
+  font-size: 0.8125rem;
+  opacity: 0.7;
+}
+.home-tile-value {
+  font-size: 1.75rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.home-tile-detail {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+.home-boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.home-bars {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.home-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-bar-track {
+  height: 0.5rem;
+  border-radius: 4px;
+  background: var(--color-line);
+  overflow: hidden;
+}
+.home-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.55;
+}
+.home-bar-value {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.home-try {
+  display: grid;
+  gap: var(--density-gap);
+  padding: var(--density-gap) 1.375rem;
+  min-width: 0;
+}
+.home-try h3 {
+  margin: 0;
+  font-size: var(--density-panel-title);
+}
+.home-try > .home-link {
+  justify-self: start;
+}
+.home-try-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: var(--density-gap);
+}
+.home-try-controls {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+.home-try label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.home-try select {
+  max-width: 100%;
+  min-width: 0;
+}
+.home-try-controls label,
+.home-try-controls select {
+  width: 100%;
+}
+.home-try-team {
+  justify-self: start;
+  max-width: 100%;
+}
+.home-try-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.home-try-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.home-try-code pre {
+  margin: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  font-size: var(--density-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.home-try-answer {
+  margin: 0.5rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.home-try-measures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  color: var(--color-text-faint);
+  font-size: var(--density-small);
+}
+@media (max-width: 850px) {
+  .home-try-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.home-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem 0.875rem 1.375rem;
+}
+.home-empty p,
+.home-muted {
+  margin: 0;
+  opacity: 0.8;
+}
+@media (max-width: 1100px) {
+  .home-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-boards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The change against the previous period, and the error block. */
+.home-tile-delta {
+  font-size: 0.6875rem;
+  color: var(--color-text-faint);
+}
+.home-tile-delta.is-bad {
+  color: var(--color-danger-text);
+}
+.home-tile-delta.is-good {
+  color: var(--color-success-text);
+}
+.home-boards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.home-error-rate {
+  font-size: 1.125rem;
+}
+.home-error-rate.is-bad,
+.home-bar-track > span.is-bad {
+  color: var(--color-danger-text);
+}
+.home-bar-track > span.is-bad {
+  background: var(--color-danger-text);
+}
+@media (max-width: 1100px) {
+  .home-boards {
+    grid-template-columns: 1fr;
+  }
+}
+/* A board's content keeps the panel's inner padding, like its title. */
+.home-board > .home-board-body {
+  padding: 0.875rem 1.375rem;
+}
+.home-board .panel-head {
+  align-items: center;
+}
+
+/* Six tiles on one row; status classes and alerts. */
+.home-tiles {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .home-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.home-chip {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  font-size: var(--density-small);
+}
+.home-chip.is-bad {
+  color: var(--color-danger-text);
+  border-color: var(--color-danger-a66, var(--color-line-strong));
+}
+/* Trends: one small line chart per total, in a row under the tiles. */
+.home-trends {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (max-width: 1100px) {
+  .home-trends {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .home-trends {
+    grid-template-columns: 1fr;
+  }
+}
+.home-trend {
+  padding: 0.75rem 0.875rem 0.625rem;
+  min-width: 0;
+}
+.home-trend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.home-trend-title {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-soft);
+  font-size: var(--density-small);
+}
+.home-trend-total {
+  color: var(--color-text);
+  font-size: var(--density-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.home-trend-legend {
+  display: inline-flex;
+  gap: 0.625rem;
+  color: var(--color-text-soft);
+  font-size: var(--density-caption);
+}
+.home-trend-legend i,
+.home-trend-tip i {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.125rem;
+  margin-right: 0.3125rem;
+  vertical-align: middle;
+  border-radius: 1px;
+}
+.home-trend-plot {
+  position: relative;
+  height: 4rem;
+  cursor: crosshair;
+}
+.home-trend-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.home-trend-base {
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+.home-trend-cursor {
+  stroke: var(--color-text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+.home-trend-tip {
+  position: absolute;
+  top: -0.25rem;
+  z-index: 5;
+  display: grid;
+  width: max-content;
+  max-width: 50%;
+  gap: 0.125rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.5rem;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--density-caption);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.home-trend-tip strong {
+  color: var(--color-text-soft);
+  font-weight: 500;
+}
+.home-trend-empty {
+  height: 4rem;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+.home-trend-dot {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px var(--color-surface-raised);
+  pointer-events: none;
+}
+
+/* Six boards, three by two, every one the same size and filling the page. */
+.home-boards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(10rem, 1fr);
+}
+.home-board {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+@media (max-width: 1100px) {
+  .home-boards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.home-alert-pill {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--color-danger-a66, var(--color-line-strong));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-danger-text);
+  font-size: var(--density-small);
+}
+
+/* Content sits in the vertical middle of its card, never stuck to the top
+   with empty room below (web/AGENTS.md, "Grids are whole"). */
+.home-tile {
+  align-content: center;
+}
+.home-board > .home-board-body {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+.home-board-body > * {
+  margin: 0;
+}
+.home-trend {
+  display: flex;
+  flex-direction: column;
+}
+.home-trend-plot,
+.home-trend-empty {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
+/* Why some values read "not measured", folded above the tiles. */
+.home-gaps {
+  margin: 0;
+}
+.home-gaps .more-section {
+  margin: 0;
+  border-top: 0;
+  padding: 0 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.6875rem;
+  background: var(--color-surface-raised);
+}
+.home-gaps .more-section > summary {
+  color: var(--color-warning-text, var(--color-text-soft));
+}
+.home-gaps-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--density-small);
+  color: var(--color-text-soft);
+}
+.home-gaps-list li {
+  display: grid;
+  grid-template-columns: minmax(14rem, auto) 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.home-gaps-list li:not(:has(code)) {
+  grid-template-columns: 1fr;
+}
+.home-gaps .identity-button {
+  justify-self: start;
+}
+
+/* Every card of Home wears the tiles' frame: a hairline in the line colour
+   and the same radius, without the panel's lit rim. */
+.home-page .panel.home-trend,
+.home-page .panel.home-board,
+.home-page .home-gaps .more-section {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-glass);
+  box-shadow: none;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Text uses the danger text color; the chart color marks the track. */
+.home-chip.is-bad {
+  border-color: var(--color-chart-home-trend-errors);
+}
+.home-bar-track > span.is-bad {
+  background: var(--color-chart-home-trend-errors);
+  opacity: 1;
+}
+
+/* A ranked row's second line: where an alias routes. */
+.home-bar-name {
+  display: grid;
+  min-width: 0;
+}
+.home-bar-name small {
+  color: var(--color-text-faint);
+  font-size: var(--density-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media screen and (min-width: 851px) {
+  /* The grid already separates these sections. */
+  .home-page > .page-heading:first-child,
+  .home-page > .home-gaps,
+  .home-page > .home-trends {
+    margin-block: 0;
+  }
+  .home-boards {
+    grid-auto-rows: minmax(10.5rem, 1fr);
+  }
+
+  /* Keep Help within the card even when its title is in the last column. */
+  .home-board .panel-head,
+  .home-trend-head {
+    position: relative;
+  }
+  .home-board .panel-head .help-tip,
+  .home-trend-head .help-tip {
+    position: static;
+  }
+  .home-board .panel-head .help-tip-bubble {
+    left: 1.375rem;
+    max-width: min(20rem, calc(100% - 2.75rem));
+  }
+  .home-trend-head .help-tip-bubble {
+    left: 0;
+    max-width: min(20rem, 100%);
+  }
+}
+/* A long name ends with an ellipsis; the full name is in its tooltip. */
+.home-bar-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-bar-name small {
+  display: block;
+}
+/* A tile's detail may hold two facts on two lines (per 1M tokens / per request). */
+.home-tile-detail {
+  white-space: pre-line;
+}
+
+/* Each "not measured" item: the card it affects, then what turning it on
+   measures and what the card shows while it is off. */
+.home-gaps-list li {
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+  align-items: start;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--color-line);
+}
+.home-gaps-list li:first-child {
+  border-top: 0;
+}
+.home-gaps-list li:not(:has(code)) {
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+}
+.home-gaps-card {
+  display: grid;
+  gap: 0.25rem;
+}
+.home-gaps-card strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.home-gaps-card code {
+  justify-self: start;
+  font-size: var(--density-caption);
+}
+.home-gaps-text {
+  display: grid;
+  gap: 0.25rem;
+}
+.home-gaps-text em {
+  font-style: normal;
+  color: var(--color-text-faint);
+}
+
+/* Try it on one line: title, team, alias, Send, the reply and its measures,
+   then the client code in a fold; Home keeps fitting the window. */
+.home-try {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 1rem;
+  min-height: 0;
+}
+.home-try > .heading-with-help {
+  flex: none;
+}
+.home-try label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.home-try-grid,
+.home-try-run,
+.home-try-controls {
+  display: contents;
+}
+.home-try-team select {
+  width: 8rem;
+}
+.home-try-controls label {
+  flex: 0 1 18rem;
+  width: auto;
+  min-width: 10rem;
+}
+.home-try-run > [aria-live] {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+}
+.home-try-answer {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-try-measures {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 0.25rem 0.75rem;
+}
+.home-try-measures > :not(.home-try-model) {
+  white-space: nowrap;
+}
+.home-try-model {
+  overflow-wrap: anywhere;
+}
+.home-try {
+  flex-wrap: wrap;
+}
+/* Code sits beside Send and the reply follows the controls. */
+.home-try-code-toggle {
+  flex: none;
+  order: 1;
+}
+.home-try-run > [aria-live] {
+  order: 2;
+}
+/* Tighter boards so the two rows of six fit under the tiles and trends in a
+   900 px window even with five entries per board. */
+.home-bars {
+  gap: 0.4375rem;
+}
+.home-board > .home-board-body {
+  gap: 0.5rem;
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+.home-trend {
+  min-height: 0;
+}
+.home-trends .home-trend-plot svg {
+  max-height: 3.75rem;
+}
+.home-page {
+  gap: 0.6875rem;
+}
+.home-trends .home-trend {
+  padding-top: 0.625rem;
+  padding-bottom: 0.5rem;
+}

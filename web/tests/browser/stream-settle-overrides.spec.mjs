@@ -1,5 +1,7 @@
+import { keySetting, openKeySettings } from "./row-menu.mjs";
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // The settle-on-disconnect override of a model alias (in the alias
 // editor) and of a key (from its row menu). inherit is stored as the
@@ -51,10 +53,11 @@ async function openAliasEditor(page) {
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Request and streaming",
+  );
   return page.getByRole("group", { name: "Settle on disconnect" });
 }
 
@@ -146,11 +149,11 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Virtual keys", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: `Settle on disconnect of ${key.alias}` })
+    await keySetting(
+      await openKeySettings(page, key.alias),
+      "Settle on disconnect",
+    )
+      .getByRole("button", { name: "Edit", exact: true })
       .click();
     const panel = page.getByRole("region", {
       name: `Settle on disconnect of ${key.alias}`,
@@ -175,10 +178,6 @@ test("the key action is hidden without stream_usage", async ({ page }) => {
   const key = fixtures.keys[0];
   await openConsole(page, { stream_usage: false });
   await page.getByRole("button", { name: "Virtual keys", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Manage ${key.alias}`, exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: `Settle on disconnect of ${key.alias}` }),
-  ).toHaveCount(0);
+  const detail = await openKeySettings(page, key.alias);
+  await expect(keySetting(detail, "Settle on disconnect")).toHaveCount(0);
 });

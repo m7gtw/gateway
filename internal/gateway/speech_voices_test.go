@@ -53,8 +53,8 @@ func TestSpeechVoicesAccess(t *testing.T) {
 	// The provider's model is shown only where the operator shows it on
 	// inference answers.
 	c.Server.ResponseHeaders.ServedTarget = true
-	if _, shown := listVoices(t, s, ""); shown.Data[0].Upstream != "tts-1" {
-		t.Fatalf("served target on: %+v", shown.Data[0])
+	if code, shown := listVoices(t, s, ""); code != 200 || len(shown.Data) != 9 || shown.Data[0].Upstream != "tts-1" {
+		t.Fatalf("served target on: %d %+v", code, shown.Data)
 	}
 	c.Server.ResponseHeaders.ServedTarget = false
 	if code, one := listVoices(t, s, "?model=public"); code != 200 || len(one.Data) != 9 {

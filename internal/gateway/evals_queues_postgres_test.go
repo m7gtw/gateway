@@ -30,6 +30,7 @@ func TestAnnotationQueueManagementPostgres(t *testing.T) {
 		c.Features[f] = true
 	}
 	c.Models = append(c.Models, config.Model{ID: "good", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}})
+	addTestTextPrices(c, "a", "good-model")
 	var team, other store.Team
 	json.Unmarshal(write(admin, csrf, "POST", "/api/admin/teams", `{"name":"Review"}`).Body.Bytes(), &team)
 	json.Unmarshal(write(admin, csrf, "POST", "/api/admin/teams", `{"name":"Elsewhere"}`).Body.Bytes(), &other)

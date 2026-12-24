@@ -21,7 +21,7 @@ With `provider_request_labels` the gateway adds the caller's organization, team 
 | --- | --- |
 | What it does | Sends the caller's organization, team and key ID as request labels on Vertex AI generateContent calls |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each eligible call carries the three labels ([which calls](#which-calls-carry-the-labels)); the labels are not stored, logged or part of any metric |
 | When off | The gateway adds no labels; the `provider_request_labels` block is still validated when the configuration loads |
 | Requires | Nothing else; operator control. Hashed values need `storage.provider_encryption_key_env` (or the console session signing key) to stay stable across restarts |
@@ -94,7 +94,7 @@ Some labels do not depend on the caller: the application, the environment, the c
 | --- | --- |
 | What it does | Sends each Vertex AI connection's `providers[].request_labels` as request labels on its generateContent calls |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every call that would carry the caller's labels ([which calls](#which-calls-carry-the-labels)) carries the connection's static labels too, also with `provider_request_labels` off; a fallback to another connection sends that connection's own labels, or none |
 | When off | No static label is sent; `request_labels` is still validated when the configuration loads |
 | Requires | Nothing else; operator control |

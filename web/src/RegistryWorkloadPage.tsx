@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import { useEffect, useRef, useState } from "react";
 import { Boxes, ArrowUpRight, RefreshCw, X } from "lucide-react";
@@ -68,7 +69,16 @@ function Results({ data }: { data: WorkloadSnapshot }) {
     <section className="workload-results" aria-label="Workload cost results">
       <div className="workload-result-heading">
         <div>
-          <h2>Published base cost, per original offer</h2>
+          <h2 aria-label="Published cost, per original offer">
+            Published cost, per original offer
+            <Help>
+              Projections use the offer’s published rates for the full input
+              length. Cache, media-token pricing, hosted tools, service tiers,
+              discounts, taxes, billable minimums and rounding may affect costs.
+              The projection uses a fixed 30-day period. Unknown limits are
+              unranked; incomplete subtotals never become totals.
+            </Help>
+          </h2>
           <p>
             {data.total} candidate offers · server order · only compatible
             complete base quotes receive a rank.
@@ -76,14 +86,7 @@ function Results({ data }: { data: WorkloadSnapshot }) {
         </div>
         <span>{data.workload.requests_per_day} requests / day</span>
       </div>
-      <p className="workload-disclosure">
-        These are advisory base-rate projections, not an invoice or a promise of
-        a free call. Cache, long-context tiers, media-token pricing, hosted
-        tools, service tiers, discounts, taxes, minimum billable durations and
-        provider rounding may add costs. Thirty days is a fixed projection, not
-        a calendar bill. Unknown limits are unranked; incomplete subtotals never
-        become totals.
-      </p>
+
       <div
         className="workload-scroll"
         role="region"
@@ -447,12 +450,14 @@ export function RegistryWorkloadPage() {
       </header>
       <section className="workload-heading">
         <div className="registry-kicker">PUBLIC SOURCE / EXPLICIT WORKLOAD</div>
-        <h1>Compare the same workload.</h1>
-        <p>
-          Original provider offers, exact published rates and transparent
-          unknowns. Read-only calculations use public data; no model is called
-          or configured.
-        </p>
+        <div className="heading-with-help">
+          <h1>Compare the same workload.</h1>
+          <Help>
+            Original provider offers, exact published rates and transparent
+            unknowns. Read-only calculations use public data; no model is called
+            or configured.
+          </Help>
+        </div>
       </section>
       {!route.valid ? (
         <section className="registry-empty" role="alert">

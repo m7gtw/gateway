@@ -42,14 +42,23 @@ func TestRealtimeBudgetPerResponsePostgres(t *testing.T) {
 	if client == nil {
 		t.Fatal("budget key refused:", status)
 	}
-	upstream.send(map[string]any{"type": "session.created", "session": map[string]any{"max_response_output_tokens": "inf", "input_audio_format": "pcm16"}})
-	client.expect("session.created")
+	upstream.send(map[string]any{
+		"type": "session.created", "event_id": "provider-session", "gateway_request_id": "upstream-id",
+		"session": map[string]any{"max_response_output_tokens": "inf", "input_audio_format": "pcm16"},
+	})
+	session := client.expect("session.created")
+	if session["event_id"] != "provider-session" || session["session"].(map[string]any)["input_audio_format"] != "pcm16" {
+		t.Fatalf("provider session fields changed: %v", session)
+	}
 	client.send(map[string]any{"type": "response.create", "event_id": "c1"})
 	upstream.expect("response.create")
 	upstream.send(rtCreated("r1"))
 	upstream.send(rtDone("r1", "completed", rtUsageBlock(30, 70, 40, 20, 60)))
 	client.expect("response.created")
-	client.expect("response.done")
+	turn := client.expect("response.done")
+	if turn["response"].(map[string]any)["id"] != "r1" {
+		t.Fatalf("provider response ID changed: %v", turn)
+	}
 	rtEventually(t, "settlement", func() bool {
 		return rtText(t, db, `SELECT state FROM gateway_quota_reservations`) == "settled"
 	})
@@ -98,6 +107,24 @@ func TestRealtimeBudgetPerResponsePostgres(t *testing.T) {
 	}
 	if n := rtInt(t, db, `SELECT count(DISTINCT request_id) FROM gateway_usage_events`); n != 1 {
 		t.Fatal("responses not linked to the session's request ID")
+	}
+	for _, record := range []struct {
+		event  map[string]any
+		status int
+	}{{session, 101}, {turn, 200}} {
+		requestID, _ := record.event["gateway_request_id"].(string)
+		traceID, _ := record.event["gateway_trace_id"].(string)
+		if requestID == "" || traceID == "" {
+			t.Fatalf("%v lacks gateway correlation IDs: %v", record.event["type"], record.event)
+		}
+		if n := rtInt(t, db, `SELECT count(*) FROM gateway_usage_events
+WHERE operation='realtime' AND status=$1 AND request_id=$2 AND trace_id=$3`, record.status, requestID, traceID); n != 1 {
+			t.Fatalf("%v IDs (%s, %s) match %d usage rows, want 1", record.event["type"], requestID, traceID, n)
+		}
+	}
+	if n := rtInt(t, db, `SELECT count(*) FROM gateway_durable_usage
+WHERE operation='realtime' AND state='completed' AND request_id=$1 AND trace_id=$2`, turn["gateway_request_id"], turn["gateway_trace_id"]); n != 1 {
+		t.Fatalf("response.done matches %d completed durable receipts, want 1", n)
 	}
 }
 
@@ -185,9 +212,13 @@ func TestRealtimeInvalidUsageHoldsReservationPostgres(t *testing.T) {
 	rtEventually(t, "held reservation", func() bool {
 		return rtText(t, db, `SELECT state FROM gateway_quota_reservations`) == "unknown"
 	})
-	if state := rtText(t, db, `SELECT state FROM gateway_durable_usage`); state != "indeterminate" {
-		t.Fatal(state)
-	}
+	rtEventually(t, "indeterminate receipt and correlated estimate", func() bool {
+		return rtInt(t, db, `SELECT count(*) FROM gateway_durable_usage d
+JOIN gateway_usage_events e ON e.internal_event_id=d.internal_event_id AND e.request_id=d.request_id AND e.trace_id=d.trace_id
+JOIN gateway_usage_valuations v ON v.usage_id=e.id
+WHERE d.state='indeterminate' AND v.state='estimated' AND v.amount_usd>0
+  AND array_to_string(v.basis,' ') LIKE '%durable_outcome_indeterminate%'`) == 1
+	})
 	client.send(map[string]any{"type": "input_audio_buffer.clear"})
 	upstream.expect("input_audio_buffer.clear")
 }
@@ -413,7 +444,7 @@ func TestRealtimeResponseOverTheWholeLimitPostgres(t *testing.T) {
 func TestRealtimeSecondResponseCreateWhileInFlightPostgres(t *testing.T) {
 	provider := newRTProvider(t)
 	s, addr := rtTestServer(t, provider)
-	_, db := rtQuota(t, s, []string{"budget_limits"}, rtBudget("10"))
+	_, db := rtQuota(t, s, []string{"budget_limits", "durable_usage"}, rtBudget("10"))
 	client, upstream, _ := rtConnect(t, addr, provider)
 	client.send(map[string]any{"type": "response.create", "event_id": "c1"})
 	upstream.expect("response.create")
@@ -439,6 +470,13 @@ func TestRealtimeSecondResponseCreateWhileInFlightPostgres(t *testing.T) {
 	rtEventually(t, "release", func() bool {
 		return rtInt(t, db, `SELECT count(*) FROM gateway_quota_reservations WHERE state='released'`) == 1
 	})
+	if n := rtInt(t, db, `SELECT count(*) FROM gateway_durable_usage d
+JOIN gateway_usage_events e ON e.internal_event_id=d.internal_event_id AND e.request_id=d.request_id AND e.trace_id=d.trace_id
+JOIN gateway_usage_valuations v ON v.usage_id=e.id
+WHERE d.state='completed' AND e.status=400 AND e.input_tokens IS NULL AND e.output_tokens IS NULL
+  AND v.state='known' AND v.reason='provider_error_not_billed' AND v.amount_usd=0`); n != 1 {
+		t.Fatalf("provider refusal lost its correlated zero valuation: %d rows", n)
+	}
 	// Two responses at once (the provider allows it): the second is
 	// admitted when created.
 	client.send(map[string]any{"type": "response.create", "event_id": "c4"})

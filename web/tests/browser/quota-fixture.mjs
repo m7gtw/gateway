@@ -1,4 +1,4 @@
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 export const quotaFingerprint = "a".repeat(64);
 export const quotaSettings = () => ({
   max_input_tokens: 2000000,
@@ -126,6 +126,7 @@ export async function setupQuotas(
     policies = null,
     children = null,
     statusItems = null,
+    direct = false,
   } = {},
 ) {
   const config = structuredClone(fixtures.config);
@@ -232,7 +233,7 @@ export async function setupQuotas(
                           : { items: [] },
     });
   });
-  await page.goto("/ui/");
+  await page.goto(direct ? "/ui/#/quotas" : "/ui/");
   const toggle = page.getByRole("button", {
     name: "Open navigation",
     exact: true,
@@ -241,11 +242,15 @@ export async function setupQuotas(
   // is an immediate probe and would otherwise mistake an unmounted toggle for
   // desktop layout, leaving the mobile sidebar outside the viewport.
   await page.locator(".app-shell .topbar").waitFor({ state: "attached" });
-  if (await toggle.isVisible()) await toggle.click();
+  if (!direct && (await toggle.isVisible())) await toggle.click();
   const menu = page
     .locator(".sidebar nav")
     .getByRole("button", { name: "Budget & TPM", exact: true });
-  if (["admin", "viewer", "operator"].includes(role) && (flags || management)) {
+  if (
+    !direct &&
+    ["admin", "viewer", "operator"].includes(role) &&
+    (flags || management)
+  ) {
     await menu.click();
     if (await toggle.isVisible())
       await page.waitForFunction(
@@ -261,4 +266,11 @@ export async function setupQuotas(
       catalog.base_fingerprint = "d".repeat(64);
     },
   };
+}
+
+export function openQuotaFold(page, title) {
+  return openFold(
+    page.getByRole("tabpanel", { name: "Limits & reservations", exact: true }),
+    title,
+  );
 }

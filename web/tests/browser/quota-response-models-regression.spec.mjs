@@ -1,8 +1,10 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import {
   setupQuotas,
   quotaCatalog,
   quotaFingerprint,
+  openQuotaFold,
 } from "./quota-fixture.mjs";
 for (const width of [1440, 390])
   test(`independent approved response models stay explicit and frozen with decimal rates at ${width}px`, async ({
@@ -10,12 +12,11 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { requests, advance } = await setupQuotas(page, { conflict: true });
+    await openQuotaFold(page, "Approved rates");
     await page
       .getByRole("button", { name: "Edit approved rates", exact: true })
       .click();
-    const form = page.getByRole("form", {
-      name: "Approved quota rates editor",
-    });
+    const form = formDialog(page, "Edit approved quota rates");
     const field = form.getByLabel("Approved rates JSON");
     const rates = quotaCatalog().rates;
     for (const invalid of [null, ["gpt-*"], ["duplicate", "duplicate"], [42]]) {
@@ -37,7 +38,7 @@ for (const width of [1440, 390])
     const raw = JSON.stringify(rates);
     await field.fill(raw);
     advance();
-    await page
+    await form
       .getByRole("button", { name: "Refresh quotas", exact: true })
       .click();
     await form

@@ -110,7 +110,7 @@ Maritaca AI publishes its prices in BRL per million tokens, and no public catalo
 | --- | --- |
 | What it does | Prices Maritaca AI models from the provider's published list: BRL per million tokens, converted to USD at `fx.price_rates.BRL`, with the cached-input price, the night prices, and the Flex and Batch tiers |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each target of a `maritaca` connection on the official base URL gets a price (`source: provider_docs`, `confidence: provider_published`); valuation records the USD amount and the BRL amount; context window and maximum output appear in the model catalog |
 | When off | Maritaca AI targets have no price unless the [manual price book](/docs/features/pricing/) has one; their cost stays unknown |
 | Requires | Nothing else; operator control. Valuation needs `usage_valuation`; the pricing view needs `automatic_price_catalog` |

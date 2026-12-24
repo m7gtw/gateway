@@ -27,9 +27,9 @@
 .saml-settings-form label {
   display: grid;
   min-width: 0;
-  gap: 7px;
+  gap: 0.4375rem;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 /* Same field treatment as the other console forms, from theme tokens. */
@@ -43,8 +43,8 @@
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text);
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
 }
 .saml-settings-form fieldset > button,
 .saml-certificate > button,

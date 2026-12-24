@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +29,8 @@ func originUpstream(t *testing.T) string {
 		_ = json.Unmarshal(raw, &in)
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models"):
+			_, _ = w.Write([]byte(`{"data":[{"id":"discovered-model","supported_parameters":["max_tokens"]},{"id":"inactive-model","active":false}]}`))
 		case strings.HasSuffix(r.URL.Path, "/embeddings"):
 			var inputs []string
 			if json.Unmarshal(in.Input, &inputs) != nil {
@@ -253,9 +256,12 @@ func TestOriginLinksPostgres(t *testing.T) {
 	for kind, id := range want {
 		h := originRowOf(l, id)
 		wantParent := strings.SplitN(id, ".", 2)[0]
-		// A moderation call has no price model in the gateway: its line is
-		// the team's, with an unknown cost (never a zero).
-		priced := h.state == "known" && h.amount != "" || kind == "guardrail" && h.state == "unknown" && h.reason == "unsupported_operation"
+		// The moderation provider omits usage. Its priced call estimates the
+		// token counts, while the other helpers have measured usage.
+		priced := h.state == "known" && h.amount != ""
+		if kind == "guardrail" {
+			priced = h.state == "estimated" && h.reason == "token_count_estimate" && sameDecimal(h.amount, "0.000004")
+		}
 		if h.origin != "helper" || h.kind != kind || h.parent != wantParent || h.team != l.acmeTeam || h.org != l.acme || !priced {
 			t.Fatalf("%s row %+v", kind, h)
 		}
@@ -308,7 +314,11 @@ func TestOriginLinksPostgres(t *testing.T) {
 	}
 	spent := map[string]bool{}
 	for _, b := range cost.ByHelperKind {
-		spent[b.Name] = b.KnownAmountUSD != nil && b.Coverage.Known == b.Coverage.Events || b.Name == "guardrail" && b.Coverage.Unknown == b.Coverage.Events && b.Coverage.Events > 0
+		spent[b.Name] = b.KnownAmountUSD != nil && b.Coverage.Known == b.Coverage.Events
+		if b.Name == "guardrail" {
+			spent[b.Name] = b.Coverage.Events == 1 && b.Coverage.Estimated == 1 && b.Coverage.Known == 0 &&
+				b.Coverage.EstimatedAmountUSD != nil && sameDecimal(*b.Coverage.EstimatedAmountUSD, "0.000004")
+		}
 	}
 	for _, kind := range store.HelperKinds {
 		if !spent[kind] && !elsewhere[kind] {
@@ -337,5 +347,361 @@ func TestOriginLinksPostgres(t *testing.T) {
 		if o.Name == "helper" {
 			t.Fatalf("globex sees helper calls: %+v", report.ByOrigin)
 		}
+	}
+	t.Run("session Playground without evaluation tracing", func(t *testing.T) {
+		userID, secret := l.user(`{"name":"Playground read-only","role":"team_admin","organization_id":"` + l.acme + `","team_ids":["` + l.acmeTeam + `"]}`)
+		customRoles := config.CustomRolesConfig{
+			Roles:    []config.CustomRole{{ID: "playground-readonly", Name: "Read only", BaseRole: "team_admin", Permissions: []string{"session:read", "config:read"}}},
+			Bindings: []config.CustomRoleBinding{{UserID: userID, RoleID: "playground-readonly"}},
+		}
+		if err := l.db.EnsureCustomRoleBase(ctx, customRoles); err != nil {
+			t.Fatal(err)
+		}
+		editLiveConfig(l.s, func(c *config.Config) {
+			c.Features[evaltypes.EvaluationTracingFlag] = false
+			c.Features["custom_roles"] = true
+			c.CustomRoles = customRoles
+			c.Features["team_policy_enforcement"] = true
+			c.TeamPolicies = []config.TeamPolicy{{Team: l.acmeTeam, AllowedModels: []string{"public"}, Scopes: []string{"route:chat", "route:models"}}}
+		})
+		send := func(cookie, csrf, id, body string, status int, code string) {
+			t.Helper()
+			got := playgroundSend(l, cookie, csrf, l.acmeTeam, "/v1/chat/completions", id, body)
+			var answer struct {
+				Error struct{ Code string }
+			}
+			if got.Code != status || json.Unmarshal(got.Body.Bytes(), &answer) != nil || answer.Error.Code != code {
+				t.Fatalf("%s: status %d, body %s", id, got.Code, got.Body.String())
+			}
+		}
+		send(l.acmeUser, l.acmeUserCSRF, "pg-community", chat, 200, "")
+		l.s.awaitAfterResponse(ctx)
+		if row := originRowOf(l, "pg-community"); row.origin != "" || row.team != l.acmeTeam ||
+			row.org != l.acme || row.principal == "" || row.state != "known" || !sameDecimal(row.amount, "0.000011") {
+			t.Fatalf("ordinary team request: %+v", row)
+		}
+
+		send(l.acmeUser, l.acmeUserCSRF, "pg-policy", strings.Replace(chat, `"public"`, `"big"`, 1), 403, "model_forbidden")
+		readonly, readonlyCSRF := l.login(secret)
+		send(readonly, readonlyCSRF, "pg-no-permission", chat, 403, "role_forbidden")
+
+		var catalog struct {
+			Team   string
+			Models []playgroundModelOption
+		}
+		path := "/api/v1/admin/playground/catalog"
+		got := adminGet(l.s, path, l.acmeUser)
+		if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &catalog) != nil ||
+			catalog.Team != l.acmeTeam || len(catalog.Models) != 1 ||
+			catalog.Models[0].Alias != "public" || catalog.Models[0].Provider != "a" ||
+			catalog.Models[0].Model != "upstream-model" {
+			t.Fatalf("team catalog: %d %s", got.Code, got.Body.String())
+		}
+		if got := adminGet(l.s, path+"?team="+l.globTeam, l.acmeUser); got.Code != 403 {
+			t.Fatalf("other organization's catalog: %d %s", got.Code, got.Body.String())
+		}
+		if got := adminGet(l.s, path, readonly); got.Code != 403 {
+			t.Fatalf("catalog without playground:use: %d %s", got.Code, got.Body.String())
+		}
+
+		editLiveConfig(l.s, func(c *config.Config) {
+			c.Features["wildcard_aliases"] = true
+			c.Features["provider_model_discovery"] = true
+			c.TeamPolicies[0].AllowedModels = []string{"public", "lab/*"}
+			c.Models = append(c.Models, config.Model{ID: "lab/*", Capabilities: []string{"chat"}, Targets: []config.Target{{Provider: "a", Model: "*"}}})
+		})
+		got = adminGet(l.s, path, l.acmeUser)
+		if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &catalog) != nil ||
+			len(catalog.Models) != 2 || catalog.Models[1].Alias != "lab/*" {
+			t.Fatalf("catalog before discovery: %d %s", got.Code, got.Body.String())
+		}
+		got = adminProviderRequest(l.s, http.MethodGet, path+"?team="+l.acmeTeam+"&discover_provider=a", l.acmeUser, l.acmeUserCSRF, "")
+		if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &catalog) != nil ||
+			len(catalog.Models) != 3 || catalog.Models[2].Alias != "lab/discovered-model" ||
+			catalog.Models[2].Model != "discovered-model" || !slices.Equal(catalog.Models[2].Parameters, []string{"max_tokens"}) {
+			t.Fatalf("discovered team catalog: %d %s", got.Code, got.Body.String())
+		}
+
+		editLiveConfig(l.s, func(c *config.Config) { c.Features["playground"] = false })
+		send(l.acmeUser, l.acmeUserCSRF, "pg-disabled", chat, 404, "feature_disabled")
+		if got := adminGet(l.s, path, l.acmeUser); got.Code != 404 {
+			t.Fatalf("disabled catalog: %d %s", got.Code, got.Body.String())
+		}
+	})
+
+}
+
+func TestPlaygroundSessionRequiresTeamPolicyPostgres(t *testing.T) {
+	l := newOriginLab(t)
+	editLiveConfig(l.s, func(c *config.Config) {
+		c.Features["team_policy_enforcement"] = true
+		c.Features["team_policy_management"] = true
+		c.Features["a2a_agents"] = true
+		c.Features["mcp_registry"] = true
+		c.Features["mcp_execution"] = true
+		c.TeamPolicies = []config.TeamPolicy{
+			{Team: l.globTeam, AllowedModels: []string{"public"}, Scopes: []string{"route:models"}},
+		}
+	})
+	const base = "/api/v1/admin/playground"
+	for _, empty := range []bool{false, true} {
+		name := "missing"
+		if empty {
+			name = "empty"
+			editLiveConfig(l.s, func(c *config.Config) {
+				c.TeamPolicies = append(c.TeamPolicies, config.TeamPolicy{
+					Team: l.acmeTeam, AllowedModels: []string{"public"}, Scopes: []string{"route:models"},
+				})
+			})
+			w := l.asAdmin("PUT", "/api/v1/admin/teams/"+l.acmeTeam+"/policy",
+				`{"version":`+l.teamVersion(l.acmeTeam)+`,"allowed_models":[],"scopes":[]}`)
+			if w.Code != http.StatusOK {
+				t.Fatalf("save empty override: %d %s", w.Code, w.Body.String())
+			}
+		}
+		t.Run(name, func(t *testing.T) {
+			w := adminGet(l.s, base+"/catalog", l.admin)
+			var body struct {
+				Team  string
+				Teams []struct{ ID string }
+				Error struct{ Code string }
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil ||
+				w.Code != http.StatusForbidden || body.Error.Code != "team_policy_required" ||
+				body.Team != l.acmeTeam || len(body.Teams) != 2 ||
+				body.Teams[0].ID != l.acmeTeam || body.Teams[1].ID != l.globTeam {
+				t.Fatalf("catalog: %d %s", w.Code, w.Body.String())
+			}
+			for _, route := range []struct{ method, path string }{
+				{"POST", "/v1/chat/completions"},
+				{"GET", "/a2a/agent/.well-known/agent-card.json"},
+				{"POST", "/v1/mcp/servers/reference/tools/call"},
+			} {
+				r := httptest.NewRequest(route.method, base+route.path, nil)
+				r.Header.Set("Cookie", l.admin)
+				r.Header.Set("X-CSRF-Token", l.csrf)
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set(playgroundTeamHeader, l.acmeTeam)
+				w := httptest.NewRecorder()
+				l.s.Handler().ServeHTTP(w, r)
+				if w.Code != http.StatusForbidden || problemCode(w) != "team_policy_required" {
+					t.Errorf("%s %s: %d %s", route.method, route.path, w.Code, w.Body.String())
+				}
+			}
+		})
+	}
+	if w := adminGet(l.s, base+"/catalog?team="+l.globTeam, l.admin); w.Code != http.StatusOK {
+		t.Fatalf("switch to a team with a policy: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestPlaygroundCatalogDiscoveryRequiresCSRF(t *testing.T) {
+	s, cookie := adminFixture(t)
+	editLiveConfig(s, func(c *config.Config) { c.Features["playground"] = true })
+	const path = "/api/v1/admin/playground/catalog"
+	if got := adminGet(s, path, cookie); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("local catalog should reach the storage check: %d %s", got.Code, got.Body.String())
+	}
+	if got := adminGet(s, path+"?discover_provider=a", cookie); got.Code != http.StatusForbidden ||
+		!strings.Contains(got.Body.String(), "CSRF check failed") {
+		t.Fatalf("discovery without CSRF: %d %s", got.Code, got.Body.String())
+	}
+}
+
+func TestPlaygroundSessionEndpointMethods(t *testing.T) {
+	for _, tc := range []struct {
+		method string
+		route  string
+		allow  bool
+	}{
+		{"POST", "v1/images/edits", true},
+		{"GET", "v1/images/edits", false},
+		{"POST", "v1beta/interactions", true},
+		{"GET", "v1beta/interactions/int_gw1.part.signature", true},
+		{"POST", "v1beta/interactions/int_gw1.part.signature/cancel", true},
+		{"DELETE", "v1beta/interactions/int_gw1.part.signature", false},
+		{"POST", "v1beta/interactions/int_gw1.part.signature/delete", false},
+		{"POST", "a2a/reviewer", true},
+		{"GET", "a2a/reviewer/.well-known/agent-card.json", true},
+		{"GET", "a2a/reviewer/.well-known/agent.json", false},
+		{"GET", "v1/mcp/servers/reference/tools", true},
+		{"POST", "v1/mcp/servers/reference/tools/call", true},
+		{"POST", "v1/mcp/servers/reference/mcp", false},
+		{"POST", "v1/mcp/servers/reference/tools/../call", false},
+		{"POST", "v1/mcp/servers/../tools/call", false},
+		{"POST", "v1/mcp/servers/%2e%2e/tools/call", false},
+		{"GET", "v1beta/interactions/../cancel", false},
+		{"GET", "v1/files/report", false},
+	} {
+		if got := playgroundSessionRoute(tc.method, tc.route); got != tc.allow {
+			t.Errorf("%s %s = %t, want %t", tc.method, tc.route, got, tc.allow)
+		}
+	}
+}
+
+func TestPlaygroundAgentSessionIsolationPostgres(t *testing.T) {
+	l := newOriginLab(t)
+	seen := make(chan http.Header, 8)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"name":"Reviewer","capabilities":{"streaming":false}}`))
+	}))
+	t.Cleanup(upstream.Close)
+	editLiveConfig(l.s, func(c *config.Config) {
+		c.Features["a2a_agents"] = true
+		c.Agents = []config.Agent{{ID: "reviewer", Name: "Reviewer", URL: upstream.URL, Teams: []string{l.acmeTeam}}}
+	})
+	const path = "/api/v1/admin/playground/a2a/reviewer/.well-known/agent-card.json"
+	const traceparent = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"
+	send := func(path, cookie, csrf, team string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Cookie", cookie)
+		r.Header.Set("X-CSRF-Token", csrf)
+		r.Header.Set(playgroundTeamHeader, team)
+		r.Header.Set("X-Request-Id", "playground-card-isolation")
+		r.Header.Set("traceparent", traceparent)
+		w := httptest.NewRecorder()
+		l.s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	for _, tc := range []struct {
+		cookie string
+		csrf   string
+		team   string
+		status int
+	}{
+		{l.acmeUser, "", l.acmeTeam, 403},
+		{l.globexUser, l.globexUserCSRF, l.acmeTeam, 403},
+		{l.globexUser, l.globexUserCSRF, l.globTeam, 404},
+	} {
+		if got := send(path, tc.cookie, tc.csrf, tc.team); got.Code != tc.status {
+			t.Fatalf("denied card status: got %d want %d", got.Code, tc.status)
+		}
+	}
+	if len(seen) != 0 {
+		t.Fatal("a refused card read reached the upstream")
+	}
+	if got := send(path, l.acmeUser, l.acmeUserCSRF, l.acmeTeam); got.Code != 200 ||
+		!strings.Contains(got.Body.String(), "Reviewer") {
+		t.Fatalf("authorized card status: %d %s", got.Code, got.Body)
+	}
+	select {
+	case headers := <-seen:
+		if headers.Get("X-Request-Id") != "playground-card-isolation" ||
+			!strings.HasPrefix(headers.Get("traceparent"), "00-0123456789abcdef0123456789abcdef-") ||
+			headers.Get("Cookie") != "" || headers.Get("X-CSRF-Token") != "" {
+			t.Fatal("the upstream request did not preserve only its correlation headers")
+		}
+	default:
+		t.Fatal("the card handler did not reach the upstream")
+	}
+	for _, tc := range []struct {
+		cookie, team string
+		visible      bool
+	}{
+		{l.acmeUser, l.acmeTeam, true},
+		{l.globexUser, l.globTeam, false},
+	} {
+		w := send("/api/v1/admin/playground/catalog?team="+tc.team, tc.cookie, "", tc.team)
+		var catalog struct {
+			Agents []playgroundTarget `json:"agents"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &catalog) != nil {
+			t.Fatalf("catalog failed: %d %s", w.Code, w.Body)
+		}
+		if listed := slices.ContainsFunc(catalog.Agents, func(a playgroundTarget) bool { return a.ID == "reviewer" }); listed != tc.visible {
+			t.Fatalf("agent visibility for team %s = %t, want %t", tc.team, listed, tc.visible)
+		}
+	}
+}
+
+func TestPlaygroundMCPDirectSessionPostgres(t *testing.T) {
+	l := newOriginLab(t)
+	received := make(chan string, 12)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var call struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if json.NewDecoder(r.Body).Decode(&call) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if r.Header.Get("X-Request-Id") == "" || r.Header.Get("traceparent") == "" {
+			t.Error("MCP request missing correlation")
+		}
+		var result json.RawMessage
+		switch call.Method {
+		case "initialize":
+			result = json.RawMessage(`{"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}`)
+		case "notifications/initialized":
+			w.WriteHeader(202)
+			return
+		case "tools/list":
+			result = json.RawMessage(`{"tools":[{"name":"lookup","inputSchema":{"type":"object","required":["query"],"properties":{"query":{"type":"string"}}}}]}`)
+		case "tools/call":
+			if !strings.Contains(string(call.Params), `"query":"roadmap"`) {
+				t.Error("expected the supplied tool arguments")
+			}
+			result = json.RawMessage(`{"content":[{"type":"text","text":"MCP session result"}]}`)
+		default:
+			t.Errorf("unexpected MCP method %q", call.Method)
+			w.WriteHeader(400)
+			return
+		}
+		select {
+		case received <- call.Method:
+		default:
+			t.Error("too many MCP requests")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": call.ID, "result": result})
+	}))
+	t.Cleanup(upstream.Close)
+	l.s.base.MCPExecution = config.MCPExecutionConfig{
+		ProtocolVersion:   "2025-11-25",
+		AllowedOrigins:    []string{upstream.URL},
+		AllowLoopbackHTTP: true,
+		Servers: []config.MCPExecutionServer{{
+			ID:          "reference",
+			EndpointURL: upstream.URL,
+			Tools:       []config.MCPToolGrant{{Name: "lookup", AllowedTeamIDs: []string{l.acmeTeam}}},
+		}},
+	}
+	editLiveConfig(l.s, func(c *config.Config) {
+		c.Features["mcp_registry"], c.Features["mcp_execution"] = true, true
+		c.MCP = []config.MCPServer{{ID: "reference", Name: "Reference", URL: upstream.URL, Transport: "streamable_http"}}
+	})
+	const path = "/api/v1/admin/playground/v1/mcp/servers/reference/tools"
+	request := func(method, suffix, cookie, csrf, team, id, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path+suffix, strings.NewReader(body))
+		r.Header.Set("Cookie", cookie)
+		r.Header.Set("X-CSRF-Token", csrf)
+		r.Header.Set(playgroundTeamHeader, team)
+		r.Header.Set("X-Request-Id", id)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		l.s.Handler().ServeHTTP(mcpExecutionRecorder{w}, r)
+		return w
+	}
+	if w := request("GET", "", l.globexUser, l.globexUserCSRF, l.globTeam, "pg-mcp-other", ""); w.Code != 404 || len(received) != 0 {
+		t.Fatalf("another team's discovery reached MCP: %d", w.Code)
+	}
+	if w := request("GET", "", l.acmeUser, l.acmeUserCSRF, l.acmeTeam, "pg-mcp-list", ""); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), `"name":"lookup"`) {
+		t.Fatalf("MCP listing failed: %d %s", w.Code, w.Body)
+	}
+	if w := request("POST", "/call", l.acmeUser, l.acmeUserCSRF, l.acmeTeam, "pg-mcp-call", `{"name":"lookup","arguments":{"query":"roadmap"}}`); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), "MCP session result") {
+		t.Fatalf("MCP call failed: %d %s", w.Code, w.Body)
+	}
+	if row := originRowOf(l, "pg-mcp-call"); row.origin != "playground" || row.team != l.acmeTeam || row.org != l.acme {
+		t.Fatalf("incorrect MCP execution attribution: %+v", row)
 	}
 }

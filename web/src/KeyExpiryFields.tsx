@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import "./keyPolicy.css";
 import type { KeyExpiryDraft } from "./keyExpiry";
 export function KeyExpiryFields({
@@ -16,11 +17,18 @@ export function KeyExpiryFields({
   extendedAvailable?: boolean;
 }) {
   return (
-    <fieldset className="key-expiry-fields" disabled={disabled}>
-      <legend>{prefix} expiration</legend>
+    <fieldset className="key-expiry-fields">
+      <legend aria-label={`${prefix} expiration`}>
+        {prefix} expiration
+        <Help>
+          Never keeps this credential without an expiry. Rotation does not
+          require an expiration date.
+        </Help>
+      </legend>
       <label>
         Expiration
         <select
+          disabled={disabled}
           aria-label={`${prefix} expiration`}
           value={value.mode}
           onChange={(event) =>
@@ -40,41 +48,47 @@ export function KeyExpiryFields({
         </select>
       </label>
       {value.mode === "duration" && (
-        <label>
-          Duration
-          <input
-            aria-label={`${prefix} duration`}
-            value={value.duration}
-            onChange={(event) =>
-              onChange({ ...value, duration: event.target.value })
-            }
-            placeholder="30d"
-            autoComplete="off"
-          />
-          <small>
+        <div className="field-with-help">
+          <label>
+            Duration
+            <input
+              disabled={disabled}
+              aria-label={`${prefix} duration`}
+              value={value.duration}
+              onChange={(event) =>
+                onChange({ ...value, duration: event.target.value })
+              }
+              placeholder="30d"
+              autoComplete="off"
+            />
+          </label>
+          <Help>
             Positive integer followed by s, m, h, d or w. Starts at{" "}
             {anchor === "activation" ? "actual activation" : "issuance"} using
             the database clock.
-          </small>
-        </label>
+          </Help>
+        </div>
       )}
       {value.mode === "date" && (
-        <label>
-          Expiration date (UTC or explicit offset)
-          <input
-            aria-label={`${prefix} expiration date`}
-            value={value.date}
-            onChange={(event) =>
-              onChange({ ...value, date: event.target.value })
-            }
-            placeholder="2030-01-01T00:00:00Z"
-            autoComplete="off"
-          />
-          <small>
+        <div className="field-with-help">
+          <label>
+            Expiration date (UTC or explicit offset)
+            <input
+              disabled={disabled}
+              aria-label={`${prefix} expiration date`}
+              value={value.date}
+              onChange={(event) =>
+                onChange({ ...value, date: event.target.value })
+              }
+              placeholder="2030-01-01T00:00:00Z"
+              autoComplete="off"
+            />
+          </label>
+          <Help>
             RFC3339 with Z or an explicit timezone offset. Fractional seconds
             are preserved.
-          </small>
-        </label>
+          </Help>
+        </div>
       )}
       {!extendedAvailable && (
         <p>
@@ -82,10 +96,6 @@ export function KeyExpiryFields({
           reload the console before using extended controls.
         </p>
       )}
-      <p>
-        Never keeps this credential without an expiry. Rotation does not require
-        an expiration date.
-      </p>
     </fieldset>
   );
 }

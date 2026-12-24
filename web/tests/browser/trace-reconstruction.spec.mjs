@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 
 // Second part: the explorer's figures and chart chooser, the
 // comment count on rows, the queue and replay chips of a trace, the
@@ -450,6 +450,7 @@ for (const width of [1440, 390]) {
     await expect(table.locator('[role="row"]')).toHaveCount(3);
     // The figures of the query come with the facets read.
     expect(calls.facets[0].stats).toBe("true");
+    await openFold(page, "Query figures and chart");
     const stats = page.getByLabel("Figures of this query");
     await expect(stats).toContainText("p50380.0 ms");
     await expect(stats).toContainText("p951.42 s");
@@ -528,6 +529,7 @@ for (const width of [1440, 390]) {
     await expect.poll(() => last().q).toBe("model:chat-default");
     // The choice is remembered.
     await page.reload();
+    await openFold(page, "Query figures and chart");
     await expect(page.getByLabel("Chart metric")).toHaveValue("tokens");
     await expect(page.getByLabel("Chart breakdown")).toHaveValue("model");
     await expect(page.locator('.traces-chart[data-chart="top"]')).toBeVisible();
@@ -724,6 +726,9 @@ for (const width of [1440, 390]) {
     const calls = await setup(page, { width });
     await page.goto("/ui/#/analytics");
     await page
+      .getByRole("button", { name: "Manage chat-default", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "View traces for chat-default" })
       .first()
       .click();
@@ -736,6 +741,9 @@ for (const width of [1440, 390]) {
     expect(asked.to).toBe(fixtures.report.to);
     // Back in Usage, the failing rows open the traces in error.
     await page.goBack();
+    await page
+      .getByRole("button", { name: "Manage chat-default", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "View traces in error for chat-default" })
       .first()

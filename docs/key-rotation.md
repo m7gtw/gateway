@@ -16,7 +16,7 @@ For operator encryption/session keys, use the separate [keyring maintenance guid
 | --- | --- |
 | What it does | Rotates managed credentials with bounded overlap and audit history |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Virtual keys → Credential rotation** and the rotation routes below work, with up to two secrets valid at once during an overlap |
 | When off | Management and history are hidden and the routes answer `404 feature_disabled`, but the deadlines and revocations still apply |
 | Requires | `identity_management` (startup stops with `key_rotation requires identity_management`) and PostgreSQL (`503 storage_unavailable` without it) |
@@ -181,7 +181,7 @@ Preparation, confirmation and execution under `scheduled_key_rotation` require `
 | --- | --- |
 | What it does | Pre-issued, confirmed, scheduled credential activation ([scheduled activation](#scheduled-activation)) |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/keys/{id}/rotation-schedule` prepares and `…/confirm` arms a schedule; the lifecycle worker runs every `security.key_lifecycle.interval` ([lifecycle settings](key-policy.md#expiry-notifications)) and activates due schedules |
 | When off | Preparation and confirmation answer `403 feature_disabled`; armed schedules are not activated; historical reads and cancellation of a pending schedule stay available; the current credential stays intact |
 | Requires | `key_rotation`, PostgreSQL, a live scoped rotation permission and, with plans, the team's `scheduled_key_rotation` right |

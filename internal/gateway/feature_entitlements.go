@@ -23,7 +23,7 @@ func (s *Server) readFeatureAdmission(ctx context.Context, c *config.Config, key
 	if !c.Features["feature_plan_entitlements"] {
 		return nil, nil
 	}
-	if key == nil || key.Team == "" {
+	if key == nil {
 		return &featureAdmission{rights: map[string]bool{}}, nil
 	}
 	reader, ok := s.identityRepository().(featureRightsReader)

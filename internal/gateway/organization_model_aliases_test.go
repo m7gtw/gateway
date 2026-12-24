@@ -54,6 +54,7 @@ func TestOrganizationModelAliasesPostgres(t *testing.T) {
 		c.Providers[0].BaseURL = upstream.URL
 		for _, id := range []string{"model-a", "model-b", "model-c"} {
 			c.Models = append(c.Models, config.Model{ID: id, Capabilities: []string{"chat", "messages", "responses"}, Targets: []config.Target{{Provider: provider, Model: "up-" + id}}})
+			addTestTextPrices(c, provider, "up-"+id)
 		}
 		c.Models = append(c.Models, config.Model{ID: "shared", AliasOf: "model-a"})
 		c.Keys[0].AllowedModels = []string{"model-a", "model-b"}

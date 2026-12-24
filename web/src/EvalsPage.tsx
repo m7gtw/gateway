@@ -1,3 +1,7 @@
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import { Help, More } from "./Help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Plus, X } from "lucide-react";
 import { ReviewNotes } from "./EvalsReviewNotes";
@@ -32,7 +36,7 @@ import {
   type Team,
 } from "./api";
 import { ChatMessages } from "./ChatMessages";
-import { EvalsDocs, EvalsEmpty } from "./EvalsEmpty";
+import { EvalsAction, EvalsDocs, EvalsEmpty, EvalsHeader } from "./EvalsEmpty";
 import { EvaluatorsScreen } from "./EvaluatorsScreen";
 import { parseEvaluatorHash } from "./evaluators.ts";
 import { featureAvailable } from "./featureAccess";
@@ -790,22 +794,24 @@ export function EvalsPage({
       : []),
     ["mentions", "Mentions", unread],
   ];
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
   return (
     <EvalsDocs.Provider value={docsRoot}>
-      <div className="mcp-servers-page evals-page">
-        <div className="page-heading">
-          <div>
-            <div className="eyebrow violet">GOVERNANCE / EVALUATION</div>
-            <h1>Evals</h1>
-            <p>
-              Run a prompt and model over a versioned dataset, score every
-              answer with LLM judges, and compare runs. Calls go through this
-              gateway as the dataset&apos;s team, so routing, quotas and costs
-              apply.
-            </p>
+      <EvalsHeader.Provider value={header}>
+        <div className="mcp-servers-page evals-page">
+          <div className="page-heading">
+            <div>
+              <PageTitle title="Evals">
+                Run a prompt and model over a versioned dataset, score every
+                answer with LLM judges, and compare runs. Calls go through this
+                gateway as the dataset&apos;s team, so routing, quotas and costs
+                apply.
+              </PageTitle>
+            </div>
+            <div ref={setHeader} />
           </div>
           {offersRecordedTeam && (
-            <div className="identity-actions">
+            <div className="list-toolbar">
               <label className="evals-recorded-team">
                 Recorded by team
                 <select
@@ -824,242 +830,250 @@ export function EvalsPage({
               </label>
             </div>
           )}
-        </div>
-        <TabStrip
-          label="Evals sections"
-          tabs={tabs.map(([id, label, count]) => ({ id, label, count }))}
-          value={tab}
-          onChange={setTab}
-        />
-        {message.text && (
-          <div
-            className={message.ok ? "success-banner" : "identity-message"}
-            role="status"
-          >
-            {message.text}
-          </div>
-        )}
-        {tab === "experiments" && (
-          <Experiments
-            {...{ runs, datasets, evaluators, chatModels, canManage, busy }}
-            datasetName={datasetName}
-            run={run}
-            send={send}
-            publicApi={!!config.features.evals_public_api}
-            configs={configs}
-            viewer={viewer}
-            costVisible={costVisible}
-            compareView={compareView}
-            onCompare={showCompare}
-            reviewQueues={reviewV2 && can(config, "review_queues:manage")}
-            seed={experimentSeed}
-            tracesOn={tracesOn}
-            linkedRun={linkedRun}
-            linkedDataset={experimentsDataset}
-            versionSeed={versionSeed}
-            onVersionSeedTaken={() => setVersionSeed(null)}
-            teams={teams}
-            remoteOn={
-              tracesOn && featureAvailable(config, "remote_experiments")
-            }
-            simulationOn={
-              tracesOn && featureAvailable(config, "agent_simulation")
-            }
-            summary={
-              tracesOn && featureAvailable(config, "experiment_summaries")
-                ? { csrf }
-                : undefined
-            }
+          <TabStrip
+            label="Evals sections"
+            tabs={tabs.map(([id, label, count]) => ({ id, label, count }))}
+            value={tab}
+            onChange={setTab}
           />
-        )}
-        {tab === "datasets" && (
-          <Datasets
-            {...{ datasets, teams, canManage, busy, viewer }}
-            teamName={teamName}
-            run={run}
-            send={send}
-            tracesOn={tracesOn}
-            stats={datasetStats}
-            linked={linkedDataset}
-            onRunVersion={(dataset_id, at) => {
-              setVersionSeed({ dataset_id, at });
-              setTab("experiments");
-            }}
-            onShowExperiments={(id) => {
-              setExperimentsDataset(id);
-              setTab("experiments");
-            }}
-          />
-        )}
-        {tab === "suites" && suitesOn && (
-          <SuitesPanel
-            {...{ datasets, evaluators, chatModels, canManage, busy }}
-            run={run}
-            send={send}
-          />
-        )}
-        {tab === "evaluators" && evaluatorsOn && (
-          <EvaluatorsScreen
-            {...{ config, csrf, teams, viewer }}
-            judgeModels={judgeModels}
-            teamName={teamName}
-            onChanged={() => void load()}
-            onOpenTrace={onOpenTrace}
-            seed={canManage ? evaluatorSeed : undefined}
-            onSeedTaken={onEvaluatorSeedTaken}
-            monitoring={
-              monitorsOn
-                ? {
-                    monitors: monitors?.monitors ?? [],
-                    state: monitors
-                      ? "ready"
-                      : monitorsFailed
-                        ? "failed"
-                        : "loading",
-                    canMonitor: (team) =>
-                      !!monitors?.can_manage &&
-                      (monitors.manage_all ||
-                        monitors.manage_teams.includes(team)),
-                    onMonitor: (type, ev) => {
-                      setMonitorSeed({
-                        type,
-                        team_id: ev.team_id,
-                        evaluation: ev.name,
-                        evaluator_id: ev.id,
-                      });
-                      setTab("monitors");
-                    },
-                    onShowMonitors: () => setTab("monitors"),
-                  }
-                : null
-            }
-            automations={
-              config.features.review_automations && can(config, "evals:read")
-                ? { canManage: can(config, "review_queues:manage") }
-                : null
-            }
-          />
-        )}
-        {tab === "evaluators" && !evaluatorsOn && (
-          <EvalsEmpty title="Evaluators are off" anchor="#concepts">
-            Evaluators judge your traffic and your experiments. Turn on the
-            evaluators feature (with span_store, trace_query, evaluation_tracing
-            and eval_capture) to create and run them.
-          </EvalsEmpty>
-        )}
-        {tab === "monitors" && monitorsOn && (
-          <MonitorsPanel
-            csrf={csrf}
-            teams={teams}
-            evaluators={evaluators}
-            teamName={teamName}
-            docsRoot={docsRoot}
-            seed={monitorSeed}
-            onSeedUsed={() => setMonitorSeed(null)}
-            onChanged={loadMonitors}
-            initialState={linked.get("state") ?? ""}
-          />
-        )}
-        {tab === "route_experiments" && routeExperimentsOn && (
-          <RouteExperimentsPanel
-            config={config}
-            csrf={csrf}
-            teams={teams}
-            evaluators={evaluators}
-            teamName={teamName}
-          />
-        )}
-        {tab === "live" && (
-          <Live
-            {...{ teams, canManage, busy, datasets, recordedTeam }}
-            policyInContentCapture={
-              !!config.features.content_capture_evaluation
-            }
-            canPlay={canPlay}
-            handoffOwner={handoffOwner}
-            teamName={teamName}
-            run={run}
-            send={send}
-          />
-        )}
-        {tab === "annotation" && (
-          <Annotation
-            {...{ teams, configs, users, busy, config, csrf, datasets }}
-            canManage={can(config, "review_queues:manage")}
-            reviewHash={reviewHash}
-            onOpenTrace={onOpenTrace}
-            onMyItems={setMyItems}
-            canPlay={canPlay}
-            handoffOwner={handoffOwner}
-            teamName={teamName}
-            run={run}
-            send={send}
-          />
-        )}
-        {tab === "analytics" && (
-          <>
-            <ScoreAnalytics
-              teams={statisticTeams}
-              names={(team) =>
-                [
-                  ...new Set([
-                    ...scores
-                      .filter((s) => s.team_id === team)
-                      .map((s) => s.name),
-                    ...configs
-                      .filter((c) => c.team_id === team)
-                      .map((c) => c.name),
-                    ...evaluators
-                      .filter((e) => e.team_id === team)
-                      .map((e) => e.name),
-                  ]),
-                ].sort()
+          {message.text && (
+            <div
+              className={message.ok ? "success-banner" : "identity-message"}
+              role="status"
+            >
+              {message.text}
+            </div>
+          )}
+          {tab === "experiments" && (
+            <Experiments
+              formError={!message.ok ? message.text : ""}
+              {...{ runs, datasets, evaluators, chatModels, canManage, busy }}
+              datasetName={datasetName}
+              run={run}
+              send={send}
+              publicApi={!!config.features.evals_public_api}
+              configs={configs}
+              viewer={viewer}
+              costVisible={costVisible}
+              compareView={compareView}
+              onCompare={showCompare}
+              reviewQueues={reviewV2 && can(config, "review_queues:manage")}
+              seed={experimentSeed}
+              tracesOn={tracesOn}
+              linkedRun={linkedRun}
+              linkedDataset={experimentsDataset}
+              versionSeed={versionSeed}
+              onVersionSeedTaken={() => setVersionSeed(null)}
+              teams={teams}
+              remoteOn={
+                tracesOn && featureAvailable(config, "remote_experiments")
+              }
+              simulationOn={
+                tracesOn && featureAvailable(config, "agent_simulation")
+              }
+              summary={
+                tracesOn && featureAvailable(config, "experiment_summaries")
+                  ? { csrf }
+                  : undefined
               }
             />
-            <Agreement teams={statisticTeams} scores={scores} />
-          </>
-        )}
-        {tab === "mentions" && (
-          <MentionsInbox
-            csrf={csrf}
-            teamName={teamName}
-            onUnread={setUnread}
-            empty={(unreadOnly) => (
-              <EvalsEmpty
-                title={
-                  unreadOnly
-                    ? "No unread mentions."
-                    : "Nobody has mentioned you yet."
+          )}
+          {tab === "datasets" && (
+            <Datasets
+              formError={!message.ok ? message.text : ""}
+              {...{ datasets, teams, canManage, busy, viewer }}
+              teamName={teamName}
+              run={run}
+              send={send}
+              tracesOn={tracesOn}
+              stats={datasetStats}
+              linked={linkedDataset}
+              onRunVersion={(dataset_id, at) => {
+                setVersionSeed({ dataset_id, at });
+                setTab("experiments");
+              }}
+              onShowExperiments={(id) => {
+                setExperimentsDataset(id);
+                setTab("experiments");
+              }}
+            />
+          )}
+          {tab === "suites" && suitesOn && (
+            <SuitesPanel
+              {...{ datasets, evaluators, chatModels, canManage, busy }}
+              run={run}
+              send={send}
+            />
+          )}
+          {tab === "evaluators" && evaluatorsOn && (
+            <EvaluatorsScreen
+              {...{ config, csrf, teams, viewer }}
+              judgeModels={judgeModels}
+              teamName={teamName}
+              onChanged={() => void load()}
+              onOpenTrace={onOpenTrace}
+              seed={canManage ? evaluatorSeed : undefined}
+              onSeedTaken={onEvaluatorSeedTaken}
+              monitoring={
+                monitorsOn
+                  ? {
+                      monitors: monitors?.monitors ?? [],
+                      state: monitors
+                        ? "ready"
+                        : monitorsFailed
+                          ? "failed"
+                          : "loading",
+                      canMonitor: (team) =>
+                        !!monitors?.can_manage &&
+                        (monitors.manage_all ||
+                          monitors.manage_teams.includes(team)),
+                      onMonitor: (type, ev) => {
+                        setMonitorSeed({
+                          type,
+                          team_id: ev.team_id,
+                          evaluation: ev.name,
+                          evaluator_id: ev.id,
+                        });
+                        setTab("monitors");
+                      },
+                      onShowMonitors: () => setTab("monitors"),
+                    }
+                  : null
+              }
+              automations={
+                config.features.review_automations && can(config, "evals:read")
+                  ? { canManage: can(config, "review_queues:manage") }
+                  : null
+              }
+            />
+          )}
+          {tab === "evaluators" && !evaluatorsOn && (
+            <EvalsEmpty title="Evaluators are off" anchor="#concepts">
+              Evaluators judge your traffic and your experiments. Turn on the
+              evaluators feature (with span_store, trace_query,
+              evaluation_tracing and eval_capture) to create and run them.
+            </EvalsEmpty>
+          )}
+          {tab === "monitors" && monitorsOn && (
+            <MonitorsPanel
+              csrf={csrf}
+              teams={teams}
+              evaluators={evaluators}
+              teamName={teamName}
+              docsRoot={docsRoot}
+              seed={monitorSeed}
+              onSeedUsed={() => setMonitorSeed(null)}
+              onChanged={loadMonitors}
+              initialState={linked.get("state") ?? ""}
+            />
+          )}
+          {tab === "route_experiments" && routeExperimentsOn && (
+            <RouteExperimentsPanel
+              config={config}
+              csrf={csrf}
+              teams={teams}
+              evaluators={evaluators}
+              teamName={teamName}
+            />
+          )}
+          {tab === "live" && (
+            <Live
+              formError={!message.ok ? message.text : ""}
+              {...{ teams, canManage, busy, datasets, recordedTeam }}
+              policyInContentCapture={
+                !!config.features.content_capture_evaluation
+              }
+              canPlay={canPlay}
+              handoffOwner={handoffOwner}
+              teamName={teamName}
+              run={run}
+              send={send}
+            />
+          )}
+          {tab === "annotation" && (
+            <Annotation
+              formError={!message.ok ? message.text : ""}
+              {...{ teams, configs, users, busy, config, csrf, datasets }}
+              canManage={can(config, "review_queues:manage")}
+              reviewHash={reviewHash}
+              onOpenTrace={onOpenTrace}
+              onMyItems={setMyItems}
+              canPlay={canPlay}
+              handoffOwner={handoffOwner}
+              teamName={teamName}
+              run={run}
+              send={send}
+            />
+          )}
+          {tab === "analytics" && (
+            <>
+              <ScoreAnalytics
+                teams={statisticTeams}
+                names={(team) =>
+                  [
+                    ...new Set([
+                      ...scores
+                        .filter((s) => s.team_id === team)
+                        .map((s) => s.name),
+                      ...configs
+                        .filter((c) => c.team_id === team)
+                        .map((c) => c.name),
+                      ...evaluators
+                        .filter((e) => e.team_id === team)
+                        .map((e) => e.name),
+                    ]),
+                  ].sort()
                 }
-                anchor="#evaluating-real-traffic-eval_capture"
-              >
-                A mention is a comment that names you with @ in a review thread:
-                on a captured request, a session, an experiment item or a
-                prompt. It lands here until you mark it read.
-              </EvalsEmpty>
-            )}
-          />
-        )}
-        {tab === "scores" && (
-          <Scores
-            teamName={teamName}
-            viewer={viewer}
-            team={recordedTeam}
-            version={scoresVersion}
-            onTotal={setScoreTotal}
-          />
-        )}
-        {tab === "configs" && (
-          <Configs
-            {...{ configs, teams, canManage, busy, viewer }}
-            usedBy={configQueues}
-            evaluators={reviewV2 ? evaluators : []}
-            teamName={teamName}
-            run={run}
-            send={send}
-          />
-        )}
-      </div>
+              />
+              <details className="feature-group">
+                <summary>Score agreement and calibration</summary>
+                <Agreement teams={statisticTeams} scores={scores} />
+              </details>
+            </>
+          )}
+          {tab === "mentions" && (
+            <MentionsInbox
+              csrf={csrf}
+              teamName={teamName}
+              onUnread={setUnread}
+              empty={(unreadOnly) => (
+                <EvalsEmpty
+                  title={
+                    unreadOnly
+                      ? "No unread mentions."
+                      : "Nobody has mentioned you yet."
+                  }
+                  anchor="#evaluating-real-traffic-eval_capture"
+                >
+                  A mention is a comment that names you with @ in a review
+                  thread: on a captured request, a session, an experiment item
+                  or a prompt. It lands here until you mark it read.
+                </EvalsEmpty>
+              )}
+            />
+          )}
+          {tab === "scores" && (
+            <Scores
+              teamName={teamName}
+              viewer={viewer}
+              team={recordedTeam}
+              version={scoresVersion}
+              onTotal={setScoreTotal}
+            />
+          )}
+          {tab === "configs" && (
+            <Configs
+              formError={!message.ok ? message.text : ""}
+              {...{ configs, teams, canManage, busy, viewer }}
+              usedBy={configQueues}
+              evaluators={reviewV2 ? evaluators : []}
+              teamName={teamName}
+              run={run}
+              send={send}
+            />
+          )}
+        </div>
+      </EvalsHeader.Provider>
     </EvalsDocs.Provider>
   );
 }
@@ -1319,6 +1333,7 @@ type ExperimentSeed = {
 };
 
 function Experiments({
+  formError,
   seed,
   runs,
   datasets,
@@ -1346,6 +1361,7 @@ function Experiments({
   simulationOn = false,
   summary,
 }: {
+  formError: string;
   // The items are scenarios played by a simulated user.
   simulationOn?: boolean;
   // Teams for remote endpoints, the remote flag and summaries.
@@ -1404,6 +1420,7 @@ function Experiments({
     };
   } | null>(null);
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const remoteFold = useRef<HTMLDetailsElement>(null);
   const [endpoints, setEndpoints] = useState<RemoteEndpoint[]>([]);
   useEffect(() => {
     if (!remoteOn) return;
@@ -1801,7 +1818,7 @@ function Experiments({
       width: "0.6fr",
       required: true,
       cell: (r) => (
-        <span>
+        <RowMenu label={`Manage ${r.name}`}>
           <button
             className="identity-link"
             aria-label={`Open run ${r.name}`}
@@ -1827,54 +1844,52 @@ function Experiments({
               Cancel
             </button>
           )}
-        </span>
+        </RowMenu>
       ),
     },
   ];
   return (
     <>
-      {publicApi && (
-        <p className="mcp-review-hint" aria-label="Experiments API">
-          Code and CI open runs here too: read a dataset with a key holding{" "}
-          <code>evals:read</code> (
-          <code>{"GET /v1/datasets/{name}/items"}</code>), run the application,
-          then link each output with <code>evals:write</code> (
-          <code>POST /v1/dataset-run-items</code>) and score it with{" "}
-          <code>POST /v1/scores</code>. Those runs are marked API and compare
-          like any other.
-        </p>
+      {canManage && (
+        <EvalsAction>
+          <button
+            className="identity-button primary"
+            disabled={!datasets.length || !chatModels.length}
+            onClick={() =>
+              setDraft({
+                name: "",
+                dataset_id: datasets[0]?.id || "",
+                model: chatModels[0]?.id || "",
+                prompt_id: "",
+                evaluator_ids: [],
+              })
+            }
+          >
+            <Play size={16} /> New experiment
+          </button>
+        </EvalsAction>
       )}
-      {(canManage && !draft) || picked.length > 0 ? (
-        <div className="identity-actions">
-          {picked.length > 0 && (
-            <button
-              className="identity-button"
-              disabled={picked.length < 2}
-              onClick={() => {
-                // Oldest first: the default baseline is the earlier run.
-                const ids = runs
-                  .filter((r) => picked.includes(r.id))
-                  .sort((x, y) => x.created_at.localeCompare(y.created_at))
-                  .map((r) => r.id);
-                onCompare(
-                  { runs: ids, baseline: ids[0], items: "all", score: null },
-                  true,
-                );
-                setOpen(null);
-              }}
-            >
-              Compare runs ({picked.length})
-            </button>
-          )}
-          {remoteOn && (
-            <button
-              className="identity-button"
-              onClick={() => setRemoteOpen(!remoteOpen)}
-            >
-              Remote endpoints
-            </button>
-          )}
-          {picked.length > 0 && tracesOn && canManage && (
+      {picked.length > 0 && (
+        <div className="identity-actions" data-records-filter>
+          <button
+            className="identity-button"
+            disabled={picked.length < 2}
+            onClick={() => {
+              // Oldest first: the default baseline is the earlier run.
+              const ids = runs
+                .filter((r) => picked.includes(r.id))
+                .sort((x, y) => x.created_at.localeCompare(y.created_at))
+                .map((r) => r.id);
+              onCompare(
+                { runs: ids, baseline: ids[0], items: "all", score: null },
+                true,
+              );
+              setOpen(null);
+            }}
+          >
+            Compare runs ({picked.length})
+          </button>
+          {tracesOn && canManage && (
             <button
               className="identity-button"
               onClick={() =>
@@ -1884,35 +1899,7 @@ function Experiments({
               Run evaluator ({picked.length})
             </button>
           )}
-          {canManage && !draft && (
-            <button
-              className="identity-button primary"
-              disabled={!datasets.length || !chatModels.length}
-              onClick={() =>
-                setDraft({
-                  name: "",
-                  dataset_id: datasets[0]?.id || "",
-                  model: chatModels[0]?.id || "",
-                  prompt_id: "",
-                  evaluator_ids: [],
-                })
-              }
-            >
-              <Play size={16} /> New experiment
-            </button>
-          )}
         </div>
-      ) : null}
-      {remoteOpen && (
-        <RemoteEndpointsPanel
-          teams={teams}
-          canManage={canManage}
-          busy={busy}
-          run={run}
-          send={send}
-          onClose={() => setRemoteOpen(false)}
-          onChanged={setEndpoints}
-        />
       )}
       {runToken && (
         <p className="success-banner" role="status" aria-label="Run token">
@@ -1947,6 +1934,534 @@ function Experiments({
           onClose={() => setEvaluating(null)}
         />
       )}
+      {draft && (
+        <Modal
+          title="New experiment"
+          onClose={() => setDraft(null)}
+          busy={busy}
+          wide
+        >
+          {formError && (
+            <p role="alert" className="identity-message">
+              {formError}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <label>
+                Name
+                <input
+                  value={draft.name}
+                  maxLength={120}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                Dataset
+                <select
+                  value={draft.dataset_id}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      dataset_id: e.target.value,
+                      evaluator_ids: [],
+                    })
+                  }
+                >
+                  {datasets.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.item_count} items)
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {remoteOn && (
+                <label>
+                  Executed by
+                  <select
+                    aria-label="Executed by"
+                    value={draft.remote_endpoint_id || ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        remote_endpoint_id: e.target.value || undefined,
+                      })
+                    }
+                  >
+                    <option value="">A model alias (below)</option>
+                    {endpoints
+                      .filter((ep) => ep.team_id === team)
+                      .map((ep) => (
+                        <option key={ep.id} value={ep.id}>
+                          Remote endpoint {ep.name} ({ep.mode})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {tracesOn && (
+                <label>
+                  Trials per item
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    aria-label="Trials per item"
+                    value={draft.trials || 1}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        trials:
+                          Math.max(
+                            1,
+                            Math.min(10, Number(e.target.value) || 1),
+                          ) || undefined,
+                      })
+                    }
+                  />
+                </label>
+              )}
+              {tracesOn && (
+                <label>
+                  Dataset version
+                  <select
+                    aria-label="Dataset version"
+                    value={draft.dataset_as_of || ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        dataset_as_of: e.target.value || undefined,
+                      })
+                    }
+                  >
+                    <option value="">Latest</option>
+                    {draftVersions.slice(1).map((v) => (
+                      <option key={v.at} value={v.at}>
+                        v{v.version} · {time(v.at)} · {v.items} items
+                        {v.note ? ` · ${v.note}` : ""}
+                      </option>
+                    ))}
+                    {draft.dataset_as_of &&
+                      !draftVersions.some(
+                        (v) => v.at === draft.dataset_as_of,
+                      ) && (
+                        <option value={draft.dataset_as_of}>
+                          {time(draft.dataset_as_of)}
+                        </option>
+                      )}
+                  </select>
+                </label>
+              )}
+              <label>
+                Model
+                <select
+                  value={draft.model}
+                  onChange={(e) =>
+                    setDraft({ ...draft, model: e.target.value })
+                  }
+                >
+                  {chatModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Prompt ID (optional)
+                <input
+                  value={draft.prompt_id}
+                  placeholder="Item input is the message when empty"
+                  onChange={(e) =>
+                    setDraft({ ...draft, prompt_id: e.target.value.trim() })
+                  }
+                />
+              </label>
+              {(draft.prompt_revision !== undefined || !!seed) && (
+                <label>
+                  Prompt revision
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    aria-label="Prompt revision"
+                    value={draft.prompt_revision || ""}
+                    placeholder="Published"
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        prompt_revision:
+                          Math.trunc(Number(e.target.value)) || undefined,
+                      })
+                    }
+                  />
+                </label>
+              )}
+            </div>
+            <fieldset className="mcp-review-tool">
+              <legend>Evaluators</legend>
+              <div className="identity-checks">
+                {evaluators
+                  .filter((ev) => ev.team_id === team)
+                  .map((ev) => (
+                    <label key={ev.id}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Use evaluator ${ev.name}`}
+                        checked={draft.evaluator_ids.includes(ev.id)}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            evaluator_ids: e.target.checked
+                              ? [...draft.evaluator_ids, ev.id]
+                              : draft.evaluator_ids.filter((x) => x !== ev.id),
+                          })
+                        }
+                      />
+                      {ev.name}
+                      {tracesOn && (
+                        <small>
+                          {" "}
+                          v{ev.version}
+                          {ev.health ? " · " + healthText(ev.health) : ""}
+                        </small>
+                      )}
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
+            {simulationOn && (
+              <fieldset className="mcp-review-tool">
+                <legend>Agent simulation (items are scenarios)</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    aria-label="Simulate users"
+                    checked={!!draft.simulation}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        simulation: e.target.checked
+                          ? {
+                              user_model:
+                                chatModels.find((m) => m.id !== draft.model)
+                                  ?.id ||
+                                chatModels[0]?.id ||
+                                "",
+                              max_turns: 8,
+                            }
+                          : undefined,
+                        sessions: e.target.checked ? false : draft.sessions,
+                        session_evaluator_ids: e.target.checked
+                          ? []
+                          : draft.session_evaluator_ids,
+                      })
+                    }
+                  />
+                  Simulate users: each item is a scenario (goal, persona,
+                  guidelines, success, max_turns) played against the model or
+                  endpoint above, and each conversation is judged as a whole
+                </label>
+                {draft.simulation && (
+                  <div className="identity-checks">
+                    <label>
+                      Simulated user
+                      <select
+                        aria-label="Simulated user model"
+                        value={draft.simulation.user_model}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            simulation: {
+                              ...draft.simulation!,
+                              user_model: e.target.value,
+                            },
+                          })
+                        }
+                      >
+                        {chatModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Turn limit
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        aria-label="Turn limit"
+                        value={draft.simulation.max_turns ?? 8}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            simulation: {
+                              ...draft.simulation!,
+                              max_turns: Number(e.target.value) || 8,
+                            },
+                          })
+                        }
+                      />
+                    </label>
+                    {(
+                      [
+                        ["temperature", "Simulator temperature", 0, 2, 0.1],
+                        ["seed", "Simulator seed", 0, undefined, 1],
+                        [
+                          "max_cost_usd",
+                          "Spend ceiling (USD)",
+                          0,
+                          undefined,
+                          0.01,
+                        ],
+                        ["concurrency", "Conversations at once", 1, 4, 1],
+                      ] as const
+                    ).map(([key, label, min, max, step]) => (
+                      <label key={key}>
+                        {label}
+                        <input
+                          type="number"
+                          min={min}
+                          max={max}
+                          step={step}
+                          aria-label={label}
+                          placeholder={key === "concurrency" ? "2" : "not set"}
+                          value={draft.simulation![key] ?? ""}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              simulation: {
+                                ...draft.simulation!,
+                                [key]:
+                                  e.target.value === ""
+                                    ? undefined
+                                    : Number(e.target.value),
+                              },
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+            )}
+            {tracesOn && !draft.remote_endpoint_id && !draft.simulation && (
+              <fieldset className="mcp-review-tool">
+                <legend>Sessions (items with metadata.session_id)</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    aria-label="Run sessions as conversations"
+                    checked={
+                      !!draft.sessions ||
+                      (draft.session_evaluator_ids || []).length > 0
+                    }
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        sessions: e.target.checked,
+                        session_evaluator_ids: e.target.checked
+                          ? draft.session_evaluator_ids
+                          : [],
+                      })
+                    }
+                  />
+                  Run sessions as conversations
+                </label>
+                <div className="identity-checks">
+                  {evaluators
+                    .filter((ev) => ev.team_id === team)
+                    .map((ev) => (
+                      <label key={ev.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Judge sessions with ${ev.name}`}
+                          checked={(draft.session_evaluator_ids || []).includes(
+                            ev.id,
+                          )}
+                          onChange={(e) => {
+                            const cur = draft.session_evaluator_ids || [];
+                            setDraft({
+                              ...draft,
+                              session_evaluator_ids: e.target.checked
+                                ? [...cur, ev.id]
+                                : cur.filter((x) => x !== ev.id),
+                            });
+                          }}
+                        />
+                        {ev.name}
+                      </label>
+                    ))}
+                </div>
+              </fieldset>
+            )}
+            {tracesOn && (
+              <p className="experiment-review" aria-label="Review">
+                <b>Review</b>{" "}
+                {draft.prompt_id
+                  ? `prompt ${draft.prompt_id} ${draft.prompt_revision ? `r${draft.prompt_revision}` : "published"}`
+                  : "item input as the message"}{" "}
+                · {draft.model} · {datasetName(draft.dataset_id)}{" "}
+                {draft.dataset_as_of
+                  ? `v${draftVersions.find((v) => v.at === draft.dataset_as_of)?.version ?? "?"} (${draftVersions.find((v) => v.at === draft.dataset_as_of)?.items ?? "?"} items)`
+                  : `latest (${datasets.find((d) => d.id === draft.dataset_id)?.item_count ?? 0} items)`}{" "}
+                · {draft.evaluator_ids.length} evaluator
+                {draft.evaluator_ids.length === 1 ? "" : "s"} · name{" "}
+                {draft.name.trim() ||
+                  `${datasetName(draft.dataset_id)} · <UTC time>`}
+                . Each item is one trace with its judges nested.{" "}
+                <button
+                  className="identity-link"
+                  disabled={!draft.dataset_id}
+                  onClick={async () => {
+                    try {
+                      setPrecheck(
+                        (await send("/evals/runs", "POST", {
+                          ...draft,
+                          name: draft.name.trim(),
+                          prompt_revision: draft.prompt_revision || undefined,
+                          dataset_as_of: draft.dataset_as_of || undefined,
+                          dry_run: true,
+                        })) as NonNullable<typeof precheck>,
+                      );
+                    } catch (e) {
+                      setPrecheck({
+                        items: 0,
+                        valid: 0,
+                        invalid: [{ item_id: "", error: (e as Error).message }],
+                      });
+                    }
+                  }}
+                >
+                  Check items
+                </button>
+              </p>
+            )}
+            {tracesOn && precheck && (
+              <div className="experiment-precheck" aria-label="Item check">
+                <b>
+                  {precheck.valid}/{precheck.items} items match the prompt
+                  variables
+                </b>
+                {precheck.judge_estimate && costVisible
+                  ? precheck.judge_estimate.estimated_usd
+                    ? " · judges about $" +
+                      Number(precheck.judge_estimate.estimated_usd).toFixed(6) +
+                      (precheck.judge_estimate.state !== "known"
+                        ? " (partial)"
+                        : "")
+                    : precheck.judge_estimate.judge_calls
+                      ? " · judge cost estimate unavailable"
+                      : ""
+                  : ""}
+                {precheck.invalid.length > 0 && (
+                  <ul>
+                    {precheck.invalid.map((b) => (
+                      <li key={b.item_id || b.error}>
+                        {b.item_id ? <strong>{b.item_id}</strong> : null}{" "}
+                        {b.error}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            <div className="identity-form-foot">
+              <span>
+                Items missing a prompt variable fail without calling the model
+              </span>
+              <button
+                className="identity-button primary"
+                disabled={
+                  busy || (!draft.name.trim() && !tracesOn) || !draft.dataset_id
+                }
+                onClick={async () => {
+                  const ok = await run(
+                    () =>
+                      send("/evals/runs", "POST", {
+                        ...draft,
+                        name: draft.name.trim(),
+                        // A revision only when one was chosen.
+                        prompt_revision: draft.prompt_revision || undefined,
+                        dataset_as_of: draft.dataset_as_of || undefined,
+                        // Asked for: an item's metadata.trials and
+                        // session_id count only then.
+                        trials: draft.trials || undefined,
+                        sessions:
+                          !draft.remote_endpoint_id &&
+                          (draft.sessions ||
+                            !!draft.session_evaluator_ids?.length)
+                            ? true
+                            : undefined,
+                        session_evaluator_ids:
+                          !draft.remote_endpoint_id &&
+                          draft.session_evaluator_ids?.length
+                            ? draft.session_evaluator_ids
+                            : undefined,
+                        remote_endpoint_id:
+                          draft.remote_endpoint_id || undefined,
+                      }) as Promise<Run & { run_token?: string }>,
+                    (r) => {
+                      if (r.run_token) setRunToken(r.run_token);
+                      return `${r.name} started on ${r.total} items`;
+                    },
+                  );
+                  if (ok) setDraft(null);
+                }}
+              >
+                <Play size={15} /> Start
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      <ListView
+        label="Experiment results"
+        list="evals.experiments"
+        viewer={viewer}
+        rows={shownRuns}
+        rowKey={(r) => r.id}
+        exportName="m7gtw-experiments.csv"
+        filters={[
+          {
+            id: "q",
+            label: "Search experiments",
+            placeholder: "Search by run, dataset or model",
+            match: (r, v) =>
+              [r.name, datasetName(r.dataset_id), runSource(r), r.id].some(
+                (t) => t.toLowerCase().includes(v.toLowerCase()),
+              ),
+          },
+          {
+            id: "status",
+            label: "Status",
+            options: [
+              ["", "Any status"],
+              ["completed", "Completed"],
+              ["running", "Running"],
+              ["queued", "Queued"],
+              ["failed", "Failed"],
+              ["canceled", "Canceled"],
+            ],
+            match: (r, v) => r.status === v,
+          },
+        ]}
+        empty={
+          <EvalsEmpty
+            title="No experiments yet"
+            anchor="#how-an-experiment-runs"
+          >
+            An experiment runs every item of a dataset through a model and a
+            prompt, then scores each answer with the evaluators you pick. Create
+            a dataset and an evaluator first, then start one with New
+            experiment; runs of the same dataset can be compared.
+          </EvalsEmpty>
+        }
+        columns={experimentColumns}
+      />
       {compareView && (
         <RunComparison
           key={compareView.runs.join(",")}
@@ -1979,485 +2494,6 @@ function Experiments({
               : undefined
           }
         />
-      )}
-      {draft && (
-        <div className="panel identity-form" aria-label="Experiment form">
-          <div className="panel-head">
-            <h3>New experiment</h3>
-            <button
-              className="icon-button"
-              aria-label="Close experiment form"
-              onClick={() => setDraft(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={120}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Dataset
-              <select
-                value={draft.dataset_id}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    dataset_id: e.target.value,
-                    evaluator_ids: [],
-                  })
-                }
-              >
-                {datasets.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.item_count} items)
-                  </option>
-                ))}
-              </select>
-            </label>
-            {remoteOn && (
-              <label>
-                Executed by
-                <select
-                  aria-label="Executed by"
-                  value={draft.remote_endpoint_id || ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      remote_endpoint_id: e.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">A model alias (below)</option>
-                  {endpoints
-                    .filter((ep) => ep.team_id === team)
-                    .map((ep) => (
-                      <option key={ep.id} value={ep.id}>
-                        Remote endpoint {ep.name} ({ep.mode})
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
-            {tracesOn && (
-              <label>
-                Trials per item
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  aria-label="Trials per item"
-                  value={draft.trials || 1}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      trials:
-                        Math.max(
-                          1,
-                          Math.min(10, Number(e.target.value) || 1),
-                        ) || undefined,
-                    })
-                  }
-                />
-              </label>
-            )}
-            {tracesOn && (
-              <label>
-                Dataset version
-                <select
-                  aria-label="Dataset version"
-                  value={draft.dataset_as_of || ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      dataset_as_of: e.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">Latest</option>
-                  {draftVersions.slice(1).map((v) => (
-                    <option key={v.at} value={v.at}>
-                      v{v.version} · {time(v.at)} · {v.items} items
-                      {v.note ? ` · ${v.note}` : ""}
-                    </option>
-                  ))}
-                  {draft.dataset_as_of &&
-                    !draftVersions.some(
-                      (v) => v.at === draft.dataset_as_of,
-                    ) && (
-                      <option value={draft.dataset_as_of}>
-                        {time(draft.dataset_as_of)}
-                      </option>
-                    )}
-                </select>
-              </label>
-            )}
-            <label>
-              Model
-              <select
-                value={draft.model}
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              >
-                {chatModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Prompt ID (optional)
-              <input
-                value={draft.prompt_id}
-                placeholder="Item input is the message when empty"
-                onChange={(e) =>
-                  setDraft({ ...draft, prompt_id: e.target.value.trim() })
-                }
-              />
-            </label>
-            {(draft.prompt_revision !== undefined || !!seed) && (
-              <label>
-                Prompt revision
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  aria-label="Prompt revision"
-                  value={draft.prompt_revision || ""}
-                  placeholder="Published"
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      prompt_revision:
-                        Math.trunc(Number(e.target.value)) || undefined,
-                    })
-                  }
-                />
-              </label>
-            )}
-          </div>
-          <fieldset className="mcp-review-tool">
-            <legend>Evaluators</legend>
-            <div className="identity-checks">
-              {evaluators
-                .filter((ev) => ev.team_id === team)
-                .map((ev) => (
-                  <label key={ev.id}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Use evaluator ${ev.name}`}
-                      checked={draft.evaluator_ids.includes(ev.id)}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          evaluator_ids: e.target.checked
-                            ? [...draft.evaluator_ids, ev.id]
-                            : draft.evaluator_ids.filter((x) => x !== ev.id),
-                        })
-                      }
-                    />
-                    {ev.name}
-                    {tracesOn && (
-                      <small>
-                        {" "}
-                        v{ev.version}
-                        {ev.health ? " · " + healthText(ev.health) : ""}
-                      </small>
-                    )}
-                  </label>
-                ))}
-            </div>
-          </fieldset>
-          {simulationOn && (
-            <fieldset className="mcp-review-tool">
-              <legend>Agent simulation (items are scenarios)</legend>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="Simulate users"
-                  checked={!!draft.simulation}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      simulation: e.target.checked
-                        ? {
-                            user_model:
-                              chatModels.find((m) => m.id !== draft.model)
-                                ?.id ||
-                              chatModels[0]?.id ||
-                              "",
-                            max_turns: 8,
-                          }
-                        : undefined,
-                      sessions: e.target.checked ? false : draft.sessions,
-                      session_evaluator_ids: e.target.checked
-                        ? []
-                        : draft.session_evaluator_ids,
-                    })
-                  }
-                />
-                Simulate users: each item is a scenario (goal, persona,
-                guidelines, success, max_turns) played against the model or
-                endpoint above, and each conversation is judged as a whole
-              </label>
-              {draft.simulation && (
-                <div className="identity-checks">
-                  <label>
-                    Simulated user
-                    <select
-                      aria-label="Simulated user model"
-                      value={draft.simulation.user_model}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          simulation: {
-                            ...draft.simulation!,
-                            user_model: e.target.value,
-                          },
-                        })
-                      }
-                    >
-                      {chatModels.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.id}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Turn limit
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      aria-label="Turn limit"
-                      value={draft.simulation.max_turns ?? 8}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          simulation: {
-                            ...draft.simulation!,
-                            max_turns: Number(e.target.value) || 8,
-                          },
-                        })
-                      }
-                    />
-                  </label>
-                  {(
-                    [
-                      ["temperature", "Simulator temperature", 0, 2, 0.1],
-                      ["seed", "Simulator seed", 0, undefined, 1],
-                      [
-                        "max_cost_usd",
-                        "Spend ceiling (USD)",
-                        0,
-                        undefined,
-                        0.01,
-                      ],
-                      ["concurrency", "Conversations at once", 1, 4, 1],
-                    ] as const
-                  ).map(([key, label, min, max, step]) => (
-                    <label key={key}>
-                      {label}
-                      <input
-                        type="number"
-                        min={min}
-                        max={max}
-                        step={step}
-                        aria-label={label}
-                        placeholder={key === "concurrency" ? "2" : "not set"}
-                        value={draft.simulation![key] ?? ""}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            simulation: {
-                              ...draft.simulation!,
-                              [key]:
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value),
-                            },
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
-          )}
-          {tracesOn && !draft.remote_endpoint_id && !draft.simulation && (
-            <fieldset className="mcp-review-tool">
-              <legend>Sessions (items with metadata.session_id)</legend>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="Run sessions as conversations"
-                  checked={
-                    !!draft.sessions ||
-                    (draft.session_evaluator_ids || []).length > 0
-                  }
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      sessions: e.target.checked,
-                      session_evaluator_ids: e.target.checked
-                        ? draft.session_evaluator_ids
-                        : [],
-                    })
-                  }
-                />
-                Run sessions as conversations
-              </label>
-              <div className="identity-checks">
-                {evaluators
-                  .filter((ev) => ev.team_id === team)
-                  .map((ev) => (
-                    <label key={ev.id}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Judge sessions with ${ev.name}`}
-                        checked={(draft.session_evaluator_ids || []).includes(
-                          ev.id,
-                        )}
-                        onChange={(e) => {
-                          const cur = draft.session_evaluator_ids || [];
-                          setDraft({
-                            ...draft,
-                            session_evaluator_ids: e.target.checked
-                              ? [...cur, ev.id]
-                              : cur.filter((x) => x !== ev.id),
-                          });
-                        }}
-                      />
-                      {ev.name}
-                    </label>
-                  ))}
-              </div>
-            </fieldset>
-          )}
-          {tracesOn && (
-            <p className="experiment-review" aria-label="Review">
-              <b>Review</b>{" "}
-              {draft.prompt_id
-                ? `prompt ${draft.prompt_id} ${draft.prompt_revision ? `r${draft.prompt_revision}` : "published"}`
-                : "item input as the message"}{" "}
-              · {draft.model} · {datasetName(draft.dataset_id)}{" "}
-              {draft.dataset_as_of
-                ? `v${draftVersions.find((v) => v.at === draft.dataset_as_of)?.version ?? "?"} (${draftVersions.find((v) => v.at === draft.dataset_as_of)?.items ?? "?"} items)`
-                : `latest (${datasets.find((d) => d.id === draft.dataset_id)?.item_count ?? 0} items)`}{" "}
-              · {draft.evaluator_ids.length} evaluator
-              {draft.evaluator_ids.length === 1 ? "" : "s"} · name{" "}
-              {draft.name.trim() ||
-                `${datasetName(draft.dataset_id)} · <UTC time>`}
-              . Each item is one trace with its judges nested.{" "}
-              <button
-                className="identity-link"
-                disabled={!draft.dataset_id}
-                onClick={async () => {
-                  try {
-                    setPrecheck(
-                      (await send("/evals/runs", "POST", {
-                        ...draft,
-                        name: draft.name.trim(),
-                        prompt_revision: draft.prompt_revision || undefined,
-                        dataset_as_of: draft.dataset_as_of || undefined,
-                        dry_run: true,
-                      })) as NonNullable<typeof precheck>,
-                    );
-                  } catch (e) {
-                    setPrecheck({
-                      items: 0,
-                      valid: 0,
-                      invalid: [{ item_id: "", error: (e as Error).message }],
-                    });
-                  }
-                }}
-              >
-                Check items
-              </button>
-            </p>
-          )}
-          {tracesOn && precheck && (
-            <div className="experiment-precheck" aria-label="Item check">
-              <b>
-                {precheck.valid}/{precheck.items} items match the prompt
-                variables
-              </b>
-              {precheck.judge_estimate && costVisible
-                ? precheck.judge_estimate.estimated_usd
-                  ? " · judges about $" +
-                    Number(precheck.judge_estimate.estimated_usd).toFixed(6) +
-                    (precheck.judge_estimate.state !== "known"
-                      ? " (partial)"
-                      : "")
-                  : precheck.judge_estimate.judge_calls
-                    ? " · judge cost estimate unavailable"
-                    : ""
-                : ""}
-              {precheck.invalid.length > 0 && (
-                <ul>
-                  {precheck.invalid.map((b) => (
-                    <li key={b.item_id || b.error}>
-                      {b.item_id ? <strong>{b.item_id}</strong> : null}{" "}
-                      {b.error}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          <div className="identity-form-foot">
-            <span>
-              Items missing a prompt variable fail without calling the model
-            </span>
-            <button
-              className="identity-button primary"
-              disabled={
-                busy || (!draft.name.trim() && !tracesOn) || !draft.dataset_id
-              }
-              onClick={async () => {
-                const ok = await run(
-                  () =>
-                    send("/evals/runs", "POST", {
-                      ...draft,
-                      name: draft.name.trim(),
-                      // A revision only when one was chosen.
-                      prompt_revision: draft.prompt_revision || undefined,
-                      dataset_as_of: draft.dataset_as_of || undefined,
-                      // Asked for: an item's metadata.trials and
-                      // session_id count only then.
-                      trials: draft.trials || undefined,
-                      sessions:
-                        !draft.remote_endpoint_id &&
-                        (draft.sessions ||
-                          !!draft.session_evaluator_ids?.length)
-                          ? true
-                          : undefined,
-                      session_evaluator_ids:
-                        !draft.remote_endpoint_id &&
-                        draft.session_evaluator_ids?.length
-                          ? draft.session_evaluator_ids
-                          : undefined,
-                      remote_endpoint_id: draft.remote_endpoint_id || undefined,
-                    }) as Promise<Run & { run_token?: string }>,
-                  (r) => {
-                    if (r.run_token) setRunToken(r.run_token);
-                    return `${r.name} started on ${r.total} items`;
-                  },
-                );
-                if (ok) setDraft(null);
-              }}
-            >
-              <Play size={15} /> Start
-            </button>
-          </div>
-        </div>
       )}
       {open && (
         <div className="panel identity-form" aria-label="Run detail">
@@ -2684,58 +2720,53 @@ function Experiments({
           </div>
         </div>
       )}
-      {tracesOn && shownRuns.length > 1 && (
-        <ExperimentsTrend runs={shownRuns} costVisible={costVisible} />
+      {publicApi && (
+        <Help label="Experiments API">
+          Code and CI open runs here too: read a dataset with a key holding{" "}
+          <code>evals:read</code> (
+          <code>{"GET /v1/datasets/{name}/items"}</code>), run the application,
+          then link each output with <code>evals:write</code> (
+          <code>POST /v1/dataset-run-items</code>) and score it with{" "}
+          <code>POST /v1/scores</code>. Those runs are marked API and compare
+          like any other.
+        </Help>
       )}
-      <ListView
-        label="Experiment results"
-        list="evals.experiments"
-        viewer={viewer}
-        rows={shownRuns}
-        rowKey={(r) => r.id}
-        exportName="m7gtw-experiments.csv"
-        filters={[
-          {
-            id: "q",
-            label: "Search experiments",
-            placeholder: "Search by run, dataset or model",
-            match: (r, v) =>
-              [r.name, datasetName(r.dataset_id), runSource(r), r.id].some(
-                (t) => t.toLowerCase().includes(v.toLowerCase()),
-              ),
-          },
-          {
-            id: "status",
-            label: "Status",
-            options: [
-              ["", "Any status"],
-              ["completed", "Completed"],
-              ["running", "Running"],
-              ["queued", "Queued"],
-              ["failed", "Failed"],
-              ["canceled", "Canceled"],
-            ],
-            match: (r, v) => r.status === v,
-          },
-        ]}
-        empty={
-          <EvalsEmpty
-            title="No experiments yet"
-            anchor="#how-an-experiment-runs"
-          >
-            An experiment runs every item of a dataset through a model and a
-            prompt, then scores each answer with the evaluators you pick. Create
-            a dataset and an evaluator first, then start one with New
-            experiment; runs of the same dataset can be compared.
-          </EvalsEmpty>
-        }
-        columns={experimentColumns}
-      />
+      {tracesOn && shownRuns.length > 1 && (
+        <details className="feature-group">
+          <summary>Experiment trends</summary>
+          <ExperimentsTrend runs={shownRuns} costVisible={costVisible} />
+        </details>
+      )}
+      {remoteOn && (canManage || remoteOpen) && (
+        <details
+          className="feature-group"
+          ref={remoteFold}
+          onToggle={(e) => setRemoteOpen(e.currentTarget.open)}
+        >
+          <summary>Remote endpoints</summary>
+          {remoteOpen && (
+            <RemoteEndpointsPanel
+              formError={formError}
+              teams={teams}
+              canManage={canManage}
+              busy={busy}
+              run={run}
+              send={send}
+              onClose={() => {
+                setRemoteOpen(false);
+                if (remoteFold.current) remoteFold.current.open = false;
+              }}
+              onChanged={setEndpoints}
+            />
+          )}
+        </details>
+      )}
     </>
   );
 }
 
 function Datasets({
+  formError,
   datasets,
   teams,
   canManage,
@@ -2750,6 +2781,7 @@ function Datasets({
   onRunVersion,
   onShowExperiments,
 }: {
+  formError: string;
   datasets: Dataset[];
   teams: Team[];
   canManage: boolean;
@@ -2774,6 +2806,7 @@ function Datasets({
   const [open, setOpen] = useState<{ dataset: Dataset; items: Item[] } | null>(
     null,
   );
+  const [itemForm, setItemForm] = useState<"new" | "edit" | null>(null);
   const [item, setItem] = useState({
     id: "",
     input: "",
@@ -2901,83 +2934,233 @@ function Datasets({
     : [];
   return (
     <>
-      {canManage && !draft && (
+      {canManage && (
         <div className="identity-actions">
-          <button
-            className="identity-button primary"
-            onClick={() =>
-              setDraft({ team_id: "", name: "", description: "", schema: "" })
-            }
-          >
-            <Plus size={16} /> New dataset
-          </button>
+          <EvalsAction>
+            <button
+              className="identity-button primary"
+              onClick={() =>
+                setDraft({ team_id: "", name: "", description: "", schema: "" })
+              }
+            >
+              <Plus size={16} /> New dataset
+            </button>
+          </EvalsAction>
         </div>
       )}
       {draft && (
-        <div className="panel identity-form" aria-label="Dataset form">
-          <div className="identity-grid">
-            <TeamSelect
-              teams={teams}
-              value={draft.team_id}
-              onChange={(team_id) => setDraft({ ...draft, team_id })}
-            />
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={120}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+        <Modal title="New dataset" onClose={() => setDraft(null)} busy={busy}>
+          {formError && (
+            <p role="alert" className="identity-message">
+              {formError}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <TeamSelect
+                teams={teams}
+                value={draft.team_id}
+                onChange={(team_id) => setDraft({ ...draft, team_id })}
               />
-            </label>
-            <label className="identity-wide">
-              Input JSON Schema (optional, enforced on every item)
-              <textarea
-                rows={3}
-                value={draft.schema}
-                placeholder='{"type":"object","properties":{"country":{"type":"string"}},"required":["country"]}'
-                onChange={(e) => setDraft({ ...draft, schema: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="identity-form-foot">
-            <span>Every item change is a new version</span>
-            <div className="identity-actions">
-              <button
-                className="identity-button"
-                onClick={() => setDraft(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="identity-button primary"
-                disabled={busy || !draft.team_id || !draft.name.trim()}
-                onClick={async () => {
-                  const ok = await run(
-                    () =>
-                      send("/evals/datasets", "POST", {
-                        team_id: draft.team_id,
-                        name: draft.name.trim(),
-                        description: draft.description,
-                        ...(draft.schema.trim()
-                          ? { input_schema: parseJSON(draft.schema, "Schema") }
-                          : {}),
-                      }) as Promise<Dataset>,
-                    (d) => `${d.name} created`,
-                  );
-                  if (ok) setDraft(null);
-                }}
-              >
-                Create dataset
-              </button>
+              <label>
+                Name
+                <input
+                  value={draft.name}
+                  maxLength={120}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+            </div>
+            <More summary="Input validation">
+              <label className="identity-wide">
+                Input JSON Schema (optional, enforced on every item)
+                <textarea
+                  rows={3}
+                  value={draft.schema}
+                  placeholder='{"type":"object","properties":{"country":{"type":"string"}},"required":["country"]}'
+                  onChange={(e) =>
+                    setDraft({ ...draft, schema: e.target.value })
+                  }
+                />
+              </label>
+            </More>
+            <div className="identity-form-foot">
+              <Help>Every item change is a new version.</Help>
+              <div className="identity-actions">
+                <button
+                  className="identity-button"
+                  onClick={() => setDraft(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="identity-button primary"
+                  disabled={busy || !draft.team_id || !draft.name.trim()}
+                  onClick={async () => {
+                    const ok = await run(
+                      () =>
+                        send("/evals/datasets", "POST", {
+                          team_id: draft.team_id,
+                          name: draft.name.trim(),
+                          description: draft.description,
+                          ...(draft.schema.trim()
+                            ? {
+                                input_schema: parseJSON(draft.schema, "Schema"),
+                              }
+                            : {}),
+                        }) as Promise<Dataset>,
+                      (d) => `${d.name} created`,
+                    );
+                    if (ok) setDraft(null);
+                  }}
+                >
+                  Create dataset
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
       {missing && (
         <p className="identity-message" role="alert">
           {missing}
         </p>
       )}
+      <ListView
+        label="Dataset results"
+        list="evals.datasets"
+        viewer={viewer}
+        rows={datasets}
+        rowKey={(d) => d.id}
+        exportName="m7gtw-datasets.csv"
+        filters={[
+          {
+            id: "q",
+            label: "Search datasets",
+            placeholder: "Search by name, ID or team",
+            match: (d, v) =>
+              [d.name, d.id, teamName(d.team_id), d.description || ""].some(
+                (t) => t.toLowerCase().includes(v.toLowerCase()),
+              ),
+          },
+        ]}
+        empty={
+          <EvalsEmpty title="No datasets yet" anchor="#concepts">
+            A dataset is a versioned list of test items, each with an input, an
+            optional expected output and metadata. Experiments run over a
+            dataset; add items one by one, from a CSV file or from captured
+            traffic.
+          </EvalsEmpty>
+        }
+        columns={[
+          {
+            id: "dataset",
+            label: "DATASET",
+            width: "1.7fr",
+            required: true,
+            csv: (d) => d.name,
+            cell: (d) => (
+              <div>
+                <strong>{d.name}</strong>
+                <small>
+                  {d.id} · {time(d.created_at)}
+                  {d.input_schema ? " · schema enforced" : ""}
+                </small>
+              </div>
+            ),
+          },
+          {
+            id: "id",
+            label: "ID",
+            width: "1fr",
+            defaultHidden: true,
+            csv: (d) => d.id,
+            cell: (d) => <Identifier value={d.id} max={24} />,
+          },
+          {
+            id: "team",
+            label: "TEAM",
+            width: "0.9fr",
+            csv: (d) => teamName(d.team_id),
+            cell: (d) => <span title={d.team_id}>{teamName(d.team_id)}</span>,
+          },
+          {
+            id: "items",
+            label: "ITEMS",
+            width: "0.5fr",
+            numeric: true,
+            csv: (d) => d.item_count,
+            cell: (d) => <span className="data-num">{d.item_count}</span>,
+          },
+          ...(tracesOn
+            ? ([
+                {
+                  id: "versions",
+                  label: "VERSIONS",
+                  width: "0.6fr",
+                  numeric: true,
+                  csv: (d: Dataset) => stats[d.id]?.versions ?? "",
+                  cell: (d: Dataset) => (
+                    <span className="data-num">
+                      {stats[d.id]?.versions ?? "—"}
+                    </span>
+                  ),
+                },
+                {
+                  id: "experiments",
+                  label: "EXPERIMENTS",
+                  width: "0.7fr",
+                  numeric: true,
+                  csv: (d: Dataset) => stats[d.id]?.experiments ?? "",
+                  cell: (d: Dataset) => (
+                    <span className="data-num">
+                      {stats[d.id]?.experiments ?? "—"}
+                    </span>
+                  ),
+                },
+                {
+                  id: "last_run",
+                  label: "LAST RUN",
+                  width: "1fr",
+                  csv: (d: Dataset) => stats[d.id]?.last_run_at ?? "",
+                  cell: (d: Dataset) =>
+                    stats[d.id]?.last_run_at ? (
+                      <span title={stats[d.id]!.last_run_name}>
+                        {time(stats[d.id]!.last_run_at!)}
+                      </span>
+                    ) : (
+                      <span>—</span>
+                    ),
+                },
+              ] as ViewColumn<Dataset>[])
+            : []),
+          {
+            id: "created",
+            label: "CREATED",
+            width: "0.9fr",
+            defaultHidden: true,
+            csv: (d) => d.created_at,
+            cell: (d) => <span title={d.created_at}>{time(d.created_at)}</span>,
+          },
+          {
+            id: "actions",
+            label: "ACTIONS",
+            width: "0.6fr",
+            required: true,
+            cell: (d) => (
+              <RowMenu label={`Manage ${d.name}`}>
+                <button
+                  className="identity-link"
+                  aria-label={`Open dataset ${d.name}`}
+                  onClick={() => void show(d)}
+                >
+                  Items
+                </button>
+              </RowMenu>
+            ),
+          },
+        ]}
+      />
       {open && (
         <div className="panel identity-form" aria-label="Dataset items">
           <div className="panel-head">
@@ -3074,43 +3257,46 @@ function Datasets({
           )}
           {canManage && (
             <div className="dataset-import">
-              <label className="identity-button">
-                Import CSV
-                <input
-                  type="file"
-                  accept=".csv,text/csv,.json,application/json"
-                  aria-label="Import CSV"
-                  disabled={busy}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!file) return;
-                    const text = await file.text();
-                    // A .json file is an array of items (the export's
-                    // format); anything else is a CSV.
-                    const json = file.name.toLowerCase().endsWith(".json");
-                    const ok = await run(
-                      () =>
-                        send(
-                          `/evals/datasets/${encodeURIComponent(open.dataset.id)}/items/import`,
-                          "POST",
-                          text,
-                          json ? "application/json" : "text/csv",
-                        ) as Promise<{ imported: number }>,
-                      (r) => `${r.imported} items imported`,
-                    );
-                    if (ok) await show(open.dataset);
-                  }}
-                />
-              </label>
-              <small>
-                Columns: input (required), expected_output, metadata, id. JSON
-                cells keep their type; other text becomes a string. One bad line
-                rejects the whole file.
-                {tracesOn
-                  ? " A .json file is an array of {id, input, expected_output, metadata}."
-                  : ""}
-              </small>
+              <div className="field-with-help">
+                <label className="identity-button">
+                  Import CSV
+                  <input
+                    type="file"
+                    accept=".csv,text/csv,.json,application/json"
+                    aria-label="Import CSV"
+                    disabled={busy}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      const text = await file.text();
+                      // A .json file is an array of items (the export's
+                      // format); anything else is a CSV.
+                      const json = file.name.toLowerCase().endsWith(".json");
+                      const ok = await run(
+                        () =>
+                          send(
+                            `/evals/datasets/${encodeURIComponent(open.dataset.id)}/items/import`,
+                            "POST",
+                            text,
+                            json ? "application/json" : "text/csv",
+                          ) as Promise<{ imported: number }>,
+                        (r) => `${r.imported} items imported`,
+                      );
+                      if (ok) await show(open.dataset);
+                    }}
+                  />
+                </label>
+                <Help>
+                  Columns: input (required), expected_output, metadata, id. JSON
+                  cells keep their type; other text becomes a string. One bad
+                  line rejects the whole file.
+                  {tracesOn
+                    ? " A .json file is an array of {id, input, expected_output, metadata}."
+                    : ""}
+                </Help>
+              </div>
+
               {tracesOn && (
                 <span className="dataset-export">
                   <button
@@ -3130,87 +3316,113 @@ function Datasets({
             </div>
           )}
           {canManage && (
-            // The item form is one column of full-width fields
-            // with the button at its content width; it had a half-width ID
-            // beside full-width text areas, a 533 px "Save item" bar glued to
-            // the first item, and no metadata although the API stores it.
-            <div
-              className="identity-grid evals-item-form"
-              aria-label="Item form"
+            <button
+              className="identity-button"
+              onClick={() => {
+                setItem({ id: "", input: "", expected: "", metadata: "" });
+                setItemForm("new");
+              }}
             >
-              <label className="identity-wide">
-                Item ID
-                <input
-                  value={item.id}
-                  maxLength={64}
-                  onChange={(e) => setItem({ ...item, id: e.target.value })}
-                />
-              </label>
-              <label className="identity-wide">
-                Input (JSON: text, {"{"}"messages": [...]{"}"} or prompt
-                variables)
-                <textarea
-                  rows={2}
-                  value={item.input}
-                  onChange={(e) => setItem({ ...item, input: e.target.value })}
-                />
-              </label>
-              <label className="identity-wide">
-                Expected output (JSON, optional)
-                <textarea
-                  rows={2}
-                  value={item.expected}
-                  onChange={(e) =>
-                    setItem({ ...item, expected: e.target.value })
-                  }
-                />
-              </label>
-              <label className="identity-wide">
-                Metadata (JSON object, optional; judges read it as metadata)
-                <textarea
-                  rows={2}
-                  value={item.metadata}
-                  placeholder='{"source": "support", "difficulty": "hard"}'
-                  onChange={(e) =>
-                    setItem({ ...item, metadata: e.target.value })
-                  }
-                />
-              </label>
-              <button
-                className="identity-button primary evals-grid-button"
-                disabled={busy || !item.id || !item.input.trim()}
-                onClick={async () => {
-                  const ok = await run(
-                    () =>
-                      send(
-                        `/evals/datasets/${encodeURIComponent(open.dataset.id)}/items/${encodeURIComponent(item.id)}`,
-                        "PUT",
-                        {
-                          input: parseJSON(item.input, "Input"),
-                          ...(item.expected.trim()
-                            ? {
-                                expected_output: parseJSON(
-                                  item.expected,
-                                  "Expected output",
-                                ),
-                              }
-                            : {}),
-                          ...(item.metadata.trim()
-                            ? { metadata: parseJSON(item.metadata, "Metadata") }
-                            : {}),
-                        },
-                      ),
-                    () => `${item.id} saved`,
-                  );
-                  if (ok) {
-                    setItem({ id: "", input: "", expected: "", metadata: "" });
-                    await show(open.dataset);
-                  }
-                }}
-              >
-                Save item
-              </button>
-            </div>
+              New item
+            </button>
+          )}
+          {canManage && itemForm && (
+            <Modal
+              title={
+                itemForm === "new" ? "New dataset item" : "Edit dataset item"
+              }
+              onClose={() => setItemForm(null)}
+              busy={busy}
+            >
+              {formError && <p role="alert">{formError}</p>}
+              <div className="identity-grid evals-item-form">
+                <label className="identity-wide">
+                  Item ID
+                  <input
+                    value={item.id}
+                    maxLength={64}
+                    onChange={(e) => setItem({ ...item, id: e.target.value })}
+                  />
+                </label>
+                <label className="identity-wide">
+                  Input (JSON: text, {"{"}"messages": [...]{"}"} or prompt
+                  variables)
+                  <textarea
+                    rows={2}
+                    value={item.input}
+                    onChange={(e) =>
+                      setItem({ ...item, input: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-wide">
+                  Expected output (JSON, optional)
+                  <textarea
+                    rows={2}
+                    value={item.expected}
+                    onChange={(e) =>
+                      setItem({ ...item, expected: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-wide">
+                  Metadata (JSON object, optional; judges read it as metadata)
+                  <textarea
+                    rows={2}
+                    value={item.metadata}
+                    placeholder='{"source": "support", "difficulty": "hard"}'
+                    onChange={(e) =>
+                      setItem({ ...item, metadata: e.target.value })
+                    }
+                  />
+                </label>
+                <button
+                  className="identity-button primary evals-grid-button"
+                  disabled={busy || !item.id || !item.input.trim()}
+                  onClick={async () => {
+                    const ok = await run(
+                      () =>
+                        send(
+                          `/evals/datasets/${encodeURIComponent(open.dataset.id)}/items/${encodeURIComponent(item.id)}`,
+                          "PUT",
+                          {
+                            input: parseJSON(item.input, "Input"),
+                            ...(item.expected.trim()
+                              ? {
+                                  expected_output: parseJSON(
+                                    item.expected,
+                                    "Expected output",
+                                  ),
+                                }
+                              : {}),
+                            ...(item.metadata.trim()
+                              ? {
+                                  metadata: parseJSON(
+                                    item.metadata,
+                                    "Metadata",
+                                  ),
+                                }
+                              : {}),
+                          },
+                        ),
+                      () => `${item.id} saved`,
+                    );
+                    if (ok) {
+                      setItemForm(null);
+                      setItem({
+                        id: "",
+                        input: "",
+                        expected: "",
+                        metadata: "",
+                      });
+                      await show(open.dataset);
+                    }
+                  }}
+                >
+                  Save item
+                </button>
+              </div>
+            </Modal>
           )}
           {tracesOn && (
             <label className="dataset-item-search">
@@ -3279,7 +3491,8 @@ function Datasets({
                 {canManage && !viewingAt && (
                   <button
                     className="identity-link"
-                    onClick={() =>
+                    onClick={() => {
+                      setItemForm("edit");
                       setItem({
                         id: it.id,
                         input: JSON.stringify(it.input),
@@ -3292,8 +3505,8 @@ function Datasets({
                           it.metadata === undefined || it.metadata === null
                             ? ""
                             : JSON.stringify(it.metadata),
-                      })
-                    }
+                      });
+                    }}
                   >
                     Edit
                   </button>
@@ -3303,141 +3516,6 @@ function Datasets({
           </div>
         </div>
       )}
-      <ListView
-        label="Dataset results"
-        list="evals.datasets"
-        viewer={viewer}
-        rows={datasets}
-        rowKey={(d) => d.id}
-        exportName="m7gtw-datasets.csv"
-        filters={[
-          {
-            id: "q",
-            label: "Search datasets",
-            placeholder: "Search by name, ID or team",
-            match: (d, v) =>
-              [d.name, d.id, teamName(d.team_id), d.description || ""].some(
-                (t) => t.toLowerCase().includes(v.toLowerCase()),
-              ),
-          },
-        ]}
-        empty={
-          <EvalsEmpty title="No datasets yet" anchor="#concepts">
-            A dataset is a versioned list of test items, each with an input, an
-            optional expected output and metadata. Experiments run over a
-            dataset; add items one by one, from a CSV file or from captured
-            traffic.
-          </EvalsEmpty>
-        }
-        columns={[
-          {
-            id: "dataset",
-            label: "DATASET",
-            width: "1.7fr",
-            required: true,
-            csv: (d) => d.name,
-            cell: (d) => (
-              <div>
-                <strong>{d.name}</strong>
-                <small>
-                  {d.id} · {time(d.created_at)}
-                  {d.input_schema ? " · schema enforced" : ""}
-                </small>
-              </div>
-            ),
-          },
-          {
-            id: "id",
-            label: "ID",
-            width: "1fr",
-            defaultHidden: true,
-            csv: (d) => d.id,
-            cell: (d) => <Identifier value={d.id} max={24} />,
-          },
-          {
-            id: "team",
-            label: "TEAM",
-            width: "0.9fr",
-            csv: (d) => teamName(d.team_id),
-            cell: (d) => <span>{teamName(d.team_id)}</span>,
-          },
-          {
-            id: "items",
-            label: "ITEMS",
-            width: "0.5fr",
-            numeric: true,
-            csv: (d) => d.item_count,
-            cell: (d) => <span className="data-num">{d.item_count}</span>,
-          },
-          ...(tracesOn
-            ? ([
-                {
-                  id: "versions",
-                  label: "VERSIONS",
-                  width: "0.6fr",
-                  numeric: true,
-                  csv: (d: Dataset) => stats[d.id]?.versions ?? "",
-                  cell: (d: Dataset) => (
-                    <span className="data-num">
-                      {stats[d.id]?.versions ?? "—"}
-                    </span>
-                  ),
-                },
-                {
-                  id: "experiments",
-                  label: "EXPERIMENTS",
-                  width: "0.7fr",
-                  numeric: true,
-                  csv: (d: Dataset) => stats[d.id]?.experiments ?? "",
-                  cell: (d: Dataset) => (
-                    <span className="data-num">
-                      {stats[d.id]?.experiments ?? "—"}
-                    </span>
-                  ),
-                },
-                {
-                  id: "last_run",
-                  label: "LAST RUN",
-                  width: "1fr",
-                  csv: (d: Dataset) => stats[d.id]?.last_run_at ?? "",
-                  cell: (d: Dataset) =>
-                    stats[d.id]?.last_run_at ? (
-                      <span title={stats[d.id]!.last_run_name}>
-                        {time(stats[d.id]!.last_run_at!)}
-                      </span>
-                    ) : (
-                      <span>—</span>
-                    ),
-                },
-              ] as ViewColumn<Dataset>[])
-            : []),
-          {
-            id: "created",
-            label: "CREATED",
-            width: "0.9fr",
-            defaultHidden: true,
-            csv: (d) => d.created_at,
-            cell: (d) => <span title={d.created_at}>{time(d.created_at)}</span>,
-          },
-          {
-            id: "actions",
-            label: "ACTIONS",
-            width: "0.6fr",
-            required: true,
-            cell: (d) => (
-              <span>
-                <button
-                  className="identity-link"
-                  aria-label={`Open dataset ${d.name}`}
-                  onClick={() => void show(d)}
-                >
-                  Items
-                </button>
-              </span>
-            ),
-          },
-        ]}
-      />
     </>
   );
 }
@@ -3539,11 +3617,6 @@ function Scores({
 }) {
   return (
     <>
-      <p className="mcp-review-hint">
-        Applications send feedback with <code>POST /v1/scores</code> (key scope{" "}
-        <code>scores:write</code>) on a request ID or session of their team;
-        judges add scores to experiment items.
-      </p>
       <ListView<Score>
         label="Score results"
         list="evals.scores"
@@ -3675,7 +3748,7 @@ function Scores({
             width: "0.9fr",
             defaultHidden: true,
             csv: (s) => teamName(s.team_id),
-            cell: (s) => <span>{teamName(s.team_id)}</span>,
+            cell: (s) => <span title={s.team_id}>{teamName(s.team_id)}</span>,
           },
           {
             id: "created",
@@ -3687,6 +3760,14 @@ function Scores({
           },
         ]}
       />
+      <details className="feature-group">
+        <summary>Sending scores</summary>
+        <p className="mcp-review-hint">
+          Applications send feedback with <code>POST /v1/scores</code> (key
+          scope <code>scores:write</code>) on a request ID or session of their
+          team; judges add scores to experiment items.
+        </p>
+      </details>
     </>
   );
 }
@@ -3703,6 +3784,7 @@ function configType(c: ScoreConfig): string {
 }
 
 function Configs({
+  formError,
   configs,
   teams,
   canManage,
@@ -3714,6 +3796,7 @@ function Configs({
   usedBy,
   evaluators,
 }: {
+  formError: string;
   configs: ScoreConfig[];
   // The review queues whose form holds each config, by config ID.
   usedBy: Record<string, string[]>;
@@ -3728,6 +3811,7 @@ function Configs({
   send: Sender;
   viewer: string;
 }) {
+  const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({
     team_id: "",
     name: "",
@@ -3743,128 +3827,161 @@ function Configs({
   return (
     <>
       {canManage && (
-        <div className="panel identity-form" aria-label="Score config form">
-          <div className="identity-grid">
-            <TeamSelect
-              teams={teams}
-              value={draft.team_id}
-              onChange={(team_id) => setDraft({ ...draft, team_id })}
-            />
-            <label>
-              Name
-              <input
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+        <EvalsAction>
+          <button
+            className="identity-button primary"
+            onClick={() => setCreating(true)}
+          >
+            New score config
+          </button>
+        </EvalsAction>
+      )}
+      {canManage && creating && (
+        <Modal
+          title="New score config"
+          onClose={() => setCreating(false)}
+          busy={busy}
+        >
+          {formError && (
+            <p role="alert" className="identity-message">
+              {formError}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <TeamSelect
+                teams={teams}
+                value={draft.team_id}
+                onChange={(team_id) => setDraft({ ...draft, team_id })}
               />
-            </label>
-            <label>
-              Type
-              <select
-                value={draft.data_type}
-                onChange={(e) =>
-                  setDraft({ ...draft, data_type: e.target.value })
-                }
-              >
-                <option value="numeric">Numeric</option>
-                <option value="boolean">Boolean</option>
-                <option value="categorical">Categorical</option>
-                <option value="text">Text</option>
-              </select>
-            </label>
-            {draft.data_type === "numeric" && (
-              <>
-                <label>
-                  Min
-                  <input
-                    type="number"
-                    value={draft.min}
-                    onChange={(e) =>
-                      setDraft({ ...draft, min: e.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Max
-                  <input
-                    type="number"
-                    value={draft.max}
-                    onChange={(e) =>
-                      setDraft({ ...draft, max: e.target.value })
-                    }
-                  />
-                </label>
-              </>
-            )}
-            {draft.data_type === "categorical" && (
               <label>
-                Categories (comma separated; label=number gives each a value)
+                Name
                 <input
-                  value={draft.categories}
-                  onChange={(e) =>
-                    setDraft({ ...draft, categories: e.target.value })
-                  }
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
               </label>
-            )}
-            {evaluators.some((e) => e.team_id === draft.team_id) && (
               <label>
-                Start from an evaluator
+                Type
                 <select
-                  aria-label="Start from an evaluator"
-                  value=""
-                  onChange={(e) => {
-                    const ev = evaluators.find((x) => x.id === e.target.value);
-                    if (!ev) return;
-                    setDraft({
-                      ...draft,
-                      name: ev.name,
-                      data_type: ev.output.data_type,
-                      min: String(ev.output.min ?? 0),
-                      max: String(ev.output.max ?? 5),
-                      categories: (ev.output.categories || []).join(", "),
-                    });
-                  }}
+                  value={draft.data_type}
+                  onChange={(e) =>
+                    setDraft({ ...draft, data_type: e.target.value })
+                  }
                 >
-                  <option value="">Choose an evaluator</option>
-                  {evaluators
-                    .filter((e) => e.team_id === draft.team_id)
-                    .map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name}
-                      </option>
-                    ))}
+                  <option value="numeric">Numeric</option>
+                  <option value="boolean">Boolean</option>
+                  <option value="categorical">Categorical</option>
+                  <option value="text">Text</option>
                 </select>
               </label>
-            )}
+              {draft.data_type === "numeric" && (
+                <>
+                  <label>
+                    Min
+                    <input
+                      type="number"
+                      value={draft.min}
+                      onChange={(e) =>
+                        setDraft({ ...draft, min: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Max
+                    <input
+                      type="number"
+                      value={draft.max}
+                      onChange={(e) =>
+                        setDraft({ ...draft, max: e.target.value })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+              {draft.data_type === "categorical" && (
+                <label>
+                  Categories (comma separated; label=number gives each a value)
+                  <input
+                    value={draft.categories}
+                    onChange={(e) =>
+                      setDraft({ ...draft, categories: e.target.value })
+                    }
+                  />
+                </label>
+              )}
+              {evaluators.some((e) => e.team_id === draft.team_id) && (
+                <label>
+                  Start from an evaluator
+                  <select
+                    aria-label="Start from an evaluator"
+                    value=""
+                    onChange={(e) => {
+                      const ev = evaluators.find(
+                        (x) => x.id === e.target.value,
+                      );
+                      if (!ev) return;
+                      setDraft({
+                        ...draft,
+                        name: ev.name,
+                        data_type: ev.output.data_type,
+                        min: String(ev.output.min ?? 0),
+                        max: String(ev.output.max ?? 5),
+                        categories: (ev.output.categories || []).join(", "),
+                      });
+                    }}
+                  >
+                    <option value="">Choose an evaluator</option>
+                    {evaluators
+                      .filter((e) => e.team_id === draft.team_id)
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="identity-form-foot">
+              <Help>
+                Scores with this name are validated against the config.
+              </Help>
+              <button
+                className="identity-button"
+                disabled={busy}
+                onClick={() => setCreating(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="identity-button primary"
+                disabled={busy || !draft.team_id || !draft.name.trim()}
+                onClick={async () => {
+                  const saved = await run(
+                    () =>
+                      send("/evals/score-configs", "POST", {
+                        team_id: draft.team_id,
+                        name: draft.name.trim(),
+                        data_type: draft.data_type,
+                        ...(draft.data_type === "numeric"
+                          ? { min: Number(draft.min), max: Number(draft.max) }
+                          : {}),
+                        ...(draft.data_type === "categorical"
+                          ? parseCategories(draft.categories)
+                          : {}),
+                      }),
+                    () => `${draft.name} created`,
+                  );
+                  if (saved) setCreating(false);
+                }}
+              >
+                Create config
+              </button>
+            </div>
           </div>
-          <div className="identity-form-foot">
-            <span>Scores with this name are validated against the config</span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !draft.team_id || !draft.name.trim()}
-              onClick={() =>
-                void run(
-                  () =>
-                    send("/evals/score-configs", "POST", {
-                      team_id: draft.team_id,
-                      name: draft.name.trim(),
-                      data_type: draft.data_type,
-                      ...(draft.data_type === "numeric"
-                        ? { min: Number(draft.min), max: Number(draft.max) }
-                        : {}),
-                      ...(draft.data_type === "categorical"
-                        ? parseCategories(draft.categories)
-                        : {}),
-                    }),
-                  () => `${draft.name} created`,
-                )
-              }
-            >
-              Create config
-            </button>
-          </div>
-        </div>
+        </Modal>
       )}
       <ListView
         label="Score config results"
@@ -3931,7 +4048,7 @@ function Configs({
             label: "TEAM",
             width: "0.8fr",
             csv: (c) => teamName(c.team_id),
-            cell: (c) => <span>{teamName(c.team_id)}</span>,
+            cell: (c) => <span title={c.team_id}>{teamName(c.team_id)}</span>,
           },
           {
             id: "type",
@@ -3945,48 +4062,59 @@ function Configs({
             label: "DESCRIPTION",
             width: "1.3fr",
             csv: (c) => c.description || "",
-            cell: (c) =>
-              editing?.id === c.id ? (
-                <span className="config-description-edit">
-                  <input
-                    aria-label={`Description of ${c.name}`}
-                    maxLength={1000}
-                    value={editing.text}
-                    onChange={(e) =>
-                      setEditing({ id: c.id, text: e.target.value })
-                    }
-                  />
-                  <button
-                    className="identity-button"
-                    disabled={busy}
-                    onClick={async () => {
-                      const text = editing.text;
-                      await run(
-                        () =>
-                          send(
-                            `/evals/score-configs/${encodeURIComponent(c.id)}`,
-                            "PATCH",
-                            {
-                              description: text,
-                            },
-                          ),
-                        () => `${c.name} updated`,
-                      );
-                      setEditing(null);
-                    }}
-                  >
-                    Save
-                  </button>
-                  <button
-                    className="identity-link"
-                    onClick={() => setEditing(null)}
-                  >
-                    Cancel
-                  </button>
-                </span>
-              ) : (
+            cell: (c) => (
+              <>
                 <span className="muted">{c.description || ""}</span>
-              ),
+                {editing?.id === c.id && (
+                  <Modal
+                    title={`Edit description of ${c.name}`}
+                    onClose={() => setEditing(null)}
+                    busy={busy}
+                  >
+                    {formError && <p role="alert">{formError}</p>}
+                    <div className="config-description-edit">
+                      <input
+                        aria-label={`Description of ${c.name}`}
+                        maxLength={1000}
+                        value={editing.text}
+                        onChange={(e) =>
+                          setEditing({ id: c.id, text: e.target.value })
+                        }
+                      />
+                      <button
+                        className="identity-button"
+                        disabled={busy}
+                        onClick={async () => {
+                          const text = editing.text;
+                          const saved = await run(
+                            async () => {
+                              await send(
+                                `/evals/score-configs/${encodeURIComponent(c.id)}`,
+                                "PATCH",
+                                {
+                                  description: text,
+                                },
+                              );
+                              return true;
+                            },
+                            () => `${c.name} updated`,
+                          );
+                          if (saved !== undefined) setEditing(null);
+                        }}
+                      >
+                        Save
+                      </button>
+                      <button
+                        className="identity-link"
+                        onClick={() => setEditing(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </Modal>
+                )}
+              </>
+            ),
           },
           {
             id: "actions",
@@ -3997,7 +4125,7 @@ function Configs({
             // header's columns.
             cell: (c) =>
               canManage && editing?.id !== c.id ? (
-                <span className="config-actions">
+                <RowMenu label={`Manage ${c.name}`}>
                   <button
                     className="identity-link"
                     aria-label={`Edit description of ${c.name}`}
@@ -4043,7 +4171,7 @@ function Configs({
                   >
                     {c.archived ? "Unarchive" : "Archive"}
                   </button>
-                </span>
+                </RowMenu>
               ) : (
                 <span />
               ),
@@ -4074,6 +4202,7 @@ type Capture = {
 const captureKey = (c: Capture) => c.team_id + "/" + c.request_id;
 
 function Live({
+  formError,
   datasets,
   teams,
   recordedTeam,
@@ -4086,6 +4215,7 @@ function Live({
   run,
   send,
 }: {
+  formError: string;
   datasets: Dataset[];
   teams: Team[];
   // The team the page is narrowed to ("" for every team of the session):
@@ -4102,6 +4232,7 @@ function Live({
   run: Runner;
   send: Sender;
 }) {
+  const [editingPolicy, setEditingPolicy] = useState(false);
   const handoffGeneration = useRef(0);
   useEffect(
     () => () => {
@@ -4172,118 +4303,9 @@ function Live({
   }, [recordedTeam]);
   return (
     <>
-      {policyInContentCapture ? (
-        <p className="mcp-review-hint" role="note" aria-label="Capture policy">
-          What is captured for evaluation is part of each team's content capture
-          policy: an administrator adds the <strong>evaluation</strong> purpose
-          under Governance → Content capture. Evaluators then judge chat,
-          Messages, Responses and generateContent requests, streamed ones
-          included, from the request as it was sent on (after input guardrail
-          masking) and the answer. A request kept for audit alone is reported as
-          skipped, content not captured. Evaluation traffic itself is never
-          captured.
-        </p>
-      ) : (
-        <p className="mcp-review-hint">
-          A team opts in to capturing a sample of its chat requests (after
-          guardrail masking, encrypted, deleted after the retention). Evaluators
-          judge captured requests; evaluation traffic itself is never captured.
-        </p>
-      )}
-      {canManage && !policyInContentCapture && (
-        <div className="panel identity-form" aria-label="Capture policy form">
-          <div className="identity-grid">
-            <TeamSelect
-              teams={teams}
-              value={policy.team_id}
-              onChange={(team_id) => setPolicy((x) => ({ ...x, team_id }))}
-            />
-            <label>
-              Sample rate (0-1]
-              <input
-                value={policy.sample_rate}
-                onChange={(e) =>
-                  setPolicy({ ...policy, sample_rate: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Retention (days, 1-90)
-              <input
-                value={policy.retention_days}
-                onChange={(e) =>
-                  setPolicy({ ...policy, retention_days: e.target.value })
-                }
-              />
-            </label>
-            <label className="identity-wide">
-              Models (optional; empty captures every chat alias)
-              <input
-                value={policy.models}
-                placeholder="chat-default, chat-alt"
-                onChange={(e) =>
-                  setPolicy({ ...policy, models: e.target.value })
-                }
-              />
-            </label>
-            <label className="identity-check-inline">
-              <input
-                type="checkbox"
-                checked={policy.enabled}
-                onChange={(e) =>
-                  setPolicy({ ...policy, enabled: e.target.checked })
-                }
-              />{" "}
-              Capture enabled
-            </label>
-          </div>
-          <div className="identity-form-foot">
-            <span>Content is readable only by evals administrators</span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !policy.team_id || policyFor !== policy.team_id}
-              onClick={async () => {
-                await run(
-                  () =>
-                    send(
-                      `/evals/capture-policies/${encodeURIComponent(policy.team_id)}`,
-                      "PUT",
-                      {
-                        enabled: policy.enabled,
-                        sample_rate: Number(policy.sample_rate),
-                        retention_days: Number(policy.retention_days),
-                        models: splitList(policy.models),
-                      },
-                    ),
-                  () => "Capture policy saved",
-                );
-                await load();
-              }}
-            >
-              Save policy
-            </button>
-          </div>
-        </div>
-      )}
-      <div className="panel identity-list" aria-label="Capture policies">
-        {policies.map((p) => (
-          <div className="identity-row" key={p.team_id}>
-            <strong>{teamName(p.team_id)}</strong>
-            <span>
-              {p.enabled
-                ? policyInContentCapture
-                  ? "Captured for evaluation"
-                  : "Capturing"
-                : "Off"}
-            </span>
-            <span>
-              {(p.sample_rate * 100).toFixed(1)}% · {p.retention_days} days
-              {p.models.length ? ` · ${p.models.join(", ")}` : ""}
-            </span>
-          </div>
-        ))}
-      </div>
-      <h3 className="evals-subhead">Recent captures</h3>
+      <h3 className="evals-subhead" data-records-filter>
+        Recent captures
+      </h3>
       {!captures.length ? (
         <EvalsEmpty
           title="No captures yet"
@@ -4295,7 +4317,7 @@ function Live({
           on and its chat traffic is sampled.
         </EvalsEmpty>
       ) : (
-        <div className="panel identity-list" aria-label="Captures">
+        <div className="panel identity-list" aria-label="Captures" data-records>
           {canManage && (
             <div className="capture-actions">
               <span>{picked.length} selected</span>
@@ -4374,42 +4396,44 @@ function Live({
                 />
               )}
               <Identifier value={c.request_id} request max={30} />
-              <span>{teamName(c.team_id)}</span>
+              <span title={c.team_id}>{teamName(c.team_id)}</span>
               <span>{c.model}</span>
               <span>expires {time(c.expires_at)}</span>
-              {canManage && canPlay && (
-                <button
-                  className="identity-link"
-                  aria-label={`Open ${c.request_id} in Playground`}
-                  disabled={busy}
-                  onClick={() => {
-                    const generation = ++handoffGeneration.current;
-                    void run(
-                      async () => {
-                        const got = await api<{
-                          content: { input: unknown };
-                        }>(
-                          `/evals/captures/${encodeURIComponent(c.request_id)}?team=${encodeURIComponent(c.team_id)}`,
-                        );
-                        if (generation !== handoffGeneration.current)
-                          throw new Error("Capture handoff was cancelled");
-                        const h = handoffFromMessages(
-                          got.content.input,
-                          c.model,
-                          c.request_id,
-                        );
-                        if (!h || !openInPlayground(h, handoffOwner))
-                          throw new Error(
-                            "This capture has no chat turns to open",
+              <RowMenu label={`Manage ${c.request_id}`}>
+                {canManage && canPlay && (
+                  <button
+                    className="identity-link"
+                    aria-label={`Open ${c.request_id} in Playground`}
+                    disabled={busy}
+                    onClick={() => {
+                      const generation = ++handoffGeneration.current;
+                      void run(
+                        async () => {
+                          const got = await api<{
+                            content: { input: unknown };
+                          }>(
+                            `/evals/captures/${encodeURIComponent(c.request_id)}?team=${encodeURIComponent(c.team_id)}`,
                           );
-                      },
-                      () => "Opened in Playground",
-                    );
-                  }}
-                >
-                  Open in Playground
-                </button>
-              )}
+                          if (generation !== handoffGeneration.current)
+                            throw new Error("Capture handoff was cancelled");
+                          const h = handoffFromMessages(
+                            got.content.input,
+                            c.model,
+                            c.request_id,
+                          );
+                          if (!h || !openInPlayground(h, handoffOwner))
+                            throw new Error(
+                              "This capture has no chat turns to open",
+                            );
+                        },
+                        () => "Opened in Playground",
+                      );
+                    }}
+                  >
+                    Open in Playground
+                  </button>
+                )}
+              </RowMenu>
             </div>
           ))}
           {captures.length > 25 && (
@@ -4437,6 +4461,141 @@ function Live({
           )}
         </div>
       )}
+      <details className="feature-group">
+        <summary>Capture policies</summary>
+        {policyInContentCapture ? (
+          <Help label="About capture policy">
+            What is captured for evaluation is part of each team's content
+            capture policy: an administrator adds the{" "}
+            <strong>evaluation</strong> purpose under Governance → Content
+            capture. Evaluators then judge chat, Messages, Responses and
+            generateContent requests, streamed ones included, from the request
+            as it was sent on (after input guardrail masking) and the answer. A
+            request kept for audit alone is reported as skipped, content not
+            captured. Evaluation traffic itself is never captured.
+          </Help>
+        ) : (
+          <Help label="About capture policy">
+            A team opts in to capturing a sample of its chat requests (after
+            guardrail masking, encrypted, deleted after the retention).
+            Evaluators judge captured requests; evaluation traffic itself is
+            never captured.
+          </Help>
+        )}
+        {canManage && !policyInContentCapture && (
+          <button
+            className="identity-button"
+            onClick={() => setEditingPolicy(true)}
+          >
+            Edit capture policy
+          </button>
+        )}
+        {canManage && !policyInContentCapture && editingPolicy && (
+          <Modal
+            title="Capture policy"
+            onClose={() => setEditingPolicy(false)}
+            busy={busy}
+          >
+            {formError && <p role="alert">{formError}</p>}
+            <div className="identity-form">
+              <div className="identity-grid">
+                <TeamSelect
+                  teams={teams}
+                  value={policy.team_id}
+                  onChange={(team_id) => setPolicy((x) => ({ ...x, team_id }))}
+                />
+                <label>
+                  Sample rate (0-1]
+                  <input
+                    value={policy.sample_rate}
+                    onChange={(e) =>
+                      setPolicy({ ...policy, sample_rate: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Retention (days, 1-90)
+                  <input
+                    value={policy.retention_days}
+                    onChange={(e) =>
+                      setPolicy({ ...policy, retention_days: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-wide">
+                  Models (optional; empty captures every chat alias)
+                  <input
+                    value={policy.models}
+                    placeholder="chat-default, chat-alt"
+                    onChange={(e) =>
+                      setPolicy({ ...policy, models: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={policy.enabled}
+                    onChange={(e) =>
+                      setPolicy({ ...policy, enabled: e.target.checked })
+                    }
+                  />{" "}
+                  Capture enabled
+                </label>
+              </div>
+              <div className="identity-form-foot">
+                <span>Content is readable only by evals administrators</span>
+                <button
+                  className="identity-button primary"
+                  disabled={
+                    busy || !policy.team_id || policyFor !== policy.team_id
+                  }
+                  onClick={async () => {
+                    const saved = await run(
+                      async () => {
+                        await send(
+                          `/evals/capture-policies/${encodeURIComponent(policy.team_id)}`,
+                          "PUT",
+                          {
+                            enabled: policy.enabled,
+                            sample_rate: Number(policy.sample_rate),
+                            retention_days: Number(policy.retention_days),
+                            models: splitList(policy.models),
+                          },
+                        );
+                        return true;
+                      },
+                      () => "Capture policy saved",
+                    );
+                    if (saved !== undefined) setEditingPolicy(false);
+                    await load();
+                  }}
+                >
+                  Save policy
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )}
+        <div className="panel identity-list" aria-label="Capture policies">
+          {policies.map((p) => (
+            <div className="identity-row" key={p.team_id}>
+              <strong>{teamName(p.team_id)}</strong>
+              <span>
+                {p.enabled
+                  ? policyInContentCapture
+                    ? "Captured for evaluation"
+                    : "Capturing"
+                  : "Off"}
+              </span>
+              <span>
+                {(p.sample_rate * 100).toFixed(1)}% · {p.retention_days} days
+                {p.models.length ? ` · ${p.models.join(", ")}` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      </details>
     </>
   );
 }
@@ -4512,6 +4671,7 @@ function canAnnotateTeam(u: ConsoleUser, team: string) {
 }
 
 function Annotation({
+  formError,
   config,
   csrf,
   teams,
@@ -4529,6 +4689,7 @@ function Annotation({
   run,
   send,
 }: {
+  formError: string;
   config: Config;
   csrf: string;
   teams: Team[];
@@ -4547,11 +4708,13 @@ function Annotation({
   send: Sender;
 }) {
   const [queues, setQueues] = useState<Queue[]>([]);
+  const [queueForm, setQueueForm] = useState(false);
   const [draft, setDraft] = useState(emptyQueue);
   const [managed, setManaged] = useState<Queue | null>(null);
   const [active, setActive] = useState<{ queue: Queue; next: NextItem } | null>(
     null,
   );
+  const annotationRequest = useRef(0);
   const [values, setValues] = useState<Record<string, string>>({});
   // Review v2 (review_multi_annotator): sections, the full-screen runner
   // and the people who may be named on a queue or an item.
@@ -4613,15 +4776,22 @@ function Annotation({
     for (const q of queues) needPeople(q.team_id);
   }, [queues.map((q) => q.team_id).join(",")]);
   async function next(queue: Queue) {
+    const request = ++annotationRequest.current;
     const n = (await send(
       `/evals/queues/${encodeURIComponent(queue.id)}/next`,
       "POST",
     )) as NextItem;
+    if (request !== annotationRequest.current) return;
     setActive({ queue, next: n });
     setValues({});
   }
+  function closeAnnotation() {
+    annotationRequest.current++;
+    setActive(null);
+  }
   async function submit() {
-    if (!active?.next.item) return;
+    if (!active?.next.item || busy) return;
+    const request = annotationRequest.current;
     const fields = active.next.score_configs || [];
     const ok = await run(
       () =>
@@ -4644,7 +4814,7 @@ function Annotation({
         ),
       () => "Saved",
     );
-    if (ok) await next(active.queue);
+    if (ok && request === annotationRequest.current) await next(active.queue);
     await load();
   }
   async function save() {
@@ -4677,7 +4847,10 @@ function Annotation({
           : send("/evals/queues", "POST", { ...body, team_id: draft.team_id }),
       () => `${body.name} ${draft.id ? "saved" : "created"}`,
     );
-    if (done) setDraft(emptyQueue);
+    if (done) {
+      setDraft(emptyQueue);
+      setQueueForm(false);
+    }
     await load();
   }
   async function remove(q: Queue) {
@@ -4692,7 +4865,7 @@ function Annotation({
       () => `${q.name} deleted`,
     );
     if (managed?.id === q.id) setManaged(null);
-    if (active?.queue.id === q.id) setActive(null);
+    if (active?.queue.id === q.id) closeAnnotation();
     await load();
   }
   useEffect(() => {
@@ -4710,416 +4883,400 @@ function Annotation({
   const queuesView = (
     <>
       {canManage && reviewV2 && (
-        <p className="review-narrow-only review-hint">
+        <p className="review-narrow-only review-hint" role="note">
           Create and edit queues on a wider screen (≥ 768 px). Reviewing works
           here.
         </p>
       )}
       {canManage && (
-        <div
-          className={`panel identity-form${reviewV2 ? " review-wide-only" : ""}`}
-          aria-label="Queue form"
-        >
-          <div className="identity-grid">
-            {draft.id ? (
-              <label>
-                Team
-                <input value={teamName(draft.team_id)} disabled />
-              </label>
-            ) : (
-              <TeamSelect
-                teams={teams}
-                value={draft.team_id}
-                onChange={(team_id) =>
-                  setDraft({ ...draft, team_id, fields: [], assignees: [] })
-                }
-              />
-            )}
-            <label>
-              Queue name
-              <input
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label className="identity-wide">
-              Description
-              <textarea
-                rows={2}
-                maxLength={1000}
-                placeholder="What reviewers should look for"
-                value={draft.description}
-                onChange={(e) =>
-                  setDraft({ ...draft, description: e.target.value })
-                }
-              />
-            </label>
-            {reviewV2 && (
-              <>
-                <label className="identity-wide">
-                  Instructions for reviewers
-                  <textarea
-                    rows={3}
-                    maxLength={4000}
-                    placeholder="Shown before the first item and beside every item"
-                    value={draft.instructions}
-                    onChange={(e) =>
-                      setDraft({ ...draft, instructions: e.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Holds
-                  <select
-                    aria-label="Queue scope"
-                    value={draft.scope}
-                    onChange={(e) =>
-                      setDraft({ ...draft, scope: e.target.value })
-                    }
-                  >
-                    <option value="any">Any item</option>
-                    <option value="trace">Traces</option>
-                    <option value="span">Spans</option>
-                    <option value="session">Sessions</option>
-                  </select>
-                </label>
-                <label>
-                  Reviewers per item
-                  <input
-                    aria-label="Reviewers per item"
-                    type="number"
-                    min={1}
-                    max={10}
-                    placeholder="1"
-                    value={draft.annotators}
-                    onChange={(e) =>
-                      setDraft({ ...draft, annotators: e.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Lock, minutes
-                  <input
-                    aria-label="Lock timeout in minutes"
-                    type="number"
-                    min={1}
-                    max={1440}
-                    placeholder="10"
-                    value={draft.lockMinutes}
-                    onChange={(e) =>
-                      setDraft({ ...draft, lockMinutes: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="identity-check">
-                  <input
-                    type="checkbox"
-                    checked={draft.comments}
-                    onChange={(e) =>
-                      setDraft({ ...draft, comments: e.target.checked })
-                    }
-                  />
-                  Comments on items
-                </label>
-              </>
-            )}
-          </div>
-          <div className="identity-checks" aria-label="Queue fields">
-            {configs
-              .filter((c) => c.team_id === draft.team_id)
-              .map((c) => (
-                <label key={c.id}>
-                  <input
-                    type="checkbox"
-                    checked={draft.fields.includes(c.name)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        fields: e.target.checked
-                          ? [...draft.fields, c.name]
-                          : draft.fields.filter((f) => f !== c.name),
-                      })
-                    }
-                  />
-                  {c.name}
-                </label>
-              ))}
-          </div>
-          {reviewV2 && draft.fields.length > 0 && (
-            <div className="identity-checks" aria-label="Required fields">
-              <span>Required</span>
-              {draft.fields.map((name) => (
-                <label key={name}>
-                  <input
-                    type="checkbox"
-                    checked={draft.required.includes(name)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        required: e.target.checked
-                          ? [...draft.required, name]
-                          : draft.required.filter((r) => r !== name),
-                      })
-                    }
-                  />
-                  {name}
-                </label>
-              ))}
-            </div>
-          )}
-          {reviewV2 && draftFields.length > 0 && (
-            <div className="review-preview" aria-label="Form preview">
-              <h4>What the reviewer will answer</h4>
-              <LabelLegend fields={draftFields} />
-            </div>
-          )}
-          {draft.team_id && eligible.length > 0 && (
-            <div className="identity-checks" aria-label="Queue assignees">
-              <span>Assigned to</span>
-              {eligible.map((u) => (
-                <label key={u.id}>
-                  <input
-                    type="checkbox"
-                    checked={draft.assignees.includes(u.id)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        assignees: e.target.checked
-                          ? [...draft.assignees, u.id]
-                          : draft.assignees.filter((a) => a !== u.id),
-                      })
-                    }
-                  />
-                  {u.name}
-                </label>
-              ))}
-            </div>
-          )}
-          <div className="identity-form-foot">
-            <span>
-              Each field is a score config of the team. With nobody assigned,
-              anyone who can write to the team reviews; with assignees, only
-              they and global admins do.
-              {reviewV2
-                ? " An item is done when as many people reviewed it as Reviewers per item says; the number applies to items added from now on."
-                : ""}
-            </span>
-            {draft.id && (
-              <button
-                className="identity-button"
-                onClick={() => setDraft(emptyQueue)}
-              >
-                Cancel
-              </button>
-            )}
-            <button
-              className="identity-button primary"
-              disabled={
-                busy ||
-                !draft.team_id ||
-                !draft.name.trim() ||
-                !draft.fields.length
-              }
-              onClick={() => void save()}
-            >
-              {draft.id ? "Save queue" : "Create queue"}
-            </button>
-          </div>
-        </div>
+        <EvalsAction>
+          <button
+            className={`identity-button primary${reviewV2 ? " review-wide-only" : ""}`}
+            onClick={() => {
+              setDraft(emptyQueue);
+              setQueueForm(true);
+            }}
+          >
+            New queue
+          </button>
+        </EvalsAction>
       )}
-      {active && (
-        <div
-          className="panel identity-form"
-          aria-label="Annotate"
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void submit();
-          }}
+      {canManage && queueForm && (
+        <Modal
+          title={draft.id ? `Edit ${draft.name}` : "New queue"}
+          onClose={() => setQueueForm(false)}
+          busy={busy}
         >
-          <div className="panel-head">
-            <h3>{active.queue.name}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close annotation"
-              onClick={() => setActive(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          {active.queue.description && (
-            <p className="evals-queue-description">
-              {active.queue.description}
+          {formError && (
+            <p role="alert" className="identity-message">
+              {formError}
             </p>
           )}
-          {!active.next.item ? (
-            <p>Nothing left to review in this queue.</p>
-          ) : (
-            <>
-              <small className="evals-target">
-                {active.next.item.target_type} ·{" "}
-                <Identifier
-                  value={active.next.item.target_id}
-                  request={active.next.item.target_type === "request"}
-                  max={40}
-                />
-              </small>
-              {canPlay &&
-                !content?.summary &&
-                (() => {
-                  const h = handoffFromMessages(
-                    content?.input,
-                    content?.model || "",
-                    active.next.item.target_id,
-                  );
-                  return (
-                    h && (
-                      <button
-                        className="identity-link"
-                        onClick={() => openInPlayground(h, handoffOwner)}
-                      >
-                        Open in Playground
-                      </button>
-                    )
-                  );
-                })()}
-              {content?.summary ? (
-                <div className="evals-item" aria-label="Session">
-                  <p>
-                    <b>Session</b> {content.summary.requests} requests ·{" "}
-                    {content.summary.errors} errors ·{" "}
-                    {Math.round(content.summary.duration_ms / 1000)} s ·{" "}
-                    {content.summary.input_tokens}/
-                    {content.summary.output_tokens} tokens ·{" "}
-                    {content.summary.models.join(", ")}
-                  </p>
-                  <small>
-                    {content.turns?.length || 0} of {content.requests || 0}{" "}
-                    turns captured
-                  </small>
-                  <ol className="evals-turns">
-                    {(content.turns || []).map((t) => (
-                      <li key={t.request_id}>
-                        <Identifier value={t.request_id} request max={40} />
-                        <ChatMessages value={t.input} />
-                        <p>
-                          <b>Output</b> {t.output}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+          <div
+            className={`panel identity-form${reviewV2 ? " review-wide-only" : ""}`}
+          >
+            <div className="identity-grid">
+              {draft.id ? (
+                <label>
+                  Team
+                  <input value={teamName(draft.team_id)} disabled />
+                </label>
               ) : (
-                <div className="evals-item">
-                  <ChatMessages value={content?.input} />
-                  {content?.expected_output !== undefined &&
-                    content?.expected_output !== null && (
-                      <p>
-                        <b>Expected</b> {short(content?.expected_output)}
-                      </p>
-                    )}
-                  <p>
-                    <b>Output</b> {content?.output || content?.error}
-                  </p>
-                </div>
+                <TeamSelect
+                  teams={teams}
+                  value={draft.team_id}
+                  onChange={(team_id) =>
+                    setDraft({ ...draft, team_id, fields: [], assignees: [] })
+                  }
+                />
               )}
-              <ReviewNotes
-                key={`${active.next.item.target_type}/${active.next.item.target_id}`}
-                teamId={active.queue.team_id}
-                targetType={active.next.item.target_type}
-                targetId={active.next.item.target_id}
-                original={content?.summary ? "" : content?.output || ""}
-                {...{ busy, run, send }}
-              />
-              <div className="identity-grid">
-                {(active.next.score_configs || []).map((f) => (
-                  <label key={f.id}>
-                    {f.name}
-                    {f.data_type === "boolean" ? (
-                      <select
-                        aria-label={`Score ${f.name}`}
-                        value={values[f.name] ?? ""}
-                        onChange={(e) =>
-                          setValues({ ...values, [f.name]: e.target.value })
-                        }
-                      >
-                        <option value="">—</option>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    ) : f.data_type === "categorical" ? (
-                      <select
-                        aria-label={`Score ${f.name}`}
-                        value={values[f.name] ?? ""}
-                        onChange={(e) =>
-                          setValues({ ...values, [f.name]: e.target.value })
-                        }
-                      >
-                        <option value="">—</option>
-                        {(f.categories || []).map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        aria-label={`Score ${f.name}`}
-                        type={f.data_type === "numeric" ? "number" : "text"}
-                        min={f.min}
-                        max={f.max}
-                        value={values[f.name] ?? ""}
-                        onChange={(e) =>
-                          setValues({ ...values, [f.name]: e.target.value })
-                        }
-                      />
-                    )}
+              <label>
+                Queue name
+                <input
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label className="identity-wide">
+                Description
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  placeholder="What reviewers should look for"
+                  value={draft.description}
+                  onChange={(e) =>
+                    setDraft({ ...draft, description: e.target.value })
+                  }
+                />
+              </label>
+              {reviewV2 && (
+                <>
+                  <label className="identity-wide">
+                    Instructions for reviewers
+                    <textarea
+                      rows={3}
+                      maxLength={4000}
+                      placeholder="Shown before the first item and beside every item"
+                      value={draft.instructions}
+                      onChange={(e) =>
+                        setDraft({ ...draft, instructions: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Holds
+                    <select
+                      aria-label="Queue scope"
+                      value={draft.scope}
+                      onChange={(e) =>
+                        setDraft({ ...draft, scope: e.target.value })
+                      }
+                    >
+                      <option value="any">Any item</option>
+                      <option value="trace">Traces</option>
+                      <option value="span">Spans</option>
+                      <option value="session">Sessions</option>
+                    </select>
+                  </label>
+                  <label>
+                    Reviewers per item
+                    <input
+                      aria-label="Reviewers per item"
+                      type="number"
+                      min={1}
+                      max={10}
+                      placeholder="1"
+                      value={draft.annotators}
+                      onChange={(e) =>
+                        setDraft({ ...draft, annotators: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Lock, minutes
+                    <input
+                      aria-label="Lock timeout in minutes"
+                      type="number"
+                      min={1}
+                      max={1440}
+                      placeholder="10"
+                      value={draft.lockMinutes}
+                      onChange={(e) =>
+                        setDraft({ ...draft, lockMinutes: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="identity-check">
+                    <input
+                      type="checkbox"
+                      checked={draft.comments}
+                      onChange={(e) =>
+                        setDraft({ ...draft, comments: e.target.checked })
+                      }
+                    />
+                    Comments on items
+                  </label>
+                </>
+              )}
+            </div>
+            <div className="identity-checks" aria-label="Queue fields">
+              {configs
+                .filter((c) => c.team_id === draft.team_id)
+                .map((c) => (
+                  <label key={c.id}>
+                    <input
+                      type="checkbox"
+                      checked={draft.fields.includes(c.name)}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          fields: e.target.checked
+                            ? [...draft.fields, c.name]
+                            : draft.fields.filter((f) => f !== c.name),
+                        })
+                      }
+                    />
+                    {c.name}
+                  </label>
+                ))}
+            </div>
+            {reviewV2 && draft.fields.length > 0 && (
+              <div className="identity-checks" aria-label="Required fields">
+                <span>Required</span>
+                {draft.fields.map((name) => (
+                  <label key={name}>
+                    <input
+                      type="checkbox"
+                      checked={draft.required.includes(name)}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          required: e.target.checked
+                            ? [...draft.required, name]
+                            : draft.required.filter((r) => r !== name),
+                        })
+                      }
+                    />
+                    {name}
                   </label>
                 ))}
               </div>
-              <div className="identity-form-foot">
-                <span>Ctrl/⌘ + Enter saves and opens the next item</span>
-                <button
-                  className="identity-button primary"
-                  disabled={busy}
-                  onClick={() => void submit()}
-                >
-                  Save and next
-                </button>
+            )}
+            {reviewV2 && draftFields.length > 0 && (
+              <div className="review-preview" aria-label="Form preview">
+                <h4>What the reviewer will answer</h4>
+                <LabelLegend fields={draftFields} />
               </div>
-            </>
-          )}
-        </div>
+            )}
+            {draft.team_id && eligible.length > 0 && (
+              <div className="identity-checks" aria-label="Queue assignees">
+                <span>Assigned to</span>
+                {eligible.map((u) => (
+                  <label key={u.id}>
+                    <input
+                      type="checkbox"
+                      checked={draft.assignees.includes(u.id)}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          assignees: e.target.checked
+                            ? [...draft.assignees, u.id]
+                            : draft.assignees.filter((a) => a !== u.id),
+                        })
+                      }
+                    />
+                    {u.name}
+                  </label>
+                ))}
+              </div>
+            )}
+            <div className="identity-form-foot">
+              <Help>
+                Each field is a score config of the team. With nobody assigned,
+                anyone who can write to the team reviews; with assignees, only
+                they and global admins do.
+                {reviewV2
+                  ? " An item is done when as many people reviewed it as Reviewers per item says; the number applies to items added from now on."
+                  : ""}
+              </Help>
+              <button
+                className="identity-button"
+                onClick={() => setQueueForm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="identity-button primary"
+                disabled={
+                  busy ||
+                  !draft.team_id ||
+                  !draft.name.trim() ||
+                  !draft.fields.length
+                }
+                onClick={() => void save()}
+              >
+                {draft.id ? "Save queue" : "Create queue"}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
-      {managed && !reviewV2 && (
-        <QueueItems
-          key={managed.id}
-          queue={managed}
-          {...{ canManage, busy, run, send, userName }}
-          onClose={() => setManaged(null)}
-          onChange={async () => {
-            await load();
-          }}
-        />
-      )}
-      {managed && reviewV2 && (
-        <ReviewQueueItems
-          key={managed.id}
-          config={config}
-          queue={managed}
-          fields={configs.filter(
-            (c) =>
-              c.team_id === managed.team_id &&
-              managed.score_names.includes(c.name),
-          )}
-          people={peopleOf(managed.team_id)}
-          {...{ busy, run, send, userName }}
-          onOpenTrace={onOpenTrace}
-          onReview={(start) => setRunner({ queue: managed, start })}
-          onClose={() => setManaged(null)}
-          onChange={async () => {
-            await load();
-          }}
-        />
+      {!reviewV2 && active && (
+        <Modal title="Annotate" onClose={closeAnnotation} wide>
+          <div
+            className="panel identity-form"
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void submit();
+            }}
+          >
+            <div className="panel-head">
+              <h3>{active.queue.name}</h3>
+            </div>
+            {active.queue.description && (
+              <p className="evals-queue-description">
+                {active.queue.description}
+              </p>
+            )}
+            {!active.next.item ? (
+              <p>Nothing left to review in this queue.</p>
+            ) : (
+              <>
+                <small className="evals-target">
+                  {active.next.item.target_type} ·{" "}
+                  <Identifier
+                    value={active.next.item.target_id}
+                    request={active.next.item.target_type === "request"}
+                    max={40}
+                  />
+                </small>
+                {canPlay &&
+                  !content?.summary &&
+                  (() => {
+                    const h = handoffFromMessages(
+                      content?.input,
+                      content?.model || "",
+                      active.next.item.target_id,
+                    );
+                    return (
+                      h && (
+                        <button
+                          className="identity-link"
+                          onClick={() => openInPlayground(h, handoffOwner)}
+                        >
+                          Open in Playground
+                        </button>
+                      )
+                    );
+                  })()}
+                {content?.summary ? (
+                  <div className="evals-item" aria-label="Session">
+                    <p>
+                      <b>Session</b> {content.summary.requests} requests ·{" "}
+                      {content.summary.errors} errors ·{" "}
+                      {Math.round(content.summary.duration_ms / 1000)} s ·{" "}
+                      {content.summary.input_tokens}/
+                      {content.summary.output_tokens} tokens ·{" "}
+                      {content.summary.models.join(", ")}
+                    </p>
+                    <small>
+                      {content.turns?.length || 0} of {content.requests || 0}{" "}
+                      turns captured
+                    </small>
+                    <ol className="evals-turns">
+                      {(content.turns || []).map((t) => (
+                        <li key={t.request_id}>
+                          <Identifier value={t.request_id} request max={40} />
+                          <ChatMessages value={t.input} />
+                          <p>
+                            <b>Output</b> {t.output}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : (
+                  <div className="evals-item">
+                    <ChatMessages value={content?.input} />
+                    {content?.expected_output !== undefined &&
+                      content?.expected_output !== null && (
+                        <p>
+                          <b>Expected</b> {short(content?.expected_output)}
+                        </p>
+                      )}
+                    <p>
+                      <b>Output</b> {content?.output || content?.error}
+                    </p>
+                  </div>
+                )}
+                <ReviewNotes
+                  key={`${active.next.item.target_type}/${active.next.item.target_id}`}
+                  teamId={active.queue.team_id}
+                  targetType={active.next.item.target_type}
+                  targetId={active.next.item.target_id}
+                  original={content?.summary ? "" : content?.output || ""}
+                  {...{ busy, run, send }}
+                />
+                <div className="identity-grid">
+                  {(active.next.score_configs || []).map((f) => (
+                    <label key={f.id}>
+                      {f.name}
+                      {f.data_type === "boolean" ? (
+                        <select
+                          aria-label={`Score ${f.name}`}
+                          value={values[f.name] ?? ""}
+                          onChange={(e) =>
+                            setValues({ ...values, [f.name]: e.target.value })
+                          }
+                        >
+                          <option value="">—</option>
+                          <option value="1">Yes</option>
+                          <option value="0">No</option>
+                        </select>
+                      ) : f.data_type === "categorical" ? (
+                        <select
+                          aria-label={`Score ${f.name}`}
+                          value={values[f.name] ?? ""}
+                          onChange={(e) =>
+                            setValues({ ...values, [f.name]: e.target.value })
+                          }
+                        >
+                          <option value="">—</option>
+                          {(f.categories || []).map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          aria-label={`Score ${f.name}`}
+                          type={f.data_type === "numeric" ? "number" : "text"}
+                          min={f.min}
+                          max={f.max}
+                          value={values[f.name] ?? ""}
+                          onChange={(e) =>
+                            setValues({ ...values, [f.name]: e.target.value })
+                          }
+                        />
+                      )}
+                    </label>
+                  ))}
+                </div>
+                <div className="identity-form-foot">
+                  <span>Ctrl/⌘ + Enter saves and opens the next item</span>
+                  <button
+                    className="identity-button primary"
+                    disabled={busy}
+                    onClick={() => void submit()}
+                  >
+                    Save and next
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
       )}
       {!queues.length ? (
         <EvalsEmpty
@@ -5134,7 +5291,11 @@ function Annotation({
             : ""}
         </EvalsEmpty>
       ) : (
-        <div className="panel identity-list" aria-label="Queue results">
+        <div
+          className="panel identity-list"
+          aria-label="Queue results"
+          data-records
+        >
           {queues.map((q) => (
             <div className="identity-row" key={q.id}>
               <div>
@@ -5190,60 +5351,63 @@ function Annotation({
                 {q.pending} pending · {q.completed} done
               </span>
               <span>
-                {q.can_annotate && (
-                  <button
-                    className="identity-link"
-                    aria-label={`Review ${q.name}`}
-                    onClick={() =>
-                      reviewV2 ? setRunner({ queue: q }) : void next(q)
-                    }
-                  >
-                    Review
-                  </button>
-                )}
-                {reviewV2 && q.can_annotate && <CopyQueueLink queue={q} />}
-                <button
-                  className="identity-link"
-                  aria-label={`Items of ${q.name}`}
-                  onClick={() => setManaged(q)}
-                >
-                  Items
-                </button>
-                {canManage && (
-                  <>
+                <RowMenu label={`Manage ${q.name}`}>
+                  {q.can_annotate && (
                     <button
                       className="identity-link"
-                      aria-label={`Edit ${q.name}`}
+                      aria-label={`Review ${q.name}`}
                       onClick={() =>
-                        setDraft({
-                          id: q.id,
-                          team_id: q.team_id,
-                          name: q.name,
-                          description: q.description,
-                          fields: q.score_names,
-                          assignees: q.assignees,
-                          scope: q.scope || "any",
-                          instructions: q.instructions || "",
-                          annotators: String(q.annotators_per_item || 1),
-                          lockMinutes: String(
-                            Math.round((q.lock_timeout_seconds || 600) / 60),
-                          ),
-                          comments: q.comments_enabled !== false,
-                          required: q.required_names || [],
-                        })
+                        reviewV2 ? setRunner({ queue: q }) : void next(q)
                       }
                     >
-                      Edit
+                      Review
                     </button>
-                    <button
-                      className="identity-link danger"
-                      aria-label={`Delete ${q.name}`}
-                      onClick={() => void remove(q)}
-                    >
-                      Delete
-                    </button>
-                  </>
-                )}
+                  )}
+                  {reviewV2 && q.can_annotate && <CopyQueueLink queue={q} />}
+                  <button
+                    className="identity-link"
+                    aria-label={`Items of ${q.name}`}
+                    onClick={() => setManaged(q)}
+                  >
+                    Items
+                  </button>
+                  {canManage && (
+                    <>
+                      <button
+                        className="identity-link"
+                        aria-label={`Edit ${q.name}`}
+                        onClick={() => {
+                          setQueueForm(true);
+                          setDraft({
+                            id: q.id,
+                            team_id: q.team_id,
+                            name: q.name,
+                            description: q.description,
+                            fields: q.score_names,
+                            assignees: q.assignees,
+                            scope: q.scope || "any",
+                            instructions: q.instructions || "",
+                            annotators: String(q.annotators_per_item || 1),
+                            lockMinutes: String(
+                              Math.round((q.lock_timeout_seconds || 600) / 60),
+                            ),
+                            comments: q.comments_enabled !== false,
+                            required: q.required_names || [],
+                          });
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="identity-link danger"
+                        aria-label={`Delete ${q.name}`}
+                        onClick={() => void remove(q)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </RowMenu>
               </span>
             </div>
           ))}
@@ -5269,7 +5433,23 @@ function Annotation({
         ][])
       : []),
   ];
-  if (!reviewV2) return queuesView;
+  if (!reviewV2)
+    return (
+      <>
+        {queuesView}
+        {managed && (
+          <QueueItems
+            key={managed.id}
+            queue={managed}
+            {...{ canManage, busy, run, send, userName }}
+            onClose={() => setManaged(null)}
+            onChange={async () => {
+              await load();
+            }}
+          />
+        )}
+      </>
+    );
   if (runner)
     return (
       <ReviewRunner
@@ -5336,6 +5516,26 @@ function Annotation({
           userName={userName}
           onTeam={needPeople}
           onOpenTrace={onOpenTrace}
+        />
+      )}
+      {managed && (
+        <ReviewQueueItems
+          key={managed.id}
+          config={config}
+          queue={managed}
+          fields={configs.filter(
+            (c) =>
+              c.team_id === managed.team_id &&
+              managed.score_names.includes(c.name),
+          )}
+          people={peopleOf(managed.team_id)}
+          {...{ busy, run, send, userName }}
+          onOpenTrace={onOpenTrace}
+          onReview={(start) => setRunner({ queue: managed, start })}
+          onClose={() => setManaged(null)}
+          onChange={async () => {
+            await load();
+          }}
         />
       )}
     </>
@@ -5405,17 +5605,8 @@ function QueueItems({
     await onChange();
   }
   return (
-    <div className="panel identity-form" aria-label="Queue items">
-      <div className="panel-head">
-        <h3>{queue.name}: items</h3>
-        <button
-          className="icon-button"
-          aria-label="Close items"
-          onClick={onClose}
-        >
-          <X size={16} />
-        </button>
-      </div>
+    <Modal title="Queue items" onClose={onClose} wide>
+      <h3>{queue.name}: items</h3>
       <div className="identity-grid">
         <label>
           Status
@@ -5514,7 +5705,7 @@ function QueueItems({
           </button>
         </div>
       )}
-    </div>
+    </Modal>
   );
 }
 
@@ -5538,11 +5729,15 @@ function Agreement({ teams, scores }: { teams: Team[]; scores: Score[] }) {
         : String(v);
   return (
     <section aria-label="Score agreement">
-      <h3 className="evals-subhead">Agreement</h3>
-      <p className="mcp-review-hint">
-        Compare two scores on the same targets — a judge against people, or two
-        judges — before trusting an automatic score. Score A is the reference.
-      </p>
+      <h3 className="evals-subhead" aria-label="Agreement">
+        Agreement
+        <Help>
+          Compare two scores on the same targets — a judge against people, or
+          two judges — before trusting an automatic score. Score A is the
+          reference.
+        </Help>
+      </h3>
+
       <div className="identity-grid">
         <TeamSelect teams={teams} value={team} onChange={setTeam} />
         <label>

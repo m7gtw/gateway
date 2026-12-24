@@ -133,12 +133,12 @@ function Card({
 }) {
   const [tip, setTip] = useState<Tip>(null);
   return (
-    <figure className="evals-chart" aria-label={title}>
+    <figure className="evals-chart" aria-label={title} data-layout-panel>
       <figcaption>
         <strong>{title}</strong>
         {note && <small>{note}</small>}
       </figcaption>
-      {children(setTip)}
+      <div className="evals-chart-plot">{children(setTip)}</div>
       {tip && (
         <div
           className="evals-chart-tip"

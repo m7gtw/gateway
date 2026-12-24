@@ -7,7 +7,7 @@ These controls decide how long the gateway keeps evidence, and what it erases on
 - **Audit tamper evidence** (flag `audit_tamper_evidence`) seals every committed audit row into a hash chain and verifies it on demand.
 - **End-user deletion** (flag `end_user_deletion`) erases what is stored for one declared end user of one team, without touching financial records.
 
-All four flags are operator controls, off by default, and require PostgreSQL. They are managed only by the global administrator (`retention:manage`; the audit chain needs `audit:read`). In the console they live on **Settings → Data governance**.
+All four flags are operator controls and require PostgreSQL. The shipped profile enables legal holds, and the other three flags are opt-in. They are managed only by the global administrator (`retention:manage`; the audit chain needs `audit:read`). In the console they live on **Settings → Data governance**.
 
 When a flag is off, its admin routes answer `404 feature_disabled` (for example *Legal holds is disabled*). A session that is not a global administrator gets `403 role_forbidden` (*Global administrator required*), and without PostgreSQL a route answers `503 storage_unavailable`.
 
@@ -25,7 +25,7 @@ A legal hold is a named, audited switch: while at least one hold is active, the 
 | --- | --- |
 | What it does | Places and releases legal holds that suspend every destructive retention purge and per-end-user deletion while active |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The legal hold API and the console section are available; an active hold blocks the paths in the table below |
 | When off | The API answers `404 feature_disabled` and the console section is hidden, but an active hold keeps blocking the purges; to release it, turn the flag back on and release it explicitly |
 | Requires | PostgreSQL (the gateway refuses to start without it: *PostgreSQL is required: set …*); a global administrator with `retention:manage` |
@@ -102,7 +102,7 @@ The audit tables are the identity audit (teams, keys, users, organizations, work
 | --- | --- |
 | What it does | Keeps the administrative audit log within a contractual minimum floor and an optional maximum ceiling, and purges older rows in bounded, audited batches |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The policy below applies: a positive `retain_days` deletes audit rows older than it, one batch per `interval`; an active legal hold always blocks the purge |
 | When off | No audit row is purged and every row is kept; the audit retention API answers `404 feature_disabled` |
 | Requires | PostgreSQL (the gateway refuses to start without it); a global administrator with `retention:manage` |
@@ -214,7 +214,7 @@ Flag `audit_tamper_evidence` (operator, off by default, PostgreSQL). It makes th
 | --- | --- |
 | What it does | Seals every committed administrative audit row into a SHA-256 hash chain, verifies it on demand (console, API, `gateway audit-verify`) and keeps it verifiable across retention purges through recorded checkpoints |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The retention worker seals new rows about once a minute (up to 1,000 rows per batch); the first seal covers the existing history, oldest first |
 | When off | Sealing stops and the audit chain API answers `404 feature_disabled`; rows written meanwhile are sealed when the flag is turned on again. An existing chain stays consistent through purges, and `gateway audit-verify` still works |
 | Requires | PostgreSQL (the gateway refuses to start without it); a global administrator with `audit:read` to read and verify |
@@ -353,7 +353,7 @@ The value is untrusted client metadata. The administrator who runs the deletion 
 | --- | --- |
 | What it does | Erases what is stored for one declared end user of one team: request-log and receipt attribution cleared; captured content, evaluation captures and client addresses deleted; financial records kept |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /api/v1/admin/end-user-deletions` takes dry runs and creates durable, idempotent jobs; an active legal hold refuses them |
 | When off | The end-user deletion API answers `404 feature_disabled`; jobs already accepted are still finished by every replica's worker |
 | Requires | PostgreSQL (the gateway refuses to start without it); a global administrator with `retention:manage`. The values it erases are those recorded with [`end_user_tracking`](sessions-and-users.md). Erasing a [customer portal member](customer-portal.md#erasing-a-member) also needs `customer_portal` |

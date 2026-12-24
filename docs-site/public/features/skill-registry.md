@@ -168,7 +168,7 @@ The skill detail always reports `signature_status` (`unsigned`, `verified`, `unt
 | --- | --- |
 | What it does | Turns on the versioned, authorized UTF-8 skill distribution registry: inventory, detail, versions and bundle download |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the **Skills** screen and the read routes below are served, to the readers described under [Who can do what](#who-can-do-what) |
 | When off | the skill routes answer `404 feature_disabled` |
 | Requires | `ui` and PostgreSQL (without storage the routes answer `503 storage_unavailable`) |
@@ -185,7 +185,7 @@ features:
 | --- | --- |
 | What it does | Lets the global admin draft, publish and revert skill revisions with explicit team grants |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the write routes (`PUT`, publish, `DELETE`) are served |
 | When off | writes answer `404 feature_disabled`; reading keeps working |
 | Requires | `skill_registry` |
@@ -202,7 +202,7 @@ features:
 | --- | --- |
 | What it does | Adds a team plan ceiling to scoped skill reads: the receiving team needs the `skill_registry` entitlement in its [plan](/docs/features/entitlements/) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | for a team without the entitlement, the skill disappears from the inventory and the detail returns 404 |
 | When off | grants alone decide what a team reads |
 | Requires | `skill_registry` and `plan_entitlements` |
@@ -219,7 +219,7 @@ features:
 | --- | --- |
 | What it does | Requires a verified Ed25519 publisher signature (`skill_signing.trusted_keys`) to publish a skill revision and to deliver its bundle; removing a key revokes what it signed |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | publication and delivery follow the [signing table](#signing) above |
 | When off | signatures are stored and shown but not required |
 | Requires | `skill_registry` and at least one `skill_signing.trusted_keys` entry |

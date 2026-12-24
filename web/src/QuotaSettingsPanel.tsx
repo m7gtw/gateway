@@ -1,5 +1,6 @@
+import { Modal } from "./Modal";
 import { matchingParameterCatalog } from "./parameterCatalog.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   quotaCount,
   quotaSettingMaximum,
@@ -53,6 +54,8 @@ const fields: {
 // and, for an administrator, edits or reverts them.
 export function QuotaSettingsPanel({
   catalog,
+  refresh,
+  writeError,
   manage,
   busy,
   onSave,
@@ -60,6 +63,8 @@ export function QuotaSettingsPanel({
   schema,
 }: {
   catalog: QuotaCatalog;
+  refresh?: ReactNode;
+  writeError?: string;
   manage: boolean;
   busy: boolean;
   onSave: (
@@ -155,79 +160,86 @@ export function QuotaSettingsPanel({
           )}
         </>
       ) : (
-        <form
-          className="quota-editor"
-          aria-label="Quota settings editor"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!manage || !schemaValid) return;
-            const next = Object.fromEntries(
-              fields.map((field) => [
-                field.key,
-                Number(draft.values[field.key]),
-              ]),
-            ) as QuotaSettings;
-            const problem = quotaSettingsError(next);
-            setError(problem);
-            if (!problem) {
-              const reviewed = draft;
-              const saved = await onSave(
-                next,
-                reviewed.version,
-                reviewed.fingerprint,
-              );
-              if (saved && draftRef.current === reviewed) setDraft(null);
-            }
-          }}
+        <Modal
+          title="Quota settings editor"
+          onClose={() => setDraft(null)}
+          busy={busy}
         >
-          <div className="quota-editor-grid">
-            {fields.map((field) => (
-              <label key={field.key}>
-                {field.label}
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={draft.values[field.key]}
-                  max={quotaSettingMaximum(field.key)}
-                  disabled={busy}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      values: {
-                        ...draft.values,
-                        [field.key]: event.target.value,
-                      },
-                    })
-                  }
-                />
-                <small>{field.hint}</small>
-              </label>
-            ))}
-          </div>
-          {error && (
-            <p className="error-banner" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="quota-actions">
-            <button
-              type="submit"
-              className="identity-button primary"
-              disabled={busy}
-            >
-              Save quota settings
-            </button>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy}
-              onClick={() => setDraft(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+          {refresh}
+          <form
+            className="quota-editor"
+            aria-label="Quota settings editor"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!manage || !schemaValid) return;
+              const next = Object.fromEntries(
+                fields.map((field) => [
+                  field.key,
+                  Number(draft.values[field.key]),
+                ]),
+              ) as QuotaSettings;
+              const problem = quotaSettingsError(next);
+              setError(problem);
+              if (!problem) {
+                const reviewed = draft;
+                const saved = await onSave(
+                  next,
+                  reviewed.version,
+                  reviewed.fingerprint,
+                );
+                if (saved && draftRef.current === reviewed) setDraft(null);
+              }
+            }}
+          >
+            <div className="quota-editor-grid">
+              {fields.map((field) => (
+                <label key={field.key}>
+                  {field.label}
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={draft.values[field.key]}
+                    max={quotaSettingMaximum(field.key)}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        values: {
+                          ...draft.values,
+                          [field.key]: event.target.value,
+                        },
+                      })
+                    }
+                  />
+                  <small>{field.hint}</small>
+                </label>
+              ))}
+            </div>
+            {(error || writeError) && (
+              <p className="error-banner" role="alert">
+                {error || writeError}
+              </p>
+            )}
+            <div className="quota-actions">
+              <button
+                type="submit"
+                className="identity-button primary"
+                disabled={busy}
+              >
+                Save quota settings
+              </button>
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy}
+                onClick={() => setDraft(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </section>
   );

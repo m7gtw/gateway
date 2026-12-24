@@ -42,7 +42,7 @@ const screens = [
   ["providers", "Providers", "a-provider-connection-with-a-long-name"],
   ["rate_policies", "Rate policies", "a-rate-policy-with-a-long-name"],
   ["mcp", "MCP registry", "Latin America"],
-  ["access", "API reference"],
+  ["access", "API reference", "Endpoint directory"],
   ["teams", "Teams", "developer experience"],
   ["workloads", "Workloads", "Latin America"],
   ["users", "Console users", "Albuquerque"],
@@ -50,7 +50,10 @@ const screens = [
 ];
 
 for (const choice of ["dark", "light"])
-  for (const { width, height } of auditViewports)
+  for (const { width, height } of [
+    ...auditViewports,
+    { width: 1024, height: 800 },
+  ])
     test(`the main screens full of data hold their layout and contrast, ${choice} at ${width}px`, async ({
       page,
     }, testInfo) => {
@@ -58,6 +61,13 @@ for (const choice of ["dark", "light"])
       await page.setViewportSize({ width, height });
       await theme(page, choice);
       const data = busy();
+      Object.assign(data.config.features, {
+        model_rankings: true,
+        model_registry: true,
+        model_registry_management: true,
+      });
+      if (!data.config.permissions.includes("catalog:read"))
+        data.config.permissions.push("catalog:read");
       await routeFixtures(page, data);
       const findings = {};
       const audit = async (name) => {
@@ -84,6 +94,22 @@ for (const choice of ["dark", "light"])
               plain(await page.locator(".content").textContent()),
             )
             .toContain(plain(marker));
+        if (hash === "models") {
+          await expect(
+            page.getByRole("table", { name: "Configured routes" }),
+          ).toBeVisible();
+          for (const title of [
+            "Capability rankings",
+            "Public model research",
+            "Public registry source policy",
+          ]) {
+            const summary = page
+              .locator("details.catalog-fold > summary")
+              .filter({ hasText: title });
+            await expect(summary).toBeVisible();
+            await expect(summary.locator("..")).toHaveJSProperty("open", false);
+          }
+        }
         await audit(name);
         await eachTab(
           page,
@@ -105,7 +131,9 @@ for (const choice of ["dark", "light"])
       await audit("Virtual keys / Manage menu of the last row");
       await page.keyboard.press("Escape");
       await page.goto("/ui/#/logs");
-      await expect(page.locator(".content h1")).toHaveText("Request logs");
+      await expect(page.locator(".content h1")).toHaveAccessibleName(
+        "Request logs",
+      );
       await page.locator("tbody tr").first().click();
       await expect(page.locator(".drawer")).toBeVisible();
       await audit("Request logs / request drawer");
@@ -125,7 +153,7 @@ for (const choice of ["dark", "light"])
 // stylesheet the page already trusts, because the console's content security
 // policy refuses an added style element.
 const planted = [
-  ["scroll", ".page-heading { width: 3000px }"],
+  ["scroll", ".content .page-heading { min-width: 3000px !important }"],
   [
     "clipped",
     ".content h1 { width: 60px; overflow: hidden; white-space: nowrap }",
@@ -136,7 +164,7 @@ const planted = [
   ],
   [
     "spill",
-    ".identity-row strong { display: block; width: 20px; white-space: nowrap }",
+    ".page-heading h1 { display: block; width: 20px; white-space: nowrap; overflow: visible }",
   ],
   // Drawn over what is above it: in the flow, as a positioned box with no
   // z-index, and over one end of a line only.
@@ -194,6 +222,22 @@ test("each detector of the layout audit fires on a planted defect", async ({
   );
   await page.waitForLoadState("networkidle");
   await fires(page, planted);
+  await page.evaluate(() => {
+    const records = document.querySelector(".content [data-records]");
+    const panel = document.createElement("details");
+    panel.className = "feature-group";
+    panel.id = "layout-before-records";
+    const summary = panel.appendChild(document.createElement("summary"));
+    summary.textContent = "Secondary panel";
+    records.before(panel);
+  });
+  expect(await auditLayout(page)).toEqual([
+    expect.stringMatching(/^recordsOrder: .*Secondary panel.*precedes/),
+  ]);
+  await page.evaluate(() => {
+    document.querySelector("#layout-before-records").remove();
+  });
+  expect(await auditLayout(page)).toEqual([]);
   // Text faded to nothing by a box around it (an action shown on hover, a
   // panel on its way out) is not there for a reader, and is no finding.
   await page.evaluate(() => {
@@ -205,6 +249,103 @@ test("each detector of the layout audit fires on a planted defect", async ({
     const sheet = [...document.styleSheets].at(-1);
     sheet.deleteRule(sheet.cssRules.length - 1);
   });
+  await page.evaluate(() => {
+    const fixture = document.createElement("section");
+    fixture.id = "layout-row-fixture";
+    const controls = fixture.appendChild(document.createElement("div"));
+    controls.className = "layout-control-row";
+    for (const label of ["First action", "Second action", "About actions"]) {
+      const button = controls.appendChild(document.createElement("button"));
+      button.className =
+        label === "About actions" ? "help-tip-button" : "identity-button";
+      button.setAttribute("aria-label", label);
+      button.textContent = label === "About actions" ? "?" : label;
+    }
+    const panels = fixture.appendChild(document.createElement("div"));
+    panels.className = "layout-panel-row";
+    for (const label of ["First panel", "Second panel"]) {
+      const panel = panels.appendChild(document.createElement("section"));
+      panel.className = "panel";
+      panel.textContent = label;
+    }
+    document.querySelector(".content").append(fixture);
+    const sheet = [...document.styleSheets].at(-1);
+    for (const rule of [
+      "#layout-row-fixture .layout-control-row { display: flex; align-items: center; gap: 1rem }",
+      "#layout-row-fixture .layout-panel-row { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 12rem; gap: 1rem }",
+      "#layout-row-fixture .panel { min-height: 8rem }",
+    ])
+      sheet.insertRule(rule, sheet.cssRules.length);
+  });
+  await fires(page, [
+    [
+      "controlHeight",
+      "#layout-row-fixture .identity-button:first-child { height: 3rem; min-height: 3rem }",
+    ],
+    [
+      "helpAlignment",
+      "#layout-row-fixture .help-tip-button { transform: translateY(0.375rem) }",
+    ],
+    [
+      "panelAlignment",
+      "#layout-row-fixture .panel:last-child { align-self: start; height: 8rem }",
+    ],
+  ]);
+  await page.evaluate(() => {
+    document.querySelector("#layout-row-fixture").remove();
+    const sheet = [...document.styleSheets].at(-1);
+    for (let i = 0; i < 3; i++) sheet.deleteRule(sheet.cssRules.length - 1);
+  });
+});
+
+test("a proposal link opens the fold below the records", async ({ page }) => {
+  const id = "askp_" + "1".repeat(32);
+  const config = structuredClone(fixtures.config);
+  config.features.management_mcp = true;
+  config.admin_user_id = "layout-reviewer";
+  await routeFixtures(page, fixtures, { config });
+  await page.route("**/api/v1/admin/management-mcp/proposals", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id,
+            action: "provider.update",
+            method: "PUT",
+            path: "/api/v1/admin/providers/example",
+            card: {
+              title: "Review the example provider",
+              target: "example",
+              changes: [],
+            },
+            state: "pending",
+            expires_at: "2099-12-01T00:00:00Z",
+          },
+        ],
+      },
+    }),
+  );
+  const fold = page.locator('details[aria-label="Pending agent changes"]');
+  await page.goto("/ui/#/keys");
+  await expect(page.locator(".content [data-records]")).toBeVisible();
+  await expect(fold).toHaveJSProperty("open", false);
+  expect(
+    (await auditLayout(page)).filter((item) =>
+      item.startsWith("recordsOrder:"),
+    ),
+  ).toEqual([]);
+
+  // Reloading the direct link exercises the session bootstrap and the
+  // proposal fetch as well as opening the fold.
+  await page.goto(`/ui/#proposal=${id}`);
+  await page.reload();
+  await expect(fold).toHaveJSProperty("open", true);
+  await expect(
+    fold.getByRole("group", {
+      name: "Proposed change: Review the example provider",
+    }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`#proposal=${id}$`));
 });
 
 test("the detectors fire on a layer over the page", async ({ page }) => {
@@ -212,7 +353,9 @@ test("the detectors fire on a layer over the page", async ({ page }) => {
   await theme(page, "dark");
   await routeFixtures(page, fixtures);
   await page.goto("/ui/#/logs");
-  await expect(page.locator(".content h1")).toHaveText("Request logs");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Request logs",
+  );
   await page.locator("tbody tr").first().click();
   await expect(page.locator(".drawer")).toBeVisible();
   await fires(page, plantedInDrawer);

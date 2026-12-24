@@ -162,10 +162,11 @@ func maritacaRate(t *testing.T, model string, at time.Time) *store.RateSnapshot 
 
 func maritacaValue(t *testing.T, rate *store.RateSnapshot, answer string) store.UsageValuation {
 	t.Helper()
-	u := &usageState{valuation: &valuationAttempt{rate: rate, profile: "chat", attempts: 1}}
+	u := &usageState{valuation: &valuationAttempt{rate: rate, model: rate.ModelID, profile: "chat", attempts: 1}}
+	u.valuation.outputText = valuationText(nil, []byte(answer))
 	markValuationResponse(u, []byte(answer))
 	r, reason, tokens := u.valuationInputs()
-	return store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: tokens}, r, reason)
+	return u.requestValuation(store.UsageEvent{Status: 200, Tokens: tokens}, r, reason)
 }
 
 func maritacaAnswer(model, tier string, prompt, cached, completion int) string {
@@ -215,11 +216,11 @@ func TestMaritacaCallValuedInBRLAndUSD(t *testing.T) {
 		t.Fatalf("batch: %+v %s", selected, reason)
 	}
 	// Another model in the answer is not this price.
-	if v := maritacaValue(t, rate, maritacaAnswer("sabia-4-thinking", "", 10, 0, 1)); v.State == "known" || v.Reason != "response_model_mismatch" {
+	if v := maritacaValue(t, rate, maritacaAnswer("sabia-4-thinking", "", 10, 0, 1)); v.State != "estimated" || v.AmountUSD == nil || !strings.Contains(strings.Join(v.Basis, " "), "response_model_mismatch") {
 		t.Fatalf("mismatch valued: %+v", v)
 	}
-	// A tier the list does not price leaves the cost unknown.
-	if v := maritacaValue(t, rate, maritacaAnswer("sabia-4", "priority", 10, 0, 1)); v.State == "known" {
+	// A tier the list does not price uses the published standard rates.
+	if v := maritacaValue(t, rate, maritacaAnswer("sabia-4", "priority", 10, 0, 1)); v.State != "estimated" || v.AmountUSD == nil || len(v.Basis) == 0 {
 		t.Fatalf("priority valued: %+v", v)
 	}
 }
@@ -273,6 +274,7 @@ func maritacaLab(t *testing.T, capability, api string, handler http.HandlerFunc)
 	c.Features["openai_responses"] = true
 	c.Models[0].Capabilities = []string{capability}
 	c.Models[0].Targets[0].Model = "sabia-4"
+	c.Features["price_source_maritaca"] = true
 	c.Models[0].Targets[0].API = api
 	target, _ := url.Parse(upstream.URL)
 	s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -313,6 +315,9 @@ func TestMaritacaChatCompletionsAndStreaming(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `resposta`) {
 		t.Fatalf("buffered: %d %s", w.Code, w.Body.String())
 	}
+	if len(*seen) == 0 {
+		t.Fatal("provider received no request")
+	}
 	first := (*seen)[0]
 	body := maritacaBody(first)
 	if first.URL.Path != "/api/chat/completions" || first.Header.Get("Authorization") != "Bearer upstream-secret" || body["model"] != "sabia-4" || body["response_format"] == nil || body["service_tier"] != "flex" {
@@ -352,6 +357,9 @@ func TestMaritacaResponsesAPI(t *testing.T) {
 	w := zaiPost(s, "/v1/responses", `{"model":"public","input":"Quanto é 25 + 27?","text":{"format":{"type":"json_schema","name":"r","schema":{"type":"object","properties":{"resposta":{"type":"integer"}}}}},"reasoning":{"effort":"low"}}`)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "52") {
 		t.Fatalf("responses: %d %s", w.Code, w.Body.String())
+	}
+	if len(*seen) == 0 {
+		t.Fatal("provider received no request")
 	}
 	first := (*seen)[0]
 	body := maritacaBody(first)

@@ -175,8 +175,19 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByText(/Showing the newest 100 containers/),
     ).toBeVisible();
-    await expect(list.getByRole("button", { name: /^Delete/ })).toHaveCount(3);
+    await list.getByText("Columns", { exact: true }).click();
+    const limits = list.getByRole("checkbox", { name: "Limits", exact: true });
+    await limits.uncheck();
+    await expect(
+      list.getByText("expires 20 min after last activity"),
+    ).toHaveCount(0);
+    await limits.check();
+    await list.getByText("Columns", { exact: true }).click();
+    await expect(list.getByRole("button", { name: /^Manage / })).toHaveCount(3);
     await list
+      .getByRole("button", { name: "Manage analysis-cntr_running" })
+      .click();
+    await page
       .getByRole("button", { name: "Delete container cntr_running" })
       .click();
     await expect(list.getByText("analysis-cntr_running")).toHaveCount(0);
@@ -192,7 +203,7 @@ for (const width of [1440, 390]) {
     expect(overflow).toBeLessThanOrEqual(0);
     // The delete control is the product's link button, not a bare native one.
     const style = await list
-      .getByRole("button", { name: /^Delete/ })
+      .getByRole("button", { name: /^Manage / })
       .first()
       .evaluate((el) => {
         const s = getComputedStyle(el);
@@ -213,7 +224,8 @@ test("deleting a container the provider no longer has reports it and refreshes",
   await mockContainers(page);
   await navigate(page, "Containers");
   const list = page.getByRole("region", { name: "Containers" });
-  await list
+  await list.getByRole("button", { name: "Manage analysis-cntr_solo" }).click();
+  await page
     .getByRole("button", { name: "Delete container cntr_solo" })
     .click();
   await expect(
@@ -229,7 +241,7 @@ test("a read-only viewer sees containers without delete", async ({ page }) => {
   await navigate(page, "Containers");
   const list = page.getByRole("region", { name: "Containers" });
   await expect(list.getByText("analysis-cntr_running")).toBeVisible();
-  await expect(list.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /^Manage / })).toHaveCount(0);
   await expect(page.getByText(/Showing the newest 100 containers/)).toHaveCount(
     0,
   );

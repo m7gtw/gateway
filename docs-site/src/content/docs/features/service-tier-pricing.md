@@ -39,7 +39,7 @@ On current models priority costs exactly twice the standard price in every token
 - the `_flex` and `_batches` variants;
 - long-context prices such as `input_cost_per_token_above_272k_tokens_priority`.
 
-The gateway reads them only from the cost map entry that priced the standard rate (with [`price_source_cost_map`](/docs/features/automatic-pricing/#price_source_cost_map-flag) on, the cost map won the vote), converts them to exact USD per million tokens and keeps the source, URL and fetch time with each tier. models.dev, OpenRouter and DeepInfra publish no service tiers, so a target priced by them has no tier prices.
+The gateway reads them only from the cost map entry that priced the standard rate (with [`price_source_cost_map`](/docs/features/automatic-pricing/#price_source_cost_map-flag) on, the cost map won the vote), converts them to exact USD per million tokens and keeps the source, URL and fetch time with each tier. When community catalogs disagree, the chosen catalog supplies the eligible tiers. The gateway can also read explicitly priced models.dev modes that name a recognized service tier. When the standard rate combines votes, matching tier fields use the higher published price.
 
 A tier is used only when the source publishes both its input and output prices. Otherwise:
 
@@ -52,7 +52,7 @@ Batch is the Batch API price (`_batches` fields). It appears in the catalog and 
 
 **Provisioned throughput** (Gemini `trafficType: PROVISIONED_THROUGHPUT`) is the `provisioned` tier. No catalog publishes it: set it in the price book or on an approved budget rate, zero or the committed rate. An answer served there without a `provisioned` price is valued at the standard price with the reason `provisioned_estimated`, and settles a budget at the standard price, instead of staying unknown or held.
 
-**Manual price book.** An entry of the [manual price book](/docs/features/pricing/) can carry `service_tiers`. A tier it names wins over the catalog's price for that tier (marked `override: true` when the catalog published one, even in a shape the gateway cannot read); a tier it leaves out keeps the catalog's price.
+**Manual price book.** An entry of the [manual price book](/docs/features/pricing/) can carry `service_tiers`. A tier it names wins over the catalog's price for that tier (marked `override: true` when the catalog published one, even in a shape the gateway cannot read); a tier it leaves out normally keeps the catalog's price. A manual rate overriding disagreeing community catalogs uses the tiers in the manual entry.
 
 ```yaml
 price_book:
@@ -149,7 +149,7 @@ In the console, **Budget & TPM → Approved rates** shows each tier's prices; th
 
 - The OpenAI dialect (Chat Completions, Responses) and Gemini read the tier. Anthropic and Bedrock tiers stay unknown or held. Gemini's `x-gemini-service-tier` header is read on JSON answers only, as the tier of a usage that names none.
 - A chat route translated to Gemini does not forward `service_tier`: a request that asks for one there is served at the standard tier and stays unknown (`service_tier_unreported`) or held.
-- A tier price is single-source: only the cost map publishes it, so it is never corroborated by a second catalog.
+- Tier prices have their own provenance. Agreement on the standard rate applies to the standard rate alone.
 - `scale` and the newer Ultrafast tier have no published per-token price in the cost map; their answers stay unknown.
 - The usage CSV export does not include the tier column yet; the request log API does.
 - The price is a reference, not an invoice; see [billing imports](/docs/features/native-billing-imports/).

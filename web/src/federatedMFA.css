@@ -1,9 +1,9 @@
 .federated-mfa-settings {
-  margin-bottom: 20px;
+  margin-bottom: 1.25rem;
 }
 .federated-mfa-settings .panel-head {
   align-items: flex-start;
-  gap: 14px;
+  gap: 0.875rem;
 }
 .federated-mfa-settings p {
   color: var(--color-text-soft);
@@ -11,64 +11,64 @@
 .federated-mfa-settings fieldset {
   min-width: 0;
   border: 0;
-  margin: 16px 0;
+  margin: 1rem 0;
   padding: 0;
 }
 .federated-mfa-settings label {
   display: grid;
-  gap: 7px;
+  gap: 0.4375rem;
   align-content: start;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
-  margin: 14px 0;
+  margin: 0.875rem 0;
 }
 .federated-mfa-settings input,
 .federated-mfa-settings select,
 .federated-mfa-settings textarea {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  min-height: 2.375rem;
   box-sizing: border-box;
   background: var(--input-bg);
   color: var(--color-text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   font: inherit;
 }
 .federated-mfa-settings textarea {
-  min-height: 90px;
+  min-height: 5.625rem;
 }
 .federated-mfa-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 0.875rem;
 }
 .federated-mfa-inventory {
   display: grid;
-  gap: 10px;
-  margin: 16px 0;
+  gap: 0.625rem;
+  margin: 1rem 0;
 }
 .federated-mfa-inventory article,
 .federated-mfa-requirement {
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 12px;
+  padding: 0.75rem;
 }
 .federated-mfa-inventory article {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .federated-mfa-requirement {
-  margin: 14px 0;
+  margin: 0.875rem 0;
 }
 .federated-mfa-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .federated-mfa-settings code,
 .federated-mfa-settings pre {

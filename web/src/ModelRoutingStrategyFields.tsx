@@ -1,5 +1,6 @@
 import { policyEnum } from "./policyConstraints.ts";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 const strategies: Record<string, string> = {
   ordered: "Declared order (first target, then fallbacks)",
@@ -28,17 +29,19 @@ export function ModelRoutingStrategyFields({
   if (!eligible && value === "ordered") return null;
   return (
     <fieldset className="target-routing" aria-label="Routing strategy">
-      <legend>Routing strategy</legend>
-      <p>
-        Cost uses the price book and published catalogs; targets without a price
-        go last. Least busy counts requests in flight in this process. Responses
-        always keep the declared order.
-      </p>
-      <small>
-        {enabled
-          ? "Routing strategies enabled"
-          : "Routing strategies disabled; the stored strategy is inactive"}
-      </small>
+      <legend>
+        Routing strategy
+        <Help>
+          Cost uses the price book and published catalogs; targets without a
+          price go last. Least busy counts requests in flight in this process.
+          Responses always keep the declared order.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Routing strategies disabled; the stored strategy is inactive"}
+        </small>
+      )}
       <label>
         Strategy
         <select

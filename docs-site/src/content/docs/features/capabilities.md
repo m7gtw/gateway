@@ -120,7 +120,7 @@ A Responses request is retried and falls back to the next target only when it is
 | --- | --- |
 | What it does | Retrieves, deletes and cancels stored Responses and continues them on multi-target aliases through signed, key-bound response IDs; enables background mode |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Response IDs come back signed by the gateway and bound to the calling key; another key's ID is reported as missing. The signature uses the session key (`admin.session_key_env`) |
 | When off | The stored-response routes (`/v1/responses/{id}` and its operations) answer `404 feature_disabled`; `previous_response_id` and `conversation` require a single-target alias, and `background: true` is refused. In multi-tenant mode a raw `previous_response_id` answers `422 provider_state_not_isolated` |
 | Requires | `openai_responses`; the configuration is refused with `responses_lifecycle requires openai_responses` otherwise. A caller needs `route:responses`; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it |
@@ -214,7 +214,7 @@ client.responses.create(model="assistant", conversation=conv.id, input="What is 
 | --- | --- |
 | What it does | Serves the OpenAI Conversations API (`/v1/conversations` and its items) and the `conversation` parameter of Responses on multi-target aliases, through signed conversation IDs owned by the key's team |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Conversations come back as signed `conv_gw1.…` IDs; an ID from another team, tampered with, or raw returns 404 without calling the provider. New items go through the input guardrails |
 | When off | Every `/v1/conversations` route answers `404 feature_disabled`. In multi-tenant mode a raw `conversation` on Responses answers `422 provider_state_not_isolated` |
 | Requires | `openai_responses`; the configuration is refused with `conversations requires openai_responses` otherwise. A caller needs `route:responses`; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it |

@@ -1,6 +1,6 @@
 import { test, expect } from "./audited.mjs";
 import { pageScrollWidth, scrollPageTop } from "./page-scroll.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 function snapshot() {
   return {
     source: "epoch_eci",
@@ -202,6 +202,15 @@ async function setup(
           .evaluate((el) => el.getBoundingClientRect().right),
       )
       .toBeLessThanOrEqual(0);
+  if (enabled && access) {
+    const fold = page.locator("details").filter({
+      has: page
+        .locator("summary")
+        .getByText("Capability rankings", { exact: true }),
+    });
+    await expect(fold).toHaveJSProperty("open", false);
+    await openFold(page, "Capability rankings");
+  }
   return {
     panel: page.getByRole("region", {
       name: "Attributed public model rankings",
@@ -247,12 +256,13 @@ for (const width of [1440, 390])
       viewport: innerWidth,
       width: document.documentElement.scrollWidth,
       padding: parseFloat(getComputedStyle(el).paddingLeft),
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
       columns: getComputedStyle(
         el.querySelector(".model-rankings-row:not(.model-rankings-columns)"),
       ).gridTemplateColumns.split(" ").length,
     }));
     expect(layout.width).toBeLessThanOrEqual(layout.viewport);
-    expect(layout.padding).toBeGreaterThanOrEqual(20);
+    expect(layout.padding).toBeGreaterThanOrEqual(layout.rem - 1 / 64);
     expect(layout.columns).toBe(width === 390 ? 1 : 4);
     await panel.getByLabel("Search source models").fill("epoch-exact-01-");
     await panel.getByText("Source fetch settings", { exact: true }).click();
@@ -295,6 +305,9 @@ for (const options of [{ enabled: false }, { access: false }])
   test(`rankings inverse ${JSON.stringify(options)}`, async ({ page }) => {
     const { panel, state } = await setup(page, options);
     await expect(panel).toHaveCount(0);
+    await expect(
+      page.locator("summary").getByText("Capability rankings", { exact: true }),
+    ).toHaveCount(0);
     expect(state.requests).toBe(0);
   });
 for (const loss of ["identity", "role", "permission", "flag"])

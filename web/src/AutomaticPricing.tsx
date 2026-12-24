@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, can, type Config, type PricingSnapshot } from "./api";
-import { resolvedPriceLabel } from "./catalogPricing";
+import { priceDisagreementLabel, resolvedPriceLabel } from "./catalogPricing";
 import { matchesSearch } from "./listFilters";
 import { InsightPanel } from "./InsightPanel";
 import { ListToolbar } from "./ListToolbar";
@@ -10,6 +10,7 @@ const confidenceLabel: Record<string, string> = {
   provider_published: "Published by the provider",
   corroborated: "Confirmed by two catalogs",
   single_source: "One catalog only",
+  approved: "Approved catalog price",
   manual: "Manual",
 };
 
@@ -51,7 +52,10 @@ export function AutomaticPricing({
   }, [config.version, revision]);
   const items = (snapshot?.items || []).filter(
     (p) =>
-      (!status || p.status === status) &&
+      (!status ||
+        (status === "disagreement"
+          ? p.sources_disagree
+          : p.status === status)) &&
       matchesSearch(query, p.alias, p.provider_id, p.model_id, p.source),
   );
   return (
@@ -93,7 +97,7 @@ export function AutomaticPricing({
           <option value="">All rates</option>
           <option value="available">Available</option>
           <option value="unknown">Unknown</option>
-          <option value="conflict">Sources disagree</option>
+          <option value="disagreement">Sources disagree</option>
         </select>
       </ListToolbar>
       {!loading && !error && !items.length && (
@@ -133,9 +137,11 @@ export function AutomaticPricing({
                 {p.source === "provider_docs"
                   ? "Free API, per the provider's own page"
                   : p.source || "No price source"}
-                {p.confidence ? ` · ${confidenceLabel[p.confidence]}` : ""}
-                {p.sources_disagree && p.status === "available"
-                  ? " · Catalogs disagree; manual rate applied"
+                {p.confidence && confidenceLabel[p.confidence]
+                  ? ` · ${confidenceLabel[p.confidence]}`
+                  : ""}
+                {p.sources_disagree
+                  ? ` · ${priceDisagreementLabel(p.confidence)}`
                   : ""}
                 {p.manual_fallback
                   ? p.override

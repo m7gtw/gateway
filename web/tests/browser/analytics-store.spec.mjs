@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // All data is synthetic. The analytics store status (engine clickhouse).
 const adminStatus = {
@@ -68,7 +68,7 @@ async function open(
                   : { items: [], has_more: false, next_offset: 0 },
     });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   await page.locator(".app-shell").waitFor();
   return calls;
 }
@@ -80,6 +80,7 @@ for (const width of [1440, 390])
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await open(page, { width, status: adminStatus });
+    await openFold(page, "Analytics storage and coverage");
     const panel = page.getByRole("region", { name: "Analytics store" });
     await expect(
       panel.getByRole("heading", { name: "Analytics store · clickhouse" }),
@@ -109,6 +110,7 @@ test("Analytics store: behind and unreachable say reads use PostgreSQL", async (
       lag_seconds: 900,
     },
   });
+  await openFold(page, "Analytics storage and coverage");
   const panel = page.getByRole("region", { name: "Analytics store" });
   await expect(panel).toContainText(
     "Unreachable (reads use PostgreSQL) · lag 15 min",
@@ -126,6 +128,7 @@ test("Analytics store: a team-scoped role sees no deployment counts", async ({
     ...scoped
   } = adminStatus;
   await open(page, { status: scoped, role: "team_viewer" });
+  await openFold(page, "Analytics storage and coverage");
   const panel = page.getByRole("region", { name: "Analytics store" });
   await expect(panel).toContainText("Current · lag 4 s");
   await expect(panel).not.toContainText("Waiting to copy");
@@ -141,6 +144,7 @@ test("Analytics store renders an answer without engine or purposes", async ({
   page.on("pageerror", (e) => errors.push(e.message));
   const { engine: _engine, purposes: _purposes, ...older } = adminStatus;
   await open(page, { status: older });
+  await openFold(page, "Analytics storage and coverage");
   const panel = page.getByRole("region", { name: "Analytics store" });
   await expect(
     panel.getByRole("heading", { name: "Analytics store", exact: true }),
@@ -234,7 +238,7 @@ test("the request log names the store that answered", async ({ page }) => {
                     : { items: [], has_more: false, next_offset: 0 },
     });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   await page.locator(".app-shell").waitFor();
   const nav = page.getByRole("button", {
     name: "Open navigation",

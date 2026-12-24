@@ -18,7 +18,7 @@ The runner executes **on the client**, in your environment. No agent code and no
 | --- | --- |
 | What it does | Records the plan and the outcomes of a client-side agent evaluation and answers a scorecard per target |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `POST /v1/agent-evals`, `POST /v1/agent-evals/{id}/results`, `GET /v1/agent-evals/{id}`, the console scorecard on each of the evaluation's runs, and an attempt's trace named as its experiment item |
 | When off | Those routes answer `404 feature_disabled`, and nothing is written |
 | Requires | `experiment_traces` and `evals_public_api` (and `span_store` to store the traces); `durable_usage` for a scorecard that can read `metrics_complete` (see [Read the scorecard](#read-the-scorecard)). A tenant resource with a plan right of the same name: with `feature_plan_entitlements` on, a team runs agent evaluations only when its plan includes both `agent_evaluations` and `experiment_traces` |

@@ -21,6 +21,7 @@ providers:
 keys:
  - id: k
    principal: test
+   team: platform
    kind: virtual
    sha256: "%s"
    allowed_models: [chat, embed]
@@ -37,8 +38,14 @@ models:
 %s      threshold: %s
 %s`, strings.Repeat("a", 64), reference, threshold, extra))
 }
-func TestSemanticCacheRegistryFiniteYAMLAndConditionalPresence(t *testing.T) {
+func cachePolicyEnvironment(t *testing.T) {
+	t.Helper()
 	t.Setenv("CACHE_POLICY_SYNTHETIC_KEY", "synthetic")
+	t.Setenv(DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
+}
+
+func TestSemanticCacheRegistryFiniteYAMLAndConditionalPresence(t *testing.T) {
+	cachePolicyEnvironment(t)
 	for _, embedded := range []bool{false, true} {
 		for _, tc := range []struct {
 			raw  string
@@ -75,6 +82,7 @@ func TestSemanticCacheRegistryFiniteYAMLAndConditionalPresence(t *testing.T) {
 // flag says, so turning the flag on never activates a name that was never
 // valid; and the flag needs the cache it adds groups to.
 func TestCacheGroupNamesAndFlag(t *testing.T) {
+	cachePolicyEnvironment(t)
 	for name, want := range map[string]bool{
 		"a": true, "ci/nightly-2.suite_1": true, strings.Repeat("a", 100): true, "A.Z/0-9_": true,
 		"": false, strings.Repeat("a", 101): false, "two words": false, "suite:a": false, "s\u00fcite": false, "a\tb": false, "a\\b": false, "a?b": false, "a,b": false,
@@ -86,8 +94,8 @@ func TestCacheGroupNamesAndFlag(t *testing.T) {
 	declared := func(group string) error {
 		raw := strings.Replace(string(cachePolicyYAML("0.955", "", true)), "   kind: virtual\n", "   kind: virtual\n   cache_group: \""+group+"\"\n", 1)
 		c, err := LoadRaw([]byte(raw))
-		if err == nil && c.Keys[0].CacheGroup != group {
-			t.Fatalf("declared cache_group %q read as %q", group, c.Keys[0].CacheGroup)
+		if err == nil && (len(c.Keys) != 1 || c.Keys[0].CacheGroup != group) {
+			t.Fatalf("declared cache_group %q was not loaded on the declared key", group)
 		}
 		return err
 	}

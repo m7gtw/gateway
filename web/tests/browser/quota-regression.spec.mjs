@@ -1,3 +1,5 @@
+import { formDialog } from "./form-dialog.mjs";
+import { controlHeight } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
 import { dropBaseFieldRule, restoreRule } from "./layout-probe.mjs";
 import {
@@ -6,6 +8,7 @@ import {
   quotaStatus,
   quotaLedger,
   quotaFingerprint,
+  openQuotaFold,
 } from "./quota-fixture.mjs";
 
 async function changeConfig(page, patch) {
@@ -45,18 +48,21 @@ test("quota freezes rate approvals across refreshes and conflict retries", async
   page,
 }) => {
   const { requests, advance } = await setupQuotas(page, { conflict: true });
+  await openQuotaFold(page, "Approved rates");
   await page
     .getByRole("button", { name: "Edit approved rates", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Approved quota rates editor" });
+  const form = formDialog(page, "Edit approved quota rates");
   const rates = quotaCatalog().rates;
   rates[0].input_usd_per_million = "0.000002";
   await form.getByLabel("Approved rates JSON").fill(JSON.stringify(rates));
   advance();
-  await page
+  await form
     .getByRole("button", { name: "Refresh quotas", exact: true })
     .click();
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(
+    page.getByText("Loading quota observations…", { exact: true }),
+  ).toHaveCount(0);
   for (let i = 0; i < 2; i++) {
     await form
       .getByRole("button", { name: "Save approved rates", exact: true })
@@ -172,7 +178,7 @@ test("quota cancelled base adoption cannot mutate and management-off remains rea
     .click();
   expect(requests.some((r) => r.method !== "GET")).toBe(false);
   await expect(
-    page.getByRole("region", { name: "Quota base mismatch" }),
+    page.getByRole("alert", { name: "Quota base mismatch" }),
   ).toBeVisible();
   await changeConfig(page, {
     features: {
@@ -200,6 +206,9 @@ test("quota role downgrade removes drafts and a delayed catalog cannot republish
   page,
 }) => {
   await setupQuotas(page);
+  await page
+    .getByRole("button", { name: "Manage platform_limit", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Edit quota platform_limit", exact: true })
     .click();
@@ -232,9 +241,7 @@ test("quota role downgrade removes drafts and a delayed catalog cannot republish
     viewer_team_ids: ["team_synthetic"],
   });
   release();
-  await expect(
-    page.getByRole("form", { name: "Quota policy editor" }),
-  ).toHaveCount(0);
+  await expect(formDialog(page, /^((New|Edit) quota policy)$/)).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Budget & TPM", exact: true }),
   ).toHaveCount(0);
@@ -261,7 +268,7 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Add quota policy", exact: true })
       .click();
-    const form = page.getByRole("form", { name: "Quota policy editor" });
+    const form = formDialog(page, /^((New|Edit) quota policy)$/);
     const input = form.getByLabel("Budget USD", { exact: true });
     const original = await input.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -272,18 +279,22 @@ for (const width of [1440, 390])
       };
     });
     expect(original.radius).toBeGreaterThanOrEqual(8);
-    expect(original.height).toBeGreaterThanOrEqual(40);
+    expect(original.height).toBeGreaterThanOrEqual(await controlHeight(page));
     // Without the editor's own class the field is still the design system's
     // (the base rule every field starts from), and without that rule
     // too it is the browser's own: the check can tell them apart.
-    await form.evaluate((el) => el.classList.remove("quota-editor"));
+    await form
+      .locator("form")
+      .evaluate((el) => el.classList.remove("quota-editor"));
     const fill = () =>
       input.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(await fill()).toBe(original.bg);
     const base = await dropBaseFieldRule(page);
     expect(await fill()).not.toBe(original.bg);
     await restoreRule(page, base);
-    await form.evaluate((el) => el.classList.add("quota-editor"));
+    await form
+      .locator("form")
+      .evaluate((el) => el.classList.add("quota-editor"));
     expect(await fill()).toBe(original.bg);
     expect(
       await page.evaluate(

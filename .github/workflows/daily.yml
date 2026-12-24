@@ -1,14 +1,11 @@
 # m7gtw: the race round, the fuzzing and the console's browser suite, once a
 # day on main.
 #
-# They left the pull request so that a change goes from its pull request to
-# a published version within 15 minutes (AGENTS.md rule 17): each takes 10
-# to 20 minutes of jobs the account's 20 at once cannot hold beside the rest.
-# This run is their check instead: a red run is a warning on the next tag
-# (release.yml, its evidence job, advisory since 2026-12-12: waiting on it
-# took releases past rule 17), and when a job fails the run opens an issue,
-# which the next pull request fixes (or comments on the open
-# one); the fix goes through a pull request like any change.
+# They left the pull request so that a change reaches production within 10
+# minutes (AGENTS.md rule 17): each takes 10 to 20 minutes of jobs. This run
+# is their check instead: when a job fails the run opens an issue, which the
+# next pull request fixes (or comments on the open one); the fix goes
+# through a pull request like any change.
 #
 #   race     scripts/quality-gate.sh public-release, GATEWAY_GATE_GROUP=go-race,
 #            every package and every gateway group in seven shards
@@ -18,10 +15,6 @@
 #            whole Playwright suite in the runner's Google Chrome, and the
 #            site's browser specs (m7gtw.com as built by scripts/build-site.sh)
 #            in that Chrome and, for the phone checks, in WebKit
-#   record   once v<release/next-version> is tagged, RELEASED.md has its
-#            section and its release post is published
-#            (scripts/check-release-version.py --recorded): a release whose
-#            record was left undone turns this run red and opens the issue
 name: Daily race, fuzzing and browser suite
 
 on:
@@ -146,26 +139,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  record:
-    name: Daily release record
-    if: github.repository == 'm7gtw/gateway'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The tags, to know whether release/next-version is already tagged.
-          fetch-depth: 0
-      - name: The tagged release is recorded (RELEASED.md and its post)
-        run: python3 -I scripts/check-release-version.py --recorded
-
   report:
     name: Open an issue when the daily run failed
-    needs: [full, record]
-    if: ${{ always() && github.repository == 'm7gtw/gateway' && (needs.full.result != 'success' || needs.record.result != 'success') }}
+    needs: [full]
+    if: ${{ always() && github.repository == 'm7gtw/gateway' && needs.full.result != 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -174,13 +151,13 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RESULT: ${{ needs.full.result }} (release record ${{ needs.record.result }})
+          RESULT: ${{ needs.full.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           title="The daily race, fuzzing and browser run failed"
-          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. The next pull request fixes it; a tag meanwhile shows this run as a warning. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
+          body="The daily run on \`$COMMIT\` ended $RESULT: $RUN_URL. The next pull request fixes it. Read the failed job's log; a failing fuzz input is printed there and goes into the package's testdata/fuzz as a regression input with the fix."
           open=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPOSITORY" --body "$body"

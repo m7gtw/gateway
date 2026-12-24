@@ -1,10 +1,47 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openRequestLogFilters } from "./fixtures.mjs";
 import { scrollPageTop } from "./page-scroll.mjs";
-async function setup(page, { enabled = true, handler } = {}) {
+const logID = "synthetic-log-request-012345678901234567890123456789";
+const logTrace = "01234567890123456789012345678901";
+const spanID = "0000000000000001";
+const identity = {
+  organization_id: "acme",
+  organization_name: "Acme Research",
+  team: "finance",
+  team_name: "Finance Team",
+  project_id: "billing",
+  project_name: "Billing Project",
+  key_id: "key-billing",
+  owner_kind: "workload",
+  owner_id: "billing-agent",
+  owner_name: "Billing Agent",
+  created_by: "creator-01",
+  created_by_name: "Sam Rivera",
+  principal: "invoice-service",
+};
+const valuation = {
+  state: "estimated",
+  amount_usd: "0.000027",
+  reason: "token_count_estimate",
+  basis: ["input from output"],
+  price_rule: "higher_of_disagreeing",
+  rate_snapshot_id: "frozen-price-snapshot",
+};
+
+async function setup(
+  page,
+  { enabled = true, handler, withIdentity = false } = {},
+) {
   const config = structuredClone(fixtures.config);
   config.features.request_log_columns = enabled;
   config.features.usage_tags = true;
+  if (withIdentity) {
+    config.features.organizations = true;
+    config.features.usage_valuation = true;
+    config.features.span_store = true;
+    config.features.trace_explorer = false;
+    config.features.request_journey = false;
+  }
   const requests = [];
   await page.route("**/api/v1/admin/**", async (route) => {
     const url = new URL(route.request().url()),
@@ -17,7 +54,10 @@ async function setup(page, { enabled = true, handler } = {}) {
     if (path === "/logs/export") {
       requests.push({ path, params: url.searchParams });
       return route.fulfill({
-        body: "request_id,status\nsynthetic-log,200\n",
+        body:
+          url.searchParams.get("format") === "json"
+            ? JSON.stringify([{ ...fixtures.event, ...identity, valuation }])
+            : "request_id,status\nsynthetic-log,200\n",
         contentType: "text/csv",
         headers: {
           "Content-Disposition": "attachment; filename=synthetic.csv",
@@ -40,15 +80,52 @@ async function setup(page, { enabled = true, handler } = {}) {
           items: [
             {
               ...fixtures.event,
-              request_id:
-                "synthetic-log-request-012345678901234567890123456789",
-              trace_id: "01234567890123456789012345678901",
+              request_id: logID,
+              trace_id: logTrace,
+              ...(withIdentity ? { ...identity, valuation } : {}),
               input_tokens: undefined,
               output_tokens: 9,
             },
           ],
           has_more: Number(url.searchParams.get("offset")) === 0,
           next_offset: Number(url.searchParams.get("offset")) + 50,
+        },
+      });
+    }
+    if (withIdentity && path.endsWith("/trace")) {
+      return route.fulfill({
+        json: { trace_id: "abcdefabcdefabcdefabcdefabcdefab", span_id: spanID },
+      });
+    }
+    if (withIdentity && path === `/traces/${logTrace}`) {
+      return route.fulfill({
+        json: {
+          root_identity: identity,
+          spans: [
+            {
+              trace_id: logTrace,
+              span_id: spanID,
+              request_id: logID,
+              kind: "request",
+              trace_source: "gateway",
+              name: "Billing request",
+              origin: "app",
+              started_at: fixtures.event.at,
+              duration_us: 12000,
+              status: "ok",
+            },
+          ],
+          summary: {
+            root_name: "Billing request",
+            spans: 1,
+            requests: 1,
+            llm_calls: 1,
+            errors: 0,
+            cost_state: valuation.state,
+            cost_usd: valuation.amount_usd,
+          },
+          valuation_shown: true,
+          links: {},
         },
       });
     }
@@ -91,7 +168,7 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     await setup(page);
-    await page.getByText("Columns · 9 selected", { exact: true }).click();
+    await page.getByText("Columns · 10 selected", { exact: true }).click();
     const id = page.getByRole("checkbox", {
       name: "Show Request ID column",
       exact: true,
@@ -155,6 +232,109 @@ for (const width of [1440, 390])
       ),
     ).toEqual([]);
   });
+test("captured log ownership and estimated cost reach filters, drawer, trace and exports", async ({
+  page,
+}) => {
+  const requests = await setup(page, { withIdentity: true });
+  const table = page.locator(".request-log-table");
+  await expect(
+    table.getByRole("columnheader", { name: "Organization", exact: true }),
+  ).toBeVisible();
+  await expect(table.getByTitle("acme")).toHaveText("Acme Research");
+  await expect(
+    table.getByRole("columnheader", { name: "Project", exact: true }),
+  ).toHaveCount(0);
+  await page.getByText("Columns · 10 selected", { exact: true }).click();
+  for (const name of ["Created by", "Owner", "Project"])
+    await page
+      .getByRole("checkbox", { name: `Show ${name} column`, exact: true })
+      .check();
+  const headers = await table.getByRole("columnheader").allTextContents();
+  const fields = headers
+    .map((header) => header.trim())
+    .filter((header) =>
+      ["Organization", "Team", "Project", "Owner", "Created by"].includes(
+        header,
+      ),
+    );
+  expect(fields).toEqual([
+    "Organization",
+    "Team",
+    "Project",
+    "Owner",
+    "Created by",
+  ]);
+  // The project cell shows the name with its ID in the title ("billing" is
+  // also another cell's title, so match the name and check the title).
+  await expect(
+    table.getByText("Billing Project", { exact: true }),
+  ).toHaveAttribute("title", "billing");
+  await expect(table.getByTitle("workload:billing-agent")).toHaveText(
+    "Billing Agent",
+  );
+  await expect(table.getByTitle("creator-01")).toHaveText("Sam Rivera");
+
+  const form = await openRequestLogFilters(page);
+  await form
+    .getByRole("textbox", { name: "Organization", exact: true })
+    .fill("acme");
+  await form
+    .getByRole("textbox", { name: "Project", exact: true })
+    .fill("billing");
+  await form
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  const lastLog = () =>
+    requests.filter((item) => item.path === "/logs").at(-1)?.params;
+  await expect.poll(() => lastLog()?.get("project_id")).toBe("billing");
+  expect(lastLog()?.get("organization")).toBe("acme");
+
+  for (const format of ["CSV", "JSON"]) {
+    const download = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: `Export ${format}`, exact: true })
+      .click();
+    expect((await download).suggestedFilename()).toBe(
+      `m7gtw-requests.${format.toLowerCase()}`,
+    );
+    const params = requests.at(-1)?.params;
+    expect(params?.get("format") ?? "csv").toBe(format.toLowerCase());
+    expect(params?.get("project_id")).toBe("billing");
+    expect(params?.get("organization")).toBe("acme");
+  }
+
+  await table
+    .getByRole("button", { name: /^Open request synthetic-log-request/ })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Request details" });
+  const chain = drawer.getByRole("region", { name: "Request identity" });
+  for (const text of [
+    "Acme Research",
+    "Finance Team",
+    "Billing Project",
+    "key-billing",
+    "Billing Agent",
+    "Sam Rivera",
+    "invoice-service",
+  ])
+    await expect(chain.getByText(text, { exact: true })).toBeVisible();
+  const cost = drawer.getByRole("region", { name: "Cost", exact: true });
+  await expect(cost.getByText("Estimated", { exact: true })).toBeVisible();
+  await expect(cost).toContainText("US$0.000027");
+  await expect(cost).toContainText("token_count_estimate");
+  await expect(cost).toContainText("Highest of compared sources");
+  await expect(cost).toContainText("frozen-price-snapshot");
+
+  await drawer.getByRole("button", { name: "Open trace", exact: true }).click();
+  const trace = page.getByRole("dialog", { name: "Trace", exact: true });
+  await expect(
+    trace.getByRole("region", { name: "Trace root identity" }),
+  ).toContainText("Billing Project");
+  await expect(
+    trace.getByLabel("Trace summary").getByText("Estimated", { exact: true }),
+  ).toBeVisible();
+});
+
 test("applied log sort resets pagination and CSV carries the identical window and ordering", async ({
   page,
 }) => {
@@ -162,14 +342,15 @@ test("applied log sort resets pagination and CSV carries the identical window an
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect.poll(() => requests.at(-1)?.params.get("offset")).toBe("50");
   const before = requests.length;
-  await page
+  const form = await openRequestLogFilters(page);
+  await form
     .getByRole("combobox", { name: "Log sort by", exact: true })
     .selectOption("duration_ms");
-  await page
+  await form
     .getByRole("combobox", { name: "Log order", exact: true })
     .selectOption("asc");
   expect(requests.length).toBe(before);
-  await page
+  await form
     .getByRole("button", { name: "Apply filters", exact: true })
     .click();
   await expect
@@ -195,10 +376,13 @@ test("flag off retains legacy log table and never sends unsupported sort paramet
     page.getByRole("combobox", { name: "Log sort by", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByText("Columns · 9 selected", { exact: true }),
+    page.getByText("Columns · 10 selected", { exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("columnheader", { name: "PRINCIPAL", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "ORGANIZATION", exact: true }),
   ).toBeVisible();
   expect(requests[0].params.has("sort")).toBe(false);
   expect(requests[0].params.has("order")).toBe(false);
@@ -330,7 +514,7 @@ test("historical timeout kinds remain readable with independent clocks omitted",
       return true;
     },
   });
-  await page.getByText("Columns · 9 selected", { exact: true }).click();
+  await page.getByText("Columns · 10 selected", { exact: true }).click();
   await page
     .getByRole("checkbox", { name: "Show Timeout column", exact: true })
     .check();
@@ -341,4 +525,21 @@ test("historical timeout kinds remain readable with independent clocks omitted",
   await expect(
     page.getByRole("cell", { name: "None", exact: true }),
   ).toBeVisible();
+});
+
+test("a page change closes the request details drawer so it never covers the next page", async ({
+  page,
+}) => {
+  await setup(page, { withIdentity: true });
+  await page
+    .locator(".request-log-table")
+    .getByRole("button", { name: /^Open request synthetic-log-request/ })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Request details" });
+  await expect(drawer).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = "#/home";
+  });
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator(".content h1")).toHaveText("Home");
 });

@@ -171,6 +171,7 @@ func TestAttributionRequirementCarriedThroughSemanticFallback(t *testing.T) {
 		{ID: "public", Targets: []config.Target{{Provider: "a", Model: "small"}}, ContextWindowFallback: "big"},
 		{ID: "big", Targets: []config.Target{{Provider: "a", Model: "big"}}},
 	}
+	addTestTextPrices(c, "a", "small", "big")
 	c.Keys[0].AllowedModels, c.Keys[0].Team = []string{"public", "big"}, "t1"
 	c.TeamRequirements = []config.TeamRequirement{{Team: "t1", Require: config.AttributionRequirement{EndUser: true}}}
 	got := attributedCall(s, "/v1/chat/completions", "alice", "")

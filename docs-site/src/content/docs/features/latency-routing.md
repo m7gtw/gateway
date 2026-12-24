@@ -41,7 +41,7 @@ A policy outside these rules fails to load with one of:
 | --- | --- |
 | What it does | Process-local passive routing by response-header latency: each request of an alias with a `latency_routing` policy goes first to the target with the lowest moving average |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Eligible requests are ordered by the observed latency, with one rotation probe every `probe_every` choices; no extra call or paid health check is made |
 | When off | The previous selection applies immediately, without a migration; the policy stays validated |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), the team's `latency_routing` entitlement. [`shared_routing_state`](/docs/features/routing-and-admission/#shared_routing_state-flag) to share samples across replicas |

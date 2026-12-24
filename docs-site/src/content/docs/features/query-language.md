@@ -30,7 +30,7 @@ features:
 | --- | --- |
 | What it does | One query language for the Traces screen, the request log (`q`), evaluator rule filters and alert rules, plus saved views for a person, a team or an organization |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Everything on this page: `OR`, `NOT`, groups, lists, ranges, span fields, facets of any field, text search over captured content (with `content_capture`) and saved views |
 | When off | Nothing here is available, with one exception: the Traces screen's query bar reads terms joined by AND (`status:error model:chat* duration>2s`, a leading `-` to negate) and refuses everything else with a message that names the feature. The saved views routes answer `404 feature_disabled` |
 | Requires | `request_logs`; `span_store` for traces, spans and span fields on the request log. A tenant feature: with team plans, a team role uses it only for teams whose plan includes it |
@@ -178,7 +178,7 @@ In the traces scope the same query keeps the traces with such a request. Counts 
 | --- | --- |
 | What it does | Records on each request span how many tools the request offered and how many tool calls the answer made, for the fields `tools.available` and `tools.called` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The two counts are recorded from the requests made after the flag is on, never a tool's name, arguments or result; streamed answers are counted only with `stream_usage` |
 | When off | Nothing is recorded, and `tools.available` and `tools.called` are refused as unknown fields |
 | Requires | `trace_query` and `span_store`. An operator control |
@@ -196,7 +196,7 @@ In the traces scope the same query keeps the traces with such a request. Counts 
 | --- | --- |
 | What it does | Adds the query field `review.queue:<queue ID>` (`review.queue:*` for any queue) over the traces that are items of a [review queue](/docs/features/human-review/) the reader may read |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The field is offered in the traces, spans and logs scopes to readers with `evals:read`; it names at most 2,000 traces. It records nothing: membership is read when a query runs |
 | When off | `review.queue` is refused as an unknown field |
 | Requires | `trace_query` and `evals`. An operator control |
@@ -452,8 +452,8 @@ Every endpoint takes a console session. Reads need `logs:read`; saved views thei
 | `GET /api/v1/admin/query/settings` | The effective `trace_query` block with the source of each value |
 | `GET /api/v1/admin/traces?scope=&q=&from=&to=` | The trace explorer's list ([trace explorer](/docs/features/trace-explorer/#api)) |
 | `GET /api/v1/admin/traces/facets?field=` | Facets; `field` may be any countable field of the scope |
-| `GET /api/v1/admin/logs?q=`, `GET /api/v1/admin/logs/export?q=` | The request log and its CSV export |
-| `GET /api/v1/admin/logs/facets?field=&q=&from=&to=&team=&status=` | The values of one field for a request log filter. `field` is required; `q`, `from`, `to`, `team` and `status` are the request log's own |
+| `GET /api/v1/admin/logs?q=`, `GET /api/v1/admin/logs/export?q=&format=` | The request log and its export. `format` is `csv` (the default) or `json`; both take the same filters as the page |
+| `GET /api/v1/admin/logs/facets?field=&q=&from=&to=&team=&project_id=&status=` | The values of one field for a request log filter. `field` is required; `q`, `from`, `to`, `team`, `project_id` (one team project) and `status` are the request log's own |
 | `GET /api/v1/admin/views?surface=` | The views this session sees (`surface`: `traces` or `logs`), with what it may do (`access`) |
 | `POST /api/v1/admin/views` | Keep what a screen shows as a view: private, or for a team or an organization you may share with |
 | `GET`, `PUT /api/v1/admin/views/{id}` | Read a view; replace it at its `version` |

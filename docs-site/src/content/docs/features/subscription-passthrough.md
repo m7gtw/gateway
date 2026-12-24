@@ -72,7 +72,7 @@ Name each alias as the provider names the model. The client's body then reaches 
 | --- | --- |
 | What it does | Admits connections with `auth.type: client_subscription`, reads the gateway key from `X-Gateway-Key` on the routes the official clients call, and relays those clients' own requests with their own credential |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `X-Gateway-Key` is read on `/v1/messages`, `/v1/messages/count_tokens`, `/v1/responses` and `/v1/models`; aliases on a `client_subscription` connection are served; their usage is counted in tokens and valued as covered by the subscription; `HEAD /api/hello` answers 200 |
 | When off | `X-Gateway-Key` is ignored; a configuration with a `client_subscription` connection does not load; every other request behaves as before |
 | Requires | Nothing of its own. Each client's route has its flag: `anthropic_messages` for Claude Code, `openai_responses` for Codex |
@@ -89,7 +89,7 @@ features:
 | --- | --- |
 | What it does | Serves the Google Code Assist route, `/code-assist/v1internal:{method}`, which the official Antigravity client (`agy`) calls when it is signed in to a person's own Antigravity plan |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `generateContent` and `streamGenerateContent` are served through an alias with the `code_assist` capability, counted in tokens and valued as covered by the subscription; the client's setup calls are relayed unmetered to the `code_assist` connection the key may use; every other method answers 404 |
 | When off | The route answers 404 `feature_disabled`; every other request behaves as before |
 | Requires | `subscription_passthrough` |

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -117,9 +118,14 @@ func TestAutoRouteTuningPostgres(t *testing.T) {
 		for i := range c.Keys {
 			c.Keys[i].AllowedModels = []string{"*"}
 		}
+		// The shared fixture already prices the small model; this test sets its own rate.
+		c.PriceBook = slices.DeleteFunc(c.PriceBook, func(p config.ManualPrice) bool {
+			return p.ProviderID == provider && (p.ModelID == small || p.ModelID == "big-upstream")
+		})
 		c.PriceBook = append(c.PriceBook,
 			config.ManualPrice{ProviderID: provider, ModelID: small, InputPerMillion: "1", OutputPerMillion: "2", EffectiveFrom: "2026-01-01T00:00:00Z", SourceURL: "https://example.com/prices"},
 			config.ManualPrice{ProviderID: provider, ModelID: "big-upstream", InputPerMillion: "10", OutputPerMillion: "20", EffectiveFrom: "2026-01-01T00:00:00Z", SourceURL: "https://example.com/prices"})
+		addTestTextPrices(c, provider, "judge-upstream", "embed-upstream")
 	})
 	n := 0
 	chat := func(token, model, text string) {

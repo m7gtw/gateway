@@ -37,7 +37,7 @@ func (s *Store) SetManagedKeyTags(ctx context.Context, id string, tags map[strin
 		return out, e
 	}
 	out.KeyID, out.Team = id, key.team
-	e = tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET tags=$2,tags_version=tags_version+1 WHERE id=$1 AND tags_version=$3 RETURNING tags_version,tags`, id, tags, version).Scan(&out.Version, &out.Tags)
+	e = tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET tags=$2,tags_version=tags_version+1,updated_at=CASE WHEN tags IS DISTINCT FROM $2 THEN clock_timestamp() ELSE updated_at END WHERE id=$1 AND tags_version=$3 RETURNING tags_version,tags`, id, tags, version).Scan(&out.Version, &out.Tags)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return out, ErrConflict
 	}

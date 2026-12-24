@@ -1,0 +1,802 @@
+name: CI
+
+# Every pull request and every push to main. The one required check is
+# `required` (the last job); deliver.yml promotes the candidate a passing
+# pull request built once it is merged.
+on:
+  # labeled/unlabeled: a release:minor or release:major label re-stamps the
+  # candidate's version.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+jobs:
+  plan:
+    name: Plan (what the change can affect)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read # check out the change and read release tags
+      pull-requests: read # read the version bump labels
+    outputs:
+      go_packages: ${{ steps.affected.outputs.go_packages }}
+      go_needed: ${{ steps.affected.outputs.go_needed }}
+      gate_matrix: ${{ steps.affected.outputs.gate_matrix }}
+      postgres: ${{ steps.affected.outputs.postgres }}
+      web: ${{ steps.affected.outputs.web }}
+      site: ${{ steps.affected.outputs.site }}
+      stack: ${{ steps.affected.outputs.stack }}
+      product: ${{ steps.delivery.outputs.product }}
+      tree: ${{ steps.delivery.outputs.tree }}
+      version: ${{ steps.delivery.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: delivery
+        name: Select the candidate and its stamped version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request is compared with main; a push with the commit it
+          # replaced, so a branch's run selects what that push changed.
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base=$BEFORE
+          else
+            base=$(git merge-base origin/main HEAD)
+          fi
+          if [ "$base" = "$(git rev-parse HEAD)" ]; then base=$(git rev-parse HEAD^); fi
+          python3 -B scripts/ci/delivery.py plan "$base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: affected
+        env:
+          BASE: ${{ steps.delivery.outputs.base }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The console bundle is irrelevant to package selection.
+          mkdir -p web/dist
+          printf '<!doctype html>\n' > web/dist/index.html
+          python3 scripts/ci/affected.py --base "$BASE" > "$RUNNER_TEMP/affected.json"
+          # The site build follows the deploy's own rule (docs/ included).
+          python3 -I scripts/site-paths.py "$BASE" HEAD > "$RUNNER_TEMP/site"
+          if [ "$EVENT" = pull_request ]; then
+            # The description as it is now, so a rerun sees an edited reason.
+            PR_BODY=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""') \
+              python3 scripts/ci/test-budget.py --base "$BASE"
+          fi
+          python3 - "$RUNNER_TEMP/affected.json" "$RUNNER_TEMP/site" <<'PY'
+          import json
+          import os
+          import sys
+
+          plan = json.load(open(sys.argv[1]))
+          site = open(sys.argv[2]).read().strip() == "build"
+          # The console is embedded in the binary through the web package
+          # only: a console-only change runs that package's Go tests in the
+          # console job, not the whole Go gate.
+          web_package = "github.com/m7gtw/gateway/web"
+          go_needed = plan["go_all"] or any(p != web_package for p in plan["go_packages"])
+          # The static stage (whole-tree rules, documentation, OpenAPI,
+          # manifests, workflow lint, Go analyses) runs on every change; the
+          # Go round and the PostgreSQL tests when a change can reach Go.
+          gate = [{"part": f"static {k}/2", "stage": "static", "shard": f"{k}/2"} for k in (1, 2)]
+          if go_needed:
+              gate += [{"part": f"unit {k}/2", "stage": "go", "shard": f"{k}/2"} for k in (1, 2)]
+              gate += [{"part": f"postgres {k}/5", "stage": "postgres", "shard": f"{k}/5"} for k in range(1, 6)]
+          outputs = dict(
+              gate_matrix={"include": gate},
+              go_packages=plan["go_packages"], go_needed=go_needed,
+              postgres=plan["postgres"], web=plan["web"], site=site,
+              stack=go_needed or plan["web"],
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              for name, value in outputs.items():
+                  print(f"{name}={json.dumps(value, separators=(',', ':'))}", file=output)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Affected suites", file=summary)
+              print(f'{plan["counts"]["go_packages"]} Go packages', file=summary)
+              print("\n".join(f"- {reason}" for reason in plan["reasons"][:40]), file=summary)
+          PY
+
+  supply-chain:
+    name: Supply chain (pins, dependency age, lockfiles, known-malicious)
+    # The gate before any job that executes third-party package code (npm
+    # builds, Go tests). GitHub dependency review needs pull-request context;
+    # dispatch uses the lockfile checks below. Scanners run in `scan`.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the dependency locks and compare with main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - name: Pins and dependency age
+        run: |
+          python3 scripts/check-pinned-deps.py
+          python3 scripts/ci/new-deps-age.py
+      - name: Verify locked dependencies
+        run: |
+          while IFS= read -r -d '' lock; do
+            (cd "$(dirname "$lock")" && go mod download && go mod verify)
+          done < <(git ls-files -z '*go.mod')
+          while IFS= read -r -d '' lock; do
+            npm --prefix "$(dirname "$lock")" ci --ignore-scripts --no-audit --no-fund
+          done < <(git ls-files -z '*package-lock.json')
+      - id: malicious-tools
+        name: Pinned malicious-package matcher and snapshot (cache)
+        # Restored by the exact key of the lock and the checker; the
+        # checker still verifies the snapshot's digest before any scan.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-malicious
+          key: malicious-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/check-malicious-packages.py') }}
+      - name: Known-malicious packages
+        env:
+          HIT: ${{ steps.malicious-tools.outputs.cache-hit }}
+        run: |
+          # The pinned matcher only (scripts/security-inputs.lock.json): the
+          # module's go.sum hash must equal the lock before it is installed.
+          tools="$HOME/.cache/m7gtw-malicious"
+          mkdir -p "$tools"
+          if [ "$HIT" = true ] && [ -x "$tools/osvscanner" ]; then
+            python3 scripts/check-malicious-packages.py --install --tools "$tools"
+            python3 scripts/check-malicious-packages.py --tools "$tools"
+            exit 0
+          fi
+          read -r module version want < <(python3 -I -c 'import json; t = json.load(open("scripts/security-inputs.lock.json"))["tools"]["osvscanner"]; print(t["module"], t["version"], t["sum"])')
+          have=$(cd "$tools" && GOFLAGS=-mod=mod go mod download -json "$module@$version" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Sum"])')
+          [ "$have" = "$want" ] || { echo "osvscanner: $have differs from the lock ($want)"; exit 1; }
+          [ "$version" = v2.7.1 ] || { echo "osvscanner: the lock moved to $version; update this step"; exit 1; }
+          GOBIN="$tools" go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          mv "$tools/osv-scanner" "$tools/osvscanner"
+          python3 scripts/check-malicious-packages.py --install --tools "$tools"
+          python3 scripts/check-malicious-packages.py --tools "$tools"
+      - name: Pinned malicious-package matcher and snapshot (save)
+        # Only a push to main saves; a pull request only restores.
+        if: github.event_name == 'push' && steps.malicious-tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-malicious
+          key: ${{ steps.malicious-tools.outputs.cache-primary-key }}
+
+  scan:
+    name: Vulnerability, workflow and secret scans
+    needs: [supply-chain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the source and locked inputs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install pinned scanners
+        run: |
+          tools="$RUNNER_TEMP/bin"
+          mkdir -p "$tools"
+          GOBIN="$tools" go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          GOBIN="$tools" go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          mv "$tools/osv-scanner" "$tools/osvscanner"
+          python3 scripts/install-ci-tools.py --dir "$tools" gitleaks
+          python3 - "$tools" <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          from urllib.request import urlretrieve
+
+          tools = Path(sys.argv[1])
+          lock = json.loads(Path("scripts/security-inputs.lock.json").read_text())
+          zizmor = lock["tools"]["zizmor"]
+          payload = zizmor["archives"]["linux/amd64"]
+          archive = tools / payload["file"]
+          urlretrieve(f'{zizmor["url"]}/{payload["file"]}', archive)
+          if hashlib.sha256(archive.read_bytes()).hexdigest() != payload["sha256"]:
+              sys.exit("zizmor archive digest mismatch")
+          subprocess.run(["tar", "-xzf", str(archive), "-C", str(tools), "zizmor"], check=True)
+          PY
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: Scan dependencies, workflows and changed commits
+        env:
+          SECURITY_TOOLS: ${{ runner.temp }}/bin
+        run: |
+          lock_args=()
+          while IFS= read -r -d '' lock; do
+            lock_args+=(--lockfile "$lock")
+          done < <(git ls-files -z '*go.mod' '*package-lock.json')
+          # Known vulnerabilities: block what the change introduces and any
+          # HIGH/CRITICAL; list the rest (scripts/ci/osv-gate.py).
+          osvscanner scan source --no-call-analysis=all --format json --output-file "$RUNNER_TEMP/osv-head.json" "${lock_args[@]}" || true
+          git worktree add -q "$RUNNER_TEMP/base" origin/main
+          (cd "$RUNNER_TEMP/base" && osvscanner scan source --no-call-analysis=all --format json --output-file "$RUNNER_TEMP/osv-base.json" "${lock_args[@]}" || true)
+          python3 scripts/ci/osv-gate.py "$RUNNER_TEMP/osv-head.json" "$RUNNER_TEMP/osv-base.json"
+          mkdir -p web/dist
+          printf '<!doctype html>\n' > web/dist/index.html
+          govulncheck ./...
+          python3 scripts/check-workflows.py
+          gitleaks git --redact --log-opts='origin/main..HEAD' .
+
+  go:
+    name: Gate ${{ matrix.part }}
+    # The repository's own proven gate stages (scripts/quality-gate.sh): the
+    # static stage in two, the Go round in two and the PostgreSQL packages in
+    # five, each inside its owned test services (TLS, users, the price
+    # fixtures) with the network denied. A plain postgres service misses what
+    # those tests need.
+    needs: [plan, supply-chain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the source and locked inputs
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.gate_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - id: go-build-cache
+        name: Go build cache (restore)
+        # One cache per job, keyed by the module sums and the commit, falling
+        # back to the newest one main saved: a pull request recompiles only
+        # the packages it changed. Only a push to main saves it; a pull
+        # request only restores what a passed push wrote.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.stage }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.stage }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
+      - name: Dependencies (explicit setup; the gate never downloads)
+        run: |
+          npm --prefix web ci --ignore-scripts --no-audit --no-fund
+          go mod download
+      - name: Pinned helm and kubectl
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$HOME/.cache/m7gtw-tooling/ci-bin" helm kubectl
+          echo "$HOME/.cache/m7gtw-tooling/ci-bin" >> "$GITHUB_PATH"
+      - name: Locked Python environment (OpenAPI semantics)
+        run: |
+          python3 -m venv "$HOME/.cache/m7gtw-tooling/openapi"
+          "$HOME/.cache/m7gtw-tooling/openapi/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/openapi-validation-requirements.lock
+          echo "OPENAPI_PYTHON=$HOME/.cache/m7gtw-tooling/openapi/bin/python" >> "$GITHUB_ENV"
+      - id: security-tools
+        name: Pinned security tools (cache)
+        if: matrix.stage == 'static'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/security-inputs.lock.json', 'scripts/install-security-tools.sh', 'go.mod') }}
+      - name: Pinned security tools
+        if: matrix.stage == 'static' && steps.security-tools.outputs.cache-hit != 'true'
+        run: scripts/install-security-tools.sh
+      - name: Test service images (pinned by digest)
+        if: matrix.stage == 'postgres'
+        run: |
+          compose=deploy/validation/test-services/compose.yaml
+          images=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*\$\{[A-Z_]+:-([^}]+@sha256:[0-9a-f]{64})\}[[:space:]]*$/\1/p' "$compose" | sort -u)
+          declared=$(grep -cE '^[[:space:]]*image:' "$compose")
+          found=$(printf '%s\n' "$images" | grep -c .)
+          if [ "$found" -ne "$declared" ]; then
+            echo "::error::expected $declared pinned images in $compose, found $found"
+            exit 1
+          fi
+          printf '%s\n' "$images" | while read -r image; do docker pull --quiet "$image"; done
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: scripts/quality-gate.sh public (one stage or shard)
+        env:
+          GATEWAY_GATE_STAGES: ${{ matrix.stage }}
+          GATEWAY_GATE_SHARD: ${{ matrix.shard }}
+          GATEWAY_PARITY_BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: scripts/quality-gate.sh public
+      - name: Go build cache (save)
+        if: github.event_name == 'push' && steps.go-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
+      - name: Pinned security tools (save)
+        if: matrix.stage == 'static' && matrix.shard == '2/2' && github.event_name == 'push' && steps.security-tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: ${{ steps.security-tools.outputs.cache-primary-key }}
+
+  console:
+    name: Console (typecheck, unit tests, build)
+    needs: [plan, supply-chain]
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the source and locked inputs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/tsc --noEmit
+          # Built first: the preview tests serve web/dist.
+          npm run build
+          npm test
+      - name: The web package's Go tests (the embedded console)
+        run: go vet ./web/ && go test -count=1 ./web/
+
+  e2e:
+    name: End-to-end journeys (real gateway, PostgreSQL)
+    needs: [plan, supply-chain]
+    if: needs.plan.outputs.stack == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read # check out the source and locked inputs
+    services:
+      postgres:
+        image: postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+        env:
+          POSTGRES_USER: gateway_test
+          POSTGRES_DB: gateway_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - '127.0.0.1:5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U gateway_test -d gateway_test"
+          --health-interval 2s --health-timeout 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - name: Prepare locked dependencies and Chromium
+        run: |
+          go mod download
+          npm --prefix web ci --ignore-scripts --no-audit --no-fund
+          web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Run the real-stack journeys
+        env:
+          GATEWAY_TEST_DATABASE_URL: postgres://gateway_test@127.0.0.1:5432/gateway_test?sslmode=disable
+        run: scripts/ci/e2e-stack.sh
+
+  site:
+    name: Site build (docs, documentation site, landing)
+    needs: [plan, supply-chain]
+    if: needs.plan.outputs.site == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the site sources
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: scripts/build-site.sh, as the deploy runs it
+        run: sh scripts/build-site.sh
+
+  # Personal data and other products' names, against the private lists
+  # (Actions secrets). Secrets reach neither a fork's pull request nor one
+  # Dependabot opens; a push to main was checked as its pull request.
+  private-lists:
+    name: Personal data and other products' names (private lists)
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the change and its commits
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: Personal data in the tree and in the pushed commits
+        env:
+          PRIVATE_DATA_VALUES: ${{ secrets.PRIVATE_DATA_VALUES }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        # Without the secret the check exits 2 under CI: a configuration error.
+        run: |
+          set -euo pipefail
+          range="$HEAD"
+          if [ "$EVENT" = pull_request ]; then
+            range="$BASE..$HEAD"
+          fi
+          python3 scripts/check-private-data.py --require-list --commits "$range"
+      - name: Other products' names
+        env:
+          NEUTRAL_NAMES_LIST: ${{ secrets.NEUTRAL_NAMES_LIST }}
+        run: python3 scripts/check-neutral-names.py --require-list
+
+  # A pull request's own record: no task ID in its commits, branch or title
+  # (a squash merge makes the title the commit on main), the review record
+  # a sensitive path asks for (AGENTS.md rule 2), and actionlint.
+  review:
+    name: Review record, task IDs and workflow lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the change and its commits
+      pull-requests: read # the pull request's current description (the review record)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+      - name: No task ID in the commit messages, the branch name or the title
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: python3 scripts/check-task-ids.py --commits "$BASE..$HEAD" --branch "$BRANCH" --title "$TITLE"
+      # Read as it is now, not from the event, so a rerun sees an edited
+      # description. The token is in this step only.
+      - name: The pull request's description, as it is now
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pull-request-body.md"
+      - name: Sensitive paths carry their review record
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/pull_request_body.py --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/pull-request-body.md"
+      - name: actionlint
+        run: |
+          python3 scripts/install-ci-tools.py --dir "$RUNNER_TEMP/bin" actionlint
+          "$RUNNER_TEMP/bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml
+
+  # Added or upgraded dependencies: known vulnerabilities of any severity
+  # and the licence policy (dependency-review.yml holds the policy).
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read # read the dependency graph's diff
+    uses: ./.github/workflows/dependency-review.yml
+
+  semgrep:
+    name: Semgrep CE security rules
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the source and the pinned rules
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rules at the pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: semgrep/semgrep-rules
+          # scripts/ci-tools.lock.json pins the same commit; the scan refuses
+          # a checkout at any other.
+          ref: 16b9e6d45f10649f6a531ec4838ed9924372c3bc
+          path: semgrep-rules
+          persist-credentials: false
+      - name: Scan
+        run: |
+          mv semgrep-rules "$RUNNER_TEMP/semgrep-rules"
+          python3 scripts/semgrep-scan.py --rules "$RUNNER_TEMP/semgrep-rules" --output "$RUNNER_TEMP/semgrep"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/semgrep/summary.md" ]; then
+            cat "$RUNNER_TEMP/semgrep/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  candidate-image:
+    name: Build and scan native release image (${{ matrix.arch }})
+    needs: [plan, supply-chain]
+    if: needs.plan.outputs.product == 'true'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the candidate source and tool pins
+    outputs:
+      image-amd64: ${{ steps.checksums.outputs.image-amd64 }}
+      image-arm64: ${{ steps.checksums.outputs.image-arm64 }}
+    env:
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE_TRUST_KEYS: release/licensing/trust-keys.json
+      ARCH: ${{ matrix.arch }}
+      SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Pinned BuildKit builder
+        run: |
+          image=$(python3 -I -c 'import json; print(json.load(open("scripts/ci-tools.lock.json"))["images"]["buildkit"])')
+          docker buildx create --name release --driver docker-container --driver-opt "image=$image" --bootstrap
+      - name: Build the release image on its native architecture
+        env:
+          BUILDX_BUILDER: release
+          TREE: ${{ needs.plan.outputs.tree }}
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          RELEASE_IMAGE_PLATFORM="linux/$ARCH" scripts/build-release-image.sh "$RUNNER_TEMP/image" "$SOURCE_URL"
+      - name: Scan the archive and write its SBOM with the pinned release tools
+        run: |
+          tools="$RUNNER_TEMP/bin"
+          candidate="$RUNNER_TEMP/candidate/payload"
+          mkdir -p "$candidate"
+          printf '{}\n' > "$RUNNER_TEMP/scanner.yaml"
+          : > "$RUNNER_TEMP/empty-ignore"
+          python3 scripts/install-ci-tools.py --dir "$tools" trivy syft
+          image="$RUNNER_TEMP/image/linux-$ARCH.oci.tar"
+          db=$(jq -er '.advisories.trivy_db.source' scripts/security-inputs.lock.json)
+          "$tools/trivy" image --config "$RUNNER_TEMP/scanner.yaml" --ignorefile "$RUNNER_TEMP/empty-ignore" \
+            --db-repository "$db" --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --input "$image"
+          "$tools/syft" scan "docker-archive:$image" --quiet --config "$RUNNER_TEMP/scanner.yaml" \
+            -o "cyclonedx-json=$candidate/sbom-linux-$ARCH.cdx.json"
+          mv "$image" "$candidate/"
+      - id: checksums
+        name: Record the version and digest of the image candidate
+        working-directory: ${{ runner.temp }}/candidate/payload
+        run: |
+          printf '%s\n' "$RELEASE_VERSION" > version
+          digest=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+          echo "image-$ARCH=${digest%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+          compression-level: 0
+
+  candidate-binaries:
+    name: Build release executable (${{ matrix.goos }}/${{ matrix.arch }})
+    needs: [plan, supply-chain]
+    if: needs.plan.outputs.product == 'true'
+    strategy:
+      matrix:
+        goos: [linux, darwin, windows]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the candidate source and build tool pins
+    outputs:
+      binaries-linux-amd64: ${{ steps.checksums.outputs.binaries-linux-amd64 }}
+      binaries-linux-arm64: ${{ steps.checksums.outputs.binaries-linux-arm64 }}
+      binaries-darwin-amd64: ${{ steps.checksums.outputs.binaries-darwin-amd64 }}
+      binaries-darwin-arm64: ${{ steps.checksums.outputs.binaries-darwin-arm64 }}
+      binaries-windows-amd64: ${{ steps.checksums.outputs.binaries-windows-amd64 }}
+      binaries-windows-arm64: ${{ steps.checksums.outputs.binaries-windows-arm64 }}
+    env:
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE_TRUST_KEYS: release/licensing/trust-keys.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: node
+        name: Node version of the image build
+        run: |
+          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          # A release reads nothing from a cache.
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A release reads nothing from a cache.
+          cache: false
+      - id: checksums
+        name: Build the target executable and record its candidate digest
+        env:
+          TREE: ${{ needs.plan.outputs.tree }}
+          RELEASE_BINARIES_GOOS: ${{ matrix.goos }}
+          RELEASE_BINARIES_GOARCH: ${{ matrix.arch }}
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          candidate="$RUNNER_TEMP/candidate"
+          scripts/build-release-binaries.sh "$candidate/payload" "$RELEASE_VERSION"
+          cd "$candidate/payload"
+          printf '%s\n' "$RELEASE_VERSION" > version
+          digest=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+          echo "binaries-$RELEASE_BINARIES_GOOS-$RELEASE_BINARIES_GOARCH=${digest%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-binaries-${{ matrix.goos }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+          compression-level: 0
+
+  required:
+    name: required
+    # CodeQL (codeql.yml) runs on every change but outside this check: at
+    # 7-10 min it is longer than the whole budget; Semgrep and gosec gate,
+    # CodeQL alerts.
+    needs: [plan, supply-chain, scan, go, console, e2e, site, private-lists, review, dependency-review, semgrep, candidate-image, candidate-binaries]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - env:
+          JOBS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          OWN_PULL_REQUEST: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import sys
+
+          jobs = json.loads(os.environ["JOBS"])
+          plan = jobs["plan"]["outputs"]
+          if jobs["plan"]["result"] == "success" and any(
+              plan.get(name) not in {"true", "false"}
+              for name in ("go_needed", "web", "stack", "product", "site")
+          ):
+              sys.exit("plan did not provide all required job selections")
+          event = os.environ["EVENT"]
+          pull_request = event == "pull_request"
+          own = os.environ["OWN_PULL_REQUEST"] == "true"
+          expected = {
+              "plan": "success", "supply-chain": "success", "scan": "success", "go": "success",
+              "private-lists": "success" if event == "workflow_dispatch" or own else "skipped",
+              "review": "success" if pull_request else "skipped",
+              "dependency-review": "success" if pull_request else "skipped",
+              "semgrep": "skipped" if event == "push" else "success",
+              "candidate-image": "success" if plan.get("product") == "true" else "skipped",
+              "candidate-binaries": "success" if plan.get("product") == "true" else "skipped",
+              "console": "success" if plan.get("web") == "true" else "skipped",
+              "e2e": "success" if plan.get("stack") == "true" else "skipped",
+              "site": "success" if plan.get("site") == "true" else "skipped",
+          }
+          failures = []
+          for job, want in expected.items():
+              result = jobs[job]["result"]
+              if result != want:
+                  failures.append(f"{job}: expected {want}, got {result}")
+          for failure in failures:
+              print(failure)
+          if failures:
+              sys.exit(1)
+          if plan["product"] == "true":
+              # Keep the producers' job outputs separate from the payloads they verify.
+              checksums = {}
+              for arch in ("amd64", "arm64"):
+                  image = f"image-{arch}"
+                  checksums[image] = jobs["candidate-image"]["outputs"].get(image)
+                  for goos in ("linux", "darwin", "windows"):
+                      binary = f"binaries-{goos}-{arch}"
+                      checksums[binary] = jobs["candidate-binaries"]["outputs"].get(binary)
+              for shard, digest in checksums.items():
+                  if not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+                      sys.exit(f"{shard}: missing producer checksum")
+              Path(os.environ["RUNNER_TEMP"], "checksums.json").write_text(json.dumps(checksums) + "\n")
+          PY
+      - name: Save the verified candidate job outputs for promotion
+        if: needs.plan.outputs.product == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ needs.plan.outputs.tree }}-${{ needs.plan.outputs.version }}-checksums
+          path: ${{ runner.temp }}/checksums.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true

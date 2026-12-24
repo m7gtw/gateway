@@ -48,6 +48,8 @@ func TestOpenAIResponsesAdminModelAndUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	csrf := strings.Split(cookie, ".")[1]
+	addTestTextPrices(s.base, "a", "gpt-test")
+	addTestTextPrices(s.config.Load(), "a", "gpt-test")
 	modelBody, _ := json.Marshal(map[string]any{"version": s.version.Load(), "model": map[string]any{"id": "public", "capabilities": []string{"chat", "responses"}, "targets": []map[string]string{{"provider": "a", "model": "gpt-test"}}}})
 	if got := adminProviderRequest(s, "PUT", "/api/admin/models/public", cookie, csrf, string(modelBody)); got.Code != 200 {
 		t.Fatalf("model override = %d %s", got.Code, got.Body.String())

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config, type ManagedKey } from "./api";
 import {
@@ -25,7 +26,16 @@ export function SourceCIDRField({
 }) {
   return (
     <div className="key-source-field">
-      <label htmlFor={id}>Allowed source CIDRs</label>
+      <div>
+        <label htmlFor={id}>Allowed source CIDRs</label>
+        <Help>
+          <span id={`${id}-help`}>
+            One IPv4 or IPv6 CIDR per line, up to 64. Host bits are masked;
+            equivalent duplicates are refused. Empty means no source
+            restriction. Models, routes and team ceilings still apply.
+          </span>
+        </Help>
+      </div>
       <textarea
         id={id}
         value={value}
@@ -35,11 +45,6 @@ export function SourceCIDRField({
         spellCheck={false}
         aria-describedby={`${id}-help`}
       />
-      <small id={`${id}-help`}>
-        One IPv4 or IPv6 CIDR per line, up to 64. Host bits are masked;
-        equivalent duplicates are refused. Empty means no source restriction.
-        Models, routes and team ceilings still apply.
-      </small>
       {parseSourceCIDRDraft(value) === null && (
         <p role="alert">
           Enter up to 64 unique literal CIDRs. Addresses without a prefix, DNS,
@@ -252,39 +257,46 @@ export function KeySourceCIDRPanel({
   if (!read) return null;
   return (
     <section
-      className="panel identity-create key-source-panel"
+      className="panel key-source-panel"
       aria-label="Key source restrictions"
     >
-      <div className="section-heading">
+      <div className="panel-head">
         <div>
-          <h2>{`Source restrictions · ${identity.alias || identity.id}`}</h2>
-          <p>
-            This policy limits the key only. It does not define a team perimeter
-            or grant another permission.
-          </p>
+          <h2
+            aria-label={`Source restrictions · ${identity.alias || identity.id}`}
+          >
+            {`Source restrictions · ${identity.alias || identity.id}`}
+            <Help>
+              This policy limits the key only. It does not define a team
+              perimeter or grant another permission.
+            </Help>
+          </h2>
         </div>
-        <button type="button" className="identity-button" onClick={onClose}>
-          Close source restrictions
-        </button>
+        <div className="key-source-panel__actions">
+          {!snapshotOnly && (
+            <button
+              type="button"
+              className="identity-button"
+              disabled={busy}
+              onClick={() => setReload((n) => n + 1)}
+            >
+              Reload source restrictions
+            </button>
+          )}
+          <button type="button" className="identity-button" onClick={onClose}>
+            Close source restrictions
+          </button>
+        </div>
       </div>
       {error && <p role="alert">{error}</p>}
       {!error && deniedSourceSnapshots.has(config) && (
         <p role="status">{deniedSourceMessage}</p>
       )}
-      {snapshotOnly ? (
+      {snapshotOnly && (
         <p>
           Declared startup snapshot. Reload the console after a rollout to
           refresh it.
         </p>
-      ) : (
-        <button
-          type="button"
-          className="identity-button"
-          disabled={busy}
-          onClick={() => setReload((n) => n + 1)}
-        >
-          Reload source restrictions
-        </button>
       )}
       {data && (
         <>

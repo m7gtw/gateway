@@ -23,7 +23,7 @@ features:
 | --- | --- |
 | What it does | Multi-tenant mode: the `org_admin` console role administers one organization (its teams, team-scoped users, keys and audit view), every write checked against the stored organization of its target |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The **Organization admin** role can be assigned; [isolation between organizations](#isolation-between-organizations) applies, including the refusal of [provider state the gateway cannot isolate](#provider-state-the-gateway-refuses); organizations can route JIT users with `jit_email_domains` |
 | When off | Single-tenant: the role does not exist and administrators can do everything; organization admins' sessions stop at the next request, and the invitations and [customer credentials](/docs/features/customer-portal/) they issued stop working |
 | Requires | `organizations`, `console_users`, `granular_rbac`, `team_scoped_console`, `team_admin_console` and PostgreSQL; without one of the flags startup stops with `organization_admins requires organizations, console_users, granular_rbac, team_scoped_console and team_admin_console` |
@@ -40,7 +40,7 @@ features:
 | --- | --- |
 | What it does | Organization model aliases: client names owned by one organization for an existing canonical gateway model, resolved only for keys of its teams before the gateway-wide aliases (shadowing one of the same name), within its model ceiling |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Its organization admin and the global admin manage them with `GET /api/v1/admin/organizations/{id}/model-aliases` and `PUT`/`DELETE …/model-aliases/{alias}`, or they are declared in YAML (`organizations[].model_aliases`, read-only in the console); see [organization aliases](/docs/features/model-aliases/#organization-aliases) |
 | When off | Organization aliases stay stored but are ignored on the request path (the gateway-wide names apply again), and the API answers `404 feature_disabled` |
 | Requires | `organizations`, `model_aliases` and PostgreSQL; without the flags startup stops with `organization_model_aliases requires organizations and model_aliases` |

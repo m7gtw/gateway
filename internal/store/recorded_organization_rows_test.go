@@ -6,6 +6,50 @@ import (
 	"time"
 )
 
+func TestRequestJourneyFinancialRowsFollowTheRecordedOrganizationPostgres(t *testing.T) {
+	s, ctx := inventoryTestStore(t)
+	// The team is now in org_b. The requests in both organizations reused
+	// the same request and trace IDs, so only the recorded organization
+	// distinguishes their reservations and receipts.
+	if _, err := s.pool.Exec(ctx, `INSERT INTO gateway_organizations(id,name,source) VALUES('org_a','A','console'),('org_b','B','console');
+INSERT INTO gateway_teams(id,name,source,organization_id) VALUES('moved','Moved','console','org_b');
+INSERT INTO gateway_usage_events(occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,organization_id)
+VALUES(now()-interval '2 minutes','journey-reused','shared-trace','p','k','moved','chat','m','a',200,1,'org_a'),
+      (now()-interval '1 minute','journey-reused','shared-trace','p','k','moved','chat','m','a',200,1,'org_b');
+INSERT INTO gateway_quota_reservations(id,request_id,trace_id,key_id,team_id,model,provider_id,upstream_model,state,reserved_tokens,reserved_units,organization_id)
+VALUES(repeat('a',32),'journey-reused','shared-trace','k','moved','m','a','m','reserved',1,100,'org_a'),
+      (repeat('b',32),'journey-reused','shared-trace','k','moved','m','a','m','reserved',1,200,'org_b');
+INSERT INTO gateway_durable_usage(internal_event_id,request_id,trace_id,principal,key_id,team,operation,model,reason,organization_id)
+VALUES(repeat('a',32),'journey-reused','shared-trace','p','k','moved','chat','m','receipt-a','org_a'),
+      (repeat('b',32),'journey-reused','shared-trace','p','k','moved','chat','m','receipt-b','org_b');`); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, scope, organization, reservation, receipt string
+	}{
+		{"former organization", OrganizationScope("org_a"), "org_a", strings.Repeat("a", 32), "receipt-a"},
+		{"current organization", OrganizationScope("org_b"), "org_b", strings.Repeat("b", 32), "receipt-b"},
+		{"current team", "moved", "org_b", strings.Repeat("b", 32), "receipt-b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.RequestJourney(ctx, "journey-reused", []string{tc.scope}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Events) != 1 || got.Events[0].Organization != tc.organization {
+				t.Errorf("events for %s: %+v", tc.organization, got.Events)
+			}
+			if len(got.Reservations) != 1 || got.Reservations[0].ID != tc.reservation {
+				t.Errorf("reservations for %s: %+v", tc.organization, got.Reservations)
+			}
+			if len(got.Receipts) != 1 || got.Receipts[0].Reason != tc.receipt {
+				t.Errorf("receipts for %s: %+v", tc.organization, got.Receipts)
+			}
+		})
+	}
+}
+
 // A session's captured turns are those recorded in the team's
 // current organization. The team sent request ID R in its former
 // organization, with a capture in each store, and again in a session after

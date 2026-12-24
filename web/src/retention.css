@@ -1,4 +1,6 @@
 .retention-page {
+  display: grid;
+  gap: var(--density-gap);
   min-width: 0;
   /* Text no rule sizes reads at the console's body size, not the browser's
      16px, as on every other page (the explanation panels are 13px). */
@@ -7,13 +9,13 @@
 .retention-notice {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 18px;
+  gap: 0.75rem;
+  padding: 1.125rem;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--color-primary-a14);
   color: var(--muted);
-  margin-bottom: 24px;
+  margin-bottom: 1.5rem;
 }
 .retention-notice svg {
   flex: none;
@@ -26,20 +28,19 @@
 }
 .retention-panel,
 .retention-editor {
-  padding: 22px;
-  margin-top: 24px;
+  padding: 1.375rem;
   min-width: 0;
 }
 .retention-section-head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 20px;
+  gap: 1.25rem;
 }
 .retention-section-head h2,
 .retention-editor h2 {
-  font-size: 18px;
-  margin: 0 0 10px;
+  font-size: 1.125rem;
+  margin: 0 0 0.625rem;
 }
 .retention-panel p,
 .retention-editor p {
@@ -53,33 +54,33 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .retention-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 22px;
-  margin: 24px 0;
+  gap: 1.375rem;
+  margin: 1.5rem 0;
 }
 .retention-metrics dt {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 .retention-metrics dd {
-  font-size: 14px;
+  font-size: 0.875rem;
   margin: 0;
   overflow-wrap: anywhere;
 }
 .retention-editor-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin: 20px 0;
+  gap: 1.125rem;
+  margin: 1.25rem 0;
 }
 .retention-editor-grid label {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
   color: var(--muted);
 }
@@ -87,7 +88,7 @@
   width: 100%;
   min-width: 0;
   min-height: var(--size-tap-target);
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -103,24 +104,24 @@
   flex: none;
 }
 .retention-editor small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.6;
 }
 .retention-confirm {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 0.625rem;
   line-height: 1.65;
-  margin: 18px 0;
-  padding: 14px;
+  margin: 1.125rem 0;
+  padding: 0.875rem;
   border: 1px solid var(--color-warning);
   border-radius: 10px;
 }
 .retention-confirm input {
-  margin-top: 4px;
+  margin-top: 0.25rem;
 }
 .retention-preview {
-  padding-top: 20px;
+  padding-top: 1.25rem;
 }
 @media (max-width: 640px) {
   .retention-section-head {
@@ -134,6 +135,10 @@
   }
   .retention-panel,
   .retention-editor {
-    padding: 16px;
+    padding: 1rem;
   }
+}
+
+.retention-page .page-heading {
+  margin: 0;
 }

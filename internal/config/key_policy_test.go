@@ -60,10 +60,12 @@ func TestKeySecurityStrictInput(t *testing.T) {
 }
 
 func TestKeySecurityLoadedDefaultAndStrictProfiles(t *testing.T) {
+	fixtureValidationDatabase(t)
 	raw := []byte(`version: 1
 keys:
  - id: bootstrap
    principal: fixture
+   team: platform
    kind: service_account
    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    allowed_models: [public]

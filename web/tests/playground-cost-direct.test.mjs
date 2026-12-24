@@ -57,6 +57,32 @@ test("the direct lookup retries a missing record and reads one URL", async () =>
   ]);
 });
 
+test("the gateway estimate keeps its amount and basis", async () => {
+  const result = await resolvePlaygroundCost({
+    ...base,
+    header: "0.00039",
+    costState: "estimated",
+    signal: new AbortController().signal,
+    fetcher: async (url) => {
+      assert.equal(url, "/api/v1/admin/requests/req-1");
+      return Response.json({
+        valuation: {
+          state: "estimated",
+          amount_usd: "0.0003900",
+          basis: ["tokenizer_count"],
+        },
+      });
+    },
+  });
+  assert.deepEqual(result, {
+    state: "known",
+    amountUSD: "0.00039",
+    source: "header",
+    estimated: true,
+    basis: "tokenizer_count",
+  });
+});
+
 test("details add the record's lines to a header amount; no logs:read falls back", async () => {
   const lines = [
     {

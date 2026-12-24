@@ -153,6 +153,7 @@ func TestCloneBootTrustPrivateFieldInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	webhookEnabled := false
 	sentinels := map[string]any{
 		"License":          config.LicenseConfig{Key: "synthetic-private-token", Source: "console"},
 		"DeclaredFeatures": map[string]bool{"ui": true}, "CostAdjustmentsSource": "console",
@@ -184,6 +185,7 @@ func TestCloneBootTrustPrivateFieldInventory(t *testing.T) {
 		"VectorStores":          config.VectorStoresConfig{MaxDocuments: 13, Stores: []config.DeclaredVectorStore{{ID: "private-store", SharedWith: []string{"team"}}}},
 		"PriceBookSource":       "console", "ResiliencySource": "yaml", "SecretManager": config.SecretManagerConfig{Kind: "vault", Names: []string{"CLONE_PRIVATE_NAME"}},
 		"LogDestinations":            []config.LogDestination{{ID: "private-log", Type: "http", AuthHeaderEnv: "CLONE_PRIVATE_LOG_AUTH"}},
+		"EventWebhooks":              config.EventWebhookSettings{Endpoints: []config.EventWebhookDeclaration{{ID: "private-hook", Version: 3, URL: "https://example.com/webhook", Events: []string{"key.expired"}, Enabled: &webhookEnabled, SigningSecretEnv: "CLONE_PRIVATE_WEBHOOK_SECRET"}}},
 		"CostAdjustments":            config.CostAdjustments{Discounts: map[string]float64{"global": 0.1}, Margins: map[string]config.CostMargin{"global": {Percent: 0.2}}},
 		"ModelRegistry":              config.ModelRegistryConfig{FetchTimeout: "40s", CacheTTL: "20m"},
 		"ModelRankings":              config.ModelRankingsConfig{FetchTimeout: "40s", CacheTTL: "20m"},

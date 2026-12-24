@@ -22,11 +22,13 @@ export function DataList({
   columns,
   children,
   className = "",
+  records,
 }: {
   label: string;
   columns: ListColumn[];
   children: ReactNode;
   className?: string;
+  records?: boolean;
 }) {
   const style = {
     "--identity-columns": columns
@@ -37,6 +39,7 @@ export function DataList({
     <div
       className={`panel identity-list data-list ${className}`}
       aria-label={label}
+      data-records={records}
       style={style}
     >
       <div className="identity-list-head">

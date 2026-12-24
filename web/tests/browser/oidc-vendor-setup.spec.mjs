@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, controlHeight } from "./fixtures.mjs";
 import { oidcCatalog } from "../oidcProvidersFixtures.mjs";
 const tenant = "12345678-1234-1234-1234-123456789abc";
 function vendors() {
@@ -59,6 +59,10 @@ async function open(page, { hold = false } = {}) {
     return route.fulfill({ json });
   });
   await page.goto("/ui/#/users");
+  await page
+    .locator("summary")
+    .filter({ hasText: "Named OIDC providers" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Console users", exact: true }),
   ).toBeVisible();
@@ -134,7 +138,7 @@ for (const width of [1440, 390])
           background: s.backgroundColor,
         };
       });
-    expect(style.height).toBeGreaterThanOrEqual(34);
+    expect(style.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(style.box).toBe("border-box");
     expect(style.background).not.toBe("rgb(255, 255, 255)");
     expect(

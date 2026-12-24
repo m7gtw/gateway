@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -343,7 +344,9 @@ async function open(page) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Customer portal", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Customer portal");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Customer portal",
+  );
 }
 
 test("customer portal lists trust and spend, sets an override with the member version and shows usage", async ({
@@ -352,14 +355,24 @@ test("customer portal lists trust and spend, sets an override with the member ve
   const { writes } = await mockPortal(page);
   await open(page);
   const settings = page.getByLabel("Portal settings");
+  await settings.locator("summary").click();
   await expect(settings).toContainText("Override request lifetime168 hours");
   await expect(settings).toContainText(
     "Longest customer view link1440 minutes",
   );
   await expect(settings).toContainText("restart required to change");
   const keys = page.getByLabel("Trusted keys");
+  await keys.locator("summary").click();
   await expect(keys.getByRole("row")).toHaveCount(3);
-  await expect(keys.getByRole("button", { name: "Revoke" })).toHaveCount(1);
+  await keys.getByRole("button", { name: /^Manage / }).click();
+  await expect(
+    page
+      .getByRole("group", { name: /^Manage / })
+      .getByRole("button", { name: "Revoke" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Revoke", exact: true })
+    .press("Escape");
   await expect(page.getByLabel("Customer organizations")).toContainText(
     "$12.5 of $100 / month",
   );
@@ -367,9 +380,13 @@ test("customer portal lists trust and spend, sets an override with the member ve
   const detail = page.getByLabel("Organization detail");
   await expect(detail).toContainText("override");
   await expect(detail).toContainText("$10 of $20 / month");
-  await detail.getByLabel("Override member").selectOption("alice");
-  await detail.getByLabel("Override USD").fill("30");
-  await detail.getByRole("button", { name: "Set override" }).click();
+  await detail
+    .getByRole("button", { name: "Member budget overrides", exact: true })
+    .click();
+  const override = formDialog(detail, "Member budget overrides");
+  await override.getByLabel("Override member").selectOption("alice");
+  await override.getByLabel("Override USD").fill("30");
+  await override.getByRole("button", { name: "Set override" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].method).toBe("PUT");
   expect(writes[0].path).toBe(
@@ -377,6 +394,7 @@ test("customer portal lists trust and spend, sets an override with the member ve
   );
   expect(writes[0].body.version).toBe(3);
   expect(writes[0].body.budget_usd).toBe("30");
+  await page.getByLabel("Customer usage").locator("summary").click();
   await page
     .getByLabel("Customer usage")
     .getByLabel("Group by")
@@ -392,7 +410,7 @@ test("viewers read the customer portal without write controls", async ({
   await open(page);
   await expect(page.getByRole("button", { name: "Trust key" })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Create organization" }),
+    page.getByRole("button", { name: "New organization", exact: true }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 });
@@ -423,10 +441,13 @@ for (const [label, width] of [
     });
     await open(page);
     const panel = page.getByLabel("Backend credentials");
+    await panel.locator("summary").click();
     await expect(panel).toContainText("billing-backend");
-    await panel.getByLabel("Credential name").fill("ops-backend");
-    await panel.getByLabel("Access").selectOption("read");
-    await panel.getByRole("button", { name: "Issue credential" }).click();
+    await panel.getByRole("button", { name: "New credential" }).click();
+    const form = formDialog(page, "New credential");
+    await form.getByLabel("Credential name").fill("ops-backend");
+    await form.getByLabel("Access").selectOption("read");
+    await form.getByRole("button", { name: "Issue credential" }).click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0].path).toBe("/customer-portal/credentials");
     expect(writes[0].body).toEqual({
@@ -435,14 +456,18 @@ for (const [label, width] of [
       access: "read",
     });
     await expect(panel.getByRole("status")).toContainText("gwcp_");
-    await panel.getByRole("button", { name: "Revoke billing-backend" }).click();
+    await panel.getByRole("button", { name: "Manage billing-backend" }).click();
+    await page
+      .getByRole("group", { name: "Manage billing-backend" })
+      .getByRole("button", { name: "Revoke billing-backend" })
+      .click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].path).toBe(
       "/customer-portal/credentials/cpc_0000000000000001/revoke",
     );
     // The team administrator creates organizations in its own team.
     await expect(
-      page.getByRole("button", { name: "Create organization" }),
+      page.getByRole("button", { name: "New organization", exact: true }),
     ).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -474,7 +499,14 @@ for (const [label, width] of [
     await expect(detail).toContainText(
       "TPM 5000 · chat-default $2/month → research-embedding",
     );
+    await detail
+      .getByRole("button", { name: "Add or edit a customer record" })
+      .click();
     await detail.getByLabel("ID", { exact: true }).fill("bob");
+    await detail
+      .locator("summary")
+      .getByText("Budget period, windows and limits", { exact: true })
+      .click();
     await detail.getByLabel("TPM").fill("1200");
     await detail.getByLabel("Allowance model").selectOption("chat-default");
     await detail.getByLabel("Allowance USD").fill("3");
@@ -516,6 +548,7 @@ for (const [label, width] of [
     });
     await open(page);
     const panel = page.getByLabel("Override requests");
+    await panel.locator("summary").click();
     await expect(panel).toContainText("$30 until");
     await page.getByRole("button", { name: "Open acme-co" }).click();
     const detail = page.getByLabel("Organization detail");
@@ -523,21 +556,37 @@ for (const [label, width] of [
     await expect(
       detail.getByRole("button", { name: "Set override" }),
     ).toHaveCount(0);
-    await detail.getByLabel("Override member").selectOption("alice");
-    await detail.getByLabel("Override USD").fill("40");
-    await detail.getByRole("button", { name: "Request override" }).click();
+    await detail
+      .getByRole("button", { name: "Member budget overrides", exact: true })
+      .click();
+    const override = formDialog(detail, "Member budget overrides");
+    await override.getByLabel("Override member").selectOption("alice");
+    await override.getByLabel("Override USD").fill("40");
+    await override.getByRole("button", { name: "Request override" }).click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0].method).toBe("POST");
     expect(writes[0].path).toBe(
       "/customer-portal/organizations/platform/acme-co/members/alice/override-requests",
     );
     expect(writes[0].body.budget_usd).toBe("40");
-    await panel.getByRole("button", { name: "Approve alice" }).click();
+    await panel
+      .getByRole("button", { name: "Manage override for alice" })
+      .click();
+    await page
+      .getByRole("group", { name: "Manage override for alice" })
+      .getByRole("button", { name: "Approve alice" })
+      .click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].path).toBe(
       "/customer-portal/override-requests/cor_00000000000000a1/approve",
     );
-    await panel.getByRole("button", { name: "Deny alice" }).click();
+    await panel
+      .getByRole("button", { name: "Manage override for alice" })
+      .click();
+    await page
+      .getByRole("group", { name: "Manage override for alice" })
+      .getByRole("button", { name: "Deny alice" })
+      .click();
     await expect.poll(() => writes.length).toBe(3);
     expect(writes[2].path).toBe(
       "/customer-portal/override-requests/cor_00000000000000a1/deny",
@@ -568,8 +617,11 @@ for (const [label, width] of [
     await page.setViewportSize({ width, height: 1000 });
     const { writes } = await mockPortal(page);
     await open(page);
-    const orgs = page.getByLabel("Customer organizations");
-    await orgs.getByLabel("Team", { exact: true }).fill("platform");
+    await page
+      .getByRole("button", { name: "Import organizations", exact: true })
+      .click();
+    const orgs = formDialog(page, "Import organizations");
+    await orgs.getByLabel("Import team").fill("platform");
     await orgs
       .getByLabel("Import document")
       .fill(
@@ -587,10 +639,18 @@ for (const [label, width] of [
     await page.getByRole("button", { name: "Open acme-co" }).click();
     const detail = page.getByLabel("Organization detail");
     const download = page.waitForEvent("download");
-    await detail.getByRole("button", { name: "Export acme-co" }).click();
+    await page
+      .getByLabel("Customer organizations")
+      .getByRole("button", { name: /^Manage / })
+      .click();
+    await page.getByRole("button", { name: "Export acme-co" }).click();
     expect((await download).suggestedFilename()).toBe(
       "customer-platform-acme-co.json",
     );
+    await detail
+      .locator("summary")
+      .getByText("Member erasure", { exact: true })
+      .click();
     await detail.getByLabel("Erase member").selectOption("alice");
     await detail.getByRole("button", { name: "Dry run erasure" }).click();
     await expect(detail).toContainText("7 request-log rows");
@@ -630,7 +690,10 @@ for (const [label, width] of [
     const { writes } = await mockPortal(page);
     await open(page);
     await page.getByRole("button", { name: "Open acme-co" }).click();
-    const group = page.getByLabel("Customer view link");
+    await page
+      .getByRole("button", { name: "Customer view link", exact: true })
+      .click();
+    const group = formDialog(page, "Customer view link");
     await group.getByLabel("View link for").selectOption("alice");
     await group.getByLabel("Valid minutes").fill("30");
     await group.getByRole("button", { name: "Create view link" }).click();
@@ -639,9 +702,11 @@ for (const [label, width] of [
       "/customer-portal/organizations/platform/acme-co/view-tokens",
     );
     expect(writes[0].body).toEqual({ member: "alice", ttl_minutes: 30 });
-    await expect(group.getByRole("status")).toContainText(
-      "/customer-view#token=gwcv_",
-    );
+    await expect(
+      page
+        .getByRole("group", { name: "Customer view link" })
+        .getByRole("status"),
+    ).toContainText("/customer-view#token=gwcv_");
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
@@ -694,7 +759,7 @@ for (const [label, width] of [
       });
     });
     await page.goto("/customer-view#token=" + token);
-    await expect(page.locator("h1")).toHaveText("Usage of alice");
+    await expect(page.locator("h1")).toHaveAccessibleName("Usage of alice");
     await expect(page.getByLabel("Budget")).toContainText(
       "$3.5 of $20 / month",
     );
@@ -739,6 +804,7 @@ for (const [label, width] of [
     await mockPortal(page, { budget: true });
     await open(page);
     await page.getByRole("button", { name: "Open acme-co" }).click();
+    await page.getByLabel("Customer usage").locator("summary").click();
     await page.getByRole("button", { name: "Show usage" }).click();
     const usage = page.getByLabel("Customer usage");
     await expect(
@@ -765,6 +831,7 @@ for (const [label, width] of [
     await page.setViewportSize({ width, height: 1000 });
     const { writes, reads } = await mockPortal(page, { windows: true });
     await open(page);
+    await page.getByLabel("Portal settings").locator("summary").click();
     await expect(page.getByLabel("Portal settings")).toContainText(
       "Register unknown organizations automaticallyYes, up to 100 per team, each capped at $200 / month, with profile default ($5 / month)",
     );
@@ -776,6 +843,7 @@ for (const [label, width] of [
     await expect(search.getByRole("status")).toHaveText("2 of 2 members");
     // The daily usage per model of the organization.
     const daily = detail.getByLabel("Daily usage by model");
+    await daily.locator("summary").click();
     await expect(daily.getByRole("row")).toHaveCount(5);
     await expect(daily.getByRole("row").nth(1)).toContainText("2026-11-14");
     await expect(daily).toContainText("research-embedding");
@@ -810,7 +878,14 @@ for (const [label, width] of [
       detail.locator("table").first().getByRole("row").nth(2),
     ).toContainText("bob");
     // A list that is not "amount/period" is reported, never sent.
+    await detail
+      .getByRole("button", { name: "Add or edit a customer record" })
+      .click();
     await detail.getByLabel("ID", { exact: true }).fill("dora");
+    await detail
+      .locator("summary")
+      .getByText("Budget period, windows and limits", { exact: true })
+      .click();
     await detail.getByLabel("Record budget windows").fill("1 per day");
     await detail.getByRole("button", { name: "Save record" }).click();
     await expect(page.getByRole("alert")).toContainText("1/day, 5/month");
@@ -827,20 +902,28 @@ for (const [label, width] of [
     ]);
     expect(writes[0].body.budget_usd).toBeUndefined();
     // An override names the window it replaces.
-    await detail.getByLabel("Override member").selectOption("bob");
-    await detail.getByLabel("Override window").selectOption("month");
-    await detail.getByLabel("Override USD").fill("9");
-    await detail.getByRole("button", { name: "Set override" }).click();
+    await detail
+      .getByRole("button", { name: "Member budget overrides", exact: true })
+      .click();
+    const override = formDialog(detail, "Member budget overrides");
+    await override.getByLabel("Override member").selectOption("bob");
+    await override.getByLabel("Override window").selectOption("month");
+    await override.getByLabel("Override USD").fill("9");
+    await override.getByRole("button", { name: "Set override" }).click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body.budget_period).toBe("month");
     // Another member has one window: the choice does not travel with it.
-    await detail.getByLabel("Override member").selectOption("alice");
-    await expect(detail.getByLabel("Override window")).toHaveCount(0);
-    await detail.getByRole("button", { name: "Set override" }).click();
+    await detail
+      .getByRole("button", { name: "Member budget overrides", exact: true })
+      .click();
+    await override.getByLabel("Override member").selectOption("alice");
+    await expect(override.getByLabel("Override window")).toHaveCount(0);
+    await override.getByRole("button", { name: "Set override" }).click();
     await expect.poll(() => writes.length).toBe(3);
     expect(writes[2].body.budget_period).toBeUndefined();
     // Usage grouped by model.
     const usage = page.getByLabel("Customer usage");
+    await usage.locator("summary").click();
     await usage.getByLabel("Group by").selectOption("model");
     await usage.getByRole("button", { name: "Show usage" }).click();
     await expect(

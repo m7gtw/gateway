@@ -17,7 +17,7 @@ AG-UI itself has no authentication: whoever reaches an agent's URL can run it. T
 | --- | --- |
 | What it does | Serves the AG-UI agent gateway: `POST /ag-ui/{id}` takes a `RunAgentInput` and relays the agent's event stream, with per-team access, threads kept with the team that started them and agent credentials kept server side |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the routes under [How to use it](#how-to-use-it) are served and the console **Agents** menu offers the AG-UI protocol; under plan entitlements it is a public resource right (`ag_ui_agents`) |
 | When off | `/ag-ui/{id}` answers `404 feature_disabled`; AG-UI agents stay registered and are left out of `GET /v1/agents` |
 | Requires | nothing else ([A2A agents](/docs/features/a2a-agents/) is a separate flag; either one serves the agent registry) |

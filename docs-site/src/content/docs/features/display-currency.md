@@ -36,7 +36,7 @@ A value outside these bounds stops the configuration from loading (`fx.default_d
 | --- | --- |
 | What it does | Shows USD amounts in a user, organization or gateway display currency, converted with daily ECB reference rates and labelled with the rate date |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A background job on every replica fetches the ECB file every `fx.refresh_interval` and stores each day with its date and source; valuation and analytics query responses add `display_currency`; a budget may be entered in another currency and is stored in USD with the rate used; the ledger and enforcement stay in USD |
 | When off | No rate is fetched; responses carry no `display_currency`; `GET /api/v1/admin/fx` and `PUT /api/v1/admin/fx/preference` answer `404 feature_disabled` ("Display currency is disabled"); `budget_entered` answers `422 feature_disabled` ("A budget in another currency requires fx_display"); user and organization currency choices stay stored and apply again when the flag is turned back on, and budgets already converted stay in USD |
 | Requires | PostgreSQL; otherwise `PostgreSQL is required: set GATEWAY_DATABASE_URL ...` |

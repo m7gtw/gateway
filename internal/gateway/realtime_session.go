@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
+	"github.com/m7gtw/gateway/internal/telemetry"
 )
 
 // A realtime session after the upgrade: two loops relay the two directions
@@ -147,6 +149,7 @@ type rtSession struct {
 	// new-input estimate, and the session's output and audio settings.
 	prevInput, prevOutput int64
 	newInput, doneMark    int64
+	estimatedTextInput    int64
 	maxOutput             *int64
 	audioBytesPerSecond   int64
 	responses             int
@@ -494,6 +497,7 @@ func (rs *rtSession) onClientMessage(m wsMessage) error {
 	case "session.update":
 		rs.applySession(e.Session, false)
 		rs.addText(len(e.Session))
+		rs.addValuationText(e.Session)
 	case "input_audio_buffer.append":
 		rs.addAudio(len(e.Audio))
 	case "conversation.item.create":
@@ -519,6 +523,7 @@ func (rs *rtSession) onResponseCreate(m wsMessage, e rtClientEvent) error {
 	_ = json.Unmarshal(e.Response, &fields)
 	override, set := fields.outputLimit()
 	rs.addText(len(e.Response))
+	rs.addValuationText(e.Response)
 	if rs.busy() {
 		if refusal := rs.featurePlanRefusal(rs.r.Context(), rs.s.config.Load()); refusal != nil {
 			rs.clientError(refusal, e.EventID)
@@ -545,9 +550,11 @@ func (rs *rtSession) onResponseCreate(m wsMessage, e rtClientEvent) error {
 }
 
 type rtServerEvent struct {
-	Type     string          `json:"type"`
-	Session  json.RawMessage `json:"session"`
-	Response *struct {
+	Type       string          `json:"type"`
+	ResponseID string          `json:"response_id"`
+	Delta      string          `json:"delta"`
+	Session    json.RawMessage `json:"session"`
+	Response   *struct {
 		ID     string          `json:"id"`
 		Status string          `json:"status"`
 		Usage  json.RawMessage `json:"usage"`
@@ -580,10 +587,19 @@ func (rs *rtSession) onProviderMessage(m wsMessage) *rtEnd {
 	if e.Response != nil {
 		id = e.Response.ID
 	}
+	frame := m.raw
 	switch e.Type {
+	case "response.output_text.delta", "response.text.delta", "response.output_audio_transcript.delta", "response.audio_transcript.delta":
+		rs.mu.Lock()
+		if resp := rs.active[e.ResponseID]; resp != nil && resp.valuation != nil {
+			text := &resp.valuation.outputText
+			*text = append(*text, e.Delta[:min(len(e.Delta), valuationTextLimit-len(*text))]...)
+		}
+		rs.mu.Unlock()
 	case "session.created", "session.updated":
 		if e.Type == "session.created" {
 			rs.configureSession(e.Session)
+			frame = rs.correlatedProviderFrame(m.payload)
 		}
 		rs.applySession(e.Session, true)
 	case "response.created":
@@ -608,7 +624,7 @@ func (rs *rtSession) onProviderMessage(m wsMessage) *rtEnd {
 		// forwarded unadmitted as a second request while one is in flight.
 		// The settlement's database steps come after the relay.
 		settle := rs.onResponseDone(id, e)
-		gone := rs.toClient.write(m.raw) != nil
+		gone := rs.toClient.write(rs.correlatedProviderFrame(m.payload)) != nil
 		settle()
 		if gone {
 			return clientGone
@@ -619,10 +635,45 @@ func (rs *rtSession) onProviderMessage(m wsMessage) *rtEnd {
 			rs.onProviderError(e.Error.EventID)
 		}
 	}
-	if rs.toClient.write(m.raw) != nil {
+	if rs.toClient.write(frame) != nil {
 		return clientGone
 	}
 	return nil
+}
+
+// correlatedProviderFrame adds the same IDs used by the upgrade and by
+// rtSession.event. The caller has already decoded a JSON object with a type.
+func (rs *rtSession) correlatedProviderFrame(payload []byte) []byte {
+	const requestField = "gateway_request_id"
+	const traceField = "gateway_trace_id"
+	const requestMember = `,"` + requestField + `":`
+	const traceMember = `,"` + traceField + `":`
+	end := len(bytes.TrimRight(payload, " \t\r\n")) - 1
+	span := telemetry.FromContext(rs.r.Context())
+	out := make([]byte, 0, len(payload)+len(requestMember)+len(traceMember)+len(span.RequestID)+len(span.TraceID)+4)
+	// These top-level names belong to the gateway. Scan for collisions only
+	// if the payload can contain them, including JSON-escaped member names.
+	if bytes.Contains(payload, []byte(`"gateway_`)) || bytes.IndexByte(payload, '\\') >= 0 {
+		start := skipJSONSpace(payload, 0) + 1
+		out = append(out, payload[:start]...)
+		for _, member := range jsonObjectMembers(payload) {
+			if member.name == requestField || member.name == traceField {
+				continue
+			}
+			if len(out) > start {
+				out = append(out, ',')
+			}
+			out = append(out, payload[member.start:member.end]...)
+		}
+	} else {
+		out = append(out, payload[:end]...)
+	}
+	out = append(out, requestMember...)
+	out = appendJSONString(out, span.RequestID)
+	out = append(out, traceMember...)
+	out = appendJSONString(out, span.TraceID)
+	out = append(out, payload[end:]...)
+	return wsEncode(wsOpText, out, false)
 }
 
 // onResponseCreated binds a started response to the admission that asked

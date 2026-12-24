@@ -1,10 +1,12 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"time"
 
@@ -100,8 +102,9 @@ func (s *Server) writeFeature(w http.ResponseWriter, r *http.Request, expectedVe
 	}
 	id := r.PathValue("id")
 	s.controlMu.Lock()
-	_, overridden := s.featureOverrides[id]
+	overrides := maps.Clone(s.featureOverrides)
 	s.controlMu.Unlock()
+	_, overridden := overrides[id]
 	if enabled == nil && !overridden {
 		problem(w, 404, "feature_override_not_found", "Feature has no console override")
 		return
@@ -111,12 +114,18 @@ func (s *Server) writeFeature(w http.ResponseWriter, r *http.Request, expectedVe
 		s.fail(w, r, 500, "internal_error", "Cannot copy configuration", err)
 		return
 	}
+	c.Features = maps.Clone(s.base.Features)
+	c.CloneFeatureAvailabilityFrom(s.base)
 	if enabled == nil {
-		c.Features[id] = s.base.FeatureOn(id)
+		delete(overrides, id)
 	} else {
-		c.Features[id] = *enabled
+		if overrides == nil {
+			overrides = map[string]bool{}
+		}
+		overrides[id] = *enabled
 	}
-	if err := c.Validate(); err != nil {
+	c.ApplyFeatureOverrides(overrides)
+	if err := c.ValidateCandidate(); err != nil {
 		problem(w, 422, "invalid_feature_combination", err.Error())
 		return
 	}
@@ -138,14 +147,14 @@ func (s *Server) writeFeature(w http.ResponseWriter, r *http.Request, expectedVe
 		if current.Features[id] {
 			before = append(before, id)
 		}
-		if c.Features[id] {
+		if c.FeatureRequested(id) {
 			after = append(after, id)
 		}
 		if (id == "plan_entitlements" || id == "feature_plan_entitlements" || id == "organization_plan_entitlements") && current.Features[id] && !c.Features[id] {
 			before = []string{}
 			after = config.EntitlementRights()
 		}
-		copy := c.PlanEntitlements
+		copy := c.EntitlementPolicy()
 		if !c.Features["plan_entitlements"] {
 			copy = config.PlanEntitlementsConfig{}
 		}
@@ -171,7 +180,26 @@ func (s *Server) writeFeature(w http.ResponseWriter, r *http.Request, expectedVe
 		s.failAs(w, r, "feature_refresh_failed", 503, "configuration_unavailable", "Configuration refresh failed", err, slog.String("feature", id))
 		return
 	}
-	s.log.InfoContext(r.Context(), "admin_feature_updated", "feature", id, "enabled", c.Features[id], "version", version, "request_id", telemetry.FromContext(r.Context()).RequestID)
+	s.log.InfoContext(r.Context(), "admin_feature_updated", "feature", id, "enabled", c.FeatureRequested(id), "version", version, "request_id", telemetry.FromContext(r.Context()).RequestID)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"version": version, "id": id, "enabled": c.Features[id]})
+	_ = json.NewEncoder(w).Encode(map[string]any{"version": version, "id": id, "enabled": c.FeatureRequested(id)})
+}
+
+// FeatureRequirements reports the currently published configuration requirements.
+func (s *Server) FeatureRequirements() map[string]config.FeatureRequirement {
+	ctx, cancel := s.StartupStoreContext(context.Background())
+	defer cancel()
+	return s.featureRequirements(ctx, s.config.Load())
+}
+
+func (s *Server) featureRequirements(ctx context.Context, c *config.Config) map[string]config.FeatureRequirement {
+	if s.store != nil && c.FeatureOn("plan_entitlements") {
+		teamBound, organizationBound, err := s.store.PlanBindingStatus(ctx, c.EntitlementPolicy())
+		if err == nil {
+			return c.FeatureRequirementsWithPlanBindings(teamBound, organizationBound)
+		}
+		// A failed lookup cannot establish that no persisted binding exists.
+		return c.FeatureRequirementsWithoutPlanBindingStatus()
+	}
+	return c.FeatureRequirements()
 }

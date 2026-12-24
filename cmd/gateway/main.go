@@ -45,9 +45,11 @@ import (
 	_ "github.com/m7gtw/gateway/ee/topicsapi"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -245,7 +247,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 			}
 		}
 	}
-	c.Telemetry = c.Telemetry.Capture(c.Features["otlp_logs"], c.Features["otlp_traces"], getenv).CaptureMetrics(c.Features["otlp_metrics"], getenv)
+	c.CaptureOTLPExports(getenv)
 	// The resource identity of every exported signal, read once:
 	// service.instance.id, service.version and deployment.environment.name.
 	c.Telemetry = c.Telemetry.CaptureResource(version, getenv)
@@ -500,6 +502,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		{"oidc session epoch check failed", func(ctx context.Context) error { return gateway.CheckOIDCSessionEpoch(ctx, database, c) }},
 		{"team sync failed", func(ctx context.Context) error { return database.EnsureDeclaredTeams(ctx, c.Keys) }},
 		{"organization sync failed", func(ctx context.Context) error { return database.EnsureDeclaredOrganizations(ctx, c.Organizations) }},
+		{"project sync failed", func(ctx context.Context) error {
+			return database.EnsureDeclaredProjects(ctx, c.Projects, c.Keys, c.Quotas.Policies)
+		}},
 		{"vector store sync failed", func(ctx context.Context) error {
 			if !c.Features["vector_stores"] {
 				return nil
@@ -559,6 +564,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 			}
 		}
 	}()
+	modelListingDone := gw.StartModelListingChecks(syncCtx)
 	valuationDone := gw.StartValuationRefresh(syncCtx)
 	durableDone := gw.StartDurableUsageRecovery(syncCtx)
 	// Budgets back on count what was served while they were off.
@@ -584,6 +590,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	// the workers stop before their store goes away.
 	stopBackground := func() {
 		stopSync()
+		<-modelListingDone
 		<-valuationDone
 		<-durableDone
 		<-quotaOffDone
@@ -725,13 +732,17 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	releaseBootMemory()
 	// startup_ms runs from process start to the listener, the moment readiness can answer.
 	log.Info("gateway starting", "listen", c.Listen, "listen_source", *c.Server.ListenSummary().Source, "startup_ms", time.Since(processStarted).Milliseconds())
-	// A data-integrity flag away from its safe value is announced.
+	requirements := gw.FeatureRequirements()
+	for _, id := range slices.Sorted(maps.Keys(requirements)) {
+		log.Warn("feature_needs_configuration", "feature", id, "detail", requirements[id].Detail)
+	}
 	for _, id := range c.ProvidersMissingCredential() {
 		log.Warn("provider_credential_missing", "provider", id, "detail", "the variable its api_key_env names is empty: requests to this provider are refused until it is set")
 	}
 	for _, id := range c.KeysMissingCredential() {
 		log.Warn("key_credential_missing", "key", id, "detail", "the variable its sha256_env names is empty: this declared key authenticates nothing until it is set; create client keys in the console")
 	}
+	// A data-integrity flag away from its safe value is announced.
 	for _, w := range config.IntegrityWarnings(c) {
 		log.Warn("feature_integrity_risk", "detail", w)
 	}

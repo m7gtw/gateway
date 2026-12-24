@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { readSourceIPStartup } from "./sourceIPStartup";
 import "./SourceIPStartupPanel.css";
 export function SourceIPStartupPanel({ value }: { value: unknown }) {
@@ -12,12 +13,6 @@ export function SourceIPStartupPanel({ value }: { value: unknown }) {
         <p role="status">Source IP startup policy unavailable.</p>
       ) : (
         <>
-          <p className="feature-help">
-            Privileged startup configuration, not a network health check. Edit
-            deployment YAML and roll out every replica to change trust or
-            restrictions. Forwarding headers from untrusted peers do not
-            establish client identity.
-          </p>
           <dl>
             <div>
               <dt>Source IP controls</dt>
@@ -50,11 +45,27 @@ export function SourceIPStartupPanel({ value }: { value: unknown }) {
               <dd>32 hops / 4096 bytes</dd>
             </div>
             <div>
-              <dt>Applying trust and restrictions</dt>
+              <dt>
+                Applying trust and restrictions
+                <Help>
+                  Privileged startup configuration, not a network health check.
+                  Edit deployment YAML and roll out every replica to change
+                  trust or restrictions. Forwarding headers from untrusted peers
+                  do not establish client identity.
+                </Help>
+              </dt>
               <dd>Restart required</dd>
             </div>
             <div>
-              <dt>Client IP recording</dt>
+              <dt>
+                Client IP recording
+                <Help>
+                  Client IP recording is separate from enforcement and is off by
+                  default. This profile does not persist client IPs in SQL
+                  request logs, the explorer or the financial ledger. Recording
+                  follows the existing telemetry privacy and retention policy.
+                </Help>
+              </dt>
               <dd>
                 {`${p.client_ip_logging_enabled ? "Enabled" : "Disabled"} · runtime toggle`}
               </dd>
@@ -64,12 +75,6 @@ export function SourceIPStartupPanel({ value }: { value: unknown }) {
               <dd>Structured stdout and OTLP only</dd>
             </div>
           </dl>
-          <p className="feature-help">
-            Client IP recording is separate from enforcement and is off by
-            default. This profile does not persist client IPs in SQL request
-            logs, the explorer or the financial ledger. Recording follows the
-            existing telemetry privacy and retention policy.
-          </p>
         </>
       )}
     </section>

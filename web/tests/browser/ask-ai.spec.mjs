@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { controlHeight, fixtures } from "./fixtures.mjs";
 
 // The m7 ai launcher opens a chat about the gateway's data
 // and shows the steps the model took, with the structured query that ran.
@@ -178,6 +178,7 @@ test("the launcher is the slab orb with a live, non-interactive m7", async ({
     const s = getComputedStyle(el);
     const svg = el.querySelector("svg");
     return {
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
       width: s.width,
       height: s.height,
       radius: s.borderRadius,
@@ -188,14 +189,14 @@ test("the launcher is the slab orb with a live, non-interactive m7", async ({
       cursor: getComputedStyle(svg.querySelector("[data-m7-body]")).cursor,
     };
   });
-  expect(look.width).toBe("60px");
-  expect(look.height).toBe("60px");
-  expect(look.radius).toBe("999px");
+  expect(parseFloat(look.width)).toBeCloseTo(3.75 * look.rem, 1);
+  expect(look.height).toBe(look.width);
+  expect(parseFloat(look.radius)).toBeCloseTo(62.4375 * look.rem, 1);
   // The blue glow ring (brand-blue) and the slab's own stops.
   expect(look.shadow).toContain(rgb("#3f6fe8"));
   expect(look.background).toContain(rgb("#1b2d3a"));
   expect(look.bot).toBe("none");
-  expect(look.botWidth).toBe(36);
+  expect(look.botWidth).toBeCloseTo(2.25 * look.rem, 1);
   expect(look.cursor).not.toBe("grab");
   // The eyes are drawn in the brand ink and the body in the brand gradient.
   const ink = await bot
@@ -219,8 +220,12 @@ test("the launcher is the slab orb with a live, non-interactive m7", async ({
     const s = getComputedStyle(el);
     return { width: s.width, height: s.height, shadow: s.boxShadow };
   });
-  expect(slab.width).toBe("48px");
-  expect(slab.height).toBe("54px");
+  const control = await controlHeight(page);
+  expect(parseFloat(slab.width)).toBeCloseTo(control, 1);
+  expect(parseFloat(slab.height)).toBeCloseTo(
+    Math.max(control, 2.5 * look.rem),
+    1,
+  );
   expect(slab.shadow).toContain(rgb("#29bfd4"));
   await expect(send.locator("svg")).toHaveAttribute("aria-hidden", "true");
 });

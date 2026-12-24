@@ -2,7 +2,12 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -13,7 +18,187 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/store"
 )
+
+func TestEmptyInferenceBootAndFirstManagedAliasPostgres(t *testing.T) {
+	db, databaseURL := isolatedPostgresStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	adminToken := corekit.RandomHex(24)
+	adminDigest := sha256.Sum256([]byte(adminToken))
+	t.Setenv("TEST_EMPTY_BOOT_DATABASE", databaseURL)
+	t.Setenv("TEST_EMPTY_BOOT_ENCRYPTION", corekit.RandomHex(32))
+	t.Setenv("TEST_EMPTY_BOOT_ADMIN", hex.EncodeToString(adminDigest[:]))
+	t.Setenv("TEST_EMPTY_BOOT_SESSION", corekit.RandomHex(32))
+	c, err := config.LoadRaw([]byte(`version: 1
+features:
+  ui: true
+  provider_management: true
+  admin_model_editor: true
+  team_management: true
+  identity_management: true
+  usage_analytics: true
+  request_logs: true
+  span_store: true
+  chat_completions: true
+  embeddings: true
+  anthropic_messages: true
+  batches: true
+  message_batches: true
+  external_model_catalog: false
+  manual_price_catalog: true
+admin:
+  token_sha256_env: TEST_EMPTY_BOOT_ADMIN
+  session_key_env: TEST_EMPTY_BOOT_SESSION
+  allow_insecure_http: true
+storage:
+  database_url_env: TEST_EMPTY_BOOT_DATABASE
+  provider_encryption_key_env: TEST_EMPTY_BOOT_ENCRYPTION
+  database:
+    admission_timeout: 30s
+    admin_timeout: 30s
+    background_timeout: 30s
+providers: []
+models: []
+keys: []
+team_policies: []
+price_book:
+  - provider_id: first
+    model_id: upstream-model
+    input_per_million: "1"
+    output_per_million: "2"
+    effective_from: "2000-01-01T00:00:00Z"
+    source_url: https://example.test/pricing
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.SetStore(db, 0)
+	if err := s.RefreshControl(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.spans.start()
+	t.Cleanup(func() {
+		drainCtx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		if err := s.FlushSpanStore(drainCtx); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, path := range []string{"/health/live", "/health/ready"} {
+		if got := call(s, "GET", path, "", ""); got.Code != 200 {
+			t.Fatal(path, got.Code, got.Body.String())
+		}
+	}
+	login := adminProviderRequest(s, "POST", "/api/v1/admin/login", "", "", fmt.Sprintf(`{"token":%q}`, adminToken))
+	var session struct {
+		CSRF string `json:"csrf_token"`
+	}
+	cookies := login.Result().Cookies()
+	if login.Code != 200 || len(cookies) == 0 || json.Unmarshal(login.Body.Bytes(), &session) != nil || session.CSRF == "" {
+		t.Fatal("empty gateway admin login failed", login.Code)
+	}
+	admin := func(method, path, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := adminProviderRequest(s, method, "/api/v1/admin"+path, cookies[0].String(), session.CSRF, body)
+		if w.Code != status {
+			t.Fatalf("%s %s = %d %s, want %d", method, path, w.Code, w.Body.String(), status)
+		}
+		return w
+	}
+	team := admin("POST", "/teams", `{"name":"First team"}`, 201)
+	var createdTeam store.Team
+	if err := json.Unmarshal(team.Body.Bytes(), &createdTeam); err != nil || createdTeam.ID == "" {
+		t.Fatal("team ID missing", err)
+	}
+	const scopes = `["route:chat","route:embeddings","route:messages","route:models","batches:write"]`
+	policyPath := "/teams/" + createdTeam.ID + "/policy"
+	policy := admin("PUT", policyPath, fmt.Sprintf(`{"version":%d,"allowed_models":[],"scopes":%s}`, createdTeam.Version, scopes), 200)
+	var policyState struct{ Version int64 }
+	if err := json.Unmarshal(policy.Body.Bytes(), &policyState); err != nil {
+		t.Fatal(err)
+	}
+	key := admin("POST", "/keys", fmt.Sprintf(`{"alias":"First key","principal":"first-app","kind":"virtual","team":%q,"allowed_models":["*"],"scopes":%s}`, createdTeam.ID, scopes), 201)
+	var credential struct{ Secret string }
+	if err := json.Unmarshal(key.Body.Bytes(), &credential); err != nil || credential.Secret == "" {
+		t.Fatal("key secret missing", err)
+	}
+	list := func(want string) {
+		t.Helper()
+		w := call(s, "GET", "/v1/models", credential.Secret, "")
+		var got struct {
+			Object string
+			Data   []struct{ ID string }
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Object != "list" || got.Data == nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if want == "" && len(got.Data) != 0 || want != "" && (len(got.Data) != 1 || got.Data[0].ID != want) {
+			t.Fatalf("model list = %v, want %q", got.Data, want)
+		}
+	}
+	list("")
+	const body = `{"model":"first-alias","messages":[{"role":"user","content":"Hello"}]}`
+	if w := call(s, "POST", "/v1/chat/completions", "", body); w.Code != 401 {
+		t.Fatal("unauthenticated request exposed the empty registry", w.Code, w.Body.String())
+	}
+	refused := call(s, "POST", "/v1/chat/completions", credential.Secret, body)
+	var reason struct {
+		Error struct{ Code, Message string }
+	}
+	requestID := refused.Header().Get("X-Request-Id")
+	trace := strings.Split(refused.Header().Get("Traceparent"), "-")
+	if refused.Code != 404 || requestID == "" || len(trace) != 4 || len(trace[1]) != 32 ||
+		json.Unmarshal(refused.Body.Bytes(), &reason) != nil || reason.Error.Code != "no_models_configured" ||
+		!strings.Contains(reason.Error.Message, "Add a provider and a model alias") {
+		t.Fatal(refused.Code, refused.Header(), refused.Body.String())
+	}
+	for _, request := range []struct{ path, body string }{
+		{"/v1/embeddings", `{"model":"first-alias","input":"Hello"}`},
+		{"/v1/batches", `{"input_file_id":"file-first","endpoint":"/v1/chat/completions","completion_window":"24h"}`},
+		{"/v1/messages/batches", `{"requests":[{"custom_id":"first","params":{"model":"first-alias","max_tokens":32,"messages":[{"role":"user","content":"Hello"}]}}]}`},
+	} {
+		if w := call(s, "POST", request.path, credential.Secret, request.body); w.Code != 404 || !strings.Contains(w.Body.String(), `"no_models_configured"`) {
+			t.Fatal(request.path, w.Code, w.Body.String())
+		}
+	}
+	logs := admin("GET", "/logs?request_id="+requestID, "", 200)
+	var history struct{ Items []store.UsageEvent }
+	if err := json.Unmarshal(logs.Body.Bytes(), &history); err != nil || len(history.Items) != 1 ||
+		history.Items[0].RequestID != requestID || history.Items[0].TraceID != trace[1] ||
+		history.Items[0].Status != 404 || history.Items[0].ErrorCode != "no_models_configured" {
+		t.Fatal("refusal missing from request logs", logs.Body.String(), err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct{ Model string }
+		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&input) != nil || input.Model != "upstream-model" {
+			t.Error("unexpected upstream request", r.URL.Path, input.Model)
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"First answer"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
+	}))
+	defer upstream.Close()
+	admin("PUT", "/providers/first", fmt.Sprintf(`{"version":%d,"provider":{"id":"first","protocol":"openai","base_url":%q},"secret":%q}`, s.version.Load(), upstream.URL, corekit.RandomHex(24)), 201)
+	list("")
+	admin("PUT", "/models/first-alias", fmt.Sprintf(`{"version":%d,"model":{"id":"first-alias","capabilities":["chat"],"targets":[{"provider":"first","model":"upstream-model"}]}}`, s.version.Load()), 200)
+	admin("PUT", policyPath, fmt.Sprintf(`{"version":%d,"allowed_models":["first-alias"],"scopes":%s}`, policyState.Version, scopes), 200)
+	list("first-alias")
+	if w := call(s, "POST", "/v1/chat/completions", credential.Secret, body); w.Code != 200 || !strings.Contains(w.Body.String(), "First answer") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if err := s.FlushSpanStore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stored, _, err := s.readStoredTrace(ctx, trace[1], nil)
+	if err != nil || len(stored.Spans) != 1 || stored.Spans[0].SpanID != trace[2] ||
+		stored.Spans[0].RequestID != requestID || stored.Spans[0].ErrorCode != "no_models_configured" {
+		t.Fatal("refusal missing from stored trace", stored, err)
+	}
+}
 
 func TestProviderManagementWithPostgres(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

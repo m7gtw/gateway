@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 // Watsonx.ai, SAP AI Core orchestration and Triton's generate
@@ -62,10 +63,14 @@ func TestWatsonxChatEmbeddingsAndIAMToken(t *testing.T) {
 	p.Protocol, p.APIKeyEnv, p.APIKey = "watsonx", "", "ibm-cloud-key"
 	p.Auth = &config.ProviderAuth{Type: "ibm_iam", Project: "12345678-90ab-cdef-1234-567890abcdef"}
 	c.Models[0].Targets[0].Model = "ibm/granite-3-8b-instruct"
+	addTestTextPrices(c, "a", "ibm/granite-3-8b-instruct", "ibm/slate-30m-english-rtrvr")
 
 	got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","max_tokens":12,"stop":"END","user":"u","tool_choice":"auto","tools":[{"type":"function","function":{"name":"f","strict":true,"parameters":{"type":"object","additionalProperties":false,"properties":{"a":{"type":"object","additionalProperties":false}}}}}],"messages":[{"role":"user","content":"Capital of Peru?"}]}`)
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"content":"Lima."`) || !strings.Contains(got.Body.String(), `"model":"public"`) || !strings.Contains(got.Body.String(), `"prompt_tokens":20`) || strings.Contains(got.Body.String(), "model_id") {
 		t.Fatal(got.Code, got.Body.String())
+	}
+	if len(bodies) != 1 {
+		t.Fatalf("recorded %d upstream requests, want one", len(bodies))
 	}
 	b, _ := json.Marshal(bodies[0])
 	for _, want := range []string{`"model_id":"ibm/granite-3-8b-instruct"`, `"project_id":"12345678-90ab-cdef-1234-567890abcdef"`, `"max_tokens":12`, `"stop":["END"]`, `"tool_choice_option":"auto"`} {
@@ -84,7 +89,7 @@ func TestWatsonxChatEmbeddingsAndIAMToken(t *testing.T) {
 	if got.Code != 200 || !strings.Contains(body, `"content":"Li"`) || !strings.Contains(body, `"content":"ma"`) || !strings.Contains(body, `"finish_reason":"stop"`) || strings.Count(body, `"prompt_tokens":18`) != 1 || strings.Count(body, "[DONE]") != 1 || strings.Contains(body, "event: message") || !strings.Contains(body, `"model":"public"`) {
 		t.Fatal("stream", got.Code, body)
 	}
-	if paths[1] != "/ml/v1/text/chat_stream" {
+	if len(paths) != 2 || paths[1] != "/ml/v1/text/chat_stream" {
 		t.Fatal(paths)
 	}
 	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","stream":true,"messages":[{"role":"user","content":"x"}]}`); strings.Contains(got.Body.String(), "prompt_tokens") {
@@ -100,7 +105,10 @@ func TestWatsonxChatEmbeddingsAndIAMToken(t *testing.T) {
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"embedding":[0.5,-0.25]`) || !strings.Contains(got.Body.String(), `"prompt_tokens":7`) {
 		t.Fatal("embeddings", got.Code, got.Body.String())
 	}
-	if b, _ := json.Marshal(bodies[len(bodies)-1]); !strings.Contains(string(b), `"inputs":["a","b"]`) || !strings.Contains(string(b), `"project_id":"12345678-90ab-cdef-1234-567890abcdef"`) {
+	if len(bodies) != 4 {
+		t.Fatalf("recorded %d upstream requests, want four", len(bodies))
+	}
+	if b, _ := json.Marshal(bodies[3]); !strings.Contains(string(b), `"inputs":["a","b"]`) || !strings.Contains(string(b), `"project_id":"12345678-90ab-cdef-1234-567890abcdef"`) {
 		t.Fatal("embeddings request", string(b))
 	}
 	if got := callEmbeddings(s, `{"model":"public","input":"a","dimensions":8}`); got.Code != 422 {
@@ -155,10 +163,14 @@ func TestSAPAICoreOrchestrationChat(t *testing.T) {
 	p.Protocol = "sap_ai_core"
 	p.Auth = &config.ProviderAuth{Type: "oauth_client_credentials", ClientID: "sb-client!b1|aicore!b5", TokenURL: upstream.URL + "/oauth/token"}
 	c.Models[0].Targets[0].Model = "gpt-4o"
+	addTestTextPrices(c, "a", "gpt-4o")
 
 	got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","max_tokens":8,"temperature":0,"messages":[{"role":"system","content":"One word."},{"role":"user","content":"Capital of Peru?"}]}`)
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"content":"Lima."`) || !strings.Contains(got.Body.String(), `"model":"public"`) || !strings.Contains(got.Body.String(), `"prompt_tokens":12`) {
 		t.Fatal(got.Code, got.Body.String())
+	}
+	if len(bodies) != 1 {
+		t.Fatalf("recorded %d upstream requests, want one", len(bodies))
 	}
 	b, _ := json.Marshal(bodies[0])
 	for _, want := range []string{`"model":{"name":"gpt-4o","params":{"max_tokens":8,"temperature":0},"version":"latest"}`, `"template":[{"content":"One word.","role":"system"},{"content":"Capital of Peru?","role":"user"}]`} {
@@ -166,14 +178,17 @@ func TestSAPAICoreOrchestrationChat(t *testing.T) {
 			t.Fatalf("missing %s in %s", want, b)
 		}
 	}
-	if groups[0] != "default" {
+	if len(groups) != 1 || groups[0] != "default" {
 		t.Fatal("resource group", groups)
 	}
 	p.Headers = map[string]string{"AI-Resource-Group": "team-a"}
 	got = call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"x"}]}`)
 	body := got.Body.String()
-	if got.Code != 200 || !strings.Contains(body, `"content":"Li"`) || !strings.Contains(body, `"content":"ma"`) || strings.Count(body, `"prompt_tokens":11`) != 1 || strings.Count(body, "[DONE]") != 1 || strings.Contains(body, "intermediate_results") || groups[1] != "team-a" {
+	if got.Code != 200 || !strings.Contains(body, `"content":"Li"`) || !strings.Contains(body, `"content":"ma"`) || strings.Count(body, `"prompt_tokens":11`) != 1 || strings.Count(body, "[DONE]") != 1 || strings.Contains(body, "intermediate_results") || len(groups) != 2 || groups[1] != "team-a" {
 		t.Fatal("stream", got.Code, body, groups)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("recorded %d upstream requests, want two", len(bodies))
 	}
 	if b, _ := json.Marshal(bodies[1]); !strings.Contains(string(b), `"stream":{"enabled":true}`) {
 		t.Fatal("stream request", string(b))
@@ -221,10 +236,14 @@ func TestTritonGenerateChat(t *testing.T) {
 	p.Protocol, p.APIKeyEnv = "triton", ""
 	p.Auth = &config.ProviderAuth{Type: "none"}
 	c.Models[0].Targets[0].Model = "tiny"
+	addTestTextPrices(c, "a", "tiny", "missing")
 
 	got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","max_tokens":5,"temperature":0.1,"messages":[{"role":"system","content":"One word."},{"role":"user","content":[{"type":"text","text":"Capital of Peru?"}]}]}`)
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"content":"Lima."`) || !strings.Contains(got.Body.String(), `"model":"public"`) || !strings.Contains(got.Body.String(), `"prompt_tokens":6`) || !strings.Contains(got.Body.String(), `"completion_tokens":2`) {
 		t.Fatal(got.Code, got.Body.String())
+	}
+	if len(bodies) != 1 {
+		t.Fatalf("recorded %d upstream requests, want one", len(bodies))
 	}
 	b, _ := json.Marshal(bodies[0])
 	for _, want := range []string{`"text_input":"One word.\n\nCapital of Peru?"`, `"max_tokens":5`, `"parameters":{"temperature":0.1}`, `"exclude_input_in_output":true`, `"stream":false`, `"return_num_input_tokens":true`} {
@@ -236,6 +255,9 @@ func TestTritonGenerateChat(t *testing.T) {
 	body := got.Body.String()
 	if got.Code != 200 || !strings.Contains(body, `"content":"Li"`) || !strings.Contains(body, `"content":"ma"`) || !strings.Contains(body, `"finish_reason":"stop"`) || strings.Count(body, `"prompt_tokens":6`) != 1 || strings.Count(body, "[DONE]") != 1 {
 		t.Fatal("stream", got.Code, body)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("recorded %d upstream requests, want two", len(bodies))
 	}
 	if b, _ := json.Marshal(bodies[1]); !strings.Contains(string(b), `"stream":true`) {
 		t.Fatal("stream request", string(b))
@@ -262,7 +284,7 @@ func TestTritonGenerateChat(t *testing.T) {
 func TestProviderValidation(t *testing.T) {
 	t.Setenv("PROVIDERS_KEY", "x")
 	base := func(protocol, url string, auth *config.ProviderAuth, caps ...string) *config.Config {
-		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "p", Protocol: protocol, BaseURL: url, APIKeyEnv: "PROVIDERS_KEY", Auth: auth}}, Models: []config.Model{{ID: "m", Capabilities: caps, Targets: []config.Target{{Provider: "p", Model: "x"}}}}}
+		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}), Providers: []config.Provider{{ID: "p", Protocol: protocol, BaseURL: url, APIKeyEnv: "PROVIDERS_KEY", Auth: auth}}, Models: []config.Model{{ID: "m", Capabilities: caps, Targets: []config.Target{{Provider: "p", Model: "x"}}}}}
 	}
 	project := "12345678-90ab-cdef-1234-567890abcdef"
 	wx := "https://us-south.ml.cloud.ibm.com"

@@ -1,5 +1,7 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api, type Config } from "./api";
 
 export type OrganizationAlias = {
@@ -117,7 +119,14 @@ export function OrganizationAliasesPanel({
       aria-label="Organization model aliases"
     >
       <div className="panel-head">
-        <h3>Model aliases</h3>
+        <h3 aria-label="Model aliases">
+          Model aliases
+          <Help>
+            Only keys of this organization's teams resolve these names, before
+            the gateway-wide aliases. An alias grants nothing: a key calls it
+            only when it may call the target model.
+          </Help>
+        </h3>
         {canManage && !draft && (
           <button
             className="identity-button primary"
@@ -130,73 +139,70 @@ export function OrganizationAliasesPanel({
           </button>
         )}
       </div>
-      <p className="identity-hint">
-        Only keys of this organization's teams resolve these names, before the
-        gateway-wide aliases. An alias grants nothing: a key calls it only when
-        it may call the target model.
-      </p>
+
       {message && <div className="identity-message">{message}</div>}
       {draft && (
-        <div className="identity-form" aria-label="Model alias form">
-          <div className="panel-head">
-            <h3>{draft.version ? `Edit ${draft.id}` : "New alias"}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close alias form"
-              onClick={() => setDraft(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            <label>
-              Alias name
-              <input
-                aria-label="Alias name"
-                value={draft.id}
-                disabled={!!draft.version}
-                maxLength={128}
-                onChange={(e) => setDraft({ ...draft, id: e.target.value })}
-              />
-            </label>
-            <label>
-              Target model
-              <select
-                aria-label="Target model"
-                value={draft.alias_of}
-                onChange={(e) =>
-                  setDraft({ ...draft, alias_of: e.target.value })
-                }
+        <Modal
+          title={draft.version ? `Edit ${draft.id}` : "New alias"}
+          onClose={() => setDraft(null)}
+          busy={busy}
+        >
+          {message && (
+            <p role="alert" className="identity-message">
+              {message}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              <label>
+                Alias name
+                <input
+                  aria-label="Alias name"
+                  value={draft.id}
+                  disabled={!!draft.version}
+                  maxLength={128}
+                  onChange={(e) => setDraft({ ...draft, id: e.target.value })}
+                />
+              </label>
+              <label>
+                Target model
+                <select
+                  aria-label="Target model"
+                  value={draft.alias_of}
+                  onChange={(e) =>
+                    setDraft({ ...draft, alias_of: e.target.value })
+                  }
+                >
+                  {targets.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="identity-check-inline">
+                <input
+                  type="checkbox"
+                  checked={draft.disabled}
+                  onChange={(e) =>
+                    setDraft({ ...draft, disabled: e.target.checked })
+                  }
+                />
+                Disabled
+              </label>
+            </div>
+            <div className="identity-form-foot">
+              <span>Applies on the next request of every key of its teams</span>
+              <button
+                className="identity-button primary"
+                disabled={busy || !draft.id.trim() || !draft.alias_of}
+                onClick={save}
               >
-                {targets.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="identity-check-inline">
-              <input
-                type="checkbox"
-                checked={draft.disabled}
-                onChange={(e) =>
-                  setDraft({ ...draft, disabled: e.target.checked })
-                }
-              />
-              Disabled
-            </label>
+                Save alias
+              </button>
+            </div>
           </div>
-          <div className="identity-form-foot">
-            <span>Applies on the next request of every key of its teams</span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !draft.id.trim() || !draft.alias_of}
-              onClick={save}
-            >
-              Save alias
-            </button>
-          </div>
-        </div>
+        </Modal>
       )}
       {items.length ? (
         <>

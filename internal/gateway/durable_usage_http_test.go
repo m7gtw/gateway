@@ -35,6 +35,9 @@ func TestDurableHTTPReceiptPrecedesProviderAndFailureClosesAdmissionPostgres(t *
 	defer provider.Close()
 	s, _ := adminFixture(t)
 	c := s.config.Load()
+	if len(c.Providers) != 1 {
+		t.Fatalf("admin fixture has %d providers, want 1", len(c.Providers))
+	}
 	c.Providers[0].BaseURL = provider.URL
 	c.Features["durable_usage"] = true
 	c.Features["usage_valuation"] = true
@@ -55,20 +58,30 @@ func TestDurableHTTPReceiptPrecedesProviderAndFailureClosesAdmissionPostgres(t *
 	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"unknown","messages":[{"role":"user","content":"synthetic"}]}`); got.Code != 403 {
 		t.Fatalf("model validation=%d", got.Code)
 	}
+	c.Features["manual_price_catalog"] = false
+	if refused := call(s, "POST", "/v1/chat/completions", testToken, body); refused.Code != 422 ||
+		!strings.Contains(refused.Body.String(), "model_price_required") || refused.Header().Get("X-Gateway-Usage-Receipt") != "" || calls.Load() != 1 {
+		t.Fatalf("unpriceable request created a receipt or reached the provider: %d %s", refused.Code, refused.Body.String())
+	}
+	c.Features["manual_price_catalog"] = true
 	r, _ = db.DurableUsage(ctx, store.DurableUsageFilter{Filter: store.Filter{From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour)}, Limit: 50})
 	if r.Coverage.Events != 1 {
 		t.Fatal("invalid ingress created dispatch receipt")
 	}
-	db.Close()
-	if got := call(s, "POST", "/v1/chat/completions", testToken, body); got.Code != 503 || calls.Load() != 1 {
-		t.Fatalf("DB down forwarded=%d calls=%d", got.Code, calls.Load())
-	}
-	// Reverse control: disabled durability retains best-effort behavior for this
-	// declared YAML key when no independently applicable policy requires the DB.
+	// Disabling durability skips the receipt while the database still
+	// authorizes the key's ownership chain.
 	c.Features["durable_usage"] = false
 	c.Features["usage_valuation"] = false
-	if got := call(s, "POST", "/v1/chat/completions", testToken, body); got.Code != 200 || calls.Load() != 2 {
-		t.Fatalf("disabled path changed=%d calls=%d", got.Code, calls.Load())
+	if got := call(s, "POST", "/v1/chat/completions", testToken, body); got.Code != 200 ||
+		got.Header().Get("X-Gateway-Usage-Receipt") != "" || calls.Load() != 2 {
+		t.Fatalf("disabled durability with working database: status=%d calls=%d", got.Code, calls.Load())
+	}
+	db.Close()
+	for _, enabled := range []bool{true, false} {
+		c.Features["durable_usage"] = enabled
+		if got := call(s, "POST", "/v1/chat/completions", testToken, body); got.Code != 503 || calls.Load() != 2 {
+			t.Fatalf("durable_usage=%t with closed database: status=%d calls=%d", enabled, got.Code, calls.Load())
+		}
 	}
 }
 
@@ -151,7 +164,7 @@ func TestDurableAdminScopeFiltersAndNoPayloadPostgres(t *testing.T) {
 			e.Model = "private-model"
 		}
 		id := corekit.RandomHex(16)
-		if err := db.BeginDurableUsage(ctx, id, e); err != nil {
+		if err := db.BeginDurableUsage(ctx, id, e, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.FinalizeDurableUsage(ctx, id, e, nil, false); err != nil {

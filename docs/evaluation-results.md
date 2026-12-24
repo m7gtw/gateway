@@ -28,7 +28,7 @@ features:
 | --- | --- |
 | What it does | Turns every score into an evaluation result on the span, trace or session it judged |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The result fields on every score, the `/evaluations` API, span, trace, session and feedback targets on `POST /v1/scores`, results on the request log, the trace drawer and sessions, OTLP export, and the background migration of scores written with the flag off. Judge reasoning is stored encrypted |
 | When off | The gateway stores plain scores without the result fields, `POST /v1/scores` accepts no span, trace, session or feedback target, the `/evaluations` routes answer `404 feature_disabled` and the `X-Gateway-Feedback-Key` header is ignored |
 | Requires | `evals` and `storage.provider_encryption_key_env`. A tenant action: with `feature_plan_entitlements` a team's plan must include it. `span_store` is recommended, so results attach to the exact span |

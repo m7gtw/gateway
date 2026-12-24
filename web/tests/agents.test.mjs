@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endpoints, endpointState } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState } from "../src/endpointReference.ts";
 import {
   agentBlocker,
   agentClientSnippet,

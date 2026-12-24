@@ -1,5 +1,8 @@
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
-import { Fingerprint, KeyRound, LifeBuoy, ShieldCheck, X } from "lucide-react";
+import { LifeBuoy, ShieldCheck, X } from "lucide-react";
 import { time, type Config } from "./api";
 import {
   methodLabel,
@@ -83,6 +86,7 @@ export function AccountSecurityPage({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const turn = useRef(0);
   const flowHeading = useRef<HTMLHeadingElement>(null);
   async function load() {
@@ -191,20 +195,38 @@ export function AccountSecurityPage({
 
   const s = status;
   const on = !!s?.enabled;
+  const canAddApp = on && !!s?.methods.totp && !s.totp;
+  const canAddPasskey =
+    on && !!s?.methods.webauthn && s.passkeys.length < s.limits.max_passkeys;
   const proofHandlers = (then: Enroll) => ({
     onNeedProof: () => setFlow({ step: "proof", then }),
   });
   return (
     <div className="account-security">
-      <div className="page-heading">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">ACCOUNT / SECURITY</div>
-          <h1>Account security</h1>
-          <p>
+          <PageTitle title="Account security">
             Second factors that protect your console sign-in. Changes apply to
             this identity only.
-          </p>
+          </PageTitle>
         </div>
+        {s && on && (
+          <button
+            type="button"
+            className="identity-button primary"
+            disabled={!!flow || (!canAddApp && !canAddPasskey)}
+            onClick={() => {
+              if (canAddApp && canAddPasskey) setChoosing((value) => !value);
+              else start(canAddApp ? "enroll_totp" : "add_passkey");
+            }}
+          >
+            {canAddApp && !canAddPasskey
+              ? "Set up authenticator app"
+              : canAddPasskey && !canAddApp
+                ? "Add passkey"
+                : "Add factor"}
+          </button>
+        )}
       </div>
       {!flow && <MFAError message={error} />}
       {notice && (
@@ -213,40 +235,127 @@ export function AccountSecurityPage({
         </div>
       )}
       {s && (
-        <section className="panel mfa-panel" aria-label="MFA status">
-          <div className="mfa-summary">
-            <span className={"mfa-pill " + (s.enrolled ? "on" : "off")}>
-              {s.enrolled ? "MFA enrolled" : "No factor enrolled"}
-            </span>
-            <span className={"mfa-pill " + (s.required ? "warn" : "")}>
-              {s.required ? "Required by policy" : "Optional for this role"}
-            </span>
-            {s.session_method && (
-              <span className="mfa-pill">
-                This session verified with{" "}
-                {sessionMethod[s.session_method] ?? s.session_method}
-              </span>
+        <>
+          <section
+            className="panel mfa-panel"
+            aria-label="Security factors"
+            data-records
+          >
+            {s.totp && (
+              <FactorRow
+                factor={s.totp}
+                detail={`${s.totp.algorithm ?? "SHA1"} · ${s.totp.digits ?? 6} digits · ${s.totp.period_seconds ?? 30} s`}
+                removeLabel="Remove authenticator app"
+                disabled={!on || !!flow}
+                onRemove={() => ask({ kind: "remove_totp" })}
+              />
             )}
+            {s.passkeys.map((p) => (
+              <FactorRow
+                key={p.id}
+                factor={p}
+                removeLabel={`Remove passkey ${p.name || p.id}`}
+                disabled={!on || !!flow}
+                onRemove={() =>
+                  ask({ kind: "remove_passkey", id: p.id, name: p.name })
+                }
+              />
+            ))}
+            {!s.enrolled && <p>No factor enrolled.</p>}
+            <div className="mfa-summary">
+              <span className="mfa-pill">
+                {s.required ? "Required by policy" : "Optional for this role"}
+              </span>
+              <span className="mfa-pill">
+                {s.methods.webauthn
+                  ? `${s.passkeys.length} of ${s.limits.max_passkeys} passkeys`
+                  : "Passkeys unavailable"}
+              </span>
+              {!s.methods.totp && (
+                <span className="mfa-pill">Authenticator app unavailable</span>
+              )}
+              {s.session_method && (
+                <span className="mfa-pill">
+                  This session verified with{" "}
+                  {sessionMethod[s.session_method] ?? s.session_method}
+                </span>
+              )}
+              {s.principal_kind === "shared" && (
+                <span className="mfa-pill">
+                  Shared token{" "}
+                  <Help>
+                    These factors protect every holder of the shared token.
+                  </Help>
+                </span>
+              )}
+            </div>
+            {!on && (
+              <p className="mfa-warning" role="note">
+                Ask your operator to enable native console MFA before changing
+                factors.
+              </p>
+            )}
+            {on && s.required && !s.enrolled && (
+              <p className="mfa-warning" role="note">
+                Add a second factor before your next sign-in.
+              </p>
+            )}
+          </section>
+          <details className="feature-group">
+            <summary>Recovery codes</summary>
+            <section className="panel mfa-panel" aria-label="Recovery codes">
+              <div className="panel-head">
+                <div className="heading-with-help">
+                  <h3>
+                    <LifeBuoy size={17} /> Recovery codes
+                  </h3>
+                  <Help>
+                    One-time codes for when your other factors are unavailable.
+                  </Help>
+                </div>
+                <span>
+                  {s.recovery_remaining} of {s.limits.recovery_code_count} left
+                </span>
+              </div>
+              {s.enrolled && s.recovery_remaining <= 2 && (
+                <p>Few codes remain; generate a new set.</p>
+              )}
+
+              <button
+                className="identity-button"
+                disabled={!on || !s.methods.recovery || !s.enrolled || !!flow}
+                onClick={() => ask({ kind: "regenerate" })}
+              >
+                Generate new recovery codes
+              </button>
+            </section>
+          </details>
+        </>
+      )}
+      {choosing && !flow && canAddApp && canAddPasskey && (
+        <section className="panel mfa-panel" aria-label="Choose a factor">
+          <div className="mfa-actions">
+            <button
+              type="button"
+              className="identity-button"
+              onClick={() => {
+                setChoosing(false);
+                start("enroll_totp");
+              }}
+            >
+              Set up authenticator app
+            </button>
+            <button
+              type="button"
+              className="identity-button"
+              onClick={() => {
+                setChoosing(false);
+                start("add_passkey");
+              }}
+            >
+              Add passkey
+            </button>
           </div>
-          {!on && (
-            <p className="mfa-warning" role="note">
-              Native console MFA is turned off by the operator. Existing factors
-              are kept, but new factors cannot be added or removed until it is
-              turned on again.
-            </p>
-          )}
-          {on && s.required && !s.enrolled && (
-            <p className="mfa-warning" role="note">
-              The security policy requires a second factor for this identity.
-              Add one now; the next sign-in will ask you to enroll otherwise.
-            </p>
-          )}
-          {s.principal_kind === "shared" && (
-            <p className="muted">
-              This is a shared-token session. Its factors protect every holder
-              of the shared token.
-            </p>
-          )}
         </section>
       )}
       {flow && (
@@ -355,104 +464,6 @@ export function AccountSecurityPage({
           {flow.step !== "confirm" && <MFAError message={error} />}
         </section>
       )}
-      {s && (
-        <div className="mfa-sections">
-          <section className="panel mfa-panel" aria-label="Authenticator app">
-            <div className="panel-head">
-              <h3>
-                <KeyRound size={17} /> Authenticator app
-              </h3>
-              {!s.methods.totp && <span>Unavailable</span>}
-            </div>
-            {s.totp ? (
-              <FactorRow
-                factor={s.totp}
-                detail={`${s.totp.algorithm ?? "SHA1"} · ${s.totp.digits ?? 6} digits · ${s.totp.period_seconds ?? 30} s`}
-                removeLabel="Remove authenticator app"
-                disabled={!on || !!flow}
-                onRemove={() => ask({ kind: "remove_totp" })}
-              />
-            ) : (
-              <>
-                <p className="muted">
-                  Use an app that generates time-based codes.
-                </p>
-                <button
-                  className="identity-button"
-                  disabled={!on || !s.methods.totp || !!flow}
-                  onClick={() => start("enroll_totp")}
-                >
-                  Set up authenticator app
-                </button>
-              </>
-            )}
-          </section>
-          <section className="panel mfa-panel" aria-label="Passkeys">
-            <div className="panel-head">
-              <h3>
-                <Fingerprint size={17} /> Passkeys
-              </h3>
-              <span>
-                {s.passkeys.length} of {s.limits.max_passkeys}
-              </span>
-            </div>
-            {s.passkeys.length === 0 && (
-              <p className="muted">No passkey is registered.</p>
-            )}
-            {s.passkeys.map((p) => (
-              <FactorRow
-                key={p.id}
-                factor={p}
-                removeLabel={`Remove passkey ${p.name || p.id}`}
-                disabled={!on || !!flow}
-                onRemove={() =>
-                  ask({ kind: "remove_passkey", id: p.id, name: p.name })
-                }
-              />
-            ))}
-            <button
-              className="identity-button"
-              disabled={
-                !on ||
-                !s.methods.webauthn ||
-                !!flow ||
-                s.passkeys.length >= s.limits.max_passkeys
-              }
-              onClick={() => start("add_passkey")}
-            >
-              Add passkey
-            </button>
-            {!s.methods.webauthn && (
-              <p className="muted">
-                Passkeys are not enabled or not configured for this gateway.
-              </p>
-            )}
-          </section>
-          <section className="panel mfa-panel" aria-label="Recovery codes">
-            <div className="panel-head">
-              <h3>
-                <LifeBuoy size={17} /> Recovery codes
-              </h3>
-              <span>
-                {s.recovery_remaining} of {s.limits.recovery_code_count} left
-              </span>
-            </div>
-            <p className="muted">
-              One-time codes for when your other factors are unavailable.
-              {s.enrolled && s.recovery_remaining <= 2
-                ? " Few codes remain; generate a new set."
-                : ""}
-            </p>
-            <button
-              className="identity-button"
-              disabled={!on || !s.methods.recovery || !s.enrolled || !!flow}
-              onClick={() => ask({ kind: "regenerate" })}
-            >
-              Generate new recovery codes
-            </button>
-          </section>
-        </div>
-      )}
       {!s && !error && <p role="status">Loading account security…</p>}
     </div>
   );
@@ -486,14 +497,19 @@ function FactorRow({
           {detail ? ` · ${detail}` : ""}
         </small>
       </div>
-      <button
-        className="identity-link danger"
-        disabled={disabled}
-        aria-label={removeLabel}
-        onClick={onRemove}
+      <span className="status-on">Enrolled</span>
+      <RowMenu
+        label={`Manage ${factor.name || (factor.kind === "totp" ? "authenticator app" : "passkey")}`}
       >
-        Remove
-      </button>
+        <button
+          className="identity-link danger"
+          disabled={disabled}
+          aria-label={removeLabel}
+          onClick={onRemove}
+        >
+          Remove
+        </button>
+      </RowMenu>
     </div>
   );
 }

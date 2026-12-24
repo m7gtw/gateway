@@ -103,6 +103,9 @@ func newOutputLab(t *testing.T) *outputLab {
 		config.Model{ID: "rt", Capabilities: []string{"realtime"}, Targets: []config.Target{{Provider: "a", Model: "realtime-test"}}},
 		config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
 	c.Keys[0].AllowedModels = []string{"public", "claude", "claude-chat", "claude-resp", "gemini-native", "rt"}
+	addTestTextPrices(c, "claude", "claude-test")
+	addTestTextPrices(c, "gem", "gemini-test")
+	addTestTextPrices(c, "a", "realtime-test", "omni-moderation-latest")
 	c.Guardrails = []config.Guardrail{{ID: "mod-out", Name: "Moderation out", Mode: "block", Stages: []string{"output"}, Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
@@ -401,6 +404,7 @@ func TestGuardrailListNeverReturnsNullDetectors(t *testing.T) {
 	c := s.config.Load()
 	c.Features["guardrails"] = true
 	c.Models = append(c.Models, config.Model{ID: "mod", Capabilities: []string{"moderations"}, Targets: []config.Target{{Provider: "a", Model: "omni-moderation-latest"}}})
+	addTestTextPrices(c, "a", "omni-moderation-latest")
 	c.Guardrails = []config.Guardrail{{ID: "answers", Name: "Answers", Mode: "block", Stages: []string{"output"}, Refusal: "Withheld.", Provider: &config.GuardrailProvider{Type: "moderation", Model: "mod"}}}
 	got := adminGet(s, "/api/v1/admin/guardrails", admin)
 	if got.Code != 200 || !strings.Contains(got.Body.String(), `"detectors":[]`) || !strings.Contains(got.Body.String(), `"refusal":"Withheld."`) {
@@ -538,7 +542,11 @@ func TestOutputGuardrailsOnTranscriptsAndOCR(t *testing.T) {
 	s := fixture(t, upstream.URL+"/v1")
 	editLiveConfig(s, func(c *liveConfig) {
 		c.Features["guardrails"], c.Features["ocr"] = true, true
-		c.Models[0].Capabilities = []string{"audio_transcriptions", "ocr"}
+		c.Models[0].Capabilities = []string{"audio_transcriptions"}
+		addTestMediaPrices(c, "a", "per_audio_second", "upstream-model")
+		c.Models = append(c.Models, config.Model{ID: "ocr", Capabilities: []string{"ocr"}, Targets: []config.Target{{Provider: "a", Model: "mistral-ocr"}}})
+		c.Keys[0].AllowedModels = append(c.Keys[0].AllowedModels, "ocr")
+		addTestTextPrices(c, "a", "mistral-ocr")
 		c.Guardrails = []config.Guardrail{{ID: "pii-out", Name: "PII out", Mode: "mask", Detectors: []string{"email"}, Stages: []string{"output"}}}
 	})
 	transcribe := func(fields map[string]string) *httptest.ResponseRecorder {
@@ -581,7 +589,7 @@ func TestOutputGuardrailsOnTranscriptsAndOCR(t *testing.T) {
 	}
 	answerWith("application/json", `{"pages":[{"index":0,"markdown":"# Invoice ana@example.com","images":[{"id":"img-0","image_base64":"data:image/png;base64,iVBORw0KGgo=","image_annotation":"ana@example.com"}],"dimensions":{"dpi":72,"height":10,"width":10}}],"model":"mistral-ocr","document_annotation":"by ana@example.com","usage_info":{"pages_processed":1}}`)
 	ocr := func() *httptest.ResponseRecorder {
-		return jsonCall(s, "/v1/ocr", `{"model":"public","document":{"type":"document_url","document_url":"data:application/pdf;base64,JVBERi0="}}`)
+		return jsonCall(s, "/v1/ocr", `{"model":"ocr","document":{"type":"document_url","document_url":"data:application/pdf;base64,JVBERi0="}}`)
 	}
 	got := ocr()
 	masked("ocr pages", got, 3)

@@ -22,8 +22,8 @@ Every listing and call goes through the same handler as the REST facade, with th
 | --- | --- |
 | What it does | Turns on the ingress routes and their PostgreSQL sessions |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
-| When on | `/v1/mcp/servers/{id}/mcp` speaks MCP as described below; under plan entitlements it is a public resource right (`mcp_ingress`), needed besides `mcp_execution` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | `/v1/mcp/servers/{id}/mcp` accepts gateway keys and opens key-owned sessions. Tool grants still limit what keys can list and call. Under plan entitlements the key also needs the `mcp_ingress` public resource right alongside `mcp_execution`. The bare `/v1/mcp` route requires [MCP composition](/docs/features/mcp-composition/). |
 | When off | the ingress routes answer `404 feature_disabled` |
 | Requires | `mcp_execution`, `mcp_registry` and PostgreSQL (without control storage a message answers `503 storage_unavailable`) |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/mcp_ingress` when `feature_management` is on |
@@ -33,6 +33,9 @@ features:
   mcp_registry: true
   mcp_execution: true
   mcp_ingress: true
+
+mcp_execution:
+  protocol_version: "2025-11-25"
 ```
 
 ## What is supported
@@ -88,7 +91,7 @@ data: {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"done"}
 | --- | --- |
 | What it does | Relays upstream `notifications/progress` on `tools/call` to a caller that sent `_meta.progressToken`; an operator control |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | a call with a progress token and an `Accept` that takes `text/event-stream` may answer as a stream, as described above |
 | When off | no token is sent upstream, upstream progress is read and dropped, and every answer is one JSON message |
 | Requires | `mcp_ingress` |
@@ -126,7 +129,7 @@ The official SDKs are exercised by an opt-in test outside the hermetic gate, `Te
 | --- | --- |
 | What it does | Serves MCP Apps through the ingress: tool `_meta.ui` is kept and the `ui://` HTML resources of the upstream servers are listed and read, under the content policy in `mcp_execution.apps` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | every operation declares the extension to the upstream server, whoever calls; `initialize` and `server/discover` advertise `resources` and the extension; `tools/list` carries `_meta.ui` for a client that declared the extension; `resources/list`, `resources/templates/list` and `resources/read` are served; app-only tools follow the [visibility rule](#visibility-and-app-only-tools). Under plan entitlements all of this also needs the public resource right `mcp_apps` in the team's (and, with organization plans, the organization's) plan: a caller whose plan leaves it out gets the ingress exactly as with the flag off. The plan decides only what reaches the caller: the extension is declared upstream for its calls too |
 | When off | the ingress advertises `tools` only, drops every tool's `_meta` and answers the resource methods with -32601, as before the flag existed; nothing is declared to upstream servers. Nobody gets app-only tools: they stay hidden from every client, REST and code mode, so turning the flag off never offers a model more tools |
 | Requires | `mcp_ingress` |

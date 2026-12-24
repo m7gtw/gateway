@@ -75,6 +75,7 @@ func classifierFixture(t *testing.T) (*Server, *classifierUpstream) {
 	// The key is not allowed the judge alias: the classifier runs restricted
 	// to it on the caller's behalf, like the embeddings of the semantic mode.
 	c.Keys[0].AllowedModels = []string{"auto", "public", "mid", "big", "deep"}
+	addTestTextPrices(c, "a", "judge-upstream", "mid-upstream", "big-upstream", "deep-upstream")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

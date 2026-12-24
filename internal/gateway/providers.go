@@ -30,10 +30,38 @@ func (s *Server) providerEnabled(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Server) upsertProvider(w http.ResponseWriter, r *http.Request) {
+	s.prepareProviderWrite(w, r, false)
+}
+
+func (s *Server) draftProviderCatalog(w http.ResponseWriter, r *http.Request) {
+	s.prepareProviderWrite(w, r, true)
+}
+
+func (s *Server) prepareProviderWrite(w http.ResponseWriter, r *http.Request, listDraft bool) {
 	if !s.providerEnabled(w, r) {
 		return
 	}
+	if listDraft {
+		const catalogRoute = "GET /api/admin/catalog/models"
+		session, ok := r.Context().Value(adminSessionContextKey{}).(adminSession)
+		access, _ := r.Context().Value(scopedFeatureKey{}).(*scopedFeatureRights)
+		if !ok || !sessionRouteAllowed(session, catalogRoute) || !planAdmitsRoute(access, session, catalogRoute) {
+			problem(w, 403, "role_forbidden", "Provider discovery requires catalog read access")
+			return
+		}
+		if !modelListingEnabled(s.current(r)) {
+			problem(w, 404, "feature_disabled", "Provider model discovery is disabled")
+			return
+		}
+		if r.URL.Query().Get("source") != "connection" {
+			problem(w, 400, "invalid_source", "Draft discovery requires source=connection")
+			return
+		}
+	}
 	id := r.PathValue("id")
+	if listDraft {
+		id = r.URL.Query().Get("provider_id")
+	}
 	if !providerID.MatchString(id) {
 		problem(w, 400, "invalid_provider", "Invalid provider ID")
 		return
@@ -64,6 +92,34 @@ func (s *Server) upsertProvider(w http.ResponseWriter, r *http.Request) {
 	if !current.Features["provider_management"] {
 		problem(w, 404, "feature_disabled", "Provider management is disabled")
 		return
+	}
+	if listDraft {
+		if !modelListingEnabled(current) {
+			problem(w, 404, "feature_disabled", "Provider model discovery is disabled")
+			return
+		}
+		for _, p := range current.Providers {
+			if p.ID == id {
+				problem(w, 409, "provider_exists", "This provider ID already exists")
+				return
+			}
+		}
+		session, _ := r.Context().Value(adminSessionContextKey{}).(adminSession)
+		pool := s.providerCredentialAccessView(r, current, session)
+		if (input.Provider.Network != nil && !s.providerNetworkCanWrite(r, current, session)) ||
+			(input.Provider.Credentials != nil && !pool.PoolWrite) ||
+			(input.Provider.Statuses != nil && !pool.CooldownWrite) {
+			problem(w, 403, "forbidden", "Provider policy is read only")
+			return
+		}
+		select {
+		case s.heavyLimit <- struct{}{}:
+			defer func() { <-s.heavyLimit }()
+		default:
+			// gateway:problem-policy bounded operation capacity is exhausted
+			problem(w, 503, "busy", "Provider draft discovery capacity is exhausted")
+			return
+		}
 	}
 	if derivedReplica(current, id) {
 		problem(w, 409, "provider_derived", "This connection is a replica of a local inference pool; change the pool instead")
@@ -233,6 +289,16 @@ func (s *Server) upsertProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	if !exists {
 		c.Providers = append(c.Providers, p)
+	}
+	if listDraft {
+		if err := c.ValidateCandidate(); err != nil {
+			problem(w, 422, "invalid_provider", err.Error())
+			return
+		}
+		// The new provider is the last entry. Validate captures its network
+		// policy and fills the same defaults that a save would use.
+		s.writeConnectionCatalog(w, r, &c.Providers[len(c.Providers)-1], "")
+		return
 	}
 	if err := c.Validate(); err != nil {
 		problem(w, 422, "invalid_provider", err.Error())

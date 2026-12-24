@@ -27,6 +27,7 @@ import (
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
+	"github.com/m7gtw/gateway/internal/usagerepo"
 )
 
 // Log destinations. Each destination has its own bounded queue
@@ -387,10 +388,12 @@ func (m *logSinks) flush(ctx context.Context) {
 // zero: a destination that reprices from tokens must not see a cost of 0
 // for a request that was not priced.
 type ledgerFields struct {
-	CostUSD       string `json:"cost_usd,omitempty"`
-	InputCostUSD  string `json:"input_cost_usd,omitempty"`
-	OutputCostUSD string `json:"output_cost_usd,omitempty"`
-	PriceSource   string `json:"price_source,omitempty"`
+	CostUSD       string   `json:"cost_usd,omitempty"`
+	InputCostUSD  string   `json:"input_cost_usd,omitempty"`
+	OutputCostUSD string   `json:"output_cost_usd,omitempty"`
+	PriceSource   string   `json:"price_source,omitempty"`
+	CostState     string   `json:"cost_state,omitempty"`
+	CostBasis     []string `json:"cost_basis,omitempty"`
 	// PromptTokens is the whole prompt, prompt-cache reads and writes
 	// included; CacheReadTokens and CacheWriteTokens (five-minute and
 	// one-hour writes) are the parts of it priced apart. All three come
@@ -403,9 +406,7 @@ type ledgerFields struct {
 	ReasoningTokens *int64 `json:"reasoning_tokens,omitempty"`
 }
 
-// requestLedger is u's ledger fields, read the way the cost header and the
-// request log read them (knownCost): the cost only when its valuation is
-// known.
+// requestLedger uses the same amount and estimate basis as the request ledger.
 func requestLedger(c *config.Config, u *usageState, status int) ledgerFields {
 	if u == nil {
 		return ledgerFields{}
@@ -422,6 +423,11 @@ func requestLedger(c *config.Config, u *usageState, status int) ledgerFields {
 	}
 	if l.CostUSD, ok = costAmount(v); !ok {
 		return l
+	}
+	if v.State == usagerepo.ValuationEstimated {
+		l.CostState = v.State
+		l.CostBasis = v.Basis[:min(len(v.Basis), requestEventListLimit)]
+		rate = v.Rate
 	}
 	l.PriceSource = metricPriceSource(rate)
 	if v.InputAmountUSD != nil && v.OutputAmountUSD != nil {
@@ -929,6 +935,10 @@ func langfuseSpans(batch [][]byte) ([]byte, error) {
 			attrs = append(attrs, str("langfuse.observation.cost_details", string(raw)))
 			if e.PriceSource != "" {
 				attrs = append(attrs, str("langfuse.observation.metadata.price_source", e.PriceSource))
+			}
+			if e.CostState != "" {
+				attrs = append(attrs, str("langfuse.observation.metadata.cost_state", e.CostState),
+					str("langfuse.observation.metadata.cost_basis", strings.Join(e.CostBasis, "\n")))
 			}
 		}
 		if len(e.Tags) > 0 {

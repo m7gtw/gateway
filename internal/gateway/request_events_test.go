@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,8 +73,7 @@ func keysOf(m map[string]any) []string {
 	return out
 }
 
-// Schema version 1: every member is present on every event, so a pipeline
-// can rely on the shape; this list is the documented schema.
+// Required members of schema version 1.
 var requestEventSchemaV1 = map[string][]string{
 	"":           {"attempts", "auto_route", "auto_route_choice", "auto_route_reason", "auto_route_transition", "cache", "cost", "duration_ms", "end_user", "ended_at", "error_code", "event", "fallbacks", "gen_ai", "guardrails", "internal", "key_id", "method", "model", "operation", "organization", "owner", "parameters", "principal", "provider", "provider_model", "request_id", "requested_model", "result", "retries", "route", "schema_version", "session_id", "span_id", "started_at", "status", "stream", "tags", "team", "timeout_kind", "tokens", "trace_id", "truncated", "ttfb_ms", "wire_api"},
 	"cache":      {"hit", "kind"},
@@ -85,12 +85,28 @@ var requestEventSchemaV1 = map[string][]string{
 
 func checkSchema(t *testing.T, e map[string]any) {
 	t.Helper()
-	if got := keysOf(e); !reflect.DeepEqual(got, requestEventSchemaV1[""]) {
+	for _, field := range []string{"project_id", "created_by"} {
+		if value, present := e[field]; present {
+			if id, ok := value.(string); !ok || id == "" {
+				t.Fatalf("%s must be a nonempty string when present: %v", field, value)
+			}
+		}
+	}
+	got := slices.DeleteFunc(keysOf(e), func(key string) bool { return key == "project_id" || key == "created_by" })
+	if !reflect.DeepEqual(got, requestEventSchemaV1[""]) {
 		t.Fatalf("top-level members changed:\n got %v\nwant %v", got, requestEventSchemaV1[""])
 	}
 	for _, member := range []string{"cache", "tokens", "cost", "parameters", "gen_ai"} {
 		nested, ok := e[member].(map[string]any)
-		if !ok || !reflect.DeepEqual(keysOf(nested), requestEventSchemaV1[member]) {
+		fields := keysOf(nested)
+		if basis, present := nested["basis"]; member == "cost" && present {
+			items, valid := basis.([]any)
+			if nested["state"] != "estimated" || !valid || len(items) == 0 || len(items) > requestEventListLimit {
+				t.Fatalf("invalid cost basis: %v", nested)
+			}
+			fields = slices.DeleteFunc(fields, func(key string) bool { return key == "basis" })
+		}
+		if !ok || !reflect.DeepEqual(fields, requestEventSchemaV1[member]) {
 			t.Fatalf("%s members changed: %v", member, e[member])
 		}
 	}
@@ -108,6 +124,8 @@ func TestRequestEventSchemaForAChatAnswer(t *testing.T) {
 	s := fixture(t, upstream.URL)
 	c := s.config.Load()
 	c.Features["end_user_tracking"], c.Features["session_tracking"] = true, true
+	c.Projects = []config.Project{{ID: "event-project", TeamID: "platform", Name: "Event project"}}
+	c.Keys[0].ProjectID = "event-project"
 	drain := attachEvents(t, s)
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer "+testToken)
@@ -127,7 +145,7 @@ func TestRequestEventSchemaForAChatAnswer(t *testing.T) {
 		"operation": "chat", "internal": false, "requested_model": "public", "model": "public", "auto_route": nil, "auto_route_choice": nil, "auto_route_reason": nil, "auto_route_transition": nil,
 		"provider": "a", "provider_model": "upstream-model", "attempts": float64(1), "retries": float64(0), "fallbacks": float64(0),
 		"status": float64(200), "result": "success", "error_code": nil, "timeout_kind": nil, "stream": false,
-		"key_id": "test", "principal": "app", "team": nil, "organization": nil, "owner": nil, "end_user": "user-42", "session_id": "session-7",
+		"key_id": "test", "principal": "app", "team": "platform", "organization": nil, "owner": nil, "project_id": "event-project", "created_by": "yaml", "end_user": "user-42", "session_id": "session-7",
 	}
 	for k, v := range want {
 		if !reflect.DeepEqual(e[k], v) {
@@ -354,6 +372,7 @@ func TestRequestEventFallbackAndRetry(t *testing.T) {
 	defer second.Close()
 	s := fixture(t, first.URL, second.URL)
 	s.config.Load().Models[0].Targets[1].Model = "second-model"
+	addTestTextPrices(s.config.Load(), "b", "second-model")
 	drain := attachEvents(t, s)
 	if got := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"x"}]}`); got.Code != 200 {
 		t.Fatal("fallback", got.Code)
@@ -586,8 +605,7 @@ func TestRequestEventInfrastructureView(t *testing.T) {
 }
 
 // Under usage_valuation the event carries the same valuation the usage
-// ledger would, without a database: a known amount in USD, or an unknown
-// state with its reason and no amount.
+// ledger would, including a zero-dollar refusal before dispatch.
 func TestRequestEventCost(t *testing.T) {
 	success := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -601,7 +619,10 @@ func TestRequestEventCost(t *testing.T) {
 	drain := attachEvents(t, s)
 	call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
 	c.PriceBook = nil
-	call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
+	refused := call(s, "POST", "/v1/chat/completions", testToken, `{"model":"public","messages":[{"role":"user","content":"hi"}]}`)
+	if refused.Code != 422 || !strings.Contains(refused.Body.String(), "model_price_required") {
+		t.Fatalf("unpriced request: %d %s", refused.Code, refused.Body.String())
+	}
 	events := drain()
 	if len(events) != 2 {
 		t.Fatalf("events %v", events)
@@ -612,9 +633,9 @@ func TestRequestEventCost(t *testing.T) {
 	if known["state"] != "known" || known["currency"] != "USD" || !strings.HasPrefix(amount, "0.000175") || strings.Trim(strings.TrimPrefix(amount, "0.000175"), "0") != "" {
 		t.Fatalf("known cost %v", known)
 	}
-	unknown := events[1]["cost"].(map[string]any)
-	if unknown["state"] != "unknown" || unknown["amount"] != nil || unknown["currency"] != nil || unknown["reason"] == nil {
-		t.Fatalf("unknown cost %v", unknown)
+	free := events[1]["cost"].(map[string]any)
+	if free["state"] != "known" || free["amount"] != "0" || free["currency"] != "USD" {
+		t.Fatalf("cost of refusal before dispatch %v", free)
 	}
 }
 

@@ -11,7 +11,7 @@ Durable receipts make the gateway write a receipt to PostgreSQL **before** calli
 | --- | --- |
 | What it does | Persists a usage receipt before inference and reconciles incomplete attempts |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted without a database (compiled default); `true` when omitted and a PostgreSQL database is configured, its data-integrity value; the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Receipt admission fails closed before the upstream call (`503` when the receipt cannot be written); each response carries `X-Gateway-Usage-Receipt`; one more PostgreSQL write before the send and a finalization after it |
 | When off | New requests go back to best-effort recording; recovery of existing receipts continues; the table is kept |
 | Requires | `usage_analytics` and PostgreSQL. `budget_limits`, `tpm_limits`, `quota_finance` and `quota_video` require it |
@@ -29,7 +29,9 @@ features:
 
 ## When the gateway stops mid-request
 
-A request whose process died before its usage was written is not lost. Once its receipt's lease expires, recovery records it in the request log as one row: status 502 with `error_code` `outcome_indeterminate`, tokens and cost unknown (reason `durable_outcome_indeterminate`), never zero. A budget reservation it held moves to `unknown`, which an operator can release. If the original process still finishes and reports the real usage, that row replaces the placeholder.
+When a receipt's lease expires, recovery records one request log row with status 502 and error code `outcome_indeterminate`. The gateway records a cost estimate and its basis from the pricing and input evidence captured at admission, including when `usage_valuation` is off. A provider-plan receipt records plan coverage when the outcome is indeterminate. A held budget reservation moves to `unknown` pending reconciliation. A late final observation replaces the recovery row.
+
+With `usage_valuation` on, backfill can value older recovery rows using retained reservation or rate evidence. For an older receipt that only names an alias, it uses the highest usable estimate among the alias targets that match the retained evidence. The estimate records its basis and leaves the recorded outcome unchanged. Rows without a usable price await pricing evidence.
 
 ## When the database is slow
 
@@ -64,8 +66,8 @@ A [realtime](/docs/features/realtime/) session has **one receipt per response**,
 
 - The receipt is written when the response is admitted (on the client's `response.create`, or on `response.created` for a response the provider starts by itself), before the request reaches the provider. If it cannot be written, the response is refused with an `error` event (`durable_usage_unavailable`) and the session stays open.
 - It is completed on `response.done`, with the reported usage, whatever the response's status (`completed`, `cancelled`, `failed`, `incomplete`). A `response.done` whose counters cannot be validated makes it `indeterminate`.
-- A response still running when the session ends (client disconnect, provider close, session ceiling, drain, emergency stop) makes it `indeterminate`, and its budget reservation stays held.
-- A response the provider refused before starting (an `error` naming the `event_id` of the `response.create`) is completed with status 400 and no tokens.
+- A response still running when the session ends (client disconnect, provider close, session ceiling, drain, emergency stop) is `indeterminate`. The usage ledger records the estimated cost and its basis, and the budget reservation stays held.
+- A response the provider refused before starting (an `error` naming the `event_id` of the `response.create`) is completed with status 400, no tokens and a known zero cost. This also applies when `usage_valuation` is off.
 - Every receipt of a session carries the upgrade's `request_id`; the upgrade itself has no receipt, since nothing is billed until a response starts.
 
 ## Recovery
@@ -98,7 +100,7 @@ Flag: `single_charge_settlement` (operator control, off by default; requires `bu
 | --- | --- |
 | What it does | One charge per request: the quota settlement commits in the durable receipt's finalization transaction |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The three post-response commits become one; the receipt and its usage event carry the reservation ID; the recovery worker resumes receipts whose reservation stayed open (details below) |
 | When off | New receipts and events carry no link and the API shows no `single_charge` block; receipts linked while it was on keep their link and are still resumed |
 | Requires | `budget_limits` or `tpm_limits`, and the usage and quota stores on the same PostgreSQL; operator control |
@@ -200,7 +202,7 @@ Keep the gateway and database clocks in sync: a database clock that runs ahead c
 
 - It is not a financial ledger, an invoice or an exactly-once guarantee at the provider. For money, see [budgets](/docs/features/budgets-and-tpm/) and [reconciliation](/docs/features/quota-finance/).
 - One receipt per request, not per attempt: retries show up in the logs, not in separate receipts. A realtime session is the exception: one receipt per response.
-- An `indeterminate` outcome leaves the [valuation](/docs/features/usage-valuation/) unknown.
+- Indeterminate outcomes use [estimated valuation](/docs/features/usage-valuation/) when there is pricing evidence. Estimates carry their basis, and the reservation stays held until reconciliation.
 - The database grows with the receipts: plan retention, backup and capacity.
 - To turn it off, use the flag; never drop the table.
 

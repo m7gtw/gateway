@@ -126,7 +126,8 @@ def action_problem(line):
     if not match:
         return None
     target, comment = match.group(1).strip("\"'"), match.group(3)
-    if target.startswith("./"):
+    # This repository's own workflows: "./" or the self-repository form "$/".
+    if target.startswith(("./", "$/")):
         return None
     if target.startswith("docker://"):
         return image_problem(target[len("docker://"):])

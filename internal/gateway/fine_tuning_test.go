@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/store"
 )
 
@@ -275,6 +276,7 @@ func TestFineTuningJobsPostgres(t *testing.T) {
 		t.Fatal("integrations message", g.Body.String())
 	}
 	// A key without a team owns nothing: jobs and files are per team.
+	editLiveConfig(s, func(c *config.Config) { c.Keys[0].Team = "" })
 	if g := create(testToken, `{"model":"public","training_file":"`+training+`"}`); g.Code != 403 || !strings.Contains(g.Body.String(), "team_required") {
 		t.Fatal("key without team", g.Code, g.Body.String())
 	}
@@ -552,7 +554,7 @@ func TestFineTuningConfigValidation(t *testing.T) {
 		return &config.Config{Version: 1, Features: map[string]bool{"fine_tuning": true, "batches": true}, Storage: config.Storage{DatabaseURLEnv: "DB"},
 			Providers: []config.Provider{{ID: "oa", Protocol: "openai", BaseURL: "https://api.openai.com/v1", APIKey: "k"}, {ID: "an", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKey: "k"}},
 			Models:    []config.Model{{ID: "m", Capabilities: []string{"chat", "fine_tuning"}, Targets: []config.Target{{Provider: "oa", Model: "gpt-4o-mini-2024-07-18"}}}},
-			Keys:      []config.Key{{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:fine_tuning"}}}}
+			Keys:      gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "p", Kind: "service_account", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"m"}, Scopes: []string{"route:fine_tuning"}})}
 	}
 	if err := base().Validate(); err != nil {
 		t.Fatal("valid config refused", err)

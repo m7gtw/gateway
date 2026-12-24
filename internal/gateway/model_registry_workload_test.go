@@ -43,6 +43,33 @@ func workloadRowNamed(t *testing.T, rows []registryWorkloadRow, offer string) re
 	t.Fatal("missing row", offer)
 	return registryWorkloadRow{}
 }
+
+func TestRegistryWorkloadUsesPublishedLongContext(t *testing.T) {
+	models, err := parseRegistryCostMap([]byte(`{
+		"a/Model":{"litellm_provider":"a","mode":"chat","max_input_tokens":200000,"max_output_tokens":1000,
+			"input_cost_per_token":1e-7,"output_cost_per_token":5e-7,
+			"input_cost_per_token_above_100k_tokens":5e-7,"output_cost_per_token_above_100k_tokens":2.5e-6},
+		"b/Model":{"litellm_provider":"b","mode":"chat","max_input_tokens":200000,"max_output_tokens":1000,
+			"input_cost_per_token":1e-7,"output_cost_per_token":5e-7,"output_cost_per_token_above_100k_tokens":2.5e-6}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := registryResearchSnapshot{Models: models, Sources: []registrySource{{Source: "cost_map"}}}
+	input := workloadInput(t, `{"all_models":true,"input_tokens":"100001","output_tokens":"100"}`)
+	out, err := calculateRegistryWorkload(t.Context(), snapshot, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	priced := workloadRowNamed(t, out.Rows, "a/Model").Quote
+	if priced.TotalUSD == nil || *priced.TotalUSD != "0.0502505" {
+		t.Fatal(priced)
+	}
+	missing := workloadRowNamed(t, out.Rows, "b/Model").Quote
+	if missing.Status != "unknown" || missing.Reason != "service_tier_long_context_unpriced" || missing.TotalUSD != nil {
+		t.Fatal(missing)
+	}
+}
 func TestRegistryWorkloadExactPerOfferMathEligibilityAndOrder(t *testing.T) {
 	snapshot := workloadSnapshot(t)
 	input := workloadInput(t, `{"all_models":true,"input_tokens":"3","output_tokens":"5","requests_per_day":"100","limit":200}`)

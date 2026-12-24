@@ -1,28 +1,28 @@
 .request-journey {
-  margin-top: 18px;
+  margin-top: 1.125rem;
 }
 .journey-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 .journey-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .journey-actions small {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--color-text-faint);
 }
 .journey-stages {
   list-style: none;
-  margin: 18px 0;
+  margin: 1.125rem 0;
 }
 .journey-stage + .journey-stage {
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: 0.875rem;
+  padding-top: 0.875rem;
   border-top: 1px solid var(--color-line);
 }
 .journey-state {
@@ -44,9 +44,9 @@
   display: grid;
   /* One label width for every stage, so values line up down the drawer. */
   grid-template-columns: 11.5em minmax(0, 1fr);
-  gap: 4px 14px;
-  margin: 10px 0 0 34px;
-  font-size: 11px;
+  gap: 0.25rem 0.875rem;
+  margin: 0.625rem 0 0 2.125rem;
+  font-size: 0.6875rem;
 }
 .journey-facts dt {
   overflow-wrap: normal;
@@ -59,13 +59,65 @@
     gap: 0;
   }
   .journey-facts dd {
-    margin-bottom: 6px;
+    margin-bottom: 0.375rem;
   }
 }
-/* Send lines sit in the stage's text column, like its facts, instead of
-   breaking out across the divider. */
-.journey-list.journey-sends {
-  margin: 10px 0 0 34px;
+.request-inspection {
+  display: grid;
+  gap: var(--density-gap);
+  margin-block: var(--density-gap);
+  font-size: var(--density-text);
+  overflow-wrap: anywhere;
+}
+.request-inspection h3,
+.captured-content h3 {
+  margin: 0;
+  font-size: var(--density-panel-title);
+}
+.request-inspection p {
+  margin: 0.375rem 0 0;
+  color: var(--color-text-soft);
+}
+.inspection-rows {
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.inspection-rows li {
+  border-bottom: 1px solid var(--color-line);
+}
+.inspection-rows summary {
+  padding-block: var(--density-row-y);
+  cursor: pointer;
+}
+.inspection-rows summary span {
+  color: var(--color-text-soft);
+}
+.inspection-rows summary span::before {
+  content: " · ";
+}
+.inspection-facts {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 var(--density-row-y);
+  font-size: var(--density-small);
+}
+.inspection-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: 0.625rem;
+}
+.inspection-facts dt {
+  color: var(--color-text-soft);
+}
+.inspection-facts dd {
+  margin: 0;
+}
+.captured-payload-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem var(--density-gap);
 }
 .journey-facts > div {
   display: contents;
@@ -80,27 +132,27 @@
   font-family: var(--font-mono, monospace);
 }
 .journey-gap {
-  margin: 8px 0 0 34px;
-  font-size: 10px;
+  margin: 0.5rem 0 0 2.125rem;
+  font-size: 0.625rem;
   line-height: 1.5;
   color: var(--color-text-soft);
   border-left: 2px solid var(--color-warning);
-  padding-left: 8px;
+  padding-left: 0.5rem;
 }
 .journey-section h3 {
-  font-size: 13px;
-  margin: 18px 0 6px;
+  font-size: 0.8125rem;
+  margin: 1.125rem 0 0.375rem;
 }
 .journey-list {
   list-style: none;
   padding: 0;
   margin: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--color-text-body);
   overflow-wrap: anywhere;
 }
 .journey-list li {
-  padding: 6px 0;
+  padding: 0.375rem 0;
   border-top: 1px solid var(--color-line);
 }
 .journey-list .link-button {
@@ -113,11 +165,11 @@
   cursor: pointer;
 }
 .journey-error {
-  margin: 18px 0;
-  padding: 13px;
+  margin: 1.125rem 0;
+  padding: 0.8125rem;
   border: 1px solid var(--color-danger-a66);
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--color-danger-text);
   background: var(--color-danger-low);
 }
@@ -127,9 +179,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  margin: 8px 0;
-  font-size: 12px;
+  gap: 0.25rem 0.625rem;
+  margin: 0.5rem 0;
+  font-size: 0.75rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }

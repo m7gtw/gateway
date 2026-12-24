@@ -255,238 +255,247 @@ export function EvaluatorTestPane({
 
   return (
     <aside className="panel evaluator-test" aria-label="Test pane">
-      <div className="evaluator-panel-head">
-        <h3>Test on real traffic</h3>
-        <div className="evaluator-segments" role="group" aria-label="Test mode">
-          <button
-            type="button"
-            aria-pressed={mode === "auto"}
-            onClick={() => setMode("auto")}
+      <div className="evaluator-test-content">
+        <div className="evaluator-panel-head">
+          <h3>Test on real traffic</h3>
+          <div
+            className="evaluator-segments"
+            role="group"
+            aria-label="Test mode"
           >
-            Auto test
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === "manual"}
-            onClick={() => setMode("manual")}
-          >
-            Test manually
-          </button>
-        </div>
-      </div>
-      {blocked && (
-        <p className="evaluator-note" role="note">
-          {blocked}
-        </p>
-      )}
-      {error && (
-        <p className="identity-message" role="alert">
-          {error}
-        </p>
-      )}
-      {mode === "auto" ? (
-        <>
-          <p className="muted">
-            Judges the newest {scope}s the filter matches in the last 7 days
-            with the draft as it is now.
-          </p>
-          <div className="evaluator-test-controls">
-            <label>
-              Targets (1–{maxTargets})
-              <input
-                aria-label="Number of targets"
-                type="number"
-                min={1}
-                max={maxTargets}
-                value={n}
-                onChange={(e) => setN(Number(e.target.value))}
-              />
-            </label>
             <button
               type="button"
-              className="identity-button primary"
-              disabled={busy || !!blocked || !(n >= 1 && n <= maxTargets)}
-              onClick={async () => {
-                const r = await run(() => send({ mode: "auto", n }));
-                if (r) setAuto(r);
-              }}
+              aria-pressed={mode === "auto"}
+              onClick={() => setMode("auto")}
             >
-              <FlaskConical size={15} aria-hidden="true" />
-              {busy ? "Running…" : "Run auto test"}
+              Auto test
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "manual"}
+              onClick={() => setMode("manual")}
+            >
+              Test manually
             </button>
           </div>
-          {auto && <AutoResult answer={auto} onOpenTrace={onOpenTrace} />}
-        </>
-      ) : (
-        <div
-          className="evaluator-manual"
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              (e.ctrlKey || e.metaKey) &&
-              resolved &&
-              !busy &&
-              !blocked
-            ) {
-              e.preventDefault();
-              void runManual();
-            }
-          }}
-        >
-          <p className="muted">
-            Pick one target, look at what the prompt&apos;s variables resolve
-            to, change them if you want, and run the judge.
+        </div>
+        {blocked && (
+          <p className="evaluator-note" role="note">
+            {blocked}
           </p>
-          {!targets.length && (
-            <p className="evaluator-note" role="note" aria-label="No targets">
-              {canListTargets
-                ? "No target is listed: the filter matched nothing in the last 7 days, or the preview has not answered yet. You can paste the IDs of a target below."
-                : "Listing the matching targets needs the logs:read permission. You can still paste the IDs of a target below."}
+        )}
+        {error && (
+          <p className="identity-message" role="alert">
+            {error}
+          </p>
+        )}
+        {mode === "auto" ? (
+          <>
+            <p className="muted">
+              Judges the newest {scope}s the filter matches in the last 7 days
+              with the draft as it is now.
             </p>
-          )}
-          <label>
-            Target
-            <select
-              aria-label="Test target"
-              value={picked}
-              onChange={(e) => {
-                setPicked(e.target.value);
-                setResolved(null);
-                setManual(null);
-              }}
-            >
-              <option value="">Paste IDs below</option>
-              {targets.map((t) => (
-                <option key={targetKey(t)} value={targetKey(t)}>
-                  {targetLabel(t)}
-                  {t.started_at ? ` · ${localTime(t.started_at)}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!picked && (
             <div className="evaluator-test-controls">
-              {scope === "session" ? (
-                <label>
-                  Session ID
-                  <input
-                    aria-label="Session ID"
-                    value={ids.session_id}
-                    onChange={(e) =>
-                      setIDs({ ...ids, session_id: e.target.value })
-                    }
-                  />
-                </label>
-              ) : (
-                <label>
-                  Trace ID
-                  <input
-                    aria-label="Trace ID"
-                    value={ids.trace_id}
-                    spellCheck={false}
-                    onChange={(e) =>
-                      setIDs({ ...ids, trace_id: e.target.value })
-                    }
-                  />
-                </label>
-              )}
-              {scope === "span" && (
-                <label>
-                  Span ID
-                  <input
-                    aria-label="Span ID"
-                    value={ids.span_id}
-                    spellCheck={false}
-                    onChange={(e) =>
-                      setIDs({ ...ids, span_id: e.target.value })
-                    }
-                  />
-                </label>
-              )}
+              <label>
+                Targets (1–{maxTargets})
+                <input
+                  aria-label="Number of targets"
+                  type="number"
+                  min={1}
+                  max={maxTargets}
+                  value={n}
+                  onChange={(e) => setN(Number(e.target.value))}
+                />
+              </label>
+              <button
+                type="button"
+                className="identity-button primary"
+                disabled={busy || !!blocked || !(n >= 1 && n <= maxTargets)}
+                onClick={async () => {
+                  const r = await run(() => send({ mode: "auto", n }));
+                  if (r) setAuto(r);
+                }}
+              >
+                <FlaskConical size={15} aria-hidden="true" />
+                {busy ? "Running…" : "Run auto test"}
+              </button>
             </div>
-          )}
-          <div className="identity-actions">
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy || !!blocked}
-              onClick={() => void resolve()}
-            >
-              Resolve
-            </button>
-            <button
-              type="button"
-              className="identity-button primary"
-              disabled={busy || !!blocked || !resolved}
-              title="Ctrl+Enter or ⌘+Enter"
-              onClick={() => void runManual()}
-            >
-              <Play size={14} aria-hidden="true" />
-              {busy ? "Running…" : "Run"}
-            </button>
+            {auto && <AutoResult answer={auto} onOpenTrace={onOpenTrace} />}
+          </>
+        ) : (
+          <div
+            className="evaluator-manual"
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                (e.ctrlKey || e.metaKey) &&
+                resolved &&
+                !busy &&
+                !blocked
+              ) {
+                e.preventDefault();
+                void runManual();
+              }
+            }}
+          >
+            <p className="muted">
+              Pick one target, look at what the prompt&apos;s variables resolve
+              to, change them if you want, and run the judge.
+            </p>
+            {!targets.length && (
+              <p className="evaluator-note" role="note" aria-label="No targets">
+                {canListTargets
+                  ? "No target is listed: the filter matched nothing in the last 7 days, or the preview has not answered yet. You can paste the IDs of a target below."
+                  : "Listing the matching targets needs the logs:read permission. You can still paste the IDs of a target below."}
+              </p>
+            )}
+            <label>
+              Target
+              <select
+                aria-label="Test target"
+                value={picked}
+                onChange={(e) => {
+                  setPicked(e.target.value);
+                  setResolved(null);
+                  setManual(null);
+                }}
+              >
+                <option value="">Paste IDs below</option>
+                {targets.map((t) => (
+                  <option key={targetKey(t)} value={targetKey(t)}>
+                    {targetLabel(t)}
+                    {t.started_at ? ` · ${localTime(t.started_at)}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!picked && (
+              <div className="evaluator-test-controls">
+                {scope === "session" ? (
+                  <label>
+                    Session ID
+                    <input
+                      aria-label="Session ID"
+                      value={ids.session_id}
+                      onChange={(e) =>
+                        setIDs({ ...ids, session_id: e.target.value })
+                      }
+                    />
+                  </label>
+                ) : (
+                  <label>
+                    Trace ID
+                    <input
+                      aria-label="Trace ID"
+                      value={ids.trace_id}
+                      spellCheck={false}
+                      onChange={(e) =>
+                        setIDs({ ...ids, trace_id: e.target.value })
+                      }
+                    />
+                  </label>
+                )}
+                {scope === "span" && (
+                  <label>
+                    Span ID
+                    <input
+                      aria-label="Span ID"
+                      value={ids.span_id}
+                      spellCheck={false}
+                      onChange={(e) =>
+                        setIDs({ ...ids, span_id: e.target.value })
+                      }
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+            <div className="identity-actions">
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy || !!blocked}
+                onClick={() => void resolve()}
+              >
+                Resolve
+              </button>
+              <button
+                type="button"
+                className="identity-button primary"
+                disabled={busy || !!blocked || !resolved}
+                title="Ctrl+Enter or ⌘+Enter"
+                onClick={() => void runManual()}
+              >
+                <Play size={14} aria-hidden="true" />
+                {busy ? "Running…" : "Run"}
+              </button>
+            </div>
+            {resolved && (
+              <section aria-label="Resolved variables">
+                <h4>Resolved variables</h4>
+                {resolved.status !== "ok" && (
+                  <p className="evaluation-reason">
+                    {resolved.status}
+                    {resolved.status_reason
+                      ? `: ${reasonText(resolved.status_reason)}`
+                      : ""}
+                    {resolved.message ? ` — ${resolved.message}` : ""}
+                  </p>
+                )}
+                {warnings.same.map((names) => (
+                  <p
+                    key={names.join(",")}
+                    className="evaluator-warning"
+                    role="note"
+                  >
+                    {names.map((n) => `{{${n}}}`).join(" and ")} resolved to the
+                    same value on this target: check that each reads what it
+                    should.
+                  </p>
+                ))}
+                {!resolved.content_shown ? (
+                  <p className="evaluator-note" role="note">
+                    {contentNote}
+                  </p>
+                ) : Object.keys(edits).length ? (
+                  Object.keys(edits)
+                    .sort()
+                    .map((name) => (
+                      <label key={name} className="evaluator-variable">
+                        <code>{`{{${name}}}`}</code>
+                        <textarea
+                          aria-label={`Value of ${name}`}
+                          rows={3}
+                          value={edits[name]}
+                          onChange={(e) =>
+                            setEdits({ ...edits, [name]: e.target.value })
+                          }
+                        />
+                        {warnings.empty.includes(name) && (
+                          <small
+                            className="evaluator-field-warning"
+                            role="note"
+                          >
+                            {`{{${name}}}`} resolved to nothing on this target.
+                          </small>
+                        )}
+                      </label>
+                    ))
+                ) : (
+                  <p className="muted">The prompt uses no variable.</p>
+                )}
+              </section>
+            )}
+            {manual?.rows[0] && (
+              <ManualResult
+                row={manual.rows[0]}
+                origin={manual.origin}
+                onOpenTrace={onOpenTrace}
+              />
+            )}
           </div>
-          {resolved && (
-            <section aria-label="Resolved variables">
-              <h4>Resolved variables</h4>
-              {resolved.status !== "ok" && (
-                <p className="evaluation-reason">
-                  {resolved.status}
-                  {resolved.status_reason
-                    ? `: ${reasonText(resolved.status_reason)}`
-                    : ""}
-                  {resolved.message ? ` — ${resolved.message}` : ""}
-                </p>
-              )}
-              {warnings.same.map((names) => (
-                <p
-                  key={names.join(",")}
-                  className="evaluator-warning"
-                  role="note"
-                >
-                  {names.map((n) => `{{${n}}}`).join(" and ")} resolved to the
-                  same value on this target: check that each reads what it
-                  should.
-                </p>
-              ))}
-              {!resolved.content_shown ? (
-                <p className="evaluator-note" role="note">
-                  {contentNote}
-                </p>
-              ) : Object.keys(edits).length ? (
-                Object.keys(edits)
-                  .sort()
-                  .map((name) => (
-                    <label key={name} className="evaluator-variable">
-                      <code>{`{{${name}}}`}</code>
-                      <textarea
-                        aria-label={`Value of ${name}`}
-                        rows={3}
-                        value={edits[name]}
-                        onChange={(e) =>
-                          setEdits({ ...edits, [name]: e.target.value })
-                        }
-                      />
-                      {warnings.empty.includes(name) && (
-                        <small className="evaluator-field-warning" role="note">
-                          {`{{${name}}}`} resolved to nothing on this target.
-                        </small>
-                      )}
-                    </label>
-                  ))
-              ) : (
-                <p className="muted">The prompt uses no variable.</p>
-              )}
-            </section>
-          )}
-          {manual?.rows[0] && (
-            <ManualResult
-              row={manual.rows[0]}
-              origin={manual.origin}
-              onOpenTrace={onOpenTrace}
-            />
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 }

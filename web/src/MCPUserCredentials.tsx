@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, time } from "./api";
 
@@ -86,11 +87,14 @@ export function MCPUserCredentials({
       className="panel identity-list mcp-user-credentials"
       aria-label="My MCP credentials"
     >
-      <h2>My MCP credentials</h2>
-      <p className="mcp-info-note">
-        Some MCP servers take your own API key. It is sent only on calls made
-        with keys you own, and is never shown again after you save it.
-      </p>
+      <h2 aria-label="My MCP credentials">
+        My MCP credentials
+        <Help>
+          Some MCP servers take your own API key. It is sent only on calls made
+          with keys you own, and is never shown again after you save it.
+        </Help>
+      </h2>
+
       {message.text && (
         <div
           className={message.ok ? "success-banner" : "error-banner"}

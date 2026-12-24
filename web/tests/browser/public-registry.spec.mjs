@@ -9,7 +9,7 @@ import {
   detail,
   settings,
 } from "../registryFixtures.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 async function setup(
   page,
   {
@@ -415,9 +415,7 @@ async function adminSetup(page, { write = true } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByText("Public registry source policy", { exact: true })
-    .click();
+  await openFold(page, "Public registry source policy");
   return { state, editor: page.locator(".registry-policy") };
 }
 test("registry policy editor saves complete typed source selection and handles CAS/revert", async ({

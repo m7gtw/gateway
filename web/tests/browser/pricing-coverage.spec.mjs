@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // Usage → Tools, the KPI
 // cards of the Quality tab with the previous period, the pricing coverage
@@ -343,10 +344,8 @@ for (const width of [1440, 390]) {
     });
     await page.goto("/ui/");
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Advanced");
     const panel = page.getByRole("region", {
       name: "Evaluators using this alias",
     });
@@ -416,10 +415,7 @@ test("with the flags off there is no Tools tab, no KPI cards and no evaluators o
     page.getByRole("region", { name: "Traffic and previous period" }),
   ).toHaveCount(0);
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
   await expect(
     page.getByRole("region", { name: "Evaluators using this alias" }),
   ).toHaveCount(0);

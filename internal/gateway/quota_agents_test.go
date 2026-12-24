@@ -370,7 +370,8 @@ func quotaServer(t *testing.T, u *dialectUpstream, ingress, upstream string, db 
 	t.Helper()
 	s := translationServer(t, u, ingress, upstream)
 	s.base.Providers[0].ID = "up-" + upstream
-	s.base.Models[0].Targets[0].Provider = "up-" + upstream
+	s.base.Models[0].Targets[0].Provider = s.base.Providers[0].ID
+	s.base.PriceBook[0].ProviderID = s.base.Providers[0].ID
 	for _, flag := range []string{"budget_limits", "tpm_limits", "durable_usage", "usage_analytics", "quota_streaming", "stream_usage", "quota_native_protocols"} {
 		s.base.Features[flag] = true
 	}

@@ -174,7 +174,7 @@ func TestEndUserRateLimitsPostgres(t *testing.T) {
 		_, _ = w.Write([]byte(`{"choices":[]}`))
 	}))
 	defer upstream.Close()
-	s, _, _ := ownershipFixture(t, upstream.URL)
+	s, db, _ := ownershipFixture(t, upstream.URL)
 	c := s.config.Load()
 	team := c.Keys[0].Team
 	if team == "" {
@@ -197,11 +197,30 @@ func TestEndUserRateLimitsPostgres(t *testing.T) {
 		s.awaitAfterResponse(context.Background())
 		return w.Code
 	}
-	if a, b := chat("alice"), chat("alice"); a != 200 || b != 200 {
-		t.Fatal("within limit", a, b)
+	// The RPM window is the database clock's minute: three requests prove
+	// the limit only inside one window. When the minute turns between the
+	// first and the third, the sequence runs again in the new window (the
+	// fresh window is the limit's documented behaviour, not a flake).
+	minute := func() time.Time {
+		now, err := db.DatabaseNow(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.UTC().Truncate(time.Minute)
 	}
-	if got := chat("alice"); got != 429 {
-		t.Fatal("third alice request", got)
+	for attempt := 0; ; attempt++ {
+		start := minute()
+		a, b, third := chat("alice"), chat("alice"), chat("alice")
+		if minute() != start && attempt == 0 {
+			continue
+		}
+		if a != 200 || b != 200 {
+			t.Fatal("within limit", a, b)
+		}
+		if third != 429 {
+			t.Fatal("third alice request", third)
+		}
+		break
 	}
 	if got := chat("bob"); got != 200 {
 		t.Fatal("bob shares alice's counter", got)
@@ -236,6 +255,7 @@ func TestRequestAttemptsPostgres(t *testing.T) {
 	c := s.config.Load()
 	c.Providers = append(c.Providers, config.Provider{ID: "b", Protocol: "openai", BaseURL: healthy.URL, APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Targets = append(c.Models[0].Targets, config.Target{Provider: "b", Model: "upstream-model"})
+	addTestTextPrices(c, "b", "upstream-model")
 	chat := func() string {
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"public","messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("Authorization", "Bearer "+testToken)

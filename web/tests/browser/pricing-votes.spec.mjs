@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 const items = [
   {
@@ -30,8 +30,12 @@ const items = [
     alias: "deepseek",
     provider_id: "deepseek",
     model_id: "deepseek-chat",
-    status: "conflict",
-    reason: "sources_disagree",
+    status: "available",
+    source: "modelsdev",
+    confidence: "higher_of_disagreeing",
+    sources_disagree: true,
+    input_per_million: "0.56",
+    output_per_million: "0.84",
     stale: false,
     manual_fallback: false,
     votes: [
@@ -68,7 +72,7 @@ const items = [
   },
 ];
 
-test("pricing shows confidence, every vote and keeps conflicts unpriced", async ({
+test("pricing shows confidence, every vote and higher disagreeing rates", async ({
   page,
 }) => {
   const config = structuredClone(fixtures.config);
@@ -103,14 +107,20 @@ test("pricing shows confidence, every vote and keeps conflicts unpriced", async 
     .locator(".sidebar nav")
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  const main = page.locator("main");
+  await openFold(
+    page.locator("details.catalog-fold"),
+    "Automatic model pricing",
+  );
+  const main = page.getByRole("region", { name: "Automatic model pricing" });
   await expect(main).toContainText("Confirmed by two catalogs");
   await expect(main).toContainText("One catalog only");
-  await expect(main).toContainText("Sources disagree · not used for valuation");
+  await expect(main).toContainText("Catalogs disagree; using the higher price");
   await expect(page.getByLabel("Price votes for deepseek")).toContainText(
     "modelsdev: 0.56 / 0.84",
   );
-  await page.getByLabel("Price availability").selectOption("conflict");
+  await page.getByLabel("Price availability").selectOption("disagreement");
   await expect(main.locator(".insight-row")).toHaveCount(1);
-  await expect(main.locator(".insight-row")).not.toContainText("$");
+  await expect(main.locator(".insight-row")).toContainText(
+    "$0.56 input · $0.84 output",
+  );
 });

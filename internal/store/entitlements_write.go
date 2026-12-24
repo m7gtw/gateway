@@ -165,7 +165,7 @@ func (s *Store) SetTeamEntitlement(ctx context.Context, base config.PlanEntitlem
 	} else if err != nil {
 		return 0, err
 	}
-	if !active {
+	if !active && !revert {
 		return 0, ErrIdentityNotFound
 	}
 	if err = entitlementLock(ctx, tx); err != nil {
@@ -247,6 +247,9 @@ func (s *Store) SetTeamEntitlement(ctx context.Context, base config.PlanEntitlem
 	}
 	action := "team_entitlement.set"
 	if revert {
+		if err = checkLastPlanBindingRemoval(ctx, tx, base); err != nil {
+			return 0, err
+		}
 		action = "team_entitlement.revert"
 	}
 	if err = entitlementAudit(ctx, tx, action, in.TeamID, requestID, version); err != nil {

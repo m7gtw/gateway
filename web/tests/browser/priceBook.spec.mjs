@@ -1,14 +1,9 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 async function openBook(
   page,
-  {
-    viewer = false,
-    disabled = false,
-    conflict = false,
-    concurrent = false,
-  } = {},
+  { viewer = false, disabled = false, conflict = false } = {},
 ) {
   const config = structuredClone(fixtures.config);
   config.features.price_book_management = !disabled;
@@ -56,20 +51,6 @@ async function openBook(
       }
       return route.fulfill({ json: book });
     }
-    if (concurrent && path.startsWith("/features/") && req.method() === "PUT") {
-      // Another writer changed control/price state while this draft was open.
-      // The feature action makes the UI refresh its ordinary config props.
-      book = {
-        ...book,
-        version: book.version + 1,
-        prices: book.prices.map((price) => ({
-          ...price,
-          input_per_million: "9",
-        })),
-      };
-      config.version = book.version;
-      return route.fulfill({ json: { version: book.version } });
-    }
     if (req.method() !== "GET")
       return route.fulfill({
         status: 405,
@@ -114,6 +95,7 @@ async function openBook(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Cost attribution");
   if (await nav.isVisible())
     await expect
       .poll(() =>
@@ -126,6 +108,17 @@ async function openBook(
     panel: page.getByRole("region", { name: "Manual price book revisions" }),
     writes,
     bookCalls: () => bookCalls,
+    advance: () => {
+      book = {
+        ...book,
+        version: book.version + 1,
+        prices: book.prices.map((price) => ({
+          ...price,
+          input_per_million: "9",
+        })),
+      };
+      config.version = book.version;
+    },
   };
 }
 
@@ -315,15 +308,15 @@ test("price history reader has no mutators, and disabled management never fetche
 test("a price draft keeps its original optimistic version when control refreshes", async ({
   page,
 }) => {
-  const { panel, writes } = await openBook(page, { concurrent: true });
+  const { panel, writes, advance } = await openBook(page);
   await panel.getByRole("button", { name: "Edit rates", exact: true }).click();
   await panel
     .getByLabel("Input USD / 1M text tokens", { exact: true })
     .fill("0.12");
+  advance();
   await page
-    .locator(".setting-row")
-    .filter({ has: page.getByText("circuit breaker", { exact: true }) })
-    .getByRole("button", { name: "Disable", exact: true })
+    .getByRole("dialog", { name: "Edit manual price book", exact: true })
+    .getByRole("button", { name: "Refresh current prices", exact: true })
     .click();
   await expect(
     panel.getByText("Configuration changed while editing.", { exact: false }),

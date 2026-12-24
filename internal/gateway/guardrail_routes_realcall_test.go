@@ -30,6 +30,8 @@ func TestRealGuardrailsOnEmbeddingsAndGenerateContent(t *testing.T) {
 	c.Providers = append(c.Providers, config.Provider{ID: "gem", Protocol: "gemini", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIKeyEnv: "GEMINI_API_KEY"})
 	c.Models[0].Capabilities = []string{"embeddings"}
 	c.Models[0].Targets[0].Model = "text-embedding-3-small"
+	addTestTextPrices(c, "a", "text-embedding-3-small")
+	addTestTextPrices(c, "gem", geminiPlanModel)
 	c.Models = append(c.Models, config.Model{ID: "gemini-native", Capabilities: []string{"generate_content"}, Targets: []config.Target{{Provider: "gem", Model: geminiPlanModel}}})
 	c.Keys[0].AllowedModels = []string{"public", "gemini-native"}
 	c.Features["guardrails"], c.Features["gemini_generate_content"] = true, true

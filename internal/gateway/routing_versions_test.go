@@ -37,6 +37,7 @@ func newRoutingVersionsLab(t *testing.T) *routingVersionsLab {
 	s.base.Providers = append(s.base.Providers, config.Provider{ID: "canary", Protocol: "openai", BaseURL: canary.server.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	s.base.Models[0].Capabilities = []string{"chat"}
 	s.base.Models[0].Targets = []config.Target{{Provider: "a", Model: "upstream-model"}, {Provider: "canary", Model: "upstream-model"}}
+	addTestTextPrices(s.base, "canary", "upstream-model")
 	s.SetStore(db, 0)
 	if err := s.RefreshControl(context.Background()); err != nil {
 		t.Fatal(err)

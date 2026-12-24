@@ -15,7 +15,7 @@ With the flag off or `retain_days: 0`, everything is preserved. What retention d
 | --- | --- |
 | What it does | Opt-in, bounded retention of finalized inference metadata |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | With a positive `retain_days`, batches remove expired usage events, their valuations and finalized receipts, as the tables below describe; each batch is audited |
 | When off | Nothing is removed; the `/api/v1/admin/retention` routes answer `404 feature_disabled` |
 | Requires | PostgreSQL (`storage.database_url_env`); operator control |

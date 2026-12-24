@@ -1,7 +1,7 @@
 import { test, expect } from "./audited.mjs";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 import {
   enrollmentTicket,
   localMFACatalog,
@@ -696,9 +696,12 @@ test.describe("native MFA", () => {
         page.getByRole("heading", { name: "Account security" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("region", { name: "Passkeys" }),
+        page.getByRole("region", { name: "Security factors" }),
       ).toContainText("Work laptop");
       await shot(page, info, `account-security-${width}`);
+      await page
+        .getByRole("button", { name: /^Manage authenticator app$/i })
+        .click();
       await page
         .getByRole("button", { name: "Remove authenticator app" })
         .click();
@@ -734,6 +737,9 @@ test.describe("native MFA", () => {
       expect(removal.csrf).toBe("synthetic-session-csrf");
       // A removal that ends the session returns to sign-in.
       await page
+        .getByRole("button", { name: "Manage Work laptop", exact: true })
+        .click();
+      await page
         .getByRole("button", { name: "Remove passkey Work laptop" })
         .click();
       await flow.getByLabel("Authentication code").fill(goodCode);
@@ -750,6 +756,10 @@ test.describe("native MFA", () => {
   }) => {
     const f = await mfaServer(page, { session: true });
     await page.goto("/ui/#/account_security");
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Recovery codes$/ })
+      .click();
     await page
       .getByRole("button", { name: "Generate new recovery codes" })
       .click();
@@ -779,6 +789,9 @@ test.describe("native MFA", () => {
   }, info) => {
     const f = await mfaServer(page, { session: true });
     await page.goto("/ui/#/users");
+    await page
+      .getByRole("button", { name: "Manage Research reader", exact: true })
+      .click();
     await page.getByRole("button", { name: "MFA for Research reader" }).click();
     const panel = page.getByRole("region", { name: "MFA for Research reader" });
     await expect(panel).toContainText("Recovery codes left");
@@ -805,6 +818,7 @@ test.describe("native MFA", () => {
       await page.setViewportSize({ width, height: 1100 });
       const f = await mfaServer(page, { session: true });
       await page.goto("/ui/#/configuration");
+      await openSettingsGroup(page, "Access control");
       const p = page.getByRole("region", { name: "Console MFA", exact: true });
       await expect(p).toContainText("set in YAML, restart required");
       await p
@@ -860,6 +874,7 @@ test.describe("native MFA", () => {
   }) => {
     const f = await mfaServer(page, { session: true, policyConflict: true });
     await page.goto("/ui/#/configuration");
+    await openSettingsGroup(page, "Access control");
     const p = page.getByRole("region", { name: "Console MFA", exact: true });
     await p.getByRole("button", { name: "Review console MFA policy" }).click();
     await p.getByLabel("Team member").check();
@@ -889,6 +904,7 @@ test.describe("native MFA", () => {
   }) => {
     const f = await mfaServer(page, { session: true, viewer: true });
     await page.goto("/ui/#/configuration");
+    await openSettingsGroup(page, "Access control");
     await expect(
       page.getByRole("heading", { name: "Settings & sources", exact: true }),
     ).toBeVisible();

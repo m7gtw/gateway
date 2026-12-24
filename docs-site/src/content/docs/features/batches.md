@@ -17,7 +17,7 @@ Interactive reference at `/docs/swagger/`, tag **Files and batches**.
 | --- | --- |
 | What it does | Serves OpenAI-compatible `/v1/files` and `/v1/batches`, executed by the gateway through its own pipeline (any provider; quotas and ledger per line) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | files are stored and batches run as described below |
 | When off | `/v1/files` and `/v1/batches` answer `404 feature_disabled` |
 | Requires | PostgreSQL |
@@ -67,7 +67,7 @@ By default `POST /v1/files` reads the whole file into memory (up to 50 MiB) befo
 | --- | --- |
 | What it does | Streams the file part of `POST /v1/files` into 1 MiB PostgreSQL chunks of one transaction, with every check run on the stream, so an upload's memory does not grow with the file |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | uploads behave as in the list below |
 | When off | uploads are read whole into memory (up to 50 MiB); chunked files already stored stay readable by this version |
 | Requires | `batches` |
@@ -102,7 +102,7 @@ With the operator flag `message_batches`, the gateway also serves the Anthropic 
 | --- | --- |
 | What it does | Serves Anthropic-style `/v1/messages/batches` (create, retrieve, list, cancel, JSONL results, delete), executed by the gateway's batch engine through `/v1/messages` as the creating key |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the routes below are served; results are kept 29 days |
 | When off | `/v1/messages/batches` answers `404 feature_disabled` |
 | Requires | `batches` and `anthropic_messages` |
@@ -166,7 +166,7 @@ With the operator flag `provider_batches`, a file whose lines all name aliases m
 | --- | --- |
 | What it does | Sends batch files whose lines all name aliases with `batch: provider` of one provider to that provider's own batch API (OpenAI, Anthropic, Gemini API, Vertex AI, Bedrock) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | such files are staged, uploaded, polled and collected as described below, each line valued at the `batch` tier; other files run line by line |
 | When off | every file runs line by line; a batch still staging runs line by line, and one already uploaded is polled and collected to its end |
 | Requires | `batches`; for Vertex AI and Bedrock, the provider's batch storage |

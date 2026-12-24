@@ -56,7 +56,7 @@ func TestRealtimeRuntimePolicyStrictAndSnapshotOwnership(t *testing.T) {
 			t.Fatalf("accepted invalid policy %q", raw)
 		}
 	}
-	if !KnownFeature("realtime_management") || !RuntimeMutableFeature("realtime_management") || (&Config{}).FeatureOn("realtime_management") {
+	if !KnownFeature("realtime_management") || !RuntimeMutableFeature("realtime_management") || !(&Config{}).FeatureOn("realtime_management") {
 		t.Fatal("flag catalog/default/lifecycle")
 	}
 }

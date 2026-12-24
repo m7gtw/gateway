@@ -90,6 +90,8 @@ export type RealtimeAnswer = {
   audio: Uint8Array[];
   audioBytes: number;
   status?: string;
+  requestID?: string;
+  traceID?: string;
   inputTokens?: number;
   outputTokens?: number;
 };
@@ -257,6 +259,19 @@ export class RealtimeSocket {
       }
       case "response.done": {
         if (!a) return;
+        if (
+          typeof event.gateway_request_id === "string" &&
+          /^[A-Za-z0-9._:-]{1,128}$/.test(event.gateway_request_id)
+        ) {
+          a.requestID = event.gateway_request_id;
+        }
+        if (
+          typeof event.gateway_trace_id === "string" &&
+          /^[a-f0-9]{32}$/.test(event.gateway_trace_id) &&
+          event.gateway_trace_id !== "00000000000000000000000000000000"
+        ) {
+          a.traceID = event.gateway_trace_id;
+        }
         a.status =
           typeof event.response?.status === "string"
             ? event.response.status.slice(0, 32)

@@ -10,6 +10,7 @@ import (
 // A Bedrock alias may serve embeddings only through a model family the
 // gateway can translate; anything else must fail at load, not on a call.
 func TestBedrockEmbeddingAliasValidation(t *testing.T) {
+	fixtureValidationDatabase(t)
 	load := func(model string) error {
 		yaml := `version: 1
 listen: ":8080"

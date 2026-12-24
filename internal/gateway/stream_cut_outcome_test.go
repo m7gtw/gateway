@@ -256,7 +256,10 @@ func TestCutBufferedAnswerIsRecorded(t *testing.T) {
 	}))
 	defer upstream.Close()
 	s := fixture(t, upstream.URL)
-	editLiveConfig(s, func(cfg *liveConfig) { cfg.Models[0].Capabilities = []string{"audio_speech"} })
+	editLiveConfig(s, func(cfg *liveConfig) {
+		cfg.Models[0].Capabilities = []string{"audio_speech"}
+		addTestMediaPrices(cfg, "a", "per_character", "upstream-model")
+	})
 	drain := attachEvents(t, s)
 	got := jsonCallAs(s, "/v1/audio/speech", testToken, `{"model":"public","input":"hello","voice":"alloy"}`)
 	e := oneEvent(t, drain())

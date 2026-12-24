@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -12,7 +13,7 @@ BASE_URL=${quote(origin)}
 : "\${GATEWAY_ADMIN_TOKEN:?Set a global administrator console token}"
 COOKIE_FILE=$(mktemp)
 trap 'rm -f "$COOKIE_FILE"' EXIT
-CSRF_TOKEN=$(printf '%s' "$GATEWAY_ADMIN_TOKEN" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)`;
+${consoleLogin()}`;
   if (endpoint.method === "GET")
     return (
       setup +
@@ -48,5 +49,5 @@ printf '%s' "$DIRECTORY" | jq -e --arg id "$${id}" '.data[] | select(.id==$id)' 
 printf '%s' "$CATALOG" | jq -e --arg id "$PLAN_ID" '.plans[] | select(.id==$id and .source!="none" and .disabled==false)' >/dev/null`;
     body = `jq -n --arg entity "$${id}" --arg plan "$PLAN_ID" --arg base "$BASE_FINGERPRINT" --argjson version "$ENTITY_VERSION" '{binding:{${field}:$entity,plan_id:$plan,disabled:false},base_fingerprint:$base,version:$version}'`;
   }
-  return `${setup}${catalog}${selection}\n${body} | curl --fail-with-body -sS -X ${endpoint.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL${endpoint.path}"`;
+  return `${setup}${catalog}${selection}\n${body} | curl --fail-with-body -sS -X ${endpoint.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${endpoint.path}"`;
 }

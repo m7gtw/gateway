@@ -11,7 +11,7 @@ The gateway creates and monitors fine-tuning jobs on the OpenAI API, with files 
 | --- | --- |
 | What it does | Serves OpenAI-compatible `/v1/fine_tuning/jobs`: jobs run at the provider of the alias's first target (OpenAI protocol), with team-owned training files from `/v1/files` and team-isolated reads, lists, events and cancellation |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | jobs are created and read as described below; `/v1/files` also accepts `purpose: fine-tune`. Under a budget, each job is priced at its approved per-job rate; TPM does not count it |
 | When off | `/v1/fine_tuning/jobs` answers `404 feature_disabled` |
 | Requires | `batches` and storage |

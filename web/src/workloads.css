@@ -1,0 +1,29 @@
+.workloads-page {
+  display: grid;
+  gap: var(--density-gap);
+  min-width: 0;
+}
+.workloads-page > .page-heading,
+.workloads-page > .list-toolbar {
+  margin: 0;
+}
+.workloads-page .list-toolbar > select {
+  width: 7rem;
+}
+.workloads-page .list-toolbar > input {
+  width: 11rem;
+}
+.workloads-page .identity-row > .row-menu {
+  justify-self: end;
+}
+
+.workloads-empty {
+  margin: 0;
+  color: var(--color-text-soft);
+}
+
+.workload-row-message {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+}

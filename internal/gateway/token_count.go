@@ -30,7 +30,7 @@ func (s *Server) tokenCount(capability, protocol, path string) http.HandlerFunc 
 			}
 			r = withDialectKey(r, "X-Api-Key")
 		}
-		k := s.callerFor(w, r, "route:"+capability)
+		k := s.callerForInference(w, r, "route:"+capability)
 		if k == nil {
 			return
 		}

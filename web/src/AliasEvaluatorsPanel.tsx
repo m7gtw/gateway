@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { evaluatorHash } from "./evaluators.ts";
@@ -81,12 +82,15 @@ export function AliasEvaluatorsPanel({
       className="routing-versions"
       aria-label="Evaluators using this alias"
     >
-      <h3>Used by evaluators</h3>
-      <p>
-        Evaluators whose judge route is this alias, in the teams you read
-        evaluations of. Changing the alias changes their judge; deleting it
-        pauses them with the reason.
-      </p>
+      <h3 aria-label="Used by evaluators">
+        Used by evaluators
+        <Help>
+          Evaluators whose judge route is this alias, in the teams you read
+          evaluations of. Changing the alias changes their judge; deleting it
+          pauses them with the reason.
+        </Help>
+      </h3>
+
       {error && <p role="alert">{error}</p>}
       {!error && answer === null && <p>Loading evaluators…</p>}
       {answer && answer.evaluators.length === 0 && (
@@ -125,11 +129,14 @@ export function AliasEvaluatorsPanel({
       )}
       {answer && Array.isArray(answer.judge_guardrails) && (
         <>
-          <h3>Judge guardrails on this alias</h3>
-          <p>
-            Guardrails backed by an evaluator that judges through this alias.
-            Changing or deleting the alias changes or fails their checks.
-          </p>
+          <h3 aria-label="Judge guardrails on this alias">
+            Judge guardrails on this alias
+            <Help>
+              Guardrails backed by an evaluator that judges through this alias.
+              Changing or deleting the alias changes or fails their checks.
+            </Help>
+          </h3>
+
           {answer.judge_guardrails.length === 0 ? (
             <p className="list-empty">
               No judge guardrail runs its evaluator on this alias.

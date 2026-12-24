@@ -232,22 +232,16 @@ func TestQuotaHierarchyChargeCapacityPostgres(t *testing.T) {
 	if e = s.CreateManagedKey(ctx, key, quotaCapDigest("synthetic-hierarchy-key"), "h-key", 0); e != nil {
 		t.Fatal(e)
 	}
-	org, e := s.WriteQuotaAccount(ctx, QuotaAccount{Kind: "organization", Name: "Hierarchy org"}, "h-org")
-	if e != nil {
+	project := config.Project{ID: "quota_project", TeamID: key.Team, Name: "Quota project"}
+	if _, e = s.WriteProject(ctx, Project{Project: project}, "create-project"); e != nil {
 		t.Fatal(e)
 	}
-	project, e := s.WriteQuotaAccount(ctx, QuotaAccount{Kind: "project", Name: "Hierarchy project", ParentID: org.ID}, "h-project")
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, e = s.WriteQuotaAttribution(ctx, QuotaAttribution{KeyID: key.ID, UserID: person.ID, ProjectID: project.ID, OrganizationID: org.ID}, "h-attribution"); e != nil {
-		t.Fatal(e)
-	}
+
 	q := hierarchyQuota()
-	for _, p := range [][2]string{{"key", key.ID}, {"team", key.Team}, {"model", "public"}, {"user", person.ID}, {"project", project.ID}, {"organization", org.ID}, {"end_user", key.Team}} {
+	for _, p := range [][2]string{{"key", key.ID}, {"team", key.Team}, {"model", "public"}, {"user", person.ID}, {"project", config.ProjectSubjectID(key.Team, project.ID)}, {"organization", config.DefaultOrganizationID}, {"end_user", key.Team}} {
 		q.Policies = append(q.Policies, config.QuotaPolicy{ID: "policy_" + p[0], Subject: p[0], SubjectID: p[1], TPM: 100000000, TPD: 1000000000, BudgetUSD: "100", BudgetPeriod: "day"})
 	}
-	parents := map[string]string{"team": key.Team, "project": project.ID, "organization": org.ID}
+	parents := map[string]string{"team": key.Team, "project": config.ProjectSubjectID(key.Team, project.ID), "organization": config.DefaultOrganizationID}
 	for _, parent := range []string{"team", "project", "organization"} {
 		for _, selector := range config.QuotaChildSelectors[parent] {
 			q.Policies = append(q.Policies, config.QuotaPolicy{ID: "tree_" + parent + "_" + selector, Subject: parent, SubjectID: parents[parent], Child: &config.QuotaChildTemplate{Selector: selector, TPM: 100000000, TPD: 1000000000, BudgetUSD: "10", BudgetPeriod: "day"}})
@@ -258,6 +252,7 @@ func TestQuotaHierarchyChargeCapacityPostgres(t *testing.T) {
 	}
 	a := hierarchyAdmission(key.ID, key.Team)
 	a.EndUser, a.EnforceTPD = "user_one", true
+	a.ProjectID, a.OwnerUserID, a.Tenant = project.ID, person.ID, config.DefaultOrganizationID
 	r, e := s.ReserveQuota(ctx, q, a)
 	if e != nil || r == nil {
 		t.Fatal("reachable hierarchical profile refused", e)

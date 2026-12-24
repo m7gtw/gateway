@@ -40,7 +40,7 @@ features:
 | --- | --- |
 | What it does | Maps file parts on the translated routes to Gemini targets: a Chat Completions `file` part or a Responses `input_file`, inline or by an approved reference, becomes Gemini's own part with its page range, sheet, layers and resolution, in user content and in tool results |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Slices reach Gemini; on any other target the slice fields follow `unsupported_parameters`. With usage valuation, a request with a typed file part is valued by modality instead of `unknown`, on these routes and on GenerateContent. Under a budget or token ceiling, an inline PDF with a closed page range naming `page_image` alone is reserved per page (`file_inputs.page_tokens`) |
 | When off | File parts on Chat Completions and Responses are not mapped to Gemini's part, and slice fields bound for other targets are left untouched. A GenerateContent request with a file part keeps the cost `unknown` |
 | Requires | Nothing else. References need `file_inputs.reference_prefixes`; pricing by modality needs [usage valuation](/docs/features/usage-valuation/) |
@@ -57,7 +57,7 @@ features:
 | --- | --- |
 | What it does | Applies a default slice and resolution per alias (`models[].file_defaults`) to the file parts that name none, on GenerateContent, the translated routes and the Interactions API: a cost control, since only the slice is tokenized and billed |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A part with no slice gets the alias's default, and the answer carries `X-Gateway-File-Defaults: applied`. A file part on such an alias must declare its type, or it is refused with `422` |
 | When off | `models[].file_defaults` is not applied, but it is still validated, so turning the flag on never activates an invalid value |
 | Requires | Nothing else. On Chat Completions and Responses the defaults apply with `gemini_file_inputs` on |
@@ -265,7 +265,7 @@ The key goes in `x-goog-api-key` or `Authorization: Bearer`, never in `?key=`. `
 | --- | --- |
 | What it does | Serves the Gemini Interactions API as a passthrough (`POST /v1beta/interactions` and `/v1/interactions`, JSON and SSE), with stored interactions retrieved, cancelled, deleted and continued through signed, key-bound interaction IDs |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with the `interactions` capability answer on the Gemini API (not Vertex AI). IDs come back as signed `int_gw1.…`; the provider stores an interaction unless the request says `"store": false` |
 | When off | The Interactions routes, including the stored interaction's read, cancel and delete, answer `404 feature_disabled` |
 | Requires | Nothing else. A caller needs `route:interactions`; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it. Agents and remote environments also need `gemini_interactions_agents` |
@@ -317,7 +317,7 @@ With organizations, `environment` and `environment_id` are refused whatever the 
 | --- | --- |
 | What it does | Allows agent interactions and remote environments on the Gemini Interactions API (`agent`, `agent_config`, `environment`, `environment_id`) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | These requests run tools and code at the provider, outside the gateway's guardrails, tool policies and egress controls. An agent interaction's cost is `unknown`, and it is not admitted under a budget |
 | When off | A request with any of the four members is refused with `422 agents_disabled` before any provider call |
 | Requires | `gemini_interactions`. With organizations, `environment`, `environment_id` and an `agent_config` naming a store or a file stay refused |

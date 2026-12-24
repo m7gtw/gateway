@@ -39,16 +39,32 @@ type semanticFixture struct {
 func (f *semanticFixture) semanticUpstream(t *testing.T) string {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("semantic cache upstream received invalid JSON: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/v1/embeddings" {
 			f.embeddings.Add(1)
 			data := []map[string]any{}
-			for i, text := range body["input"].([]any) {
+			input, ok := body["input"].([]any)
+			if !ok {
+				t.Error("semantic cache upstream expected an embedding input array")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			for i, item := range input {
+				text, ok := item.(string)
+				if !ok {
+					t.Error("semantic cache upstream expected text in the embedding input")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
 				f.mu.Lock()
-				f.embedded = append(f.embedded, text.(string))
+				f.embedded = append(f.embedded, text)
 				f.mu.Unlock()
-				data = append(data, map[string]any{"index": i, "embedding": keywordVector(text.(string))})
+				data = append(data, map[string]any{"index": i, "embedding": keywordVector(text)})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"data": data, "usage": map[string]int{"prompt_tokens": 1, "total_tokens": 1}})
 			return
@@ -58,8 +74,19 @@ func (f *semanticFixture) semanticUpstream(t *testing.T) string {
 		f.last = body
 		mode := f.streamMode
 		f.mu.Unlock()
-		messages := body["messages"].([]any)
-		question, _ := json.Marshal(messages[len(messages)-1].(map[string]any)["content"])
+		messages, ok := body["messages"].([]any)
+		if !ok || len(messages) == 0 {
+			t.Error("semantic cache upstream expected a nonempty messages array")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		last, ok := messages[len(messages)-1].(map[string]any)
+		if !ok {
+			t.Error("semantic cache upstream expected a final message object")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		question, _ := json.Marshal(last["content"])
 		if body["stream"] == true {
 			w.Header().Set("Content-Type", "text/event-stream")
 			chunk := func(delta any, finish any) {
@@ -95,11 +122,16 @@ func enableSemanticCache(t *testing.T, s *Server, policy config.SemanticCachePol
 	c := s.config.Load()
 	c.Features["semantic_cache"] = true
 	c.Models = append(c.Models, config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "embedder"}}})
+	addTestTextPrices(c, "a", "embedder")
+	model, ok := c.ResolveModel("public")
+	if len(c.Keys) == 0 || !ok {
+		t.Fatal("semantic cache setup requires a primary key and the public alias")
+	}
 	p := policy
-	c.Models[0].SemanticCache = &p
+	model.SemanticCache = &p
 	c.Keys[0].AllowedModels = []string{"public", "embed"}
 	hash := sha256.Sum256([]byte(semOtherToken))
-	c.Keys = append(c.Keys, config.Key{ID: "other", Principal: "other", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public", "embed"}, Scopes: []string{"route:*"}})
+	c.Keys = append(c.Keys, config.Key{ID: "other", Team: "platform", Principal: "other", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public", "embed"}, Scopes: []string{"route:*"}})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -190,11 +222,20 @@ func TestSemanticCacheTeamScopeSharesWithinTeam(t *testing.T) {
 	p.Scope = "team"
 	f := semanticCacheFixture(t, p)
 	c := f.s.config.Load()
+	if len(c.Keys) != 2 {
+		t.Fatal("semantic cache fixture requires two keys")
+	}
 	c.Keys[0].Team, c.Keys[1].Team = "blue", "blue"
+	c.Keys[0].OrganizationID, c.Keys[1].OrganizationID = "acme", "acme"
 	call(f.s, "POST", "/v1/chat/completions", testToken, chatBody(user("write a python function")))
 	if other := call(f.s, "POST", "/v1/chat/completions", semOtherToken, chatBody(user("write a python function"))); other.Header().Get("X-Gateway-Cache") != "hit" {
 		t.Fatalf("team scope did not share: %v", other.Header())
 	}
+	c.Keys[1].OrganizationID = "beta"
+	if other := call(f.s, "POST", "/v1/chat/completions", semOtherToken, chatBody(user("write a python function"))); other.Header().Get("X-Gateway-Cache") != "miss" {
+		t.Fatalf("another organization reused the team cache: %v", other.Header())
+	}
+	c.Keys[1].OrganizationID = "acme"
 	c.Keys[1].Team = "red"
 	if other := call(f.s, "POST", "/v1/chat/completions", semOtherToken, chatBody(user("write a python function"))); other.Header().Get("X-Gateway-Cache") != "miss" {
 		t.Fatalf("another team received the answer: %v", other.Header())
@@ -315,7 +356,10 @@ func TestSemanticCacheSharedThroughPostgresAndSealed(t *testing.T) {
 	f := &semanticFixture{}
 	url := f.semanticUpstream(t) + "/v1"
 	s, _, admin := ownershipFixture(t, url)
-	csrf := strings.Split(admin, ".")[1]
+	csrf := cookieCSRF(admin)
+	if csrf == "" {
+		t.Fatal("admin session cookie did not contain a CSRF token")
+	}
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL" })
 	enableSemanticCache(t, s, semanticPolicy())
 	if w := call(s, "POST", "/v1/chat/completions", testToken, chatBody(user("write a python function"))); w.Header().Get("X-Gateway-Cache") != "miss" {
@@ -390,7 +434,10 @@ func TestSemanticCachePolicyThroughModelEditorPostgres(t *testing.T) {
 	if err := s.RefreshControl(ctx); err != nil {
 		t.Fatal(err)
 	}
-	csrf := strings.Split(cookie, ".")[1]
+	csrf := cookieCSRF(cookie)
+	if csrf == "" {
+		t.Fatal("admin session cookie did not contain a CSRF token")
+	}
 	put := func(model config.Model) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]any{"version": s.version.Load(), "model": model})
 		return adminProviderRequest(s, "PUT", "/api/admin/models/"+model.ID, cookie, csrf, string(body))

@@ -54,6 +54,7 @@ func newCeilingLab(t *testing.T, ceilings ...config.RequestCeiling) *ceilingLab 
 	c.Keys[0].Team = "support"
 	c.Models[0].Capabilities = []string{"chat", "responses"}
 	c.Models = append(c.Models, config.Model{ID: "small", Capabilities: []string{"chat", "responses"}, Targets: []config.Target{{Provider: "b", Model: "small-upstream"}}}, config.Model{ID: "forbidden", Targets: []config.Target{{Provider: "b", Model: "x"}}})
+	addTestTextPrices(c, "b", "small-upstream")
 	c.Keys[0].AllowedModels = []string{"public", "small"}
 	c.RequestCeilings = ceilings
 	if err := c.Validate(); err != nil {

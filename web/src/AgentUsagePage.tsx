@@ -1,3 +1,8 @@
+import "./agents.css";
+import { useAccessColumns } from "./AccessListTools";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Config } from "./api";
 import { formatTokens, formatUSD, localTime, utcTitle } from "./format";
@@ -88,8 +93,17 @@ function errorRate(f: Figure): string {
 }
 
 export function AgentUsagePage({ config }: { config: Config }) {
-  void config;
+  const columns = useAccessColumns(config.admin_user_id || "", "agent-usage", [
+    "Last seen",
+    "Versions",
+    "p95 latency",
+    "Tokens",
+    "Cost",
+    "Spans",
+  ]);
+  const teams = useTeamNames();
   const [range, setRange] = useState("24h");
+  const [refresh, setRefresh] = useState(0);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{ agent: string; team: string } | null>(
@@ -105,84 +119,140 @@ export function AgentUsagePage({ config }: { config: Config }) {
     return () => {
       live = false;
     };
-  }, [from, to]);
+  }, [from, to, refresh]);
   const valuation = usage?.valuation_shown ?? false;
   return (
     <div className="traces-page agents-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">OBSERVABILITY / AGENTS</div>
-          <h1>Agent usage</h1>
-          <p>
+          <PageTitle title="Agent usage">
             Agents the client declared with <code>X-Gateway-Agent-Id</code> or a
             recognized agent run named. A version is the client&apos;s{" "}
             <code>X-Gateway-Agent-Version</code>, else a fingerprint of the
             instructions, tools and model it sent.
-          </p>
+          </PageTitle>
         </div>
-        <div className="traces-range">
-          <select
-            aria-label="Time range"
-            value={range}
-            onChange={(e) => setRange(e.target.value)}
-          >
-            {rangePresets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <button
+          className="identity-button primary"
+          onClick={() => setRefresh((n) => n + 1)}
+        >
+          Refresh usage
+        </button>
+      </div>
+      <div className="traces-range" data-records-filter>
+        <select
+          aria-label="Time range"
+          value={range}
+          onChange={(e) => setRange(e.target.value)}
+        >
+          {rangePresets.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        {columns.menu}
       </div>
       {error && (
         <p className="error-banner" role="alert">
           {error}
         </p>
       )}
-      {usage && <UsageChart usage={usage} />}
-      <section className="session-section" aria-label="Recent agents">
+      <section
+        className="session-section"
+        aria-label="Recent agents"
+        data-records
+      >
         <h3>Recent agents</h3>
         <div className="traces-table-wrap">
-          <div className="traces-table" role="table" aria-label="Agents">
+          <div
+            className="traces-table is-compact"
+            role="table"
+            aria-label="Agents"
+          >
             <div className="traces-tr traces-th" role="row">
               <span role="columnheader">Agent</span>
-              <span role="columnheader">Last seen</span>
-              <span role="columnheader">Versions</span>
-              <span role="columnheader">p95 latency</span>
-              <span role="columnheader">Tokens</span>
-              {valuation && <span role="columnheader">Cost</span>}
-              <span role="columnheader">Spans</span>
+              <span role="columnheader" hidden={columns.hide(0)}>
+                Last seen
+              </span>
+              <span role="columnheader" hidden={columns.hide(1)}>
+                Versions
+              </span>
+              <span role="columnheader" hidden={columns.hide(2)}>
+                p95 latency
+              </span>
+              <span role="columnheader" hidden={columns.hide(3)}>
+                Tokens
+              </span>
+              {valuation && (
+                <span role="columnheader" hidden={columns.hide(4)}>
+                  Cost
+                </span>
+              )}
+              <span role="columnheader" hidden={columns.hide(5)}>
+                Spans
+              </span>
               <span role="columnheader">Error rate</span>
+              <span role="columnheader" aria-label="Actions" />
             </div>
             {(usage?.agents ?? []).map((f) => (
               <div
                 key={f.team_id + ":" + f.agent}
                 className="traces-tr"
                 role="row"
-                tabIndex={0}
-                onClick={() => setOpen({ agent: f.agent, team: f.team_id })}
-                onKeyDown={(e) =>
-                  e.key === "Enter" &&
-                  setOpen({ agent: f.agent, team: f.team_id })
-                }
               >
                 <span className="sessions-td-id" role="cell">
-                  {f.agent}
-                  <span className="traces-sub">{f.team_id}</span>
+                  <button
+                    className="identity-link"
+                    onClick={() => setOpen({ agent: f.agent, team: f.team_id })}
+                  >
+                    {f.agent}
+                  </button>
+                  <span className="traces-sub" title={f.team_id}>
+                    {teams[f.team_id] || f.team_id}
+                  </span>
                 </span>
-                <span role="cell" title={utcTitle(f.last_at)}>
+                <span
+                  role="cell"
+                  hidden={columns.hide(0)}
+                  title={utcTitle(f.last_at)}
+                >
                   {localTime(f.last_at)}
                 </span>
-                <span role="cell">
+                <span role="cell" hidden={columns.hide(1)}>
                   {f.versions} {f.versions === 1 ? "version" : "versions"}
                 </span>
-                <span role="cell">p95 {formatMicros(f.p95_duration_us)}</span>
-                <span role="cell">{formatTokens(f.tokens)} tokens</span>
+                <span role="cell" hidden={columns.hide(2)}>
+                  p95 {formatMicros(f.p95_duration_us)}
+                </span>
+                <span role="cell" hidden={columns.hide(3)}>
+                  {formatTokens(f.tokens)} tokens
+                </span>
                 {valuation && (
-                  <span role="cell">{cost(f.cost_state, f.cost_usd)}</span>
+                  <span role="cell" hidden={columns.hide(4)}>
+                    {cost(f.cost_state, f.cost_usd)}
+                  </span>
                 )}
-                <span role="cell">{f.spans} spans</span>
-                <span role="cell">{errorRate(f)} errors</span>
+                <span role="cell" hidden={columns.hide(5)}>
+                  {f.spans} spans
+                </span>
+                <span role="cell">
+                  <span className={f.errors ? "status-off" : "status-on"}>
+                    {errorRate(f)} errors
+                  </span>
+                </span>
+                <span role="cell">
+                  <RowMenu label={`Manage ${f.agent}`}>
+                    <button
+                      className="identity-link"
+                      onClick={() =>
+                        setOpen({ agent: f.agent, team: f.team_id })
+                      }
+                    >
+                      Open usage
+                    </button>
+                  </RowMenu>
+                </span>
               </div>
             ))}
           </div>
@@ -191,22 +261,28 @@ export function AgentUsagePage({ config }: { config: Config }) {
           <p className="sessions-empty">No agent in this time range.</p>
         )}
       </section>
-      <div className="agents-rankings">
-        {valuation && (
-          <Ranking
-            title="Most expensive agents"
-            list={usage?.most_expensive ?? []}
-            value={(f) => cost(f.cost_state, f.cost_usd)}
-            onOpen={setOpen}
-          />
-        )}
-        <Ranking
-          title="Highest latency agents"
-          list={usage?.highest_latency ?? []}
-          value={(f) => `p95 ${formatMicros(f.p95_duration_us)}`}
-          onOpen={setOpen}
-        />
-      </div>
+      {usage && (
+        <details className="feature-group">
+          <summary>Usage trend and rankings</summary>
+          <UsageChart usage={usage} />
+          <div className="agents-rankings">
+            {valuation && (
+              <Ranking
+                title="Most expensive agents"
+                list={usage?.most_expensive ?? []}
+                value={(f) => cost(f.cost_state, f.cost_usd)}
+                onOpen={setOpen}
+              />
+            )}
+            <Ranking
+              title="Highest latency agents"
+              list={usage?.highest_latency ?? []}
+              value={(f) => `p95 ${formatMicros(f.p95_duration_us)}`}
+              onOpen={setOpen}
+            />
+          </div>
+        </details>
+      )}
       {open && (
         <AgentPanel
           agent={open.agent}

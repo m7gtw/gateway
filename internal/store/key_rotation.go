@@ -184,7 +184,7 @@ func (s *Store) RotateManagedKey(ctx context.Context, in RotateManagedKeyInput) 
 	if _, err = tx.Exec(ctx, `UPDATE gateway_key_credentials SET origin_trace_id=$2,origin_span_id=$3 WHERE id=$1`, out.Credential.ID, origin.TraceID, origin.SpanID); err != nil {
 		return out, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET credential_version=$2,expires_at=$3,secret_sha256=$4 WHERE id=$1`, in.KeyID, out.Version, expiry, in.Digest); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE gateway_managed_keys SET credential_version=$2,expires_at=$3,secret_sha256=$4,updated_at=clock_timestamp() WHERE id=$1`, in.KeyID, out.Version, expiry, in.Digest); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id) VALUES ('key.rotate',$1,$2,$3)`, in.KeyID, auditActor(ctx), in.RequestID); err != nil {
@@ -235,6 +235,9 @@ func (s *Store) RetireManagedCredential(ctx context.Context, keyID, credentialID
 				return err
 			}
 		}
+		if err := touchLockedManagedKey(ctx, tx, keyID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id) VALUES ('key.credential.retire',$1,$2,$3)`, credentialID, auditActor(ctx), requestID); err != nil {
 			return err
 		}
@@ -244,6 +247,9 @@ func (s *Store) RetireManagedCredential(ctx context.Context, keyID, credentialID
 		return tx.Commit(ctx)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE gateway_key_credentials SET revoked_at=clock_timestamp() WHERE id=$1`, credentialID); err != nil {
+		return err
+	}
+	if err := touchLockedManagedKey(ctx, tx, keyID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO gateway_identity_audit (action,target_id,actor,request_id) VALUES ('key.credential.retire',$1,$2,$3)`, credentialID, auditActor(ctx), requestID); err != nil {

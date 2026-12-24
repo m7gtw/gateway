@@ -97,7 +97,7 @@ func TestQuotaAuthorSettlementUnknownOverageAndBaseGuardPostgres(t *testing.T) {
 		t.Fatal("idempotence", e)
 	}
 	ledger, e := db.QuotaLedger(ctx, 100, 0)
-	if e != nil || len(ledger) != 1 || ledger[0].State != "settled" || *ledger[0].ActualUSD != "0.00001" || ledger[0].RequestID != "client-repeatable" {
+	if e != nil || len(ledger) != 1 || ledger[0].State != "settled" || ledger[0].ActualUSD == nil || *ledger[0].ActualUSD != "0.00001" || ledger[0].RequestID != "client-repeatable" {
 		t.Fatal(ledger, e)
 	}
 	a.ID = corekit.RandomHex(16)
@@ -111,9 +111,9 @@ func TestQuotaAuthorSettlementUnknownOverageAndBaseGuardPostgres(t *testing.T) {
 	if e = db.SettleQuota(ctx, r.ID, &input, &output, true, false); e != nil {
 		t.Fatal(e)
 	}
-	ledger, _ = db.QuotaLedger(ctx, 100, 0)
-	if ledger[0].State != "unknown" {
-		t.Fatal("unknown released", ledger)
+	ledger, e = db.QuotaLedger(ctx, 100, 0)
+	if e != nil || len(ledger) != 2 || ledger[0].State != "unknown" {
+		t.Fatal("unknown released", ledger, e)
 	}
 	changed := config.CloneQuotaConfig(base)
 	changed.Policies[0].TPM = 200

@@ -136,7 +136,8 @@ test("disabling public hub discards only unsaved publication and never resurrect
   assert.equal(draft.hub.title, "Unsaved");
 });
 
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 test("hub API examples keep discovery anonymous and unpublish narrow/versioned", () => {
   const read = endpoints.find((x) => x.path === "/v1/hub/models");
   const publicExample = exampleFor(read, null, "http://localhost:8080");

@@ -1,3 +1,4 @@
+import { Modal } from "./Modal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleHelp, X } from "lucide-react";
 import { api, can, time, type Config } from "./api";
@@ -1875,6 +1876,7 @@ export function ReviewAutomations({
   const canManage = can(config, "review_queues:manage");
   const [items, setItems] = useState<Automation[]>([]);
   const [settings, setSettings] = useState<ReviewSettings | null>(null);
+  const [editing, setEditing] = useState(!!seedQuery);
   const [draft, setDraft] = useState(() => ({
     ...emptyAutomation,
     ...(seedQuery ? { query: seedQuery.q, scope: seedQuery.scope } : {}),
@@ -1924,7 +1926,10 @@ export function ReviewAutomations({
           : send("/automations", "POST", { ...body, team_id: draft.team_id }),
       () => `${body.name} ${draft.id ? "saved" : "created"}`,
     );
-    if (ok) setDraft(emptyAutomation);
+    if (ok) {
+      setDraft(emptyAutomation);
+      setEditing(false);
+    }
     await load();
   }
   const act = async (x: Automation, action: "pause" | "resume" | "delete") => {
@@ -1947,177 +1952,202 @@ export function ReviewAutomations({
   return (
     <>
       {canManage && (
-        <div
-          className="panel identity-form review-wide-only"
-          aria-label="Automation form"
+        <button
+          className="identity-button primary review-wide-only"
+          onClick={() => setEditing(true)}
         >
-          <div className="identity-grid">
-            {draft.id ? (
+          New automation
+        </button>
+      )}
+      {canManage && editing && (
+        <Modal
+          title={draft.id ? "Edit automation" : "New automation"}
+          onClose={() => {
+            setDraft(emptyAutomation);
+            setEditing(false);
+          }}
+          busy={busy}
+          wide
+        >
+          {error && <p role="alert">{error}</p>}
+          <div className="identity-form">
+            <div className="identity-grid">
+              {draft.id ? (
+                <label>
+                  Team
+                  <input value={teamName(draft.team_id)} disabled />
+                </label>
+              ) : (
+                <label>
+                  Team
+                  <select
+                    aria-label="Automation team"
+                    value={draft.team_id}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        team_id: e.target.value,
+                        destination_id: "",
+                      })
+                    }
+                  >
+                    <option value="">Choose a team</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
-                Team
-                <input value={teamName(draft.team_id)} disabled />
+                Automation name
+                <input
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
               </label>
-            ) : (
               <label>
-                Team
+                Match
                 <select
-                  aria-label="Automation team"
-                  value={draft.team_id}
+                  aria-label="Automation scope"
+                  value={draft.scope}
+                  onChange={(e) =>
+                    setDraft({ ...draft, scope: e.target.value })
+                  }
+                >
+                  <option value="traces">Traces</option>
+                  <option value="spans">Spans</option>
+                </select>
+              </label>
+              <label className="identity-wide">
+                Query
+                <input
+                  aria-label="Automation query"
+                  className="review-query"
+                  placeholder="evaluation.helpfulness.assessment:fail fell_back:true"
+                  value={draft.query}
+                  maxLength={2000}
+                  onChange={(e) =>
+                    setDraft({ ...draft, query: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Send to
+                <select
+                  aria-label="Automation destination kind"
+                  value={draft.destination}
                   onChange={(e) =>
                     setDraft({
                       ...draft,
-                      team_id: e.target.value,
+                      destination: e.target.value,
                       destination_id: "",
                     })
                   }
                 >
-                  <option value="">Choose a team</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
+                  <option value="queue">A review queue</option>
+                  <option value="dataset">A dataset</option>
+                </select>
+              </label>
+              <label>
+                {draft.destination === "queue" ? "Queue" : "Dataset"}
+                <select
+                  aria-label="Automation destination"
+                  value={draft.destination_id}
+                  onChange={(e) =>
+                    setDraft({ ...draft, destination_id: e.target.value })
+                  }
+                >
+                  <option value="">Choose</option>
+                  {destinations.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
                     </option>
                   ))}
                 </select>
               </label>
-            )}
-            <label>
-              Automation name
-              <input
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Match
-              <select
-                aria-label="Automation scope"
-                value={draft.scope}
-                onChange={(e) => setDraft({ ...draft, scope: e.target.value })}
-              >
-                <option value="traces">Traces</option>
-                <option value="spans">Spans</option>
-              </select>
-            </label>
-            <label className="identity-wide">
-              Query
-              <input
-                aria-label="Automation query"
-                className="review-query"
-                placeholder="evaluation.helpfulness.assessment:fail fell_back:true"
-                value={draft.query}
-                maxLength={2000}
-                onChange={(e) => setDraft({ ...draft, query: e.target.value })}
-              />
-            </label>
-            <label>
-              Send to
-              <select
-                aria-label="Automation destination kind"
-                value={draft.destination}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    destination: e.target.value,
-                    destination_id: "",
-                  })
-                }
-              >
-                <option value="queue">A review queue</option>
-                <option value="dataset">A dataset</option>
-              </select>
-            </label>
-            <label>
-              {draft.destination === "queue" ? "Queue" : "Dataset"}
-              <select
-                aria-label="Automation destination"
-                value={draft.destination_id}
-                onChange={(e) =>
-                  setDraft({ ...draft, destination_id: e.target.value })
-                }
-              >
-                <option value="">Choose</option>
-                {destinations.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Sample, %
-              <input
-                aria-label="Automation sample"
-                type="number"
-                min={0.01}
-                max={100}
-                step="any"
-                placeholder={a ? String(a.sample_rate.value * 100) : "100"}
-                value={draft.sample}
-                onChange={(e) => setDraft({ ...draft, sample: e.target.value })}
-              />
-            </label>
-            <label>
-              Max items in all
-              <input
-                aria-label="Automation max items"
-                type="number"
-                min={1}
-                max={a?.max_items.max ?? 100000}
-                placeholder={a ? String(a.max_items.value) : "1000"}
-                value={draft.max_items}
-                onChange={(e) =>
-                  setDraft({ ...draft, max_items: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Max items per day (0: none)
-              <input
-                aria-label="Automation daily cap"
-                type="number"
-                min={0}
-                max={a?.daily_cap.max ?? 100000}
-                placeholder={a ? String(a.daily_cap.value) : "0"}
-                value={draft.daily_cap}
-                onChange={(e) =>
-                  setDraft({ ...draft, daily_cap: e.target.value })
-                }
-              />
-            </label>
-          </div>
-          <div className="identity-form-foot">
-            <span>
-              An automation adds what its query matches from now on, never what
-              was recorded before. It looks every{" "}
-              {a?.interval_seconds.value ?? 30} s, samples the matches and stops
-              at its caps. It never searches captured text.
-              {draft.destination === "dataset"
-                ? " A dataset automation copies the captured request and answer in your name: you need content_sent:read of the team."
-                : ""}
-            </span>
-            {draft.id && (
+              <label>
+                Sample, %
+                <input
+                  aria-label="Automation sample"
+                  type="number"
+                  min={0.01}
+                  max={100}
+                  step="any"
+                  placeholder={a ? String(a.sample_rate.value * 100) : "100"}
+                  value={draft.sample}
+                  onChange={(e) =>
+                    setDraft({ ...draft, sample: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Max items in all
+                <input
+                  aria-label="Automation max items"
+                  type="number"
+                  min={1}
+                  max={a?.max_items.max ?? 100000}
+                  placeholder={a ? String(a.max_items.value) : "1000"}
+                  value={draft.max_items}
+                  onChange={(e) =>
+                    setDraft({ ...draft, max_items: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Max items per day (0: none)
+                <input
+                  aria-label="Automation daily cap"
+                  type="number"
+                  min={0}
+                  max={a?.daily_cap.max ?? 100000}
+                  placeholder={a ? String(a.daily_cap.value) : "0"}
+                  value={draft.daily_cap}
+                  onChange={(e) =>
+                    setDraft({ ...draft, daily_cap: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <div className="identity-form-foot">
+              <span>
+                An automation adds what its query matches from now on, never
+                what was recorded before. It looks every{" "}
+                {a?.interval_seconds.value ?? 30} s, samples the matches and
+                stops at its caps. It never searches captured text.
+                {draft.destination === "dataset"
+                  ? " A dataset automation copies the captured request and answer in your name: you need content_sent:read of the team."
+                  : ""}
+              </span>
+              {draft.id && (
+                <button
+                  className="identity-button"
+                  onClick={() => {
+                    setDraft(emptyAutomation);
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
               <button
-                className="identity-button"
-                onClick={() => setDraft(emptyAutomation)}
+                className="identity-button primary"
+                disabled={
+                  busy ||
+                  !draft.team_id ||
+                  !draft.name.trim() ||
+                  !draft.destination_id
+                }
+                onClick={() => void save()}
               >
-                Cancel
+                {draft.id ? "Save automation" : "Create automation"}
               </button>
-            )}
-            <button
-              className="identity-button primary"
-              disabled={
-                busy ||
-                !draft.team_id ||
-                !draft.name.trim() ||
-                !draft.destination_id
-              }
-              onClick={() => void save()}
-            >
-              {draft.id ? "Save automation" : "Create automation"}
-            </button>
+            </div>
           </div>
-        </div>
+        </Modal>
       )}
       {canManage && (
         <p className="review-narrow-only review-hint">
@@ -2199,7 +2229,8 @@ export function ReviewAutomations({
                     <button
                       className="identity-link review-wide-only"
                       aria-label={`Edit ${x.name}`}
-                      onClick={() =>
+                      onClick={() => {
+                        setEditing(true);
                         setDraft({
                           id: x.id,
                           team_id: x.team_id,
@@ -2212,8 +2243,8 @@ export function ReviewAutomations({
                           sample: String(x.sample_rate * 100),
                           max_items: String(x.max_items),
                           daily_cap: String(x.daily_cap),
-                        })
-                      }
+                        });
+                      }}
                     >
                       Edit
                     </button>

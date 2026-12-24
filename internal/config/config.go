@@ -69,9 +69,10 @@ type Config struct {
 	PromptTracking        PromptTrackingConfig `yaml:"prompt_tracking" json:"-"`
 	License               LicenseConfig        `yaml:"license" json:"-"`
 	DeclaredFeatures      map[string]bool      `yaml:"-" json:"-"`
-	CostAdjustmentsSource string               `yaml:"-" json:"-"`
-	StreamClocksOverride  *StreamTimeouts      `yaml:"-" json:"-"`
-	Network               Network              `yaml:"network" json:"-"`
+	inactiveFeatures      map[string]FeatureRequirement
+	CostAdjustmentsSource string          `yaml:"-" json:"-"`
+	StreamClocksOverride  *StreamTimeouts `yaml:"-" json:"-"`
+	Network               Network         `yaml:"network" json:"-"`
 	// ProxyPools are named outbound proxy pools; boot trust.
 	ProxyPools           []ProxyPool             `yaml:"proxy_pools,omitempty" json:"-"`
 	Logging              Logging                 `yaml:"logging" json:"-"`
@@ -105,11 +106,13 @@ type Config struct {
 	Workloads            []Workload              `yaml:"workloads"`
 	Branding             Branding                `yaml:"branding"`
 	DocsSite             DocsSite                `yaml:"docs_site" json:"-"`
+	EventWebhooks        EventWebhookSettings    `yaml:"event_webhooks" json:"-"`
 	Alerting             AlertingConfig          `yaml:"alerting"`
 	Guardrails           []Guardrail             `yaml:"guardrails"`
 	GuardrailPolicies    []GuardrailPolicy       `yaml:"guardrail_policies" json:"guardrail_policies,omitempty"`
 	GuardrailStreaming   GuardrailStreaming      `yaml:"guardrail_streaming" json:"guardrail_streaming"`
 	AccessGroups         []AccessGroup           `yaml:"access_groups"`
+	Projects             []Project               `yaml:"projects,omitempty"`
 	Organizations        []Organization          `yaml:"organizations"`
 	Providers            []Provider              `yaml:"providers"`
 	Models               []Model                 `yaml:"models"`
@@ -301,9 +304,14 @@ func (c *Config) ConsoleLoginMethods() []string {
 }
 
 type Key struct {
-	ExpiresAt              *time.Time `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
-	AllowedSourceCIDRs     []string   `yaml:"allowed_source_cidrs,omitempty" json:"allowed_source_cidrs,omitempty"`
-	ManagedSourceCIDRProof bool       `yaml:"-" json:"-"`
+	OrganizationID         string            `yaml:"-" json:"-"`
+	CreatedBy              string            `yaml:"-" json:"-"`
+	ProjectID              string            `yaml:"project_id,omitempty" json:"project_id,omitempty"`
+	Reason                 string            `yaml:"reason,omitempty" json:"reason,omitempty"`
+	Tags                   map[string]string `yaml:"tags,omitempty" json:"tags,omitempty"`
+	ExpiresAt              *time.Time        `yaml:"expires_at,omitempty" json:"expires_at,omitempty"`
+	AllowedSourceCIDRs     []string          `yaml:"allowed_source_cidrs,omitempty" json:"allowed_source_cidrs,omitempty"`
+	ManagedSourceCIDRProof bool              `yaml:"-" json:"-"`
 	// ManagedCredentialProof is trusted lookup metadata, never configured or serialized.
 	ManagedCredentialProof bool      `yaml:"-" json:"-"`
 	ManagedNotAfter        time.Time `yaml:"-" json:"-"`
@@ -462,6 +470,7 @@ type Target struct {
 	// (nil: DefaultInputTokensMarginPercent). See context_window.go.
 	MaxInputTokens              int  `yaml:"max_input_tokens,omitempty" json:"max_input_tokens,omitempty"`
 	MaxInputTokensMarginPercent *int `yaml:"max_input_tokens_margin_percent,omitempty" json:"max_input_tokens_margin_percent,omitempty"`
+	resolvedFromWildcard        bool
 }
 
 // Target wire APIs of the openai protocol. TargetAPIAuto
@@ -656,8 +665,8 @@ type ManualPrice struct {
 	EffectiveFrom string `yaml:"effective_from" json:"effective_from"`
 	SourceURL     string `yaml:"source_url" json:"source_url"`
 	// ServiceTiers prices the tiers an answer may report, each from
-	// the same source_url and effective date. A tier left out stays
-	// unknown for answers served in it.
+	// the same source_url and effective date. An unpublished tier uses
+	// the corresponding standard rate as an estimate.
 	ServiceTiers map[string]ManualTierPrice `yaml:"service_tiers,omitempty" json:"service_tiers,omitempty"`
 }
 
@@ -942,6 +951,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"alert_digests", "Observability", "Additive durable periodic alert summaries"},
 	{"alert_signing_rotation", "Observability", "Rotate a webhook signing secret with an overlap: deliveries carry a v1 signature with the new and with the previous secret until the overlap ends; requires alert_channels"},
 	{"alert_webhook_headers", "Observability", "Custom webhook headers: a webhook alert channel sends up to 10 headers of its own, each with a plain value or the name of an environment variable that holds a secret one (value_env), which the API and console show by name and never read back; the gateway's own headers cannot be replaced; requires alert_channels"},
+	{"event_webhooks", "Observability", "Deliver signed gateway events to operator-managed webhooks"},
 	{"alert_channels", "Observability", "Deliver durable alerts to webhook, Slack or Microsoft Teams channels through a retrying outbox"},
 	{"operational_alerts", "Observability", "Record operational alert events (open circuit, provider error rate, slow provider, database down, usage write, secret manager and telemetry export failures) on state transitions for subscribed alert channels; requires alert_channels"},
 	{"alert_channel_management", "Control plane", "Create, test, edit and disable alert channels from the API and console"},
@@ -950,11 +960,12 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"branding_management", "Control plane", "Edit console branding from the API and console with versioned overrides"},
 	{"mcp_team_credentials", "MCP", "Per-team MCP upstream credentials (BYOK), encrypted, used instead of the boot credential for that team's keys"},
 	{"mcp_health_checks", "MCP", "Run explicit reachability and tool discovery checks against trusted MCP servers from the API and console"},
+	{"usage_revaluation", "Observability", "Preview and recalculate historical usage estimates with proven usage and missing prices; requires usage_valuation and valuation:revalue"},
 	{"usage_valuation", "Observability", "Estimated text-token cost with immutable rate snapshots and explicit persisted coverage"},
 	{"budget_charge_reports", "Observability", "Show the budget charge (settled at the approved rate, or reconciled to the invoice) beside the valuation estimate in cost estimates, attribution groups, the customer portal and the ClickHouse copy, with a per-window consistency check that names the cause of each difference; requires usage_valuation and budget_limits"},
 	{"attempt_charge_lines", "Observability", "One charge line per provider send of a retried or fallen-back request, each with its target, outcome and valuation; the request is valued as the sum of its lines instead of unknown as a whole; requires usage_valuation"},
 	{"analytics_export", "Observability", "Export the authorized bounded analytics summary as CSV"},
-	{"playground", "Developer", "Bounded text chat playground with a separate inference credential"},
+	{"playground", "Developer", "Console Playground with team-scoped session inference and optional specific-key testing"},
 	{"playground_streaming", "Developer", "Explicit bounded text Chat Completions streaming in the playground"},
 	{"key_rotation", "Security", "Rotate managed credentials with bounded overlap and audit history"},
 	{"stream_usage", "Observability", "Extract explicitly reported usage from bounded native SSE parsers"},
@@ -1000,7 +1011,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"price_book_management", "Catalog", "Versioned manual price book management and revision history"},
 	{"gitops_source_of_truth", "Control plane", "GitOps source of truth: with gitops.source_of_truth file, objects declared in the YAML (models, providers, MCP servers, rate policies, access groups, guardrails, guardrail policies, agents, alert channels, flags and the price book) are read-only in the console and the API and their console overrides are ignored on reload; a dry-run plan shows the diff, and pruning database-only rows is the separate gitops.prune opt-in; boot"},
 	{"fx_display", "Limits", "Display currency: daily ECB reference rates fetched by a background job and stored with their date and source; the console and the valuation and analytics query responses convert USD amounts to a user, organization or gateway display currency, always labelled with the rate date, and fall back to USD with a notice when the rate is missing or stale; a budget entered in another currency is converted once when set and stored in USD with the rate used. The ledger and enforcement stay in USD; requires PostgreSQL"},
-	{"catalog_review", "Catalog", "Import models.dev, the cost map, OpenRouter, DeepInfra and provider model lists as reviewed drafts with a diff; a catalog price takes effect, and a model becomes routable through a wildcard alias, only after an administrator approves it, into an append-only archive with effective dates; requires automatic_price_catalog and PostgreSQL"},
+	{"catalog_review", "Catalog", "Review imported catalog changes and archive approved prices and wildcard model decisions with effective dates. Requires automatic_price_catalog and PostgreSQL"},
 	{"ui", "Console", "Native management console"},
 	{"console_compression", "Console", "Send the console page Brotli- or gzip-encoded by Accept-Encoding, compressed once per process (4.0 MB as built, about 0.83 MB with Brotli); acts only with ui on"},
 	{"console_revalidation", "Console", "Let a browser keep the console page and revalidate it (Cache-Control no-cache with an ETag of the build) so a repeat visit gets 304 instead of the whole page; acts only with ui on"},
@@ -1031,7 +1042,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"request_guardrails", "Security", "A key adds guardrails to one Chat Completions, Messages or Responses request with the X-Gateway-Add-Guardrails header, limited to guardrails whose selectable_teams admit the key's team and that apply to the alias; a request can only add checks, never remove one"},
 	{"guardrail_policies", "Security", "Group guardrails into policies attached to teams, keys or models, with inheritance, removal, templates and a simulator; a guardrail with default_on false runs only where a policy adds it"},
 	{"guardrail_compliance", "Developer", "Playground Compliance tab: run prompts with an expected outcome through the configured guardrails, including provider guardrails, and count false positives and negatives"},
-	{"playground_media", "Developer", "Playground tabs for image generation, text to speech, transcription and embeddings, each also gated by its route flag"},
+	{"playground_media", "Developer", "Playground types for image generation, text to speech, transcription, embeddings, video, rerank and moderation, each gated by its route flag"},
 	{"playground_images", "Developer", "Attach one PNG, JPEG or WebP image (up to 512 KiB) per playground session as OpenAI image content"},
 	{"playground_decisions", "Developer", "Playground Decisions tab: typed yes/no, choice and score questions to aliases with a decision capability (System One, Gemini Decisions, OpenAI Decisions) through their own routes, with probabilities, confidence, latency, request ID and cost"},
 	{"playground_parameters", "Developer", "Playground Chat and Compare request parameters beyond temperature: top-p, stop sequences, seed, reasoning effort and response format (JSON object or JSON schema), sent only when set"},
@@ -1042,6 +1053,7 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"playground_prompts", "Developer", "Playground prompts: pick a prompt and revision the console role may read, fill its variables, render the published revision with the inference key (POST /v1/prompts/{id}/render) into the Chat, and Get code that renders that pinned revision before the call"},
 	{"playground_request_options", "Developer", "Playground request options: add the guardrails the session's teams may select (request_guardrails), usage tags from the allowed list (usage_tags) and context retrieved from a vector store the inference key may search, to one Chat request"},
 	{"playground_compare_turns", "Developer", "Playground multi-turn Compare: each column keeps its own conversation, so a follow-up goes to every model with that model's own earlier answers"},
+	{"playground_agent_builder", "Developer", "Playground Agent builder: publish a system prompt, bind it to a Chat alias, test it and create a scoped key"},
 	{"playground_save_session", "Developer", "Playground save session: the system prompt and text turns become a new draft revision of a prompt (or a new prompt) for roles that write prompts, or an item of an eval dataset for roles that manage evals, with the console session"},
 	{"playground_realtime", "Developer", "Playground Realtime tab: a short-lived token minted with the inference key opens the gateway's realtime WebSocket for one alias; text or push-to-talk voice turns, text or spoken answers, usage per response"},
 	{"playground_decision_media", "Developer", "Playground Decisions parity with the decision routes: images in OpenAI Decisions (input_image), audio, video and PDF blocks in Gemini Decisions, up to 16 files per request, and System One box questions (TypeSafe) with the returned box drawn on the image"},
@@ -1129,8 +1141,8 @@ var FeatureCatalog = []struct{ ID, Group, Description string }{
 	{"provider_catalog", "Catalog", "Provider inventory in the console"},
 	{"external_model_catalog", "Catalog", "Live model discovery from public provider catalogs"},
 	{"automatic_price_catalog", "Catalog", "Automatically resolve published advisory rates for exact configured provider/model pairs"},
-	{"price_source_cost_map", "Catalog", "Use the public community cost map as a price source; with models.dev also on, both must agree"},
-	{"price_source_modelsdev", "Catalog", "Use models.dev as a price source; with the cost map also on, both must agree"},
+	{"price_source_cost_map", "Catalog", "Use the public community cost map as a price source. With both enabled, disagreements over 1% use the higher rate in each direction"},
+	{"price_source_modelsdev", "Catalog", "Use models.dev as a price source. With both enabled, disagreements over 1% use the higher rate in each direction"},
 	{"price_source_maritaca", "Catalog", "Price Maritaca AI models from the provider's published list: BRL per million tokens converted to USD at fx.price_rates.BRL, with the cached-input price, the night prices from 22:00 to 06:00 Brasilia time, and the Flex and Batch tiers, never combined; also publishes each model's context window and maximum output"},
 	{"image_token_pricing", "Catalog", "Price GPT Image aliases per token by category (text and image input, image and text output) from the community cost map, valued from the usage each answer reports"},
 	{"manual_price_catalog", "Catalog", "Operator-reviewed USD text-token rates, or one media unit price, for exact provider/model pairs"},
@@ -1366,9 +1378,7 @@ func decodeConfig(raw []byte, requireMapping bool) (*Config, error) {
 			c.Features[id] = value
 		}
 	}
-	// The data-integrity flags that record into PostgreSQL are on whenever
-	// a database is configured and the file omits them.
-	applyIntegrityDatabaseDefaults(&c, c.DeclaredFeatures, Secret(c.Storage.DatabaseURLEnv) != "")
+	suppressOmittedFeatureDefaults(c.Features, c.DeclaredFeatures)
 
 	var money struct {
 		CostAdjustments *CostAdjustments `yaml:"cost_adjustments"`
@@ -1400,6 +1410,12 @@ func (c *Config) Validate() error { return c.validate(true) }
 func (c *Config) ValidateCandidate() error { return c.validate(false) }
 
 func (c *Config) validate(installCredentials bool) error {
+	c.restoreRequestedFeatures()
+	if c.DeclaredFeatures != nil {
+		if err := ValidateEditionDependencies(c.Features); err != nil {
+			return err
+		}
+	}
 	if err := c.validateRules(installCredentials); err != nil {
 		return err
 	}
@@ -1433,7 +1449,14 @@ func (c *Config) validateRules(installCredentials bool) error {
 	if installCredentials {
 		c.CaptureProviderNetworkGrants()
 	}
-	// Credentials below may come from <NAME>_FILE; the flag is boot-only.
+	// Credentials below may come from <NAME>_FILE or the secret manager.
+	c.deferFeatures(c.SecretManager.Kind == "", "Set secret_manager.kind and its connection settings", "operate/secret-managers/", "secret_manager")
+	if c.Features["secret_manager"] && c.DeclaredFeatures != nil && !c.LicenseView(time.Now()).EnterpriseAvailable {
+		if err := c.SecretManager.validate(); err != nil {
+			return err
+		}
+		c.deferFeatures(true, "Needs an Enterprise licence", "operate/licensing/", "secret_manager")
+	}
 	if installCredentials {
 		secretFiles.Store(c.Features["secret_files"])
 		if err := configureSecretManager(c.Features["secret_manager"], c.SecretManager); err != nil {
@@ -1444,6 +1467,8 @@ func (c *Config) validateRules(installCredentials bool) error {
 			return err
 		}
 	}
+	c.deferMissingConfiguration()
+	c.deferMissingOTLPEndpoints()
 	for _, flag := range []string{"global_budget_limits", "provider_budget_limits"} {
 		if c.Features[flag] && !c.Features["budget_limits"] {
 			return errors.New(flag + " requires budget_limits")
@@ -2163,7 +2188,7 @@ func (c *Config) validateRules(installCredentials bool) error {
 	if c.Features["playground_media"] && !c.Features["playground"] {
 		return errors.New("playground_media requires playground")
 	}
-	for _, flag := range []string{"playground_decisions", "playground_parameters", "playground_message_cost", "playground_tools", "playground_stream_content", "playground_dialects", "playground_prompts", "playground_request_options", "playground_compare_turns", "playground_save_session", "playground_realtime", "playground_decision_media", "playground_cost_details"} {
+	for _, flag := range []string{"playground_agent_builder", "playground_decisions", "playground_parameters", "playground_message_cost", "playground_tools", "playground_stream_content", "playground_dialects", "playground_prompts", "playground_request_options", "playground_compare_turns", "playground_save_session", "playground_realtime", "playground_decision_media", "playground_cost_details"} {
 		if c.Features[flag] && !c.Features["playground"] {
 			return errors.New(flag + " requires playground")
 		}
@@ -2222,7 +2247,7 @@ func (c *Config) validateRules(installCredentials bool) error {
 	if c.Features["audit_export"] && !c.Features["audit_explorer"] {
 		return errors.New("audit_export requires audit_explorer")
 	}
-	if (c.Features["provider_catalog"] || c.Features["external_model_catalog"] || c.Features["api_access_catalog"]) && !c.Features["ui"] {
+	if (c.Features["provider_catalog"] || c.Features["api_access_catalog"]) && !c.Features["ui"] {
 		return errors.New("console catalogs require ui")
 	}
 	if c.Features["advisory_cost_calculator"] && !c.Features["external_model_catalog"] {
@@ -2273,23 +2298,15 @@ func (c *Config) validateRules(installCredentials bool) error {
 			}
 		}
 	}
-	if c.Features["ui"] {
-		// The first administrator comes from the shared admin token's hash
-		// or, without one, from the setup token on the console's first
-		// visit. A gateway with setup_token on may start with neither: the
-		// boot then asks the database whether an administrator exists
-		// (ConsoleAdministratorCheck), because a spent setup token may be
-		// removed from the environment.
-		setupOffered := c.Features["setup_token"] && c.Admin.SetupTokenEnv != ""
-		if (c.Admin.TokenSHA256Env == "" && !setupOffered) || c.Admin.SessionKeyEnv == "" {
-			return errors.New("ui requires admin token and session key env names")
-		}
-		if raw := Secret(c.Admin.TokenSHA256Env); raw != "" || !setupOffered {
+	if c.FeatureRequested("ui") {
+		if raw := Secret(c.Admin.TokenSHA256Env); raw != "" {
 			hash, err := hex.DecodeString(raw)
 			if err != nil || len(hash) != sha256.Size {
-				return errors.New("ui admin token SHA-256 secret missing or invalid")
+				return errors.New("ui admin token SHA-256 secret is invalid")
 			}
 		}
+	}
+	if c.Features["ui"] {
 		var sessionKeyLength int
 		if c.Admin.sessionKeys != nil {
 			sessionKeyLength = len(c.SessionSigningKey())
@@ -2379,9 +2396,14 @@ func (c *Config) validateRules(installCredentials bool) error {
 			return errors.New("provider_management requires a 32-byte encryption key in hex or base64")
 		}
 	}
-	// keys may be empty: client keys are then created in the console.
-	if len(c.Providers) == 0 || len(c.Models) == 0 {
-		return errors.New("providers and models are required")
+	if len(c.Providers) == 0 && len(c.Models) == 0 && (!c.FeatureRequested("provider_management") || !c.FeatureRequested("admin_model_editor")) {
+		return errors.New("empty providers and models require features.provider_management and features.admin_model_editor")
+	}
+	if len(c.Providers) == 0 && !c.FeatureRequested("provider_management") {
+		return errors.New("providers are required unless features.provider_management is enabled")
+	}
+	if len(c.Models) == 0 && !c.FeatureRequested("admin_model_editor") {
+		return errors.New("models are required unless features.admin_model_editor is enabled")
 	}
 	keys, providers, models, mcp := map[string]bool{}, map[string]string{}, map[string]bool{}, map[string]bool{}
 	vertex := map[string]bool{}
@@ -2393,8 +2415,8 @@ func (c *Config) validateRules(installCredentials bool) error {
 		if k.ID == "" || k.Principal == "" || keys[k.ID] {
 			return fmt.Errorf("invalid or duplicate key id %q", k.ID)
 		}
-		if k.Team != "" && !teamID.MatchString(k.Team) {
-			return fmt.Errorf("key %q has invalid team", k.ID)
+		if !teamID.MatchString(k.Team) {
+			return fmt.Errorf("keys[%d].team is required and must be a canonical team ID (key %q)", i, k.ID)
 		}
 		keys[k.ID] = true
 		if !ValidKeyKind(k.Kind) {
@@ -2696,6 +2718,9 @@ func (c *Config) validateRules(installCredentials bool) error {
 		return err
 	}
 	if err := c.Security.ProviderErrorPolicy().Validate(); err != nil {
+		return err
+	}
+	if err := c.validateEventWebhooks(); err != nil {
 		return err
 	}
 	if err := c.validateAlerting(); err != nil {

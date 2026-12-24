@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 
@@ -142,133 +143,140 @@ export function OptimizationInsights({
     }
   }
   return (
-    <section className="panel" aria-label="Optimization insights">
-      <h2>Optimization insights</h2>
-      <p>
-        Measured effects valued at exact approved rates, each request in the
-        service tier the provider reported and in the long-context tier above
-        its threshold, with cache reads and writes at their own prices; each
-        request counts in one effect. Estimates from approved rates, not
-        provider charges or guaranteed savings. Nothing here changes a policy.
-      </p>
-      <label>
-        Baseline
-        <select
-          aria-label="Baseline"
-          value={baseline}
-          onChange={(e) => setBaseline(e.target.value)}
-        >
-          <option value="">None (current approved rates)</option>
-          {baselines.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name} · {b.from.slice(0, 10)} – {b.to.slice(0, 10)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {manage && (
-        <button
-          className="identity-button"
-          disabled={busy}
-          onClick={() => void capture()}
-        >
-          Capture baseline (the 30 days before)
-        </button>
-      )}
-      {report && (
-        <>
-          <p>Basis: {report.basis}</p>
-          <p className="muted">{report.note}</p>
-          {/* A table scrolls inside this box, never the page. */}
-          <div className="table-scroll">
-            <table aria-label="Measured effects">
-              <thead>
-                <tr>
-                  <th>Effect</th>
-                  <th>State</th>
-                  <th>Requests</th>
-                  <th>Estimated USD</th>
-                  <th>Unpriced</th>
-                  <th>Read savings / write premium</th>
-                  <th>Unknown writes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.effects.map((e) => (
-                  <tr key={e.effect} title={e.notes}>
-                    <td>{e.effect}</td>
-                    <td>
-                      {e.state === "measured" ? "Measured" : "Not measured"}
-                    </td>
-                    <td>{e.requests}</td>
-                    <td>{e.estimated_usd}</td>
-                    <td>{e.unpriced_requests}</td>
-                    <td>
-                      {e.gross_savings_usd !== undefined
-                        ? `${e.gross_savings_usd} / ${e.write_premium_usd}`
-                        : "—"}
-                    </td>
-                    <td>
-                      {e.cache_write_unknown_requests !== undefined
-                        ? e.cache_write_unknown_requests
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-scroll">
-            <table aria-label="Models against the baseline">
-              <thead>
-                <tr>
-                  <th>Model</th>
-                  <th>State</th>
-                  <th>Baseline / window requests</th>
-                  <th>USD per request (baseline → window)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.models.map((m) => (
-                  <tr key={m.model}>
-                    <td>{m.model}</td>
-                    <td>{optimizationStateLabel[m.state] ?? m.state}</td>
-                    <td>
-                      {m.baseline_requests} / {m.window_requests}
-                    </td>
-                    <td>
-                      {m.baseline_estimated_usd_per_request
-                        ? `${m.baseline_estimated_usd_per_request} → ${m.window_estimated_usd_per_request}`
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <h3>Recommendations</h3>
-          {report.recommendations.length === 0 && (
-            <p>No recommendation has enough evidence.</p>
-          )}
-          <ul aria-label="Recommendations">
-            {report.recommendations.map((r) => (
-              <li key={`${r.kind}/${r.model}`}>
-                <strong>
-                  {r.kind} · {r.model}
-                </strong>{" "}
-                — ceiling {r.ceiling_usd} USD, confidence {r.confidence},{" "}
-                {r.sample_requests} requests. Needs:{" "}
-                {r.prerequisites.join("; ")}. {r.caveats.join("; ")}.
-              </li>
+    <details className="feature-group">
+      <summary>Optimization insights</summary>
+      <section className="panel" aria-label="Optimization insights">
+        <h2 aria-label="Optimization insights">
+          Optimization insights
+          <Help>
+            Measured effects valued at exact approved rates, each request in the
+            service tier the provider reported and in the long-context tier
+            above its threshold, with cache reads and writes at their own
+            prices; each request counts in one effect. Estimates from approved
+            rates, not provider charges or guaranteed savings. Nothing here
+            changes a policy.
+          </Help>
+        </h2>
+
+        <label>
+          Baseline
+          <select
+            aria-label="Baseline"
+            value={baseline}
+            onChange={(e) => setBaseline(e.target.value)}
+          >
+            <option value="">None (current approved rates)</option>
+            {baselines.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} · {b.from.slice(0, 10)} – {b.to.slice(0, 10)}
+              </option>
             ))}
-          </ul>
-        </>
-      )}
-      {error && (
-        <p role="alert" className="insight-error">
-          Optimization insights unavailable: {error}
-        </p>
-      )}
-    </section>
+          </select>
+        </label>
+        {manage && (
+          <button
+            className="identity-button"
+            disabled={busy}
+            onClick={() => void capture()}
+          >
+            Capture baseline (the 30 days before)
+          </button>
+        )}
+        {report && (
+          <>
+            <p>Basis: {report.basis}</p>
+            <p className="muted">{report.note}</p>
+            {/* A table scrolls inside this box, never the page. */}
+            <div className="table-scroll">
+              <table aria-label="Measured effects">
+                <thead>
+                  <tr>
+                    <th>Effect</th>
+                    <th>State</th>
+                    <th>Requests</th>
+                    <th>Estimated USD</th>
+                    <th>Unpriced</th>
+                    <th>Read savings / write premium</th>
+                    <th>Unknown writes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.effects.map((e) => (
+                    <tr key={e.effect} title={e.notes}>
+                      <td>{e.effect}</td>
+                      <td>
+                        {e.state === "measured" ? "Measured" : "Not measured"}
+                      </td>
+                      <td>{e.requests}</td>
+                      <td>{e.estimated_usd}</td>
+                      <td>{e.unpriced_requests}</td>
+                      <td>
+                        {e.gross_savings_usd !== undefined
+                          ? `${e.gross_savings_usd} / ${e.write_premium_usd}`
+                          : "—"}
+                      </td>
+                      <td>
+                        {e.cache_write_unknown_requests !== undefined
+                          ? e.cache_write_unknown_requests
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="table-scroll">
+              <table aria-label="Models against the baseline">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>State</th>
+                    <th>Baseline / window requests</th>
+                    <th>USD per request (baseline → window)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.models.map((m) => (
+                    <tr key={m.model}>
+                      <td>{m.model}</td>
+                      <td>{optimizationStateLabel[m.state] ?? m.state}</td>
+                      <td>
+                        {m.baseline_requests} / {m.window_requests}
+                      </td>
+                      <td>
+                        {m.baseline_estimated_usd_per_request
+                          ? `${m.baseline_estimated_usd_per_request} → ${m.window_estimated_usd_per_request}`
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <h3>Recommendations</h3>
+            {report.recommendations.length === 0 && (
+              <p>No recommendation has enough evidence.</p>
+            )}
+            <ul aria-label="Recommendations">
+              {report.recommendations.map((r) => (
+                <li key={`${r.kind}/${r.model}`}>
+                  <strong>
+                    {r.kind} · {r.model}
+                  </strong>{" "}
+                  — ceiling {r.ceiling_usd} USD, confidence {r.confidence},{" "}
+                  {r.sample_requests} requests. Needs:{" "}
+                  {r.prerequisites.join("; ")}. {r.caveats.join("; ")}.
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="insight-error">
+            Optimization insights unavailable: {error}
+          </p>
+        )}
+      </section>
+    </details>
   );
 }

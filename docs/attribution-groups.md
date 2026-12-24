@@ -60,7 +60,7 @@ Without storage the inference request answers `503 attribution_unavailable` and 
 | --- | --- |
 | What it does | Governed attribution groups: attributes each request to one application, harness, repository or custom group of its team from server-owned identity (team, key, model) by versioned precedence rules, with an explicit unmatched default; budgets and TPM may target a group |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every [attributed request](#which-requests-are-attributed) is attributed once, and a quota policy may use `subject: group` |
 | When off | Requests are not attributed (the report counts them as not evaluated); `/api/v1/admin/attribution-groups` answers `404 feature_disabled`; saving an enabled group budget answers `422 feature_disabled`; a team that owns a group with an enabled group policy is refused with `503 quota_unavailable` ([flag off with a group budget](#budgets-and-tpm-per-group)) |
 | Requires | `usage_analytics` (startup stops with `attribution_groups requires usage_analytics`) and PostgreSQL |

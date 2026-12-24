@@ -27,6 +27,7 @@ func TestVectorStoreFilesPostgres(t *testing.T) {
 	c := s.config.Load()
 	c.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL"
 	c.Models = append(c.Models, config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "bow-64"}}})
+	addTestTextPrices(c, "a", "bow-64")
 	c.Features["vector_stores"] = true
 	c.Features["batches"] = true
 	keyWith := func(teamID, scopes string) string {
@@ -259,6 +260,8 @@ func TestVectorStorePDFGoesThroughOCRPostgres(t *testing.T) {
 		config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "bow-64"}}},
 		config.Model{ID: "reader", Capabilities: []string{"ocr"}, Targets: []config.Target{{Provider: "ocrp", Model: "mistral-ocr-latest"}}},
 	)
+	addTestTextPrices(c, "a", "bow-64")
+	addTestTextPrices(c, "ocrp", "mistral-ocr-latest")
 	for _, f := range []string{"vector_stores", "batches", "ocr"} {
 		c.Features[f] = true
 	}

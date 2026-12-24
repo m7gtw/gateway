@@ -17,6 +17,9 @@ func followTarget(provider, model string) []Target {
 func followConfig(t *testing.T) *Config {
 	t.Helper()
 	c := extensionConfig(t)
+	if len(c.Providers) == 0 {
+		t.Fatal("shipped provider fixture is empty")
+	}
 	other := c.Providers[0]
 	other.ID = "other"
 	c.Providers = append(c.Providers, other)
@@ -126,7 +129,7 @@ func TestModelFollowsResolvesNewestAllowedVersion(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if served, _ := c.ResolveModel("sonnet-latest"); served == nil || served.ID != "sonnet-5-5" || served.Targets[0].Model != "claude-sonnet-5-5" {
+	if served, _ := c.ResolveModel("sonnet-latest"); served == nil || served.ID != "sonnet-5-5" || len(served.Targets) != 1 || served.Targets[0].Model != "claude-sonnet-5-5" {
 		t.Fatalf("after the update resolved %+v", served)
 	}
 	if got, ok := c.DeclaringModelID("sonnet-latest"); !ok || got != "sonnet-5-5" {
@@ -220,6 +223,7 @@ func TestModelFollowsFlagOffServesNothing(t *testing.T) {
 		c.Features[off] = false
 		if off == "model_aliases" {
 			c.Features["model_follows"] = false
+			c.Features["organization_model_aliases"] = false
 		}
 		if err := c.Validate(); err != nil {
 			t.Fatal(off, err)

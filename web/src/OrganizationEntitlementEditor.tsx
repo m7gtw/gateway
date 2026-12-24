@@ -1,3 +1,6 @@
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { Help } from "./Help";
 import type {
   Draft,
   Catalog,
@@ -8,6 +11,7 @@ import type {
 } from "./entitlementTypes";
 
 export function OrganizationEntitlementEditor({
+  error,
   draft,
   plans,
   organizations,
@@ -15,7 +19,9 @@ export function OrganizationEntitlementEditor({
   onChange,
   onSave,
   onCancel,
+  onRefresh,
 }: {
+  error?: string;
   draft: Draft<OrganizationBinding>;
   plans: (Plan & Versioned)[];
   organizations: Organization[];
@@ -23,109 +29,127 @@ export function OrganizationEntitlementEditor({
   onChange: (value: Draft<OrganizationBinding>) => void;
   onSave: () => void;
   onCancel: () => void;
+  onRefresh: () => void;
 }) {
   return (
-    <form
-      className="panel entitlement-editor"
-      aria-label="Organization plan editor"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave();
-      }}
-    >
-      <h2>Assign organization plan</h2>
-      <div className="entitlement-editor-grid">
-        <label>
-          Organization
-          <select
-            aria-label="Organization"
-            required
-            disabled={draft.existing || busy}
-            value={draft.value.organization_id}
-            onChange={(event) =>
-              onChange({
-                ...draft,
-                value: { ...draft.value, organization_id: event.target.value },
-              })
-            }
-          >
-            <option value="">Select an active organization</option>
-            {draft.existing &&
-              !organizations.some(
-                (o) => o.id === draft.value.organization_id,
-              ) && (
-                <option value={draft.value.organization_id}>
-                  {draft.value.organization_id} · unavailable
-                </option>
-              )}
-            {organizations.map((organization) => (
-              <option key={organization.id} value={organization.id}>
-                {organization.name} ({organization.id})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Organization ceiling plan
-          <select
-            aria-label="Organization ceiling plan"
-            required
-            disabled={busy}
-            value={draft.value.plan_id}
-            onChange={(event) =>
-              onChange({
-                ...draft,
-                value: { ...draft.value, plan_id: event.target.value },
-              })
-            }
-          >
-            <option value="">Select a plan</option>
-            {plans
-              .filter((plan) => plan.source !== "none")
-              .map((plan) => (
-                <option key={plan.id} value={plan.id}>
-                  {plan.name} ({plan.id}){plan.disabled ? " · disabled" : ""}
+    <Modal title="Assign organization plan" onClose={onCancel} busy={busy}>
+      {error && (
+        <p role="alert" className="identity-message">
+          {error}
+        </p>
+      )}
+      <form
+        className="entitlement-editor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave();
+        }}
+      >
+        <div className="entitlement-editor-grid">
+          <label>
+            Organization
+            <select
+              aria-label="Organization"
+              required
+              disabled={draft.existing || busy}
+              value={draft.value.organization_id}
+              onChange={(event) =>
+                onChange({
+                  ...draft,
+                  value: {
+                    ...draft.value,
+                    organization_id: event.target.value,
+                  },
+                })
+              }
+            >
+              <option value="">Select an active organization</option>
+              {draft.existing &&
+                !organizations.some(
+                  (o) => o.id === draft.value.organization_id,
+                ) && (
+                  <option value={draft.value.organization_id}>
+                    {draft.value.organization_id} · unavailable
+                  </option>
+                )}
+              {organizations.map((organization) => (
+                <option key={organization.id} value={organization.id}>
+                  {organization.name} ({organization.id})
                 </option>
               ))}
-          </select>
-        </label>
-      </div>
-      <label className="entitlement-checkbox">
-        <input
-          type="checkbox"
-          checked={draft.value.disabled}
-          disabled={busy}
-          onChange={(event) =>
-            onChange({
-              ...draft,
-              value: { ...draft.value, disabled: event.target.checked },
-            })
-          }
-        />
-        Disable organization assignment
-      </label>
-      <p>
-        An assigned plan is an additional ceiling on every team in the
-        organization. A disabled assignment denies the controlled rights;
-        removing an override restores YAML or removes this additional ceiling.
-      </p>
-      <p>
-        Reviewed entity version {draft.version}. The active organization and
-        administrator role are revalidated on save.
-      </p>
-      <div className="entitlement-actions">
-        <button
-          className="identity-button primary"
-          disabled={busy}
-          type="submit"
-        >
-          Save organization assignment
-        </button>
-        <button className="identity-button" type="button" onClick={onCancel}>
-          Cancel organization assignment
-        </button>
-      </div>
-    </form>
+            </select>
+          </label>
+          <label>
+            Organization ceiling plan
+            <select
+              aria-label="Organization ceiling plan"
+              required
+              disabled={busy}
+              value={draft.value.plan_id}
+              onChange={(event) =>
+                onChange({
+                  ...draft,
+                  value: { ...draft.value, plan_id: event.target.value },
+                })
+              }
+            >
+              <option value="">Select a plan</option>
+              {plans
+                .filter((plan) => plan.source !== "none")
+                .map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name} ({plan.id}){plan.disabled ? " · disabled" : ""}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+        <div className="heading-with-help">
+          <label className="entitlement-checkbox">
+            <input
+              type="checkbox"
+              checked={draft.value.disabled}
+              disabled={busy}
+              onChange={(event) =>
+                onChange({
+                  ...draft,
+                  value: { ...draft.value, disabled: event.target.checked },
+                })
+              }
+            />
+            Disable organization assignment
+          </label>
+          <Help>
+            An assigned plan is an additional ceiling on every team in the
+            organization. A disabled assignment denies the controlled rights;
+            removing an override restores YAML or removes this additional
+            ceiling. The active organization and administrator role are
+            revalidated on save. Reviewed version {draft.version}.
+          </Help>
+        </div>
+
+        <div className="entitlement-actions">
+          <button
+            className="identity-button"
+            type="button"
+            disabled={busy}
+            onClick={onRefresh}
+          >
+            Refresh entitlements
+          </button>
+          <button
+            className="identity-button primary"
+            disabled={busy}
+            type="submit"
+          >
+            Save organization assignment
+          </button>
+          <button className="identity-button" type="button" onClick={onCancel}>
+            Cancel organization assignment
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -151,11 +175,13 @@ export function OrganizationEntitlementSection({
     >
       <div className="entitlement-section-header">
         <div>
-          <h2>Organization assignments</h2>
-          <p>
-            Optional additional ceiling for all teams in an active organization.
-            No assignment adds no extra restriction.
-          </p>
+          <h2 aria-label="Organization assignments">
+            Organization assignments
+            <Help>
+              Optional additional ceiling for all teams in an active
+              organization. No assignment adds no extra restriction.
+            </Help>
+          </h2>
         </div>
         <button
           className="identity-button primary"
@@ -189,36 +215,48 @@ export function OrganizationEntitlementSection({
         <table className="data-table">
           <thead>
             <tr>
-              <th>Organization name / ID</th>
+              <th>Organization</th>
               <th>Ceiling plan</th>
               <th>State</th>
-              <th>Source / version</th>
-              <th>Actions</th>
+              <th aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {(catalog.organization_bindings || []).map((item) => (
               <tr key={item.organization_id}>
                 <td>
-                  <strong>
+                  <strong title={item.organization_id}>
                     {organizations.find((o) => o.id === item.organization_id)
-                      ?.name || "Organization ID"}
+                      ?.name || item.organization_id}
                   </strong>
-                  <code>{item.organization_id}</code>
+                  <small>
+                    {item.source} · v{item.version}
+                  </small>
                 </td>
-                <td>{item.plan_id || "No additional ceiling"}</td>
-                <td>
-                  {item.source === "none"
-                    ? "No additional ceiling"
-                    : item.disabled
-                      ? "Disabled · controlled rights denied"
-                      : "Enabled"}
-                </td>
-                <td>
-                  {item.source} · v{item.version}
+                <td title={item.plan_id}>
+                  {catalog.plans.find((p) => p.id === item.plan_id)?.name ||
+                    item.plan_id ||
+                    "No additional ceiling"}
                 </td>
                 <td>
-                  <div className="entitlement-actions">
+                  <span
+                    className={
+                      item.source === "none" || item.disabled
+                        ? "status-off"
+                        : "status-on"
+                    }
+                  >
+                    {item.source === "none"
+                      ? "Unassigned"
+                      : item.disabled
+                        ? "Disabled"
+                        : "Enabled"}
+                  </span>
+                </td>
+                <td>
+                  <RowMenu
+                    label={`Manage ${organizations.find((o) => o.id === item.organization_id)?.name || item.organization_id}`}
+                  >
                     <button
                       className="identity-button"
                       disabled={busy}
@@ -252,7 +290,7 @@ export function OrganizationEntitlementSection({
                         Revert override
                       </button>
                     )}
-                  </div>
+                  </RowMenu>
                 </td>
               </tr>
             ))}

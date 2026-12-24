@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
@@ -64,8 +65,10 @@ export function MCPCatalog({
   return (
     <div className="panel identity-form" aria-label="MCP catalog">
       <div className="panel-head">
-        <h3>Discover servers</h3>
-        <small>Live from registry.modelcontextprotocol.io</small>
+        <h3 aria-label="Discover servers">
+          Discover servers
+          <Help>Live from registry.modelcontextprotocol.io</Help>
+        </h3>
       </div>
       <form
         className="identity-grid"

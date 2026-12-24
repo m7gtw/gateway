@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { keyPolicyViewAvailable } from "./keyPolicyState";
 import { api, type Config, type ManagedKey } from "./api";
@@ -184,12 +185,15 @@ export function KeyRotationSchedulePanel({
   }
   return (
     <section aria-label="Scheduled credential rotation">
-      <h3>Schedule one rotation</h3>
-      <p>
-        The secret is prepared once now and remains inactive until you confirm
-        saving it and the worker activates it. No recurring secret generation or
-        secret delivery is configured.
-      </p>
+      <h3 aria-label="Schedule one rotation">
+        Schedule one rotation
+        <Help>
+          The secret is prepared once now and remains inactive until you confirm
+          saving it and the worker activates it. No recurring secret generation
+          or secret delivery is configured.
+        </Help>
+      </h3>
+
       {config.admin_role === "admin" && !config.admin_user_id && (
         <p>
           Shared administrator schedules are durable operator intent. Changing

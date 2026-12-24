@@ -62,7 +62,7 @@ async function mock(page, width = 1440) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Recycle bin", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Recycle bin");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Recycle bin");
   return reads;
 }
 
@@ -70,8 +70,11 @@ test("lists tombstones read-only and filters by kind", async ({ page }) => {
   const reads = await mock(page);
   const list = page.getByLabel("Deleted items");
   await expect(list).toContainText("Old team");
+  await page.getByRole("button", { name: "About Recycle bin" }).click();
   await expect(
-    page.getByText("kept 30 days (trash.retention_days)"),
+    page
+      .getByRole("tooltip")
+      .filter({ hasText: "kept 30 days (trash.retention_days)" }),
   ).toBeVisible();
   await expect(list).toContainText("req-8");
   await expect(list.getByRole("button")).toHaveCount(0);
@@ -118,5 +121,7 @@ test("a page that fails to render does not blank the console", async ({
     .locator(".sidebar nav")
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Model catalog");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Model catalog",
+  );
 });

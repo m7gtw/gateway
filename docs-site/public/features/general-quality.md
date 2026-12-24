@@ -25,7 +25,7 @@ The new operator flag defaults to false and requires `model_registry`/`ui`. It d
 | --- | --- |
 | What it does | Publishes the complete original general ECI leaderboard at `/registry/quality` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/quality`, fetched and cached under the `model_registry` fetch and cache policy |
 | When off | `GET /v1/registry/quality` answers `404 feature_disabled` (`Public general benchmarks are disabled`), and its navigation is hidden |
 | Requires | `model_registry` and `ui`, checked on each request: with `model_registry` off the route answers `404` too |

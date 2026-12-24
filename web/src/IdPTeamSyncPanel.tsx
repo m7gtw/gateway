@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { Plus, RotateCcw, Save, Trash2, Users } from "lucide-react";
 import { api, type Config, type Team } from "./api";
@@ -121,9 +122,18 @@ export function IdPTeamSyncPanel({
   return (
     <section className="panel identity-form" aria-label="IdP team sync">
       <div className="panel-head">
-        <h3>
-          <Users size={16} /> IdP groups to teams
-        </h3>
+        <div className="heading-with-help">
+          <h3>
+            <Users size={16} /> IdP groups to teams
+          </h3>
+          <Help>
+            Members of a mapped group become members of the team, tagged with
+            the group. When the group disappears from the user&apos;s sign-in
+            claims or SCIM data, that membership is removed. Manual memberships
+            are never changed, unknown groups are ignored, and no role or team
+            is ever created.
+          </Help>
+        </div>
         <span>
           {envelope
             ? envelope.source === "none"
@@ -132,13 +142,7 @@ export function IdPTeamSyncPanel({
             : "Loading"}
         </span>
       </div>
-      <p>
-        Members of a mapped group become members of the team, tagged with the
-        group. When the group disappears from the user&apos;s sign-in claims or
-        SCIM data, that membership is removed. Manual memberships are never
-        changed, unknown groups are ignored, and no role or team is ever
-        created.
-      </p>
+
       {envelope?.error && (
         <div className="identity-message" role="alert">
           {envelope.error}

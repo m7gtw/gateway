@@ -1,6 +1,13 @@
+import { formDialog, saveNewProvider } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { writeFile } from "node:fs/promises";
-import { fixtures } from "./fixtures.mjs";
+import {
+  chooseRowAction,
+  providerRow,
+  removeProviderInOtherTab,
+  openFold,
+  fixtures,
+} from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 
 // Editing a provider used to rebuild its auth object from type, header and
@@ -203,7 +210,8 @@ async function open(
     });
   if (badAuth !== undefined) config.providers[0].auth = badAuth;
   if (authTypeMismatch) config.providers[0].auth_type = "bearer";
-  await page.route("**/api/v1/admin/**", async (route) => {
+  const routes = concurrentTargetChange ? page.context() : page;
+  await routes.route("**/api/v1/admin/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace("/api/v1/admin", "");
     if (req.method() !== "GET") {
@@ -353,11 +361,17 @@ async function open(
 }
 
 async function edit(page, id) {
-  await page
-    .locator(".catalog-card", { has: page.getByRole("heading", { name: id }) })
-    .getByRole("button", { name: "Edit", exact: true })
-    .click();
-  return page.locator(".identity-form");
+  await chooseRowAction(page, providerRow(page, id), "Edit");
+  const form = formDialog(page, /^(Add provider|Edit .+)$/);
+  await form.waitFor();
+  if (
+    await form
+      .locator("summary")
+      .filter({ hasText: /^Connection$/ })
+      .count()
+  )
+    await openFold(form, "Connection");
+  return form;
 }
 
 for (const provider of providers) {
@@ -404,9 +418,20 @@ test("switching type sends only the options the new type accepts", async ({
   );
   await form.getByLabel("Authentication").selectOption("header");
   await form.getByLabel("Header name").fill("api-key");
-  await form.getByLabel("API key").fill("synthetic-key");
+  const key = ["preview", "fixture", "value"].join("-");
+  await form.getByLabel("API key").fill(key);
+  await form.getByRole("button", { name: "Preview", exact: true }).click();
+  const json = form.locator('pre[aria-label="API request body"]');
+  const yaml = form.locator('pre[aria-label="YAML configuration"]');
+  await expect(json).toContainText('"secret": "••••"');
+  await expect(json).not.toContainText(key);
+  await expect(yaml).toContainText('api_key_env: "••••"');
+  await expect(yaml).not.toContainText(key);
+  const preview = JSON.parse(await json.innerText());
   await form.getByRole("button", { name: "Save provider" }).click();
   await expect.poll(() => writes.length).toBe(1);
+  expect(preview).toEqual({ ...writes[0].body, secret: "••••" });
+  expect(writes[0].body.secret).toBe(key);
   expect(writes[0].body.provider.auth).toEqual({
     type: "header",
     header: "api-key",
@@ -430,7 +455,8 @@ test("a new type starts without the options of the old one", async ({
 test("leaving the oci protocol leaves its signing type", async ({ page }) => {
   const writes = await open(page);
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
-  const form = page.locator(".identity-form");
+  await openFold(formDialog(page, /^(Add provider|Edit .+)$/), "Connection");
+  const form = formDialog(page, /^(Add provider|Edit .+)$/);
   await form.getByLabel("Provider ID").fill("relay");
   await form.getByLabel("API key").fill("synthetic-key");
   await form.getByLabel("Protocol").selectOption("oci");
@@ -449,7 +475,7 @@ test("leaving the oci protocol leaves its signing type", async ({ page }) => {
   await form.getByLabel("Base URL").fill("https://relay.example.test/v1");
   await expect(form.getByLabel("API key")).toHaveValue("");
   await form.getByLabel("API key").fill("synthetic-key");
-  await form.getByRole("button", { name: "Save provider" }).click();
+  await saveNewProvider(page, form, "relay");
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body.provider.auth).toEqual({ type: "bearer" });
   expect(writes[0].body.secret).toBe("synthetic-key");
@@ -460,7 +486,10 @@ test("the protocol picker offers every protocol the API accepts", async ({
 }) => {
   await open(page);
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
-  const picker = page.locator(".identity-form").getByLabel("Protocol");
+  await openFold(formDialog(page, /^(Add provider|Edit .+)$/), "Connection");
+  const picker = formDialog(page, /^(Add provider|Edit .+)$/).getByLabel(
+    "Protocol",
+  );
   for (const value of [
     "openai",
     "bedrock",
@@ -477,7 +506,7 @@ test("the protocol picker offers every protocol the API accepts", async ({
     await expect(picker.locator(`option[value="${value}"]`)).toHaveCount(1);
   await picker.selectOption("oci");
   await expect(
-    page.locator(".identity-form").getByLabel("Authentication"),
+    formDialog(page, /^(Add provider|Edit .+)$/).getByLabel("Authentication"),
   ).toHaveValue("oci_api_key");
 });
 
@@ -560,7 +589,8 @@ test("explicit authentication changes erase typed secrets and warn before removi
 }) => {
   const writes = await open(page);
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
-  const form = page.locator(".identity-form");
+  await openFold(formDialog(page, /^(Add provider|Edit .+)$/), "Connection");
+  const form = formDialog(page, /^(Add provider|Edit .+)$/);
   await form
     .getByLabel("API key", { exact: true })
     .fill("synthetic-do-not-reuse");
@@ -632,7 +662,7 @@ test("viewer and disabled provider management never mount auth controls", async 
     ).toHaveCount(0);
     await expect(
       page
-        .locator(".catalog-card")
+        .locator(".provider-item")
         .getByRole("button", { name: "Edit", exact: true }),
     ).toHaveCount(0);
   }
@@ -729,7 +759,8 @@ test("disabled protocol flags hide new choices while retaining the current inact
 }) => {
   await open(page, { protocolFlagsOff: true });
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
-  let form = page.locator(".identity-form");
+  await openFold(formDialog(page, /^(Add provider|Edit .+)$/), "Connection");
+  let form = formDialog(page, /^(Add provider|Edit .+)$/);
   const picker = form.getByRole("combobox", { name: "Protocol", exact: true });
   await expect(picker).toBeVisible();
   for (const protocol of [
@@ -760,7 +791,7 @@ test("permission denial discards a typed key and the editing draft", async ({
     .getByRole("button", { name: "Save provider", exact: true })
     .click();
   await expect(page.getByRole("alert")).toContainText("Access withdrawn");
-  await expect(page.locator(".identity-form")).toHaveCount(0);
+  await expect(formDialog(page, /^(Add provider|Edit .+)$/)).toHaveCount(0);
   await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(1);
 });
@@ -771,14 +802,10 @@ test("F09 an auth draft keeps its reviewed version through another mutation and 
   const writes = await open(page, { concurrentTargetChange: true });
   const form = await edit(page, "bedrock-east");
   await form.getByLabel("AWS profile", { exact: true }).fill("reviewed-at-41");
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .locator(".catalog-card", {
-      has: page.getByRole("heading", { name: "spare", exact: true }),
-    })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
-  await expect(page.locator(".sidebar")).toContainText("Configuration v43");
+  await removeProviderInOtherTab(page, "spare");
+  await expect(form.getByRole("status")).toHaveText(
+    "Configuration v43 · draft v41",
+  );
   await expect(form.getByLabel("Authentication", { exact: true })).toHaveValue(
     "aws_sigv4",
   );
@@ -826,7 +853,7 @@ test("F09 an auth draft keeps its reviewed version through another mutation and 
       .every((w) => w.body.version === 41),
   ).toBe(true);
   expect(writes.fixtureState().targetKeySelected).toBe(true);
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await form.getByRole("button", { name: "Close", exact: true }).click();
   const reopened = await edit(page, "bedrock-east");
   await expect(
     reopened.getByLabel("Authentication", { exact: true }),
@@ -861,7 +888,7 @@ test("a valid zero control version is captured and submitted", async ({
 }) => {
   const writes = await open(page, { initialVersion: 0 });
   const form = await edit(page, "header-relay");
-  await expect(form).toContainText("Draft configuration version 0.");
+  await expect(form).toContainText("Draft of configuration version 0:");
   await form
     .getByRole("button", { name: "Save provider", exact: true })
     .click();
@@ -943,7 +970,8 @@ test("F10 choosing bearer after applying a cloud preset preserves the selected n
 }) => {
   const writes = await open(page, { cloudPresetIntent: true });
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
-  const form = page.locator(".identity-form");
+  await openFold(formDialog(page, /^(Add provider|Edit .+)$/), "Connection");
+  const form = formDialog(page, /^(Add provider|Edit .+)$/);
   const preset = form.getByRole("combobox", {
     name: "Provider preset",
     exact: true,
@@ -952,6 +980,7 @@ test("F10 choosing bearer after applying a cloud preset preserves the selected n
     preset.locator('option[value="azure_openai_entra"]'),
   ).toHaveCount(1);
   await preset.selectOption("azure_openai_entra");
+  await openFold(form, "Connection");
   await expect(form.getByLabel("Authentication", { exact: true })).toHaveValue(
     "azure_entra",
   );
@@ -959,18 +988,19 @@ test("F10 choosing bearer after applying a cloud preset preserves the selected n
     .getByLabel("Provider ID", { exact: true })
     .fill("new-preset-static");
   await form
+    .getByLabel("Base URL")
+    .fill("https://relay.example.test/openai/v1");
+  await form
     .getByLabel("Authentication", { exact: true })
     .selectOption("bearer");
   await form
     .getByLabel("API key", { exact: true })
     .fill("synthetic-fresh-preset");
-  await form
-    .getByRole("button", { name: "Save provider", exact: true })
-    .click();
+  await saveNewProvider(page, form, "new-preset-static");
   await expect.poll(() => writes.length).toBe(1);
   expect(writes.presetState().effectiveAuthType).toBe("bearer");
   expect(writes.presetState().keySelected).toBe(true);
-  await expect(page.locator(".identity-form")).toHaveCount(0);
+  await expect(formDialog(page, /^(Add provider|Edit .+)$/)).toHaveCount(0);
 });
 
 for (const width of [1440, 390])
@@ -1006,13 +1036,7 @@ test("V9 observed malformed provider schema clears the existing private draft", 
   await form
     .getByLabel("API key", { exact: true })
     .fill("synthetic-private-draft");
-  page.once("dialog", (d) => d.accept());
-  await page
-    .locator(".catalog-card", {
-      has: page.getByRole("heading", { name: "spare", exact: true }),
-    })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
+  await removeProviderInOtherTab(page, "spare");
   await expect(form).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add provider", exact: true }),

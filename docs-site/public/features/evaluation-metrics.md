@@ -29,7 +29,7 @@ evaluation:
 | --- | --- |
 | What it does | Makes every evaluation result a metric and adds the Quality tab |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The evaluation series on `/metrics` and the OTLP metrics push, with label values bounded by `evaluation.metrics`; evaluation metrics and dimensions in the analytics query; the **Quality** tab of the Usage screen |
 | When off | No evaluation series is counted, the Quality tab is absent, and an analytics query that names an evaluation metric or dimension answers 400 `feature_disabled` |
 | Requires | `evaluation_results`. An operator control: it is not part of a team's plan |
@@ -263,7 +263,7 @@ How the cards handle missing data:
 | --- | --- |
 | What it does | Shows requests, average duration, error rate and cost of the selection beside the same figures for the previous period |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The four cards at the top of the Quality tab, and `compare=previous` on `GET /api/v1/admin/analytics/query`, which computes the same query over the earlier period |
 | When off | The cards are absent and `compare=previous` answers 400 `feature_disabled` |
 | Requires | `evaluation_metrics` and `usage_analytics` (otherwise the configuration is refused at load); `usage_valuation` for the Cost card. An operator control: it is not part of a team's plan |

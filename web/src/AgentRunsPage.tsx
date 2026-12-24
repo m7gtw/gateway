@@ -1,3 +1,7 @@
+import { useAccessColumns } from "./AccessListTools";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
 import { useEffect, useRef, useState } from "react";
 import { GitBranch, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, can, number, type Config } from "./api";
@@ -51,6 +55,14 @@ export function AgentRunsPage({
   // The Traces screen is available: a model call links to its trace.
   tracesOn: boolean;
 }) {
+  const columns = useAccessColumns(config.admin_user_id || "", "agent-runs", [
+    "Task",
+    "Owner",
+    "Activity",
+    "Started",
+    "Last activity",
+  ]);
+  const teamNames = useTeamNames();
   const [filters, setFilters] = useState<RunFilters>(() =>
     readRunFilters(window.location.hash),
   );
@@ -179,15 +191,36 @@ export function AgentRunsPage({
     <div className="traces-page agent-runs-page">
       <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">OBSERVABILITY / AGENTS</div>
-          <h1>Agent runs</h1>
-          <p>
+          <PageTitle title="Agent runs">
             Each run an agent made through the gateway, with its subagents, tool
             calls, tokens and cost.
-          </p>
+          </PageTitle>
         </div>
+        <button
+          type="button"
+          className="identity-button primary"
+          aria-label="Refresh"
+          title="Refresh"
+          onClick={() => setTick((n) => n + 1)}
+        >
+          <RefreshCw size={15} className={loading ? "spinning" : undefined} />{" "}
+          Refresh
+        </button>
       </div>
-      <div className="traces-head agent-runs-head">
+      <form
+        className="agent-runs-filters"
+        data-records-filter
+        aria-label="Filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setFilters((f) => ({
+            ...f,
+            team: draft.team.trim(),
+            key: draft.key.trim(),
+            run: draft.run.trim(),
+          }));
+        }}
+      >
         <div
           className="span-toggle"
           role="tablist"
@@ -260,31 +293,7 @@ export function AgentRunsPage({
               />
             </>
           )}
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Refresh"
-            title="Refresh"
-            onClick={() => setTick((n) => n + 1)}
-          >
-            <RefreshCw size={15} className={loading ? "spinning" : undefined} />
-          </button>
         </div>
-      </div>
-
-      <form
-        className="agent-runs-filters"
-        aria-label="Filters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setFilters((f) => ({
-            ...f,
-            team: draft.team.trim(),
-            key: draft.key.trim(),
-            run: draft.run.trim(),
-          }));
-        }}
-      >
         <label>
           <span>Agent</span>
           <select
@@ -340,6 +349,7 @@ export function AgentRunsPage({
             onChange={(e) => setDraft((d) => ({ ...d, run: e.target.value }))}
           />
         </label>
+        {columns.menu}
         <div className="agent-runs-filter-actions">
           <button type="submit" className="identity-button primary">
             Apply
@@ -371,7 +381,7 @@ export function AgentRunsPage({
         </div>
       )}
 
-      <p className="agent-runs-count" aria-live="polite">
+      <p className="agent-runs-count" role="status">
         {loading && !runs.length
           ? "Loading runs…"
           : `${number(runs.length)}${page?.next_cursor ? "+" : ""} ${runs.length === 1 ? "run" : "runs"}`}
@@ -386,15 +396,30 @@ export function AgentRunsPage({
         )}
       </p>
 
-      <div className="traces-table-wrap agent-runs-table-wrap">
-        <div className="traces-table" role="table" aria-label="Agent runs">
+      <div className="traces-table-wrap agent-runs-table-wrap" data-records>
+        <div
+          className="traces-table is-compact"
+          role="table"
+          aria-label="Agent runs"
+        >
           <div className="traces-tr traces-th" role="row">
             <span role="columnheader">Agent</span>
-            <span role="columnheader">Task</span>
-            <span role="columnheader">Owner</span>
-            <span role="columnheader">Activity</span>
-            <span role="columnheader">Started</span>
-            <span role="columnheader">Last activity</span>
+            <span role="columnheader" hidden={columns.hide(0)}>
+              Task
+            </span>
+            <span role="columnheader" hidden={columns.hide(1)}>
+              Owner
+            </span>
+            <span role="columnheader" hidden={columns.hide(2)}>
+              Activity
+            </span>
+            <span role="columnheader" hidden={columns.hide(3)}>
+              Started
+            </span>
+            <span role="columnheader" hidden={columns.hide(4)}>
+              Last activity
+            </span>
+            <span role="columnheader" aria-label="Actions" />
           </div>
           {runs.map((run) => (
             <div
@@ -455,10 +480,18 @@ export function AgentRunsPage({
                   )}
                 </span>
               </span>
-              <span role="cell" className="agent-runs-td-task">
+              <span
+                role="cell"
+                hidden={columns.hide(0)}
+                className="agent-runs-td-task"
+              >
                 <TaskText task={run.task} />
               </span>
-              <span role="cell" className="agent-runs-td-owner">
+              <span
+                role="cell"
+                hidden={columns.hide(1)}
+                className="agent-runs-td-owner"
+              >
                 <span className="agent-runs-owner-line">
                   <span className="agent-runs-owner-label">Key</span>
                   <Identifier value={run.key_id} max={22} />
@@ -466,17 +499,21 @@ export function AgentRunsPage({
                 {run.principal && (
                   <span className="agent-runs-owner-line">
                     <span className="agent-runs-owner-label">Principal</span>
-                    <span className="agent-runs-owner-text">
-                      {run.principal}
-                    </span>
+                    <span title={run.principal}>{run.principal}</span>
                   </span>
                 )}
                 <span className="agent-runs-owner-line">
                   <span className="agent-runs-owner-label">Team</span>
-                  <Identifier value={run.team_id} max={22} copy={false} />
+                  <span title={run.team_id}>
+                    {teamNames[run.team_id] || run.team_id}
+                  </span>
                 </span>
               </span>
-              <span role="cell" className="agent-runs-td-activity">
+              <span
+                role="cell"
+                hidden={columns.hide(2)}
+                className="agent-runs-td-activity"
+              >
                 <span>
                   {number(run.model_calls)}{" "}
                   {run.model_calls === 1 ? "model call" : "model calls"}
@@ -492,6 +529,7 @@ export function AgentRunsPage({
               <span
                 role="cell"
                 className="agent-runs-td-time"
+                hidden={columns.hide(3)}
                 data-label="Started"
                 title={utcTitle(run.first_at)}
               >
@@ -500,27 +538,28 @@ export function AgentRunsPage({
               <span
                 role="cell"
                 className="agent-runs-td-time"
+                hidden={columns.hide(4)}
                 data-label="Last activity"
                 title={utcTitle(run.last_at)}
               >
                 {localTime(run.last_at)}
               </span>
+              <span role="cell">
+                <RowMenu label={`Manage ${run.run_id}`}>
+                  <button className="identity-link" onClick={() => open(run)}>
+                    Open run
+                  </button>
+                </RowMenu>
+              </span>
             </div>
           ))}
         </div>
         {!loading && !error && runs.length === 0 && (
-          <div className="empty small agent-runs-empty">
-            <strong>
-              {filtered
-                ? "No run matches these filters"
-                : "No agent run in this time range"}
-            </strong>
-            <p>
-              {filtered
-                ? "The filters are the reason; clear them or widen the time range."
-                : "A run is listed once a recognized coding agent calls the gateway with a key of a team you can read."}
-            </p>
-          </div>
+          <p className="table-note">
+            {filtered
+              ? "No runs match these filters."
+              : "No agent runs in this time range."}
+          </p>
         )}
       </div>
       {page?.next_cursor && (
@@ -570,7 +609,7 @@ function AgentRunSettings() {
   const rows = s ? settingRows(s) : [];
 
   return (
-    <details className="agent-runs-settings">
+    <details className="feature-group agent-runs-settings">
       <summary>
         <span>Recognition settings</span>
         {s?.digest_key === "process" && (

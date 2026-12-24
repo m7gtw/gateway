@@ -114,6 +114,28 @@ func TestManualPriceWinsOverTheCatalog(t *testing.T) {
 	}
 }
 
+func TestValuationUsesTheWinningCatalogContextTier(t *testing.T) {
+	now := time.Now()
+	c := precedenceConfig(now)
+	c.Features["price_source_modelsdev"] = true
+	feeds := map[string]pricingFeed{
+		"cost_map": {snapshot: catalogSnapshot{Source: "cost_map", FetchedAt: now, Models: precedenceModels(`{"input_cost_per_token":1e-7}`, "catalog-model")}},
+		"modelsdev": {snapshot: catalogSnapshot{Source: "modelsdev", FetchedAt: now, Models: []catalogModel{
+			{ID: "openai/catalog-model", Provider: "openai", Source: "modelsdev", OutputModalities: []string{"text"},
+				Pricing: json.RawMessage(`{"input":0.1,"output":0.5,"context_over_100k":{"input":0.5,"output":2.5}}`)},
+		}}},
+	}
+	rate, reason, _ := resolveValuationRate(c, "catalog", "a", "catalog-model", "chat", feeds)
+	if reason != "" || rate == nil || rate.Source != "modelsdev" {
+		t.Fatalf("rate %+v, reason %q", rate, reason)
+	}
+	input, output := int64(100_001), int64(100)
+	v := store.EvaluateUsage(store.UsageEvent{Status: 200, InputTokens: &input, OutputTokens: &output}, rate, "")
+	if v.AmountUSD == nil || *v.AmountUSD != "0.050250500000000000000000" {
+		t.Fatalf("valuation %+v", v)
+	}
+}
+
 // Through the gateway on PostgreSQL: each request is valued with the price
 // that wins, the stored rate snapshot and the request span say where it came
 // from, and only the request whose manual entry displaced an available

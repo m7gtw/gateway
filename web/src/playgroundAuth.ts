@@ -19,6 +19,8 @@ const sessionRoutes = new Set([
   "/v1/messages",
   "/v1/embeddings",
   "/v1/images/generations",
+  "/v1/images/edits",
+  "/v1beta/interactions",
   "/v1/audio/speech",
   "/v1/audio/transcriptions",
   "/v1/decisions",
@@ -26,6 +28,7 @@ const sessionRoutes = new Set([
   "/v1/systemone",
   "/v1/moderations",
   "/v1/rerank",
+  "/v1/videos/generations",
 ]);
 
 export function sessionCredential(team: string, csrf: string): string {
@@ -43,7 +46,13 @@ export function isSessionCredential(key: string): boolean {
 }
 
 export function sessionRouteAvailable(path: string): boolean {
-  return sessionRoutes.has(path);
+  return (
+    sessionRoutes.has(path) ||
+    /^\/a2a\/[a-z0-9_-]+(?:\/\.well-known\/agent-card\.json)?$/.test(path) ||
+    /^\/v1beta\/interactions\/[\w.-]+(?:\/cancel)?$/.test(path) ||
+    /^\/v1\/mcp\/servers\/[\w.-]+\/tools(?:\/call)?$/.test(path) ||
+    /^\/v1\/video-jobs\/[a-f0-9]{32}\/refresh$/.test(path)
+  );
 }
 
 // inferenceTarget is where and how one Playground request goes.
@@ -62,9 +71,9 @@ export function inferenceTarget(
       credentials: "omit",
       headers: { Authorization: `Bearer ${key}` },
     };
-  if (!sessionRoutes.has(path))
+  if (!sessionRouteAvailable(path))
     throw new PlaygroundError(
-      "This feature needs a typed gateway key: choose Typed key under Gateway access.",
+      "This feature needs a typed gateway key: open More and choose Test with a specific key.",
     );
   return {
     url: "/api/v1/admin/playground" + path,

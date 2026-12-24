@@ -156,9 +156,10 @@ func TestEvaluationBackfillPostgres(t *testing.T) {
 	if human := get("s_human"); human.Source != "human" || human.Comment != "looks fine" || human.ReasoningRef != "" || human.Assessment != "none" || !human.AssessmentBackfilled {
 		t.Fatalf("human comments stay in clear %+v", human)
 	}
-	// A result with no request behind it records what a request would:
-	// no organization while organizations is off.
-	if api := get("s_api"); api.Scope != "session" || api.SessionID != "sess_1" || api.Source != "api" || api.OrganizationID != "" {
+	// A result with no request behind it records what a request would: its
+	// team's organization (one chain, Organization -> Team), the same tenant
+	// as the team's other results.
+	if api := get("s_api"); api.Scope != "session" || api.SessionID != "sess_1" || api.Source != "api" || api.OrganizationID == "" || api.OrganizationID != get("s_human").OrganizationID {
 		t.Fatalf("api %+v", api)
 	}
 	if run := get("s_run"); run.Scope != "run_item" || run.Origin != "experiment" || run.Assessment != "fail" {

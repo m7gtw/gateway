@@ -66,7 +66,7 @@ The test does not use real models: it does not measure latency, price or quality
 
 ## For contributors
 
-The test lives in `scripts/verify-sdk-compat.py`, with the versions locked by hash in `scripts/sdk-compat-requirements.lock`. The release gate runs the test when `SDK_PYTHON` points to a venv with that lock; without it, the test shows up as **SKIP**, which is not proof.
+The test lives in `scripts/verify-sdk-compat.py`. Its dependencies are pinned by hash in `scripts/sdk-compat-requirements.lock`. Set `SDK_PYTHON` to an isolated environment with that lock installed when running the compatibility check. The pull request pipeline does not run this harness.
 
 ```sh
 python3 -m venv /tmp/gateway-sdk-venv

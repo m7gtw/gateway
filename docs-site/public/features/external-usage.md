@@ -25,7 +25,7 @@ The Claude Code report covers Claude Code used with the API organization of the 
 | --- | --- |
 | What it does | Reads the Claude Code usage report or OpenAI organization usage with an administrative key from the environment and reports it next to the gateway's own traffic |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The connectors under `usage_connectors` can be synchronized and reported as described below; reporting only, never enforcement |
 | When off | The `/api/v1/admin/external-usage` routes answer `404 feature_disabled`; stored records are kept |
 | Requires | `usage_analytics` and PostgreSQL (migration 148); operator control |

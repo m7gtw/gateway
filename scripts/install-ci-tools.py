@@ -6,8 +6,8 @@ h1: value before `go install` builds it, with the checksum database on, the
 user's go env ignored and a fresh private module cache (the same rules as
 scripts/install-security-tools.sh). Release files: the downloaded file's
 SHA-256 must equal the lock's digest for this platform; a checksum file
-published next to it is never trusted. gitleaks comes from
-scripts/security-inputs.lock.json, the pin the release gate also uses.
+published next to it is never trusted. gitleaks, Trivy and Syft use the
+release gate's pins from scripts/security-inputs.lock.json.
 
 Usage: install-ci-tools.py --dir DIR TOOL [TOOL ...]
 Standard library only.
@@ -37,7 +37,12 @@ class InstallError(Exception):
 
 def pins():
     tools = dict(json.loads(CI_LOCK.read_text(encoding="utf-8"))["tools"])
-    tools["gitleaks"] = json.loads(SECURITY_LOCK.read_text(encoding="utf-8"))["tools"]["gitleaks"]
+    security = json.loads(SECURITY_LOCK.read_text(encoding="utf-8"))["tools"]
+    tools["gitleaks"] = security["gitleaks"]
+    for name in ("trivy", "syft"):
+        pin = security[name]
+        tools[name] = {**pin, "files": {platform: {**archive, "member": name}
+                                       for platform, archive in pin["archives"].items()}}
     return tools
 
 

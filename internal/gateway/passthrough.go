@@ -96,7 +96,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 	if !s.inferenceEnabled(w, r, "passthrough") {
 		return
 	}
-	k := s.callerFor(w, r, "route:passthrough")
+	k := s.callerForInference(w, r, "route:passthrough")
 	if k == nil {
 		return
 	}
@@ -211,11 +211,19 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "tool_model_unsupported", "A tool in this body names a model; native passthrough cannot authorize, rewrite or price it. Use the native route for the protocol instead")
 		return
 	}
-	if !s.beginDurableUsage(w, r) || !s.prepareQuota(w, r, m, "passthrough", payload) {
+	profile := passthroughProfile(policy.EffectiveUsageProfile())
+	if !s.prepareQuota(w, r, m, "passthrough", payload) {
+		return
+	}
+	target := m.Targets[0]
+	if !s.admitTargetPrice(r, alias, target, profile) {
+		modelPriceRequired(w, alias)
+		return
+	}
+	if !s.beginDurableUsage(w, r, m, profile, payload) {
 		return
 	}
 	var provider *config.Provider
-	target := m.Targets[0]
 	for i := range c.Providers {
 		if c.Providers[i].ID == target.Provider {
 			provider = &c.Providers[i]
@@ -274,8 +282,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 	parent := telemetry.FromContext(ctx)
 	attempt := parent.Child()
 	started := time.Now()
-	if u := usageFor(r); u != nil {
-		u.noteSend(target.Provider, target.Model)
+	s.captureValuation(ctx, target.Provider, target.Model, profile, payload)
+	if u := usageFor(r); profile == "" && u != nil && u.valuation != nil {
+		u.valuation.reason = "answer_not_measured"
 	}
 	resp, err := s.forwardMethodProfile(telemetry.ContextWithSpan(ctx, attempt), r.Method, provider, path, "", payload, headers)
 	if providerNotSent(err) {
@@ -295,6 +304,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 	if u := usageFor(r); u != nil {
 		u.attempts++
 		u.provider = target.Provider
+		u.noteAttemptOutcome(status, err, false)
 	}
 	s.metrics.Attempt(target.Provider, alias, result, time.Since(started))
 	s.metrics.ProviderError(target.Provider, alias, providerErrorClass(result, status))
@@ -316,7 +326,6 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 	}
 	media, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	stream := media == "text/event-stream"
-	profile := passthroughProfile(policy.EffectiveUsageProfile())
 	s.observeDurableResponse(r, resp, profile, stream && profile != "")
 	for _, name := range []string{"Content-Type", "Content-Encoding", "Content-Language"} {
 		if value := resp.Header.Get(name); value != "" {
@@ -337,7 +346,11 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 		}
 		s.relayingStream(r)
 		if meter {
-			result := copyStreamWithUsage(ctx, w, resp.Body, profile, nil)
+			var valuation *valuationAttempt
+			if u := usageFor(r); u != nil {
+				valuation = u.valuation
+			}
+			result := copyStreamWithUsage(ctx, w, resp.Body, profile, valuation)
 			if result.Status == "reported" {
 				if u := usageFor(r); u != nil {
 					u.inputTokens, u.outputTokens, u.cachedInput = result.InputTokens, result.OutputTokens, result.CachedInputTokens
@@ -364,7 +377,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	capture := newUsageCapture(nil)
+	capture := newUsageCapture(usageFor(r))
 	// The provider's read error is told apart from a client write error,
 	// so the abort below is recorded as the provider's cut.
 	fault := &readFault{Reader: resp.Body}

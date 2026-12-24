@@ -31,8 +31,8 @@ func (h serverHost) AdmittedFeature(ctx context.Context, team string, flag strin
 func (h serverHost) AliasRateKnown(ctx context.Context, c *config.Config, alias string) bool {
 	return h.s.aliasRateKnown(ctx, c, alias)
 }
-func (h serverHost) AliasTokenRate(ctx context.Context, c *config.Config, alias string) (float64, float64, bool) {
-	return h.s.aliasTokenRate(ctx, c, alias)
+func (h serverHost) AliasTokenRate(ctx context.Context, c *config.Config, alias string, inputTokens int64) (float64, float64, bool) {
+	return h.s.aliasTokenRate(ctx, c, alias, inputTokens)
 }
 func (h serverHost) AnalyticsStore() *clickhousestore.Store { return h.s.analyticsStore }
 func (h serverHost) AuditEvaluationRead(ctx context.Context, actor string, requestID string, c store.Capture, view string) error {

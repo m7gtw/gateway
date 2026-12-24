@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,7 +21,7 @@ import (
 
 // End to end on PostgreSQL: real requests through the root
 // handler, the writer, the store and the admin API. A fallback request
-// (attempt 1 a 500 with unknown cost, attempt 2 answered and priced) is a
+// (attempt 1 a 500 with estimated cost, attempt 2 answered and measured) is a
 // trace of request, routing and two attempts whose costs are the charge
 // lines; the caller's traceparent is joined; a second team's request in
 // the same W3C trace is invisible to the first team; the journey links the
@@ -69,7 +70,7 @@ func testSpanStoreEndToEnd(t *testing.T, engine string) {
 		// direct answers at once: no fallback, nothing a keep rule keeps.
 		c.Models = append(c.Models, config.Model{ID: "direct", Targets: []config.Target{{Provider: "b", Model: "upstream-model"}}})
 		c.Keys[0].AllowedModels = append(c.Keys[0].AllowedModels, "direct")
-		c.PriceBook = []config.ManualPrice{{ProviderID: "b", ModelID: "upstream-model", InputPerMillion: "1", OutputPerMillion: "2", EffectiveFrom: "2026-01-01T00:00:00Z", SourceURL: "https://example.com/prices"}}
+		addTestTextPrices(c, "b", "upstream-model")
 		c.Keys[0].Team = teamA.ID
 		c.Keys = append(c.Keys, config.Key{ID: "other", Principal: "other-app", Kind: "service_account", Team: teamB.ID, SHA256: hex.EncodeToString(otherHash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}})
 	})
@@ -196,14 +197,17 @@ func testSpanStoreEndToEnd(t *testing.T, engine string) {
 	if req.ParentSpanID != "00f067aa0ba902b7" || req.TraceSource != "caller" || req.SessionID != "sess-e2e" {
 		t.Fatalf("request span %+v", req)
 	}
-	if a1.Status != "error" || a1.HTTPStatus == nil || *a1.HTTPStatus != 500 || a1.CostState != "unknown" || a1.CostUSD != nil {
+	if a1.Status != "error" || a1.HTTPStatus == nil || *a1.HTTPStatus != 500 || a1.CostState != "estimated" || a1.CostUSD == nil {
 		t.Fatalf("attempt 1 %+v", a1)
 	}
 	if a2.Status != "ok" || a2.CostState != "known" || a2.CostUSD == nil || a2.Provider != "b" {
 		t.Fatalf("attempt 2 %+v", a2)
 	}
-	if req.CostState != "partial" || req.CostUSD == nil || *req.CostUSD != *a2.CostUSD {
-		t.Fatalf("request cost %s %v, attempt 2 %v: the request is the sum of its lines", req.CostState, req.CostUSD, *a2.CostUSD)
+	first, firstOK := new(big.Rat).SetString(*a1.CostUSD)
+	second, secondOK := new(big.Rat).SetString(*a2.CostUSD)
+	if !firstOK || !secondOK || req.CostState != "estimated" || req.CostUSD == nil ||
+		!sameDecimal(*req.CostUSD, first.Add(first, second).FloatString(24)) {
+		t.Fatalf("request cost %s %v is not the sum of attempts %s and %s", req.CostState, req.CostUSD, *a1.CostUSD, *a2.CostUSD)
 	}
 	reqEnd := req.StartedAt.Add(time.Duration(req.DurationUS) * time.Microsecond)
 	for _, sp := range []store.SpanRow{a1, a2} {
@@ -238,11 +242,11 @@ func testSpanStoreEndToEnd(t *testing.T, engine string) {
 	if len(lines) != 2 {
 		t.Fatal("charge lines", lines)
 	}
-	if lines[1] != nil || a1.CostUSD != nil || lines[2] == nil || !sameDecimal(*lines[2], *a2.CostUSD) {
+	if lines[1] == nil || !sameDecimal(*lines[1], *a1.CostUSD) || lines[2] == nil || !sameDecimal(*lines[2], *a2.CostUSD) {
 		t.Fatalf("attempt costs %v %v against charge lines %v %v", a1.CostUSD, a2.CostUSD, lines[1], lines[2])
 	}
 	sum := stored.Summary
-	if sum.LLMCalls != 2 || !sum.FellBack || sum.Errors != 1 || sum.CostState != "partial" || sum.RootRequestID != "req-fallback-e2e" {
+	if sum.LLMCalls != 2 || !sum.FellBack || sum.Errors != 1 || sum.CostState != "estimated" || sum.RootRequestID != "req-fallback-e2e" {
 		t.Fatalf("summary %+v", sum)
 	}
 	// Team isolation in SQL: team-b reads only its own span of the trace.
@@ -339,7 +343,7 @@ func testSpanStoreEndToEnd(t *testing.T, engine string) {
 	if w := adminProviderRequest(s, "POST", "/api/v1/admin/traces/summaries/rebuild?from="+today+"&to="+today, admin, csrf, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"traces":`) {
 		t.Fatal("rebuild", w.Code, w.Body.String())
 	}
-	if rebuilt, err := readTrace(ctx, callerTrace, []string{teamA.ID}); err != nil || rebuilt.Summary == nil || rebuilt.Summary.LLMCalls != 2 || !rebuilt.Summary.FellBack || rebuilt.Summary.CostState != "partial" || rebuilt.Summary.RootRequestID != "req-fallback-e2e" {
+	if rebuilt, err := readTrace(ctx, callerTrace, []string{teamA.ID}); err != nil || rebuilt.Summary == nil || rebuilt.Summary.LLMCalls != 2 || !rebuilt.Summary.FellBack || rebuilt.Summary.CostState != "estimated" || rebuilt.Summary.RootRequestID != "req-fallback-e2e" {
 		t.Fatalf("rebuilt summary %+v %v", rebuilt.Summary, err)
 	}
 	// An unreachable analytics store is a 503, never an absence.

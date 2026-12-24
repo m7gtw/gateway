@@ -12,7 +12,7 @@ The gateway serves `POST /v1/moderations` in the OpenAI Moderation API format: s
 | --- | --- |
 | What it does | Moderation inference passthrough at `POST /v1/moderations` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the route serves aliases with the `moderations` capability |
 | When off | the route answers `404 feature_disabled` |
 | Requires | nothing else; with `budget_limits` or `tpm_limits` on, see [Budgets and TPM](#budgets-and-tpm) |
@@ -263,7 +263,7 @@ A provider that bills moderation charges the check to the connection's account, 
 
 ## Verification
 
-Certified on 2026-11-08 against OpenAI with `omni-moderation-latest` and `omni-moderation-2024-09-26`: text, an array of texts, text with an image by https URL and by data URL, the official Python SDK `openai` 3.37.0 (`client.moderations.create`), the error cases above and the request log without content. The release gate's [SDK check](sdk-compatibility.md) runs `client.moderations.create` with a multimodal input against a simulated provider.
+Certified on 2026-11-08 against OpenAI with `omni-moderation-latest` and `omni-moderation-2024-09-26`: text, an array of texts, text with an image by https URL and by data URL, the official Python SDK `openai` 3.37.0 (`client.moderations.create`), the error cases above and the request log without content. The [SDK compatibility harness](sdk-compatibility.md) runs `client.moderations.create` with a multimodal input against a simulated provider.
 
 ## See also
 

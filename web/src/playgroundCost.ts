@@ -28,12 +28,15 @@ export type PlaygroundCost =
       state: "known";
       amountUSD: string;
       source: "header" | "stream" | "valuation";
+      estimated?: boolean;
+      basis?: string;
       lines?: ChargeLine[];
     }
   | { state: "unknown"; reason: string; lines?: ChargeLine[] }
   | { state: "pending" };
 
-const decimal = /^\d{1,18}(\.\d{1,18})?$/;
+// Valuations carry USD with up to 24 decimals ("0.000004700000000000000000").
+const decimal = /^\d{1,18}(\.\d{1,24})?$/;
 
 // costFromHeader keeps the header only when it is a plain non-negative
 // decimal; anything else is treated as absent.
@@ -49,8 +52,17 @@ type ValuationItem = {
   request_id?: unknown;
   state?: unknown;
   reason?: unknown;
+  basis?: unknown;
   amount_usd?: unknown;
 };
+
+export function valuationBasis(value: unknown) {
+  return Array.isArray(value)
+    ? value
+        .filter((entry): entry is string => typeof entry === "string")
+        .join("\n")
+    : undefined;
+}
 
 const reasonText = /^[a-z0-9_]{1,64}$/;
 
@@ -63,6 +75,7 @@ export type CostLookup = {
   startedAt: number;
   streamed: boolean;
   header?: string;
+  costState?: string;
   // The stream's in-band cost, and whether this role may read
   // request records (logs:read) for the direct lookup.
   inBand?: string;
@@ -163,6 +176,7 @@ async function requestLookup(input: CostLookup): Promise<PlaygroundCost> {
         valuation?: {
           state?: unknown;
           reason?: unknown;
+          basis?: unknown;
           amount_usd?: unknown;
           charge_lines?: unknown;
         };
@@ -184,7 +198,7 @@ async function requestLookup(input: CostLookup): Promise<PlaygroundCost> {
         continue;
       }
       if (
-        v.state === "known" &&
+        (v.state === "known" || v.state === "estimated") &&
         typeof v.amount_usd === "string" &&
         decimal.test(v.amount_usd)
       )
@@ -192,6 +206,9 @@ async function requestLookup(input: CostLookup): Promise<PlaygroundCost> {
           state: "known",
           amountUSD: trimDecimal(v.amount_usd),
           source: "valuation",
+          ...(v.state === "estimated"
+            ? { estimated: true, basis: valuationBasis(v.basis) }
+            : {}),
           ...(lines ? { lines } : {}),
         };
       const state =
@@ -224,7 +241,12 @@ export async function resolvePlaygroundCost(
   const header = costFromHeader(input.header);
   const inBand = costFromHeader(input.inBand);
   const quick: PlaygroundCost | null = header
-    ? { state: "known", amountUSD: header, source: "header" }
+    ? {
+        state: "known",
+        amountUSD: header,
+        source: "header",
+        ...(input.costState === "estimated" ? { estimated: true } : {}),
+      }
     : inBand
       ? { state: "known", amountUSD: inBand, source: "stream" }
       : null;
@@ -233,14 +255,20 @@ export async function resolvePlaygroundCost(
     input.features.usage_analytics &&
     input.canReadValuation &&
     input.canReadRequests;
-  if (quick && !(input.details && direct)) return quick;
+  if (quick && !((input.details || quick.estimated) && direct)) return quick;
   if (direct) {
     const found = await requestLookup(input);
     if (!quick) return found;
     // The amount the answer carried stands; the record adds its lines.
-    return found.state !== "pending" && found.lines?.length
-      ? { ...quick, lines: found.lines }
-      : quick;
+    return {
+      ...quick,
+      ...(found.state === "known" && found.estimated
+        ? { estimated: true, basis: found.basis }
+        : {}),
+      ...(found.state !== "pending" && found.lines?.length
+        ? { lines: found.lines }
+        : {}),
+    };
   }
   if (quick) return quick;
   if (!input.features.usage_valuation)
@@ -304,7 +332,7 @@ export async function resolvePlaygroundCost(
       }
       if (!item) continue;
       if (
-        item.state === "known" &&
+        (item.state === "known" || item.state === "estimated") &&
         typeof item.amount_usd === "string" &&
         decimal.test(item.amount_usd)
       )
@@ -314,6 +342,9 @@ export async function resolvePlaygroundCost(
             ? item.amount_usd.replace(/0+$/, "").replace(/\.$/, "")
             : item.amount_usd,
           source: "valuation",
+          ...(item.state === "estimated"
+            ? { estimated: true, basis: valuationBasis(item.basis) }
+            : {}),
         };
       if (item.state === "known")
         return {

@@ -280,6 +280,7 @@ func TestTranslatedFallbackRules(t *testing.T) {
 		c := s.config.Load()
 		c.Providers = append([]config.Provider{{ID: "busy", Protocol: "anthropic", BaseURL: failing.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"}}, c.Providers...)
 		c.Models[0].Targets = append([]config.Target{{Provider: "busy", Model: "claude"}}, c.Models[0].Targets...)
+		addTestTextPrices(c, "busy", "claude")
 		_, path, body := ingressRequest(ingress, "Hi", false, false)
 		got := sendIngress(s, "POST", path, body)
 		if got.Code != 200 || got.Header().Get("X-Gateway-Provider") != "up" {
@@ -338,6 +339,7 @@ func TestBedrockCustomEndpointSigned(t *testing.T) {
 	p.Protocol, p.APIKeyEnv, p.CustomEndpoint, p.AllowInsecureHTTP = "bedrock", "", true, true
 	p.Auth = &config.ProviderAuth{Type: "aws_sigv4", Region: "eu-west-1", Credential: "container"}
 	c.Models[0].Targets[0].Model = "amazon.nova-micro-v1:0"
+	addTestTextPrices(c, p.ID, c.Models[0].Targets[0].Model)
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

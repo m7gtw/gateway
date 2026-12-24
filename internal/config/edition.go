@@ -97,38 +97,78 @@ func ParseEditionManifest(raw []byte) (EditionManifest, error) {
 	if _, err = d.Token(); err != io.EOF {
 		return EditionManifest{}, invalid
 	}
-	flags := legacyEditionDefaults()
+	flags := maps.Clone(builtInEditionDefaults)
 	for id, v := range out.Defaults {
 		flags[id] = v
 	}
+	suppressOmittedFeatureDefaults(flags, out.Defaults)
 	if err := ValidateEditionDependencies(flags); err != nil {
 		return EditionManifest{}, err
 	}
 	return out, nil
 }
-func legacyEditionDefaults() map[string]bool {
-	return map[string]bool{"emergency_stop": true, "model_test": true, "provider_presets": true, "wildcard_aliases": true, "docs_site": true, "google_oidc_login": true, "microsoft_oidc_login": true, "console_compression": true, "console_revalidation": true, "guardrail_tool_calls": true}
+
+// The validation profile defaults every known flag on in both editions.
+var builtInEditionDefaults = func() map[string]bool {
+	defaults := make(map[string]bool, len(FeatureCatalog))
+	for _, feature := range FeatureCatalog {
+		defaults[feature.ID] = true
+	}
+	return defaults
+}()
+
+// An omitted default follows its hard prerequisites. Explicit settings
+// still go through dependency validation, including explicit true.
+func suppressOmittedFeatureDefaults(flags, declared map[string]bool) {
+	for changed := true; changed; {
+		changed = false
+		for id := range builtInEditionDefaults {
+			if _, explicit := declared[id]; explicit || !flags[id] {
+				continue
+			}
+			if missingFlagDependency(flags, id) != "" {
+				flags[id] = false
+				changed = true
+			}
+		}
+	}
 }
+
+// ApplyFeatureOverrides layers a control snapshot over a fresh copy of the
+// base configuration. Re-evaluate the affected family of omitted defaults
+// against the new overrides without changing explicit YAML or console values.
+func (c *Config) ApplyFeatureOverrides(overrides map[string]bool) {
+	c.restoreRequestedFeatures()
+	for id, enabled := range overrides {
+		c.Features[id] = enabled
+	}
+	if c.DeclaredFeatures == nil {
+		return
+	}
+	explicit := maps.Clone(c.DeclaredFeatures)
+	for id := range overrides {
+		explicit[id] = true
+	}
+	for id := range builtInEditionDefaults {
+		if !explicit[id] {
+			c.Features[id] = editionDefault(id)
+		}
+	}
+	suppressOmittedFeatureDefaults(c.Features, explicit)
+}
+
 func editionDefaults() map[string]bool {
-	out := legacyEditionDefaults()
+	out := maps.Clone(builtInEditionDefaults)
 	for id, v := range compiledEdition.Defaults {
 		out[id] = v
 	}
-	return integrityDefaults(out)
+	return out
 }
 func editionDefault(id string) bool {
-	if v, ok := integrityDefault(id); ok {
-		return v
-	}
 	if v, ok := compiledEdition.Defaults[id]; ok {
 		return v
 	}
-	switch id {
-	case "emergency_stop", "model_test", "provider_presets", "wildcard_aliases", "docs_site", "google_oidc_login", "microsoft_oidc_login", "console_compression", "console_revalidation", "guardrail_tool_calls":
-		return true
-	default:
-		return false
-	}
+	return builtInEditionDefaults[id]
 }
 func EditionManifestJSON() ([]byte, error) {
 	if compiledEditionError != nil {
@@ -182,7 +222,7 @@ var editionDependencies = map[string][]string{
 	"setup_token":                     {"ui", "console_users"},
 	"user_invitations":                {"console_users"}, "invitation_email": {"user_invitations"}, "idp_team_sync": {"console_users", "team_management", "team_scoped_console"}, "organization_admins": {"organizations", "console_users", "granular_rbac", "team_scoped_console", "team_admin_console"}, "user_bulk_management": {"user_invitations"}, "membership_roles": {"team_admin_console"},
 	"distributed_exact_cache": {"exact_cache"}, "distributed_semantic_cache": {"semantic_cache"}, "identity_ownership": {"identity_management", "team_management", "console_users"}, "oidc_group_policy": {"oidc_login"},
-	"playground_streaming": {"playground", "chat_completions"}, "playground_images": {"playground"}, "playground_media": {"playground"}, "playground_decisions": {"playground"}, "playground_parameters": {"playground"}, "playground_message_cost": {"playground"}, "playground_cost_details": {"playground"}, "playground_decision_media": {"playground", "playground_decisions"}, "playground_realtime": {"playground"}, "playground_save_session": {"playground"}, "playground_compare_turns": {"playground"}, "playground_request_options": {"playground"}, "playground_prompts": {"playground"}, "playground_dialects": {"playground"}, "playground_stream_content": {"playground"}, "playground_tools": {"playground"},
+	"playground_streaming": {"playground", "chat_completions"}, "playground_images": {"playground"}, "playground_media": {"playground"}, "playground_decisions": {"playground"}, "playground_parameters": {"playground"}, "playground_message_cost": {"playground"}, "playground_cost_details": {"playground"}, "playground_decision_media": {"playground", "playground_decisions"}, "playground_realtime": {"playground"}, "playground_save_session": {"playground"}, "playground_agent_builder": {"playground"}, "playground_compare_turns": {"playground"}, "playground_request_options": {"playground"}, "playground_prompts": {"playground"}, "playground_dialects": {"playground"}, "playground_stream_content": {"playground"}, "playground_tools": {"playground"},
 	"key_rotation": {"identity_management"}, "tpd_limits": {"tpm_limits"}, "end_user_budgets": {"end_user_tracking"}, "ai_tool_budgets": {"agent_recognition"}, "end_user_rate_limits": {"rate_limits", "end_user_tracking"},
 	"mcp_team_credentials": {"mcp_execution"}, "guardrail_compliance": {"guardrails", "playground"}, "request_guardrails": {"guardrails"}, "team_policy_enforcement": {"team_management", "identity_management"}, "team_policy_management": {"team_policy_enforcement"},
 	"quota_video": {"quota_media", "durable_usage", "video_generation"}, "quota_image_tokens": {"quota_media"}, "jwt_inference": {"identity_management"},
@@ -194,9 +234,10 @@ var editionDependencies = map[string][]string{
 	"provider_passthrough_usage": {"provider_passthrough"},
 	"prompt_json_schema":         {"prompt_registry"}, "system_prompt": {"prompt_registry"}, "prompt_registry": {"ui"}, "prompt_api": {"prompt_registry"}, "prompt_api_render": {"prompt_api"}, "prompt_tracking": {"prompt_registry"}, "prompt_events": {"prompt_registry"}, "playground_prompt_variants": {"playground_prompts"}, "prompt_improve": {"prompt_registry", "prompt_management"}, "prompt_labels": {"prompt_registry", "prompt_management"}, "prompt_management": {"prompt_registry"}, "prompt_render": {"prompt_registry"}, "prompt_scoped_read": {"prompt_registry", "team_scoped_console", "console_users"}, "prompt_entitlements": {"plan_entitlements", "prompt_scoped_read"},
 	"realtime_client_secrets": {"realtime"}, "responses_lifecycle": {"openai_responses"}, "conversations": {"openai_responses"}, "containers": {"openai_responses"}, "durable_usage": {"usage_analytics"},
+	"boot_settings_management": {"ui"}, "logging_management": {"ui"}, "realtime_management": {"realtime", "ui"},
 	"stream_timeout_management": {"stream_timeouts", "ui"}, "resilience_management": {"circuit_breaker", "ui"}, "cache_backend_management": {"ui", "exact_cache"},
 	"evals_public_api": {"evals"}, "review_multi_annotator": {"evals"}, "review_automations": {"evals", "trace_query", "span_store"}, "evaluation_results": {"evals"}, "agent_insights": {"trace_explorer"}, "evaluation_tracing": {"evaluation_results"}, "evaluation_metrics": {"evaluation_results"}, "evaluation_monitors": {"evaluation_results"}, "evaluators": {"evaluation_tracing", "trace_query", "span_store", "eval_capture"}, "code_evaluators": {"evaluators"}, "pricing_coverage": {"usage_valuation"}, "tool_call_analytics": {"trace_explorer"}, "session_explorer": {"trace_explorer", "session_tracking"}, "end_user_pages": {"trace_explorer", "end_user_tracking"}, "quality_kpi_cards": {"evaluation_metrics", "usage_analytics"}, "query_tool_fields": {"trace_query", "span_store"}, "query_review_queue": {"trace_query", "evals"}, "alias_evaluator_usage": {"evaluators"}, "experiment_traces": {"evaluation_tracing"}, "regression_suites": {"experiment_traces"}, "remote_experiments": {"experiment_traces"}, "experiment_summaries": {"experiment_traces"}, "agent_evaluations": {"experiment_traces", "evals_public_api"}, "agent_simulation": {"experiment_traces", "session_tracking"}, "route_experiments": {"canary_routing", "evaluators", "span_store"}, "judge_guardrails": {"guardrails", "evaluators"}, "failure_insights": {"usage_valuation", "span_store"}, "trace_latency_monitors": {"evaluation_monitors", "span_store"}, "cost_request_insights": {"usage_valuation"}, "cost_price_source_label": {"usage_valuation"}, "alert_webhook_headers": {"alert_channels"}, "rate_limit_observe_mode": {"rate_limits"}, "eval_capture": {"evals"}, "content_capture_evaluation": {"content_capture"}, "content_capture_media": {"content_capture"}, "stored_content_redaction": {"content_capture"}, "content_capture_reasoning": {"content_capture"}, "content_capture": {"console_users"}, "fine_tuning": {"batches"}, "evals": {"ui", "chat_completions"}, "vector_stores": {"embeddings"},
-	"usage_valuation": {"usage_analytics"}, "attempt_charge_lines": {"usage_valuation"}, "budget_charge_reports": {"usage_valuation", "budget_limits"}, "image_token_pricing": {"price_source_cost_map"}, "analytics_export": {"usage_analytics"}, "playground": {"ui"}, "preserve_chat_body": {"chat_completions"},
+	"usage_valuation": {"usage_analytics"}, "usage_revaluation": {"usage_valuation"}, "attempt_charge_lines": {"usage_valuation"}, "budget_charge_reports": {"usage_valuation", "budget_limits"}, "image_token_pricing": {"price_source_cost_map"}, "analytics_export": {"usage_analytics"}, "playground": {"ui"}, "preserve_chat_body": {"chat_completions"},
 	"decision_translation": {"systemone_decisions"}, "boot_settings_view": {"ui"}, "admin_model_editor": {"ui"}, "provider_management": {"ui"}, "mcp_management": {"ui", "mcp_registry"}, "feature_management": {"ui"}, "rate_policy_management": {"ui", "identity_management", "team_management"},
 	"end_user_tracking": {"usage_analytics"}, "request_timing": {"usage_analytics"}, "mcp_health_checks": {"mcp_execution", "ui"}, "oidc_rp_logout": {"oidc_login"}, "recycle_bin": {"identity_management", "ui"},
 	"analytics_rollup_reads": {"analytics_rollups"}, "custom_dashboards": {"usage_analytics"}, "analytics_store_usage": {"usage_analytics"}, "analytics_store_request_logs": {"request_logs"}, "trace_query": {"request_logs"}, "topics": {"evals", "span_store"}, "topics_findings": {"alert_rules", "span_store"}, "topics_custom_facets": {"topics"}, "analytics_rollups": {"usage_analytics"}, "request_attempts": {"request_logs"}, "journey_attempt_lines": {"request_journey", "attempt_charge_lines"}, "session_tracking": {"request_logs"}, "request_log_live_tail": {"request_logs"}, "request_journey": {"request_logs"}, "agent_sessions": {"session_tracking"}, "agent_recognition": {"agent_sessions", "span_store"}, "agent_transcript_ingest": {"agent_recognition"}, "otlp_ingest": {"span_store"}, "public_trace_api": {"span_store"}, "evaluation_result_retention": {"metadata_retention", "evals"}, "span_store": {"usage_analytics"}, "trace_explorer": {"span_store", "ui"}, "request_replay": {"content_capture", "span_store", "evaluation_tracing"}, "mcp_request_replay": {"request_replay", "mcp_execution"}, "analytics_store_spans": {"span_store"}, "client_source_metadata": {"request_logs", "source_ip_controls"}, "request_log_columns": {"request_logs"}, "request_logs": {"ui", "usage_analytics"}, "analytics_saved_views": {"usage_analytics"},
@@ -220,7 +261,7 @@ var editionDependencies = map[string][]string{
 	"model_registry_filters":            {"model_registry"},
 	"model_registry":                    {"ui"}, "model_registry_management": {"model_registry"},
 	"model_rankings": {"external_model_catalog"}, "model_rankings_management": {"model_rankings", "ui"},
-	"advisory_cost_calculator": {"external_model_catalog"}, "public_model_hub": {"ui"}, "ask_ai_actions": {"ask_ai"}, "public_hub_mcp_servers": {"public_model_hub", "mcp_registry"}, "public_hub_agents": {"public_model_hub", "a2a_agents"}, "public_hub_skills": {"public_model_hub", "skill_registry"}, "provider_catalog": {"ui"}, "external_model_catalog": {"ui"}, "api_access_catalog": {"ui"}, "catalog_onboarding": {"external_model_catalog", "admin_model_editor"}, "price_source_cost_map": {"automatic_price_catalog"}, "price_source_modelsdev": {"automatic_price_catalog"}, "automatic_price_catalog": {"external_model_catalog"}, "catalog_review": {"automatic_price_catalog"}, "reversible_disable": {"identity_management"}, "trash_restore": {"recycle_bin", "reversible_disable"}, "adaptive_routing_native": {"adaptive_routing"}, "admission_fairness": {"destination_limits"}, "canary_shadow": {"canary_routing"}, "canary_auto_rollback": {"canary_routing"}, "routing_versions": {"admin_model_editor"}, "authenticated_provider_catalog": {"external_model_catalog"},
+	"advisory_cost_calculator": {"external_model_catalog"}, "public_model_hub": {"ui"}, "ask_ai_actions": {"ask_ai"}, "public_hub_mcp_servers": {"public_model_hub", "mcp_registry"}, "public_hub_agents": {"public_model_hub", "a2a_agents"}, "public_hub_skills": {"public_model_hub", "skill_registry"}, "provider_catalog": {"ui"}, "api_access_catalog": {"ui"}, "catalog_onboarding": {"external_model_catalog", "admin_model_editor"}, "price_source_cost_map": {"automatic_price_catalog"}, "price_source_modelsdev": {"automatic_price_catalog"}, "automatic_price_catalog": {"external_model_catalog"}, "catalog_review": {"automatic_price_catalog"}, "reversible_disable": {"identity_management"}, "trash_restore": {"recycle_bin", "reversible_disable"}, "adaptive_routing_native": {"adaptive_routing"}, "admission_fairness": {"destination_limits"}, "canary_shadow": {"canary_routing"}, "canary_auto_rollback": {"canary_routing"}, "routing_versions": {"admin_model_editor"}, "authenticated_provider_catalog": {"external_model_catalog"},
 	"identity_management": {"ui", "team_management"}, "team_management": {"ui"}, "endpoint_catalog": {"ui"}, "key_deletion": {"identity_management"}, "team_deletion": {"team_management"}, "admin_viewer": {"ui"},
 	"scim_groups": {"scim", "team_management"}, "scim": {"console_users", "granular_rbac"}, "identity_details": {"identity_inventory"}, "identity_inventory": {"ui", "identity_management", "team_management", "console_users"}, "granular_rbac": {"console_users"}, "console_users": {"ui"}, "team_scoped_console": {"console_users", "team_management", "identity_management", "usage_analytics", "request_logs"}, "team_admin_console": {"team_scoped_console"},
 	"budget_limits": {"durable_usage"}, "tpm_limits": {"durable_usage"}, "quota_management": {"ui"}, "quota_streaming": {"stream_usage"}, "quota_manual_release": {"quota_finance"}, "stream_settle_on_disconnect": {"stream_usage"}, "stream_settle_overrides": {"stream_usage"}, "speech_buffer": {"audio_speech"}, "speech_voices": {"audio_speech"}, "speech_polly": {"audio_speech"}, "speech_azure": {"audio_speech"}, "speech_gemini": {"audio_speech"}, "gemini_interactions_agents": {"gemini_interactions"}, "google_code_assist": {"subscription_passthrough"}, "quota_finance": {"quota_management", "durable_usage"},

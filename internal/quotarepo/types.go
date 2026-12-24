@@ -120,6 +120,11 @@ type QuotaExceeded struct {
 }
 
 type QuotaAdmission struct {
+	// Ownership is captured by authentication or recovered from the recorded request.
+	ProjectID   string
+	OwnerUserID string
+	// EstimatedRate is the captured fallback if the protected model has no approved rate.
+	EstimatedRate                                                                       *config.QuotaRate
 	Unit                                                                                string
 	UnitCount                                                                           int64
 	Variant                                                                             string
@@ -286,16 +291,6 @@ type QuotaReservation struct {
 type QuotaRemaining struct {
 	PolicyID, Subject, Dimension string
 	Limit, Used                  int64
-}
-
-type QuotaAccount struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	Name      string    `json:"name"`
-	ParentID  string    `json:"parent_id"`
-	Version   int64     `json:"version"`
-	Disabled  bool      `json:"disabled"`
-	CreatedAt time.Time `json:"created_at"`
 }
 
 type QuotaAttribution struct {

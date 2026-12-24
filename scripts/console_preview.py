@@ -18,7 +18,8 @@ class PreviewError(Exception):
 # What `npm run build` reads to write web/dist (public is copied before Vite
 # writes dist, so a fresh build is always newer than it).
 BUILD_INPUTS = ("src", "public", "index.html", "vite.config.ts", "tsconfig.json",
-                "package.json", "package-lock.json", "scripts/copy-swagger.mjs")
+                "package.json", "package-lock.json", "scripts/copy-swagger.mjs",
+                "scripts/copy-endpoint-catalog.mjs")
 
 
 def stale_build_input(web):

@@ -30,7 +30,7 @@ To see the trace inside a review, turn on `trace_explorer` (and `span_store`); w
 | --- | --- |
 | What it does | Adds traces and spans as items, the trace inside the review, several reviewers per item with their own locks, final values and disagreement, item assignment, required fields, skip, drafts, "My items", export and calibration |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Queues take the fields and behaviour this page describes. Members (`user`) can be named as reviewers. Every reviewer's answer and each decided final value is stored as a human evaluation result |
 | When off | Its screens are hidden and its endpoints answer `404 feature_disabled`. Nothing is deleted: queues, items, reviews and results stay. An item that asked for two reviewers completes at its next review, without final values (those are computed only while the flag is on). An assignee must administer the team |
 | Requires | `evals`. With feature plans it is a tenant feature: a team uses it when its plan includes it. Trace and span items also need `evaluation_results` and `span_store` |
@@ -48,7 +48,7 @@ features:
 | --- | --- |
 | What it does | Adds [automations](#automations): rules that fill a queue or a dataset from live traffic |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each automation sweeps every `review.automations.interval_seconds` (30 s) and adds matches, forward only, within its sample rate and caps. A dataset automation reads captured content in its owner's name, and the read is audited |
 | When off | Its screens are hidden and its endpoints answer `404 feature_disabled`. Nothing is deleted. Automations stop sweeping until the flag is back, and what was recorded meanwhile is never added |
 | Requires | `evals`, `trace_query` and `span_store`; `review_multi_annotator` to send anything to a queue. With feature plans it is a tenant feature: a team uses it when its plan includes it |

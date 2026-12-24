@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -151,13 +152,16 @@ test("admin invites, revokes and imports in bulk only after a valid preview", as
   page,
 }) => {
   const { writes } = await mockAdmin(page);
-  const panel = page.getByLabel("Invitations", { exact: true });
-  await panel.getByLabel("Name").fill("Alice Example");
-  await panel.getByLabel("Role").selectOption("team_viewer");
-  await panel
+  await page.locator("summary").filter({ hasText: "Invitations" }).click();
+  const panel = page.getByRole("region", { name: "Invitations", exact: true });
+  await panel.getByRole("button", { name: "New invitation" }).click();
+  const form = formDialog(page, "New invitation");
+  await form.getByLabel("Name").fill("Alice Example");
+  await form.getByLabel("Role").selectOption("team_viewer");
+  await form
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(team.id);
-  await panel.getByRole("button", { name: "Create invitation" }).click();
+  await form.getByRole("button", { name: "Create invitation" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body).toEqual({
     name: "Alice Example",
@@ -199,7 +203,11 @@ for (const [width, height] of [
   test(`invitations panel fits at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await mockAdmin(page);
-    const panel = page.getByLabel("Invitations", { exact: true });
+    await page.locator("summary").filter({ hasText: "Invitations" }).click();
+    const panel = page.getByRole("region", {
+      name: "Invitations",
+      exact: true,
+    });
     await expect(panel).toBeVisible();
     expect(
       await page.evaluate(

@@ -76,6 +76,7 @@ func TestPriorityPayGoValidation(t *testing.T) {
 
 func loadVertexBatchYAML(t *testing.T, provider, model string) error {
 	t.Helper()
+	fixtureValidationDatabase(t)
 	yaml := `version: 1
 listen: ":8080"
 features: {chat_completions: true, batches: true, provider_batches: true}

@@ -104,7 +104,7 @@ func (s *Store) Workload(ctx context.Context, id string, teamIDs []string) (Work
 		return w, keys, err
 	}
 	for rows.Next() {
-		k, e := scanManagedKey(rows)
+		k, e := scanManagedKey(rows, false)
 		if e != nil {
 			rows.Close()
 			return w, keys, e
@@ -161,7 +161,7 @@ func validateOwnerTx(ctx context.Context, tx pgx.Tx, teamID string, owner *confi
 	if owner.Kind == config.OwnerKindWorkload {
 		var team string
 		var active bool
-		err := tx.QueryRow(ctx, `SELECT team_id,disabled_at IS NULL AND deleted_at IS NULL FROM gateway_workloads WHERE id=$1 FOR SHARE`, owner.ID).Scan(&team, &active)
+		err := tx.QueryRow(ctx, `SELECT team_id,disabled_at IS NULL AND deleted_at IS NULL FROM gateway_workloads WHERE id=$1 AND team_id=$2 FOR SHARE`, owner.ID, teamID).Scan(&team, &active)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!active || team != teamID)) {
 			return ErrOwnerInvalid
 		}
@@ -169,7 +169,7 @@ func validateOwnerTx(ctx context.Context, tx pgx.Tx, teamID string, owner *confi
 	}
 	var role string
 	var active, member bool
-	err := tx.QueryRow(ctx, `SELECT role,disabled_at IS NULL,EXISTS(SELECT 1 FROM gateway_effective_user_teams m WHERE m.user_id=u.id AND m.team_id=$2) FROM gateway_console_users u WHERE id=$1`, owner.ID, teamID).Scan(&role, &active, &member)
+	err := tx.QueryRow(ctx, `SELECT u.role,u.disabled_at IS NULL,EXISTS(SELECT 1 FROM gateway_effective_user_teams m WHERE m.user_id=u.id AND m.team_id=$2) FROM gateway_console_users u JOIN gateway_teams t ON t.id=$2 WHERE u.id=$1 AND (u.organization_id IS NULL OR u.organization_id=t.organization_id)`, owner.ID, teamID).Scan(&role, &active, &member)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrOwnerInvalid
 	}
@@ -330,7 +330,7 @@ func (s *Store) RevokeWorkloadKeys(ctx context.Context, id, requestID string) ([
 	if _, _, _, err = lockWorkload(ctx, tx, id, nil); err != nil {
 		return revoked, err
 	}
-	rows, err := tx.Query(ctx, `UPDATE gateway_managed_keys SET revoked_at=now() WHERE id IN (SELECT id FROM gateway_managed_keys WHERE owner_kind='workload' AND owner_id=$1 AND revoked_at IS NULL AND deleted_at IS NULL ORDER BY id FOR UPDATE) RETURNING id`, id)
+	rows, err := tx.Query(ctx, `UPDATE gateway_managed_keys SET revoked_at=now(),updated_at=clock_timestamp() WHERE id IN (SELECT id FROM gateway_managed_keys WHERE owner_kind='workload' AND owner_id=$1 AND revoked_at IS NULL AND deleted_at IS NULL ORDER BY id FOR UPDATE) RETURNING id`, id)
 	if err != nil {
 		return revoked, err
 	}
@@ -410,7 +410,7 @@ func (s *Store) SetManagedKeyOwner(ctx context.Context, keyID string, owner *con
 	if owner != nil {
 		kind, id = owner.Kind, owner.ID
 	}
-	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET owner_kind=NULLIF($2,''),owner_id=NULLIF($3,''),owner_version=owner_version+1 WHERE id=$1 RETURNING `+managedKeyColumns, keyID, kind, id))
+	k, err = scanManagedKey(tx.QueryRow(ctx, `UPDATE gateway_managed_keys SET owner_kind=NULLIF($2,''),owner_id=NULLIF($3,''),owner_version=owner_version+1,updated_at=CASE WHEN (owner_kind,owner_id) IS DISTINCT FROM (NULLIF($2,''),NULLIF($3,'')) THEN clock_timestamp() ELSE updated_at END WHERE id=$1 RETURNING `+managedKeyColumns, keyID, kind, id), false)
 	if err != nil {
 		return k, err
 	}

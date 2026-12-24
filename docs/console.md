@@ -14,7 +14,7 @@ This page covers signing in, the menu, how console edits relate to the YAML, and
 | --- | --- |
 | What it does | Serves the native management console at `/ui` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the console and its sign-in screen are served; most console features also require it |
 | When off | `/ui` answers `404 feature_disabled` |
 | Requires | nothing else; console edits and named users need PostgreSQL |
@@ -121,7 +121,7 @@ The console knows the session from `GET /api/v1/admin/session` and `GET /api/v1/
 | --- | --- |
 | What it does | Allows the global read-only console viewer session, opened with the viewer token as `bootstrap_viewer` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The token whose SHA-256 is in the variable named by `admin.viewer_token_sha256_env` opens a read-only viewer session; with `admin.token_bearer: true` it also works as a Bearer credential |
 | When off | The viewer token signs in to nothing, and a viewer session opened with it is no longer accepted; named users with a viewer role are not affected |
 | Requires | `ui` and `admin.viewer_token_sha256_env` naming a variable that holds a hex SHA-256 different from the admin token's; otherwise startup fails with `admin_viewer requires ui and viewer token hash env name` or `admin_viewer requires a distinct SHA-256 viewer token` |
@@ -283,6 +283,10 @@ At 850 px and below the menu is a drawer and the whole page scrolls. Every butto
 
 Each item appears only if its flag is on **and** the role has permission. Each page has its own URL (`#/logs`, `#/providers`), so reloading, sharing the link and the Back button all work.
 
+When pages are hidden, **And more…** at the end of the side menu lists them by group. It explains which features, licence, role or account requirements affect access. If a runtime flag is off and you can open the feature settings, follow the link to **Settings & sources**. Startup flags require a YAML change and restart.
+
+In **Settings & sources**, expand the same menu group to find the flag. Each group shows how many flags are on and off. Search by flag name to open the matching groups.
+
 ### Observability
 
 | Page | What it does | Guide |
@@ -295,10 +299,18 @@ Each item appears only if its flag is on **and** the role has permission. Each p
 
 ### Gateway
 
+#### First chat request from Home
+
+On **Home**, open **Test request** and choose a chat alias. The selector pairs each alias with its upstream model name. **Send** makes one short chat request as the selected team through the Playground session and shows the answer, elapsed time and recorded cost. A dash means the cost is unavailable.
+
+The card links to the first missing setup step when the console can identify it. When session inference is unavailable, use the curl or Python snippet. Replace `YOUR_GATEWAY_KEY` with a virtual key that can call the alias. If your role cannot browse model names, replace `YOUR_CHAT_ALIAS` with an alias your key can call.
+
+If you can manage teams, **Create team** opens the creation form when no active teams are available. If your selected team lacks an access policy, switch teams or select **Edit access policy** when your session can manage team policies.
+
 | Page | What it does | Guide |
 | --- | --- | --- |
 | **Virtual keys** | Creates, lists and revokes virtual keys and service accounts; rotation, owner and JWT bindings. Each row has one **Manage** menu (source restrictions, metadata tags, owner, attribution, credentials, enable or disable); **Revoke** and **Delete** stay beside it | [Keys, teams and roles](access-control.md) |
-| **Model catalog** | Routable aliases (**Configured routes**), published discovery, source freshness/partial failures, lifecycle/parameters and advisory prices | [Providers](providers.md), [automatic pricing](automatic-pricing.md) |
+| **Model catalog** | Routable aliases (**Configured routes**), published discovery, source freshness/partial failures, lifecycle/parameters and advisory prices, with a warning when community catalogs disagree | [Providers](providers.md), [automatic pricing](automatic-pricing.md) |
 | **Local inference** | Pools of self-hosted model server replicas: state, health, GPU or slice, load and restarts, with start/stop for operators and the pool editor for the global admin | [Local inference](local-inference.md) |
 | **Providers** | **Connections**, **Integrations** (the presets, by group), **Resilience** and **Cache** tabs | [Providers](providers.md), [circuit breaker](resilience.md), [cache](exact-cache.md) |
 | **Guardrails** | Guardrails, policies, a catalog with metrics and a simulator | [Guardrails](guardrails.md) |
@@ -313,7 +325,7 @@ Each item appears only if its flag is on **and** the role has permission. Each p
 
 | Page | What it does | Guide |
 | --- | --- | --- |
-| **Playground** | Chat, comparison, media and ready-to-use code | [Playground](playground.md) |
+| **Playground** | Run requests as your team against callable models, A2A agents or MCP servers. Compare responses, run Compliance cases or use Agent builder to publish and connect a prompt-backed Chat alias. | [Playground](playground.md) |
 | **API reference** | Every API operation, with scope, flag and a ready-to-use `curl` | below |
 | **MCP connections** | Each user connects their own OAuth account to MCP servers | [MCP tools](mcp-execution.md#per-user-oauth) |
 | **Batches**, **Fine-tuning**, **Containers** | Per-team jobs | [Batches](batches.md), [fine-tuning](fine-tuning.md), [containers](containers.md) |
@@ -354,7 +366,9 @@ The versioned YAML is the **baseline**. What you edit in the console becomes an 
 
 ### Flags in Settings & sources
 
-**Settings & sources** shows every known flag as **Enabled** or **Disabled**, with its source and base value, even when it is omitted from the YAML.
+**Settings & sources** shows each flag’s effective state, its source and the base value. A requested flag that is waiting for settings or a licence shows **Needs configuration**, with the missing prerequisite and a link to the setup guide.
+
+Each `feature_catalog` entry returned by `GET /api/v1/admin/config` includes `edition`, either `community` or `enterprise`. The edition describes the flag's licence requirement. The catalog's `enabled` field gives its effective state.
 
 - Explicit false declarations in the shipped base document the same disabled choice; key presence grants no capability or permission.
 - Existing console overrides and reversion remain unchanged.
@@ -366,7 +380,7 @@ The versioned YAML is the **baseline**. What you edit in the console becomes an 
 | --- | --- |
 | What it does | Turns on versioned run-time overrides of feature flags: **Settings & sources** and `PUT /api/v1/admin/features/{id}`, reverted with `DELETE /api/v1/admin/features/{id}` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A run-time flag changes without a restart; the override is stored in PostgreSQL with versioning and audit and reaches every replica. A startup flag or an unknown ID answers `422 immutable_feature` ("Unknown or startup-only feature") |
 | When off | `PUT` and `DELETE /api/v1/admin/features/{id}` answer `404 feature_disabled` ("Feature management is disabled"); flags change only in the YAML |
 | Requires | `ui` (otherwise `control plane editing requires ui`) and PostgreSQL (otherwise startup fails with `PostgreSQL is required: ...`); without the store the writes answer `503 storage_unavailable` |
@@ -392,11 +406,19 @@ This view is read-only, and disabling it never changes HTTP protection. Raw endp
 
 ### Provider connection editing
 
+**Providers → Add provider** can test a draft connection, select aliases and preview the provider and model writes before saving. Use **Review model changes** from a provider's **Manage** menu or from **Model catalog** to compare configured aliases with the provider's listing. See [adding a provider](providers.md#add-a-provider) and [reviewing model changes](providers.md#review-model-changes).
+
 **Providers → Edit** retains the full supported authentication definition. Per-type fields, derived defaults, key retention and deliberate identity/no-auth switches follow [editing a connection](providers.md#editing-a-connection). The form never reads a stored key back; unsupported snapshots stay read-only rather than losing options.
 
 ### Model routing editing
 
 **Model catalog → Edit routing** writes an alias through `PUT /api/v1/admin/models/{id}`, which takes the full model and the reviewed global version ([conditional routing](conditional-routing.md) shows a full call).
+
+Use **Manage → Enable** or **Manage → Disable** on an editable alias to change whether the data plane can serve it. Both actions use the same versioned, audited save as **Edit routing**.
+
+Use **Preview** next to Save in either the provider or model editor. Copy the live API request body or the corresponding `providers` or `models` YAML block. Credential values are masked. Replace any masked `api_key_env` placeholder in the YAML with the name of your secret environment variable before using it.
+
+Use [Test targets](providers.md#test-targets-in-bulk) on the catalog or Providers page to check saved targets individually, including fallback targets.
 
 #### `admin_model_editor` flag
 
@@ -404,7 +426,7 @@ This view is read-only, and disabling it never changes HTTP protection. Raw endp
 | --- | --- |
 | What it does | Turns on the versioned model routing editor: **Model catalog → Edit routing** and `PUT /api/v1/admin/models/{id}` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An administrator with `models:manage` edits aliases from the console or the API; each edit is a versioned override stored in PostgreSQL. Other editors build on it: `catalog_onboarding`, `routing_versions`, Hub publication and the conditional target editor |
 | When off | `PUT /api/v1/admin/models/{id}` answers `404 feature_disabled` ("Model editor is disabled"); aliases come only from the YAML |
 | Requires | `ui` (otherwise `control plane editing requires ui`) and PostgreSQL (otherwise startup fails with `PostgreSQL is required: ...`); without the store the write answers `503 storage_unavailable`. `catalog_onboarding` and `routing_versions` require this flag |
@@ -442,6 +464,7 @@ Enforcement and management have separate default-off flags; a missing, disabled 
 - Every key belongs to a team. The access presets show the routes they cover; `route:*` covers future routes and comes with a warning.
 - A team's name can change without changing its ID. Deleting a team revokes its keys and preserves history.
 - Revocation takes effect on the next authentication, on all replicas.
+- A managed key's **Overview** shows **Updated** beside **Created**. In the list, add **Updated** from **Columns** to sort by the last recorded change. See [Virtual keys](access-control.md#virtual-keys).
 
 ## API reference
 
@@ -457,7 +480,7 @@ With `api_access_catalog` (requires `ui`), the console's **Keys** page lists key
 | --- | --- |
 | What it does | Shows the endpoint explorer: the console's **API reference**, with `curl` examples |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **API reference** lists the operations of the OpenAPI contract, with state by flag and capability and the required scope |
 | When off | **API reference** shows "API endpoint catalog is disabled by configuration"; the API itself is unchanged |
 | Requires | `ui` (otherwise `identity, team and endpoint features require ui`) |
@@ -474,7 +497,7 @@ features:
 | --- | --- |
 | What it does | Adds the key and service account metadata inventory to `GET /api/v1/admin/config`, which the **Keys** page lists |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each key appears with its ID, principal, team, kind, allowed models, scopes, source CIDRs and expiry, read-only; secrets and hashes are never included |
 | When off | The key list in the configuration is empty, and the **Keys** page is available only with `identity_management` |
 | Requires | `ui` (otherwise `console catalogs require ui`) |
@@ -488,10 +511,12 @@ features:
 ## Request logs
 
 - Periods from 15 minutes to 30 days, or a custom period of up to 90 days.
-- Server-side filters: request ID, trace ID, team, principal, key, model, provider, operation, success or error and, with `request_log_status_code`, the exact HTTP status.
-- The form shows the six filters used most (time range, status, team, model, provider, request ID). **More filters** opens the rest, including sort and order; the console remembers whether you left it open, opens it by itself when one of those filters is set (for example after you click a session in the table), and the button says how many of them are set while it is folded.
-- 50 events per page; with `request_log_export`, **Export CSV** downloads up to 10,000 rows matching the applied filters.
-- The detail view shows `request_id` and `trace_id` so you can find the whole journey in your OTLP backend.
+- Filter by request ID, trace ID, team, principal, key, model, provider, operation, or outcome. With `request_log_status_code`, you can enter an exact HTTP status.
+- The form shows time range, status, team, model, provider and request ID. Open **More filters** to enter a project ID or, for an authorized organization reader with organizations enabled, an organization ID. The menu also holds the sort order and shows its active filter count.
+- Organization appears by default. With `request_log_columns`, open **Columns** to show Project, Owner and Created by. The console shows names when it can resolve them and keeps the captured IDs in their tooltips.
+- With `request_log_export`, **Export CSV** and **Export JSON** download up to 10,000 rows matching the applied filters. Both include the captured identity and available names.
+- Open a request to see its organization, team, project, key, owner, creator and principal. Its request and trace IDs correlate with your OTLP backend. If spans are stored, open the trace to see the root request's identity and the trace's cost state.
+- With `usage_valuation` and `analytics:read`, request details and exports include the recorded USD amount, its state and basis, and the frozen price snapshot ID when available. If a request was revalued, the details show which price version was applied later and the original snapshot ID when recorded.
 - Each event carries the gateway's own error code (`error_code`, such as `rate_limited` or `guardrail_blocked`; empty for a provider's own error) and the guardrail that blocked it (`guardrail_blocked`), recorded from migration 111 on.
 - An answer that started and did not reach its end keeps the status the client received and an error code that says how it was cut (see [Cut answers](#cut-answers) below).
 - Without `durable_usage`, writing is best effort: the absence of an event does not prove the call did not happen.

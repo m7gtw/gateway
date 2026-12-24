@@ -40,7 +40,7 @@ func TestContextWindowLimitMarginAndDecision(t *testing.T) {
 func TestContextWindowValidation(t *testing.T) {
 	base := func() *Config {
 		t.Setenv("TEST_WINDOW_PROVIDER_KEY", "secret")
-		return &Config{Version: 1, Features: map[string]bool{}, Keys: []Key{{ID: "k", Principal: "app", Kind: "virtual", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"public"}}},
+		return &Config{Version: 1, Features: map[string]bool{}, Keys: fixtureKeys(Key{ID: "k", Principal: "app", Kind: "virtual", SHA256: strings.Repeat("a", 64), AllowedModels: []string{"public"}}),
 			Providers: []Provider{{ID: "a", Protocol: "openai", BaseURL: "https://example.org/v1", APIKeyEnv: "TEST_WINDOW_PROVIDER_KEY"}},
 			Models:    []Model{{ID: "public", Targets: []Target{{Provider: "a", Model: "m"}}}}}
 	}

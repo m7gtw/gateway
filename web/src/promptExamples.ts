@@ -1,3 +1,4 @@
+import { consoleLogin, consoleWriteHeaders } from "./consoleCurl.ts";
 import type { Endpoint } from "./endpointCatalog";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -34,7 +35,7 @@ BASE_URL=${quote(origin)}
 COOKIE_FILE=$(mktemp)
 DETAIL_FILE=$(mktemp)
 trap 'rm -f "$COOKIE_FILE" "$DETAIL_FILE"' EXIT
-CSRF_TOKEN=$(printf '%s' "$${token}" | jq -Rs '{token:.}' | curl --fail-with-body -sS -c "$COOKIE_FILE" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/admin/login" | jq -er .csrf_token)`;
+${consoleLogin(token)}`;
   if (endpoint.path === "/api/v1/admin/prompts")
     return `${setup}\ncurl --fail-with-body -sS -b "$COOKIE_FILE" "$BASE_URL/api/v1/admin/prompts?offset=0"`;
   const identify = `
@@ -84,5 +85,5 @@ jq -n ${guard} --slurpfile vars "$PROMPT_VARIABLES_FILE" '{version:$version,expe
     payload = `
 # Reversion unpublishes; a console-only prompt becomes a retained tombstone.
 jq -n ${guard} '{version:$version,expected_base_fingerprint:$base}'`;
-  return `${setup}${identify}${read}${payload} | curl --fail-with-body -sS -X ${endpoint.method} -b "$COOKIE_FILE" -H "X-CSRF-Token: $CSRF_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$BASE_URL${path}"`;
+  return `${setup}${identify}${read}${payload} | curl --fail-with-body -sS -X ${endpoint.method} ${consoleWriteHeaders} --data-binary @- "$BASE_URL${path}"`;
 }

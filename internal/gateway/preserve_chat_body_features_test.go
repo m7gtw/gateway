@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/m7gtw/gateway/internal/config"
 )
 
 func TestPreserveChatBodyFeatureOverridesPostgres(t *testing.T) {
@@ -34,8 +35,14 @@ func TestPreserveChatBodyFeatureOverridesPostgres(t *testing.T) {
 			} else if _, present := s.base.Features["preserve_chat_body"]; present {
 				t.Fatal("omitted fixture unexpectedly declares preserve_chat_body")
 			}
+			s.base.ApplyFeatureOverrides(nil)
+			if err := s.base.CaptureSessionKeyring(); err != nil {
+				t.Fatal(err)
+			}
+			s.base.TeamPolicies = []config.TeamPolicy{{Team: s.base.Keys[0].Team, AllowedModels: []string{"public"}, Scopes: []string{"route:chat"}}}
 			s.base.Providers[0].BaseURL = rec.server(t, 200)
 			s.base.Models[0].Targets[0].Model = "public"
+			addTestTextPrices(s.base, "a", "public")
 			s.base.Features["feature_management"] = true
 			s.base.Storage.DatabaseURLEnv = "TEST_PRESERVE_CHAT_DATABASE_URL"
 			t.Setenv("TEST_PRESERVE_CHAT_DATABASE_URL", databaseURL)
@@ -72,7 +79,7 @@ func TestPreserveChatBodyFeatureOverridesPostgres(t *testing.T) {
 				}
 				for _, f := range out.Catalog {
 					if f.ID == "preserve_chat_body" {
-						if f.Enabled != enabled || out.Features[f.ID] != enabled || f.BaseEnabled || f.Source != source || !f.RuntimeMutable {
+						if f.Enabled != enabled || out.Features[f.ID] != enabled || f.BaseEnabled != !tc.declared || f.Source != source || !f.RuntimeMutable {
 							t.Fatalf("catalog state %+v, effective %v", f, out.Features[f.ID])
 						}
 						return out.Version
@@ -111,8 +118,8 @@ func TestPreserveChatBodyFeatureOverridesPostgres(t *testing.T) {
 					t.Fatal("feature mutation lacks correlated audit")
 				}
 			}
-			initial := state(false, tc.source)
-			inference(false)
+			initial := state(!tc.declared, tc.source)
+			inference(!tc.declared)
 			bad := adminProviderRequest(s, "PUT", "/api/v1/admin/features/preserve_chat_body", cookie, "wrong", fmt.Sprintf(`{"version":%d,"enabled":true}`, initial))
 			if bad.Code != 403 {
 				t.Fatalf("CSRF guard = %d", bad.Code)
@@ -132,8 +139,8 @@ func TestPreserveChatBodyFeatureOverridesPostgres(t *testing.T) {
 			version = state(false, "console")
 			inference(false)
 			change("DELETE", fmt.Sprintf(`{"version":%d}`, version), "feature.revert")
-			state(false, tc.source)
-			inference(false)
+			state(!tc.declared, tc.source)
+			inference(!tc.declared)
 		})
 	}
 }

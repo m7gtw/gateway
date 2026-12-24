@@ -164,8 +164,8 @@ func (s *Store) JudgeRunLedgerCost(ctx context.Context, team, traceID string) (J
  SELECT e.id,e.input_tokens,e.output_tokens FROM gateway_usage_events e WHERE e.trace_id=$2 AND e.team=$1
 ), val AS (
  SELECT ev.input_tokens,ev.output_tokens,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state IN ('known','estimated')) END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.id
 )
 SELECT count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),sum(input_tokens)::bigint,sum(output_tokens)::bigint FROM val`, team, traceID).Scan(&c.Requests, &c.UnvaluedRequests, &c.KnownUSD, &known, &c.InputTokens, &c.OutputTokens)
@@ -191,8 +191,8 @@ func (s *Store) JudgeRequestsLedgerCost(ctx context.Context, team, traceID strin
  SELECT e.id,e.input_tokens,e.output_tokens FROM gateway_usage_events e WHERE e.trace_id=$2 AND e.team=$1 AND e.request_id=ANY($3::text[]) AND e.occurred_at>=$4::timestamptz-interval '1 second'
 ), val AS (
  SELECT ev.input_tokens,ev.output_tokens,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state IN ('known','estimated')) END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.id
 )
 SELECT count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),sum(input_tokens)::bigint,sum(output_tokens)::bigint FROM val`, team, traceID, requests, since).Scan(&c.Requests, &c.UnvaluedRequests, &c.KnownUSD, &known, &c.InputTokens, &c.OutputTokens)
@@ -215,8 +215,8 @@ func (s *Store) RequestLedgerCost(ctx context.Context, team, requestID string) (
  SELECT e.id,e.input_tokens,e.output_tokens FROM gateway_usage_events e WHERE e.request_id=$2 AND e.team=$1
 ), val AS (
  SELECT ev.input_tokens,ev.output_tokens,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=ev.id AND l.state IN ('known','estimated')) END AS known
  FROM ev LEFT JOIN gateway_usage_valuations v ON v.usage_id=ev.id
 )
 SELECT count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),sum(input_tokens)::bigint,sum(output_tokens)::bigint FROM val`, team, requestID).Scan(&c.Requests, &c.UnvaluedRequests, &c.KnownUSD, &known, &c.InputTokens, &c.OutputTokens)

@@ -8,6 +8,13 @@ import (
 
 type UsageEvent = usagemodel.UsageEvent
 
+// RevaluationProof preserves provider evidence independently of the price book.
+type RevaluationProof struct {
+	Model, Connection                     string
+	Tokens                                config.QuotaTokens
+	CacheReadReported, CacheWriteReported bool
+}
+
 // RateSnapshot records the exact consulted text rates. Content hash identity
 // makes a later catalog/config refresh unable to rewrite an earlier estimate.
 //
@@ -86,6 +93,8 @@ type RateSnapshot struct {
 	// prices, so older snapshots keep their hash.
 	NativeCurrency string `json:"native_currency,omitempty"`
 	NativePerUSD   string `json:"native_per_usd,omitempty"`
+	// Older pricing rules leave confidence empty to retain snapshot identity.
+	Confidence string `json:"confidence,omitempty"`
 }
 
 // PartRateSnapshot is the rate of one tool model, with the tool
@@ -106,11 +115,15 @@ type RateSnapshotServiceTier struct {
 	CacheWrite1hPerMillion string                `json:"cache_write_1h_per_million,omitempty"`
 	LongContext            *RateSnapshotLongTier `json:"long_context,omitempty"`
 	Source                 string                `json:"source"`
+	Confidence             string                `json:"confidence,omitempty"`
 	SourceURL              string                `json:"source_url,omitempty"`
 	FetchedAt              *time.Time            `json:"fetched_at,omitempty"`
 	EffectiveFrom          string                `json:"effective_from,omitempty"`
 	Manual                 bool                  `json:"manual_fallback,omitempty"`
 	Override               bool                  `json:"override,omitempty"`
+	// Required by the tier's billing evidence when its rate was selected by disagreement.
+	CacheReadCounterRequired  bool `json:"cache_read_counter_required,omitempty"`
+	CacheWriteCounterRequired bool `json:"cache_write_counter_required,omitempty"`
 }
 
 // ForServiceTier is the snapshot that prices an answer served in tier: the
@@ -137,6 +150,9 @@ func (r *RateSnapshot) ForServiceTier(tier string) (*RateSnapshot, string) {
 	selected.InputPerMillion, selected.OutputPerMillion = priced.InputPerMillion, priced.OutputPerMillion
 	selected.CacheReadPerMillion, selected.CacheWritePerMillion, selected.CacheWrite1hPerMillion = priced.CacheReadPerMillion, priced.CacheWritePerMillion, priced.CacheWrite1hPerMillion
 	selected.Source, selected.SourceURL, selected.FetchedAt, selected.EffectiveFrom, selected.Manual, selected.Override = priced.Source, priced.SourceURL, priced.FetchedAt, priced.EffectiveFrom, priced.Manual, priced.Override
+	selected.Confidence = priced.Confidence
+	selected.CacheReadCounterRequired = selected.CacheReadCounterRequired || priced.CacheReadCounterRequired
+	selected.CacheWriteCounterRequired = selected.CacheWriteCounterRequired || priced.CacheWriteCounterRequired
 	selected.LongContext = nil
 	if priced.LongContext != nil {
 		long := *priced.LongContext
@@ -183,11 +199,13 @@ const ImageTokenUnit = "per_million_image_tokens"
 type ImageTokens = usagemodel.ImageTokens
 
 type UsageValuation struct {
-	State           string  `json:"state"`
-	Reason          string  `json:"reason"`
-	AmountUSD       *string `json:"amount_usd"`
-	InputAmountUSD  *string `json:"input_amount_usd"`
-	OutputAmountUSD *string `json:"output_amount_usd"`
+	RevaluationProof *RevaluationProof `json:"-"`
+	State            string            `json:"state"`
+	Reason           string            `json:"reason"`
+	Basis            []string          `json:"basis,omitempty"`
+	AmountUSD        *string           `json:"amount_usd"`
+	InputAmountUSD   *string           `json:"input_amount_usd"`
+	OutputAmountUSD  *string           `json:"output_amount_usd"`
 	// BaseAmountUSD is the cost before discount and margin, when they changed it.
 	BaseAmountUSD *string `json:"base_amount_usd,omitempty"`
 	// ListPriceUSD is what a covered request would have cost at the

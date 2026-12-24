@@ -91,12 +91,12 @@ func (s *Store) WastedSpend(ctx context.Context, from, to time.Time, teams []str
 	// The final send's own amount: its final charge line when the request
 	// had several sends, else the request's valuation.
 	final := `CASE WHEN EXISTS(SELECT 1 FROM gateway_usage_charge_lines l WHERE l.usage_id=e.id)
-   THEN (SELECT CASE WHEN l.state='known' THEN l.amount_usd END FROM gateway_usage_charge_lines l WHERE l.usage_id=e.id AND l.final ORDER BY l.attempt DESC LIMIT 1)
-   ELSE (SELECT CASE WHEN v.state='known' THEN v.amount_usd END FROM gateway_usage_valuations v WHERE v.usage_id=e.id) END`
+   THEN (SELECT CASE WHEN l.state IN ('known','estimated') THEN l.amount_usd END FROM gateway_usage_charge_lines l WHERE l.usage_id=e.id AND l.final ORDER BY l.attempt DESC LIMIT 1)
+   ELSE (SELECT CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd END FROM gateway_usage_valuations v WHERE v.usage_id=e.id) END`
 	queries := []struct {
 		kind, sql string
 	}{
-		{WastedRetries, `SELECT l.provider,l.model,l.outcome,coalesce(l.reason,''),l.status,count(*),trim_scale(coalesce(sum(l.amount_usd) FILTER (WHERE l.state='known'),0))::text,count(*) FILTER (WHERE l.state<>'known' OR l.amount_usd IS NULL),
+		{WastedRetries, `SELECT l.provider,l.model,l.outcome,coalesce(l.reason,''),l.status,count(*),trim_scale(coalesce(sum(l.amount_usd) FILTER (WHERE l.state IN ('known','estimated')),0))::text,count(*) FILTER (WHERE l.state NOT IN ('known','estimated') OR l.amount_usd IS NULL),
  (array_agg(DISTINCT e.trace_id))[1:5]
  FROM gateway_usage_events e JOIN gateway_usage_charge_lines l ON l.usage_id=e.id
  WHERE e.occurred_at >= $1 AND e.occurred_at < $2 AND NOT l.final AND ` + scope + `

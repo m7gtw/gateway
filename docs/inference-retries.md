@@ -10,7 +10,7 @@ A transient 429 or 503 does not have to become an error for the client. For chat
 | --- | --- |
 | What it does | Turns on explicit, bounded retries for selected stateless inference on aliases that declare a `retry` policy |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with `retry` repeats a transport failure, 429, 502, 503 or 504 on the same target up to `max_attempts` sends, before any byte reaches the client; a repeated POST can lead to a new charge at the provider |
 | When off | Every target is sent once and the alias falls back as without a policy; `retry` stays in the configuration; requests already admitted keep the configuration they were admitted with |
 | Requires | A `retry` policy on the alias (without one nothing changes); with [plans](entitlements.md), the `inference_retries` entitlement |
@@ -27,7 +27,7 @@ features:
 | --- | --- |
 | What it does | Extends an alias's retry policy to native Gemini `generateContent` and `streamGenerateContent` (JSON and SSE) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | See [Native Gemini generateContent](#native-gemini-generatecontent): same attempts, backoff and `Retry-After` floor, only before any byte reaches the client, never with a cached context or provider-hosted tools |
 | When off | Native Gemini calls are sent once per target; the console does not offer a retry policy on a `generate_content` alias |
 | Requires | `inference_retries` (otherwise the configuration is refused with `gemini_retries requires inference_retries`) |

@@ -59,6 +59,35 @@ type entitlementQuerier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
+// These are installation-wide policy checks. Disabled bindings and bindings
+// retained after an owner is trashed still configure enforcement. Only an
+// entitlement change may remove that configuration.
+const storedTeamPlanBinding = `EXISTS (SELECT 1 FROM gateway_team_entitlements WHERE is_override)`
+const storedOrganizationPlanBinding = `EXISTS (SELECT 1 FROM gateway_organization_entitlements WHERE is_override)`
+
+func (s *Store) PlanBindingStatus(ctx context.Context, base config.PlanEntitlementsConfig) (teamBound, organizationBound bool, err error) {
+	return planBindingStatus(ctx, s.pool, base)
+}
+
+type entitlementRowQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func planBindingStatus(ctx context.Context, db entitlementRowQuerier, base config.PlanEntitlementsConfig) (teamBound, organizationBound bool, err error) {
+	err = db.QueryRow(ctx, `SELECT $1::boolean OR `+storedTeamPlanBinding+
+		`, $2::boolean OR `+storedOrganizationPlanBinding,
+		len(base.TeamBindings) != 0, len(base.OrganizationBindings) != 0).Scan(&teamBound, &organizationBound)
+	return teamBound, organizationBound, err
+}
+
+func plansUnbound(ctx context.Context, db entitlementRowQuerier, base config.PlanEntitlementsConfig) (bool, error) {
+	if !base.UnboundPlansInert || len(base.TeamBindings) != 0 || base.OrganizationCeilings && len(base.OrganizationBindings) != 0 {
+		return false, nil
+	}
+	teamBound, orgBound, err := planBindingStatus(ctx, db, base)
+	return !teamBound && !(base.OrganizationCeilings && orgBound), err
+}
+
 func entitledResourceTeams(ctx context.Context, tx entitlementQuerier, teams []string, base config.PlanEntitlementsConfig, right string) ([]string, error) {
 	rows, err := queryEntitlementRights(ctx, tx, teams, base, []string{right})
 	if err != nil {
@@ -107,8 +136,10 @@ func queryEntitlementRights(ctx context.Context, tx entitlementQuerier, teams []
 	// One statement owns team, organization and both effective plan snapshots.
 	memberSQL := `SELECT t.id AS team_id,t.organization_id FROM unnest($1::text[]) AS requested(team_id) JOIN gateway_teams t ON t.id=requested.team_id WHERE t.deleted_at IS NULL`
 	orgCTE, orgPredicate := "", ""
+	configured := storedTeamPlanBinding
 	args := []any{teams, bindingJSON, planJSON, rights, config.EntitlementRights()}
 	if base.OrganizationCeilings {
+		configured += ` OR ` + storedOrganizationPlanBinding
 		memberSQL = `SELECT t.id AS team_id,t.organization_id FROM unnest($1::text[]) AS requested(team_id) JOIN gateway_teams t ON t.id=requested.team_id JOIN gateway_organizations o ON o.id=t.organization_id AND o.deleted_at IS NULL WHERE t.deleted_at IS NULL`
 		orgs := map[string]config.OrganizationPlanBinding{}
 		for _, binding := range base.OrganizationBindings {
@@ -140,6 +171,16 @@ func queryEntitlementRights(ctx context.Context, tx entitlementQuerier, teams []
  AND coalesce(body->'disabled','false'::jsonb)='false'::jsonb
  AND (` + orgValid + `) AND (body->'rights' @> jsonb_build_array(requested_right)),false))`
 	}
+	// Evaluate activation and grants in the same statement so the first
+	// committed assignment closes admission for unbound teams immediately.
+	predicate := `coalesce(coalesce(binding->'disabled','false'::jsonb)='false'::jsonb
+ AND coalesce(body->'disabled','false'::jsonb)='false'::jsonb
+ AND binding->>'team_id'=team_id AND body->>'id'=binding->>'plan_id'
+ AND (` + validEntitlementRightsSQL + `)
+ AND (body->'rights' @> jsonb_build_array(requested_right)),false)` + orgPredicate
+	if base.UnboundPlansInert && len(base.TeamBindings) == 0 && !(base.OrganizationCeilings && len(base.OrganizationBindings) != 0) {
+		predicate = `NOT (` + configured + `) OR (` + predicate + `)`
+	}
 	query := `WITH members AS (` + memberSQL + `), bindings AS (
  SELECT team_id, CASE WHEN coalesce(b.is_override,false) THEN b.body ELSE $2::jsonb->team_id END body
  FROM members LEFT JOIN gateway_team_entitlements b USING(team_id)
@@ -148,16 +189,19 @@ func queryEntitlementRights(ctx context.Context, tx entitlementQuerier, teams []
  CASE WHEN coalesce(p.is_override,false) THEN p.body ELSE $3::jsonb->(b.body->>'plan_id') END body
  FROM bindings b LEFT JOIN gateway_entitlement_plans p ON p.id=b.body->>'plan_id'
  ), requested_rights AS (SELECT unnest($4::text[]) AS requested_right)` + orgCTE + ` SELECT team_id,requested_right FROM plans CROSS JOIN requested_rights
- WHERE coalesce(coalesce(binding->'disabled','false'::jsonb)='false'::jsonb
- AND coalesce(body->'disabled','false'::jsonb)='false'::jsonb
- AND binding->>'team_id'=team_id AND body->>'id'=binding->>'plan_id'
- AND (` + validEntitlementRightsSQL + `)
- AND (body->'rights' @> jsonb_build_array(requested_right)),false)` + orgPredicate + ` ORDER BY team_id,requested_right`
+ WHERE ` + predicate + ` ORDER BY team_id,requested_right`
 	return tx.Query(ctx, query, args...)
 }
 
 // TeamEntitlementRights is one coherent admission snapshot, never a TTL grant cache.
 func (s *Store) TeamEntitlementRights(ctx context.Context, base config.PlanEntitlementsConfig, team string) ([]string, error) {
+	if team == "" {
+		unbound, err := plansUnbound(ctx, s.pool, base)
+		if err != nil || !unbound {
+			return nil, err
+		}
+		return config.EntitlementRights(), nil
+	}
 	rows, err := queryEntitlementRights(ctx, s.pool, []string{team}, base, config.EntitlementRights())
 	if err != nil {
 		return nil, err
@@ -175,7 +219,11 @@ func (s *Store) TeamEntitlementRights(ctx context.Context, base config.PlanEntit
 }
 
 func (s *Store) TeamFeatureAccess(ctx context.Context, base config.PlanEntitlementsConfig, teams []string) (map[string][]string, error) {
-	rows, err := queryEntitlementRights(ctx, s.pool, teams, base, config.EntitlementRights())
+	return teamFeatureAccess(ctx, s.pool, base, teams)
+}
+
+func teamFeatureAccess(ctx context.Context, db entitlementQuerier, base config.PlanEntitlementsConfig, teams []string) (map[string][]string, error) {
+	rows, err := queryEntitlementRights(ctx, db, teams, base, config.EntitlementRights())
 	if err != nil {
 		return nil, err
 	}

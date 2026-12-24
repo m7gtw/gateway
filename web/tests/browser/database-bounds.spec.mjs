@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 const names = [
   "admission_timeout",
@@ -169,6 +169,7 @@ async function open(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Gateway");
   return {
     panel: page.getByRole("region", {
       name: "Database step bounds",

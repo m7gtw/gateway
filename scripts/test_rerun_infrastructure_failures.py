@@ -296,7 +296,7 @@ class OnePass(unittest.TestCase):
 
     def release(self, attempt=1, jobs=None, **kw):
         jobs = jobs or {7: [(71, "Push to GHCR (private), record the digest", "failure")]}
-        return GitHub([run_of(7, attempt=attempt, path=".github/workflows/release.yml", name="Release", branch="v0.1.4",
+        return GitHub([run_of(7, attempt=attempt, path=".github/workflows/deliver.yml", name="Deliver", branch="main",
                               event="push")], jobs, logs={71: REKOR, 72: REKOR}, **kw)
 
     def test_a_release_run_is_never_rerun_and_gets_an_issue(self):
@@ -308,10 +308,10 @@ class OnePass(unittest.TestCase):
             self.assertEqual((done, github.writes()), ({7: "by-hand"}, ["issues"]), attempt)
             self.assertIn("never rerun from here", output)
         issue = github.issues[0]
-        self.assertEqual(issue["title"], "The release of v0.1.4 failed on infrastructure: rerun it by hand")
-        for text in ("of `v0.1.4`", "run 7, attempt 3", "https://github.com/m7gtw/gateway/actions/runs/7",
+        self.assertEqual(issue["title"], "Delivery run 7 failed on infrastructure: rerun it by hand")
+        for text in ("of `main`", "run 7, attempt 3", "https://github.com/m7gtw/gateway/actions/runs/7",
                      "`Push to GHCR (private), record the digest`: transparency log unavailable",
-                     "`gh run rerun 7 --repo m7gtw/gateway --failed`", "approve the publish job once"):
+                     "`gh run rerun 7 --repo m7gtw/gateway --failed`", "approve the delivery if prompted"):
             self.assertIn(text, issue["body"])
         # No job of the workflow is rerun, the ones before the approval neither.
         github = self.release(jobs={7: [(72, "Tag matches the declared version", "failure")]})
@@ -457,12 +457,12 @@ class NeedsOfTheRealWorkflows(unittest.TestCase):
                       for pattern in patterns)
 
     def test_the_aggregate_jobs_name_what_they_need(self):
-        needed = self.needed("ci.yml", "Public quality gate and Go coverage")
-        self.assertEqual(len(needed), 1)
-        self.assertTrue(re.fullmatch(needed[0], "Gate static-1"))
-        self.assertFalse(re.fullmatch(needed[0], "Security scan 1/2"))
-        self.assertEqual(len(self.needed("ci.yml", "Release build")), 4)
-        self.assertEqual(self.needed("ci.yml", "Gate unit"), [])
+        needed = self.needed("pipeline.yml", "required")
+        self.assertTrue(any(re.fullmatch(pattern, "Gate static-1") for pattern in needed))
+        self.assertTrue(any(re.fullmatch(pattern, "Build and scan native release image (amd64)") for pattern in needed))
+        self.assertFalse(any(re.fullmatch(pattern, "Security scan 1/2") for pattern in needed))
+        self.assertEqual(len(self.needed("deliver.yml", "Promote the scanned candidate")), 1)
+        self.assertEqual(len(self.needed("deliver.yml", "Publish the GitHub release from Unreleased")), 2)
         self.assertEqual(rerun.needs_by_name("not a workflow"), [])
 
 
@@ -475,7 +475,7 @@ class Approval(unittest.TestCase):
         self.assertEqual(sorted(posts), ["actions/runs/{run['id']}/rerun-failed-jobs", "issues", "issues",
                                          "issues/{found['number']}/comments"])
         self.assertEqual(len(re.findall(r'"-X"', code)), 4)
-        self.assertEqual(rerun.NEVER_RERUN, (".github/workflows/release.yml",))
+        self.assertEqual(rerun.NEVER_RERUN, (".github/workflows/deliver.yml",))
         # The one rerun call comes after the release workflow was turned away.
         body = code.split("    def run(self):", 1)[1]
         self.assertLess(body.index('run["path"] in NEVER_RERUN'), body.index("rerun-failed-jobs"))

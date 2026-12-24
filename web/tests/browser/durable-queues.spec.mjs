@@ -167,6 +167,10 @@ for (const width of [1440, 390])
     await expect(counts).toContainText("log_delivery");
     await expect(counts).toContainText("3 ready");
     await expect(counts).toContainText("depth 1000");
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Queue profiles$/ })
+      .click();
     const profiles = page.getByRole("table", { name: "Queue profile bounds" });
     await expect(profiles).toContainText("alert_delivery");
     await expect(profiles).toContainText("fx_refresh");
@@ -180,10 +184,20 @@ for (const width of [1440, 390])
     await expect(letters).toContainText("8/8 attempts");
     await page
       .getByRole("button", {
+        name: "Manage qj_0123456789abcdef0123456789abcdef",
+      })
+      .click();
+    await page
+      .getByRole("button", {
         name: "Inspect qj_0123456789abcdef0123456789abcdef",
       })
       .click();
     await expect(page.locator("pre")).toContainText("req-42");
+    await page
+      .getByRole("button", {
+        name: "Manage qj_0123456789abcdef0123456789abcdef",
+      })
+      .click();
     await page
       .getByRole("button", {
         name: "Reprocess qj_0123456789abcdef0123456789abcdef",
@@ -195,6 +209,7 @@ for (const width of [1440, 390])
     await expect(letters).not.toContainText(
       "qj_0123456789abcdef0123456789abcdef",
     );
+    await page.getByRole("button", { name: "Dead letter actions" }).click();
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Purge all" }).click();
     await expect(page.getByRole("status")).toContainText("Dead letters purged");
@@ -219,8 +234,12 @@ test("durable queues: read-only role sees no actions; flag off hides the page", 
   await expect(page.getByRole("table", { name: "Dead letters" })).toContainText(
     "timeout",
   );
-  await expect(page.getByRole("button", { name: /^Inspect / })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Purge all" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Manage qj_/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Dead letter actions" }),
+  ).toHaveCount(0);
   const off = await open(page, { enabled: false });
   await expect(off.nav).toHaveCount(0);
 });

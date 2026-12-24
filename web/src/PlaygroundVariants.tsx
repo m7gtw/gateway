@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { PlaygroundCode, type ChatCodeRequest } from "./PlaygroundCode";
+import type { TraceSelection } from "./PlaygroundTrace";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, FlaskConical, Plus, X } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -48,8 +51,9 @@ export type VariantsReopen = {
 };
 
 type Column = {
+  code?: ChatCodeRequest;
   revision: number;
-  model: string;
+  model: string | null;
   reply: PlaygroundReply | null;
   team: string;
   error: string;
@@ -59,7 +63,7 @@ type Column = {
   cost: PlaygroundCost | null;
 };
 
-const fresh = (revision: number, model: string): Column => ({
+const fresh = (revision: number, model: string | null): Column => ({
   revision,
   model,
   reply: null,
@@ -88,6 +92,9 @@ export function PlaygroundVariants({
   onBusy,
   cost,
   costModel = (alias) => alias,
+  onTrace,
+  onInspect,
+  codeHost,
 }: {
   config: Config;
   csrf: string;
@@ -107,6 +114,9 @@ export function PlaygroundVariants({
     details?: boolean;
   };
   costModel?: (alias: string) => string;
+  onTrace: (trace: TraceSelection | null) => void;
+  onInspect: () => void;
+  codeHost: HTMLElement | null;
 }) {
   const call = useMemo(() => sessionFetcher(csrf), [csrf]);
   const [prompts, setPrompts] = useState<PromptSummary[] | null>(null);
@@ -120,6 +130,27 @@ export function PlaygroundVariants({
   const [json, setJSON] = useState("{}");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [inspectedID, setInspectedID] = useState("");
+  const inspected = columns.find(
+    (column) => column.reply?.requestID === inspectedID,
+  );
+  useEffect(() => {
+    if (!inspected?.reply) {
+      onTrace(null);
+      return;
+    }
+    const { requestID, traceID, model, inputTokens, outputTokens } =
+      inspected.reply;
+    onTrace({
+      requestID,
+      traceID,
+      model,
+      inputTokens,
+      outputTokens,
+      elapsed: inspected.latency,
+      cost: inspected.cost,
+    });
+  }, [inspected?.reply, inspected?.latency, inspected?.cost, onTrace]);
   const [note, setNote] = useState("");
   const controllers = useRef<AbortController[]>([]);
   const loader = useRef<AbortController | null>(null);
@@ -231,7 +262,7 @@ export function PlaygroundVariants({
       const other =
         items.find((v) => v.revision !== firstRev)?.revision ?? firstRev;
       if (!firstRev) return;
-      const model = aliases[0] ?? "";
+      const model = aliases[0] ?? null;
       setColumns([fresh(firstRev, model), fresh(other, model)]);
       const d = await detailOf(next, firstRev, a);
       if (other !== firstRev) await detailOf(next, other, a);
@@ -263,7 +294,7 @@ export function PlaygroundVariants({
     );
   }
   async function chooseRevision(index: number, rev: number) {
-    update(index, { ...fresh(rev, columns[index]?.model ?? "") });
+    update(index, { ...fresh(rev, columns[index]?.model ?? null) });
     const a = begin();
     try {
       await detailOf(id, rev, a);
@@ -284,7 +315,9 @@ export function PlaygroundVariants({
     typed,
     variables: Object.assign({}, ...shown.map((d) => d.variables)),
   };
+  const modelOf = (column: Column) => column.model ?? aliases[0] ?? "";
   async function run(index: number, column: Column, signal: AbortSignal) {
+    const model = modelOf(column).trim();
     const started = performance.now();
     const startedAt = Date.now();
     try {
@@ -308,21 +341,29 @@ export function PlaygroundVariants({
         throw new PlaygroundError(
           "This revision has more turns than a Playground session holds.",
         );
+      const headers = promptDeclaration(id, rendered.revision);
+      const code = {
+        baseURL: window.location.origin + "/v1",
+        model,
+        prompt: chat.prompt,
+      };
       const reply = await sendPlaygroundChat({
         key: gatewayKey.trim(),
-        model: column.model.trim(),
+        model,
         system: chat.system,
         temperature,
         messages: [...chat.history, { role: "user", content: chat.prompt }],
         maxTokens,
         parameters: parameters.ok ? parameters.body : {},
         requestID: `playground-${crypto.randomUUID()}`,
-        headers: promptDeclaration(id, rendered.revision),
+        headers,
         signal,
       });
       if (signal.aborted) return;
+      setInspectedID(reply.requestID);
       update(index, {
         reply,
+        code,
         team: rendered.team,
         pending: false,
         latency: Math.round(performance.now() - started),
@@ -336,10 +377,11 @@ export function PlaygroundVariants({
           details: cost.details,
           requestID: reply.requestID,
           operation: "chat",
-          model: costModel(column.model.trim()),
+          model: costModel(model),
           startedAt,
           streamed: false,
           header: reply.costHeader,
+          costState: reply.costState,
           signal,
         }).catch(() => null);
         if (valued && !signal.aborted)
@@ -364,7 +406,8 @@ export function PlaygroundVariants({
   }
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !columns.length) return;
+    if (busy || !columns.length || columns.some((c) => !modelOf(c).trim()))
+      return;
     if (!parameters.ok) {
       setError(parameters.error);
       return;
@@ -373,7 +416,7 @@ export function PlaygroundVariants({
     controllers.current.forEach((c) => c.abort());
     controllers.current = columns.map(() => new AbortController());
     setColumns((all) =>
-      all.map((c) => ({ ...fresh(c.revision, c.model), pending: true })),
+      all.map((c) => ({ ...fresh(c.revision, modelOf(c)), pending: true })),
     );
     columns.forEach(
       (column, index) =>
@@ -488,7 +531,7 @@ export function PlaygroundVariants({
                 onClick={() =>
                   setColumns((all) => [
                     ...all,
-                    fresh(all[all.length - 1].revision, aliases[0] ?? ""),
+                    fresh(all[all.length - 1].revision, aliases[0] ?? null),
                   ])
                 }
               >
@@ -501,7 +544,7 @@ export function PlaygroundVariants({
               disabled={
                 busy ||
                 !gatewayKey.trim() ||
-                columns.some((c) => !c.model.trim() || !details[c.revision])
+                columns.some((c) => !modelOf(c).trim() || !details[c.revision])
               }
             >
               <ArrowUp size={15} /> Run variants
@@ -537,7 +580,7 @@ export function PlaygroundVariants({
                   aria-label={`Model alias of variant ${index + 1}`}
                   list="playground-aliases"
                   maxLength={256}
-                  value={column.model}
+                  value={modelOf(column)}
                   disabled={busy}
                   onChange={(e) =>
                     update(index, {
@@ -574,7 +617,11 @@ export function PlaygroundVariants({
                   <p className="muted">Waiting for the provider…</p>
                 )}
                 {column.error && (
-                  <p className="form-error" role="alert">
+                  <p
+                    className="form-error playground-error"
+                    role="alert"
+                    title={column.error}
+                  >
                     {column.error}
                   </p>
                 )}
@@ -586,6 +633,21 @@ export function PlaygroundVariants({
               {column.reply && (
                 <>
                   <dl className="compare-metrics">
+                    <div>
+                      <dt>Trace</dt>
+                      <dd>
+                        <button
+                          type="button"
+                          className="identity-button"
+                          onClick={() => {
+                            setInspectedID(column.reply!.requestID);
+                            onInspect();
+                          }}
+                        >
+                          Inspect reply
+                        </button>
+                      </dd>
+                    </div>
                     <div>
                       <dt>Latency</dt>
                       <dd>{column.latency} ms</dd>
@@ -619,7 +681,7 @@ export function PlaygroundVariants({
                         id,
                         column.revision,
                         column.team,
-                        column.model.trim(),
+                        column.code?.model ?? modelOf(column),
                       )}
                     >
                       <FlaskConical size={14} /> Run experiment
@@ -631,6 +693,17 @@ export function PlaygroundVariants({
           ))}
         </div>
       )}
+      {codeHost &&
+        createPortal(
+          inspected?.code ? (
+            <PlaygroundCode {...inspected.code} />
+          ) : (
+            <p className="playground-status muted">
+              Run a prompt variant to see its request code.
+            </p>
+          ),
+          codeHost,
+        )}
     </div>
   );
 }

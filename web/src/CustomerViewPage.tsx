@@ -1,3 +1,4 @@
+import { PageTitle } from "./PageTitle";
 import type { BudgetChargeSummary } from "./BudgetChargeConsistency";
 import { useEffect, useState } from "react";
 import { spendLabel, type CustomerEffective } from "./CustomerPortalPage";
@@ -86,18 +87,19 @@ export function CustomerViewPage() {
       <div className="page-heading">
         <div>
           <div className="eyebrow violet">USAGE</div>
-          <h1>
-            {v
-              ? v.scope === "member"
-                ? `Usage of ${v.member}`
-                : `Usage of ${v.name || v.organization}`
-              : "Usage"}
-          </h1>
-          <p>
+          <PageTitle
+            title={
+              v
+                ? v.scope === "member"
+                  ? `Usage of ${v.member}`
+                  : `Usage of ${v.name || v.organization}`
+                : "Usage"
+            }
+          >
             Read-only. Estimated USD sums known valuations, priced from the
             price book; it is not an invoice. Charged against budget, when
             shown, is what your budget counted.
-          </p>
+          </PageTitle>
         </div>
       </div>
       {error && (

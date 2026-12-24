@@ -101,7 +101,7 @@ function reportFor(query, changes = {}) {
 }
 async function mockAnalytics(
   page,
-  { config: overrides = {}, analytics, valuation = cost } = {},
+  { config: overrides = {}, analytics, valuation = cost, entry = "/ui/" } = {},
 ) {
   const config = { ...structuredClone(fixtures.config), ...overrides };
   const requests = [];
@@ -165,7 +165,7 @@ async function mockAnalytics(
                     : { items: [] },
     });
   });
-  await page.goto("/ui/");
+  await page.goto(entry);
   return { requests, config };
 }
 async function navigate(page, label) {
@@ -210,11 +210,14 @@ const apply = (page) =>
     .getByRole("button", { name: "Apply analytics filters", exact: true })
     .click();
 
-test("Usage is the landing page, owns its tabs and applies server filters", async ({
+test("Home leads to Usage, which owns its tabs and applies server filters", async ({
   page,
 }) => {
   const { requests } = await mockAnalytics(page);
-  // Overview and Analytics were redundant; Usage is the only usage page.
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
+  await openAnalytics(page);
   await expect(
     page.getByRole("heading", { name: "Usage", exact: true }),
   ).toBeVisible();
@@ -237,7 +240,7 @@ test("Usage is the landing page, owns its tabs and applies server filters", asyn
   ])
     await page.getByLabel(label, { exact: true }).fill(value);
   expect(analyticsCalls(requests)).toHaveLength(count);
-  await expect(page.getByText(/unapplied changes/)).toBeVisible();
+  await expect(page.getByText(/unapplied changes/i)).toBeVisible();
   await apply(page);
   await expect
     .poll(() => lastAnalytics(requests)?.principal)
@@ -313,6 +316,9 @@ test("authorized breakdown search/sort stays local and log drilldown preserves e
     .toBe("workload-synthetic");
   await expect(table).toBeVisible();
   const applied = lastAnalytics(requests);
+  await page
+    .getByRole("button", { name: "Manage beta-reasoning", exact: true })
+    .click();
   await page
     .getByRole("button", {
       name: "Inspect requests for beta-reasoning",
@@ -424,7 +430,10 @@ test("missing, empty and failed measurements remain explicit rather than zero-va
   await page.getByLabel("Principal", { exact: true }).fill("empty");
   await apply(page);
   await expect(
-    page.getByText("No persisted requests in this selection.", { exact: true }),
+    page.getByText(
+      "No persisted requests. Try a wider range or clear a filter.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(page.getByLabel("Principal", { exact: true })).toHaveValue(
     "empty",
@@ -453,8 +462,10 @@ test("missing, empty and failed measurements remain explicit rather than zero-va
 test("cost estimates are opt-in, preserve real zero and exclude unknown from amount", async ({
   page,
 }) => {
-  const { requests } = await mockAnalytics(page);
-  await openAnalytics(page);
+  const { requests } = await mockAnalytics(page, { entry: "/ui/#/analytics" });
+  await expect(
+    page.getByRole("heading", { name: "Usage", exact: true }),
+  ).toBeVisible();
   expect(requests.filter((x) => x.path === "/valuation")).toHaveLength(0);
   await page.getByRole("tab", { name: "Cost estimates", exact: true }).click();
   const panel = page.getByRole("region", { name: "Estimated usage valuation" });
@@ -465,7 +476,9 @@ test("cost estimates are opt-in, preserve real zero and exclude unknown from amo
   await expect(
     panel.locator("tbody tr").filter({ hasText: "request-unknown" }),
   ).toContainText("Unknown");
-  await expect(panel).toContainText("this is not an invoice");
+  await expect(panel).toContainText(
+    "Estimates show the available price and usage evidence for each request.",
+  );
   await expect(
     panel.getByRole("img", { name: "Known estimated cost chart" }),
   ).toBeVisible();
@@ -513,7 +526,10 @@ for (const role of ["team_viewer", "user", "team_admin"])
     config.keys = [];
     const { requests } = await mockAnalytics(page, { config });
     await openAnalytics(page);
-    await expect(page.getByRole("note")).toContainText(
+    const details = page.locator(".analysis-footer");
+    await details.getByRole("button", { name: "More information" }).click();
+    await expect(details.getByRole("tooltip")).toBeVisible();
+    await expect(details.getByRole("tooltip")).toContainText(
       "Retention can remove earlier metadata",
     );
     expect(requests.some((x) => x.path.startsWith("/retention"))).toBe(false);
@@ -549,7 +565,7 @@ test("disabled analytics or missing grant never fetches hidden analytics or cost
   ];
   let fixture = await mockAnalytics(page, { config });
   await expect(
-    page.getByRole("heading", { name: "Model catalog", exact: true }),
+    page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
   await expect(
     page
@@ -565,7 +581,10 @@ test("disabled analytics or missing grant never fetches hidden analytics or cost
   const disabled = structuredClone(fixtures.config);
   disabled.features.usage_analytics = false;
   disabled.features.usage_valuation = false;
-  fixture = await mockAnalytics(page, { config: disabled });
+  fixture = await mockAnalytics(page, {
+    config: disabled,
+    entry: "/ui/?fixture=analytics-disabled",
+  });
   await navigate(page, "Usage");
   await expect(
     page.getByText("Usage analytics is disabled or unavailable for this role", {
@@ -670,6 +689,9 @@ test("viewer without log access can inspect analytics but receives no log action
       exact: true,
     }),
   ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Manage beta-reasoning", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Filter model beta-reasoning", exact: true })
     .click();

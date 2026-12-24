@@ -18,7 +18,7 @@ Both flags are read at startup only: changing either needs a restart, and neithe
 | --- | --- |
 | What it does | Reads a credential environment variable that is empty from the file named by `<NAME>_FILE` (Kubernetes and Docker secrets, Vault Agent, CSI) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | For an empty `<NAME>`, the gateway reads the file `<NAME>_FILE` names, at most 64 KiB, drops one trailing line ending and re-reads it every 10 seconds. A declared file is the operator's choice: that name is not asked of the secret manager |
 | When off | `<NAME>_FILE` is ignored: the credential comes from the environment variable or, with `secret_manager`, from the manager |
 | Requires | Nothing else |
@@ -35,7 +35,7 @@ features:
 | --- | --- |
 | What it does | Reads a credential whose environment variable and `<NAME>_FILE` are both empty from HashiCorp Vault (KV v2), CyberArk Conjur, AWS Secrets Manager, Google Secret Manager or Azure Key Vault, by name, refreshed in the background |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The `secret_manager` block is validated at startup. Values stay in the process's memory only; the first read of a name waits for the manager, later reads use the cached value, refreshed after `refresh_seconds` (default 300), and the last good value survives an outage ([behavior](#behavior)) |
 | When off | The `secret_manager` block is not used. `GET /api/v1/admin/secret-manager` and its refresh route answer `404 feature_disabled` (`Secret manager is disabled`) |
 | Requires | A valid `secret_manager` block ([parameters](#parameters-for-every-kind)) and the manager's own login material in the environment |

@@ -1223,7 +1223,13 @@ test.describe("trace explorer", () => {
     await page.getByRole("button", { name: /Columns \(/ }).click();
     // The export is one object per line too.
     const lines = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export JSONL" }).click();
+    await page
+      .getByRole("button", { name: "Export traces", exact: true })
+      .click();
+    await page
+      .getByRole("group", { name: "Export traces", exact: true })
+      .getByRole("button", { name: "JSONL", exact: true })
+      .click();
     expect((await lines).suggestedFilename()).toBe("traces.jsonl");
     // Selection, the bulk bar, export and adding to a review queue.
     const rows = page

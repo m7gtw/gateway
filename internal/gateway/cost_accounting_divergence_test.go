@@ -32,21 +32,20 @@ func TestBudgetAndReportDisagreeForTheSameRequest(t *testing.T) {
 		u := &usageState{model: "cheap", durable: receipt, quota: quota}
 		ctx := context.WithValue(context.WithValue(context.Background(), usageContextKey{}, u), configContextKey{}, c)
 		// The first send got a 503 and was retried; the second answered.
-		for range 2 {
+		for _, status := range []int{503, 200} {
 			receipt.attemptStarted()
 			s.captureValuation(ctx, "p", "cheap-m", "chat", []byte(`{"messages":[{"role":"user","content":"hi"}]}`))
+			u.noteAttemptOutcome(status, nil, false)
 		}
 		receipt.markEnded(true)
 		if noAttempt, known := quotaOutcome(u, 200); noAttempt || !known {
 			t.Fatalf("budget: noAttempt=%v known=%v, want a known settlement", noAttempt, known)
 		}
 		rate, reason, _ := u.valuationInputs()
-		v := store.EvaluateUsage(store.UsageEvent{Status: 200, InputTokens: &in, OutputTokens: &out, Tokens: &tokens}, rate, reason)
-		if v.State != "unknown" || v.Reason != "multiple_upstream_attempts" || v.AmountUSD != nil {
-			t.Fatalf("report: %+v, want unknown multiple_upstream_attempts", v)
+		v := u.requestValuation(store.UsageEvent{Status: 200, InputTokens: &in, OutputTokens: &out, Tokens: &tokens}, rate, reason)
+		if v.State != "known" || v.AmountUSD == nil || *v.AmountUSD != "1.000000000000000000000000" || v.Lines != nil {
+			t.Fatalf("report with charge line details off: %+v", v)
 		}
-		// The budget is charged $1; every report that sums known
-		// valuations counts $0 for this request.
 	})
 
 	t.Run("retry on the same target with charge lines", func(t *testing.T) {

@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,6 +51,7 @@ type advisoryCostQuote struct {
 	KnownDailySubtotalUSD     *string    `json:"known_daily_subtotal_usd,omitempty"`
 	KnownThirtyDaySubtotalUSD *string    `json:"known_thirty_day_subtotal_usd,omitempty"`
 	Reason                    string     `json:"reason,omitempty"`
+	EstimateBasis             []string   `json:"basis,omitempty"`
 	EffectiveFrom             string     `json:"effective_from,omitempty"`
 	Manual                    bool       `json:"manual_fallback,omitempty"`
 	Override                  bool       `json:"override,omitempty"`
@@ -175,7 +178,7 @@ func newAdvisoryQuote(input costEstimateRequest) advisoryCostQuote {
 // tier's published ones, with that tier's source; a tier no source prices
 // leaves the quote unknown rather than quoting the standard rate.
 func quoteServiceTier(quote *advisoryCostQuote, tier string, tiers map[string]resolvedServiceTier) {
-	if tier == "" || quote.Status == "unknown" || quote.Status == "conflict" || quote.Unit != "per_million_text_tokens" {
+	if tier == "" || quote.Status == "unknown" || quote.Unit != "per_million_text_tokens" {
 		return
 	}
 	priced, ok := tiers[tier]
@@ -186,12 +189,46 @@ func quoteServiceTier(quote *advisoryCostQuote, tier string, tiers map[string]re
 	quote.InputPerMillion, quote.OutputPerMillion = priced.InputPerMillion, priced.OutputPerMillion
 	quote.RateSource, quote.SourceURL, quote.FetchedAt, quote.Stale = priced.Source, priced.SourceURL, priced.FetchedAt, priced.Stale
 	quote.EffectiveFrom, quote.Manual, quote.Override = priced.EffectiveFrom, priced.Manual, priced.Override
-	// Only one catalog publishes tier prices: a corroborated standard rate
-	// does not corroborate them.
 	quote.Confidence = "single_source"
-	if priced.Manual {
+	if priced.Confidence != "" {
+		quote.Confidence = priced.Confidence
+	} else if priced.Manual {
 		quote.Confidence = "manual"
 	}
+}
+
+func quoteContextTier(quote *advisoryCostQuote, input *string, snapshot *store.RateSnapshot, reason string) {
+	for i, warning := range quote.Warnings {
+		if warning == "excludes_cache_and_context_tiers" {
+			quote.Warnings[i] = "excludes_cache_pricing"
+		}
+	}
+	if quote.Status == "unknown" || quote.Status == "conflict" || quote.Unit != "per_million_text_tokens" {
+		return
+	}
+	var count int64
+	if input != nil {
+		count, _ = strconv.ParseInt(*input, 10, 64)
+	}
+	if reason == "" && !snapshot.AboveLongContext(count) {
+		return
+	}
+	if reason == "" {
+		prices, unpriced := snapshot.TokenPricesForInput(count)
+		reason = unpriced
+		if unpriced == "" {
+			quote.Status, quote.Reason = "available", ""
+			quote.InputPerMillion, quote.OutputPerMillion = prices.Input, prices.Output
+			if quote.Confidence == "corroborated" {
+				quote.Confidence = "single_source"
+			}
+			quote.Coverage = []string{"published_long_context_rates_only"}
+			return
+		}
+	}
+	quote.Status, quote.Reason = "unknown", reason
+	quote.InputPerMillion, quote.OutputPerMillion = "", ""
+	quote.Coverage = []string{"long_context_rates_unavailable"}
 }
 
 func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +249,11 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	quote := newAdvisoryQuote(input)
 	var basisEvidence any
+	var rawPricing json.RawMessage
+	var configuredPrice *resolvedPrice
+	var sourceErr error
+	var tiers map[string]resolvedServiceTier
+	var baseSource string
 	if input.Source == "configured" {
 		if !c.Features["automatic_price_catalog"] {
 			problem(w, 404, "feature_disabled", "Configured quotes require the automatic price catalog")
@@ -253,7 +295,25 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		item := prices[0]
+		configuredPrice = &item
 		basisEvidence = item
+		baseSource, rawPricing, tiers = item.Source, item.textPriceEvidence(), item.ServiceTiers
+		if !item.Manual && !bytes.Equal(rawPricing, item.PublishedPricing) {
+			basisEvidence = struct {
+				Item resolvedPrice
+				Rate json.RawMessage
+			}{item, rawPricing}
+		}
+		if !item.Manual && len(item.alternateRatePricing) > 0 {
+			alternate := make([]json.RawMessage, 0, len(item.alternateRatePricing))
+			for _, model := range item.alternateRatePricing {
+				alternate = append(alternate, model.Pricing)
+			}
+			basisEvidence = struct {
+				Chosen    any
+				Alternate []json.RawMessage
+			}{basisEvidence, alternate}
+		}
 		quote.Status, quote.Reason, quote.RateSource = item.Status, item.Reason, item.Source
 		quote.SourceURL, quote.FetchedAt, quote.Stale, quote.Confidence = item.SourceURL, item.FetchedAt, item.Stale, item.Confidence
 		quote.InputPerMillion, quote.OutputPerMillion, quote.UnitPrice = item.InputPerMillion, item.OutputPerMillion, item.UnitPrice
@@ -271,12 +331,11 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 		if item.SourcesDisagree {
 			quote.Warnings = append(quote.Warnings, "sources_disagree")
 		}
-		quoteServiceTier(&quote, input.ServiceTier, item.ServiceTiers)
 	} else {
 		snapshot, stale, err := s.cachedCatalog(ctx, input.Source, input.Source, "", catalogURLs[input.Source], catalogAuth{})
 		if err != nil {
-			s.fail(w, r, 503, "catalog_unavailable", "Advisory catalog is unavailable", err)
-			return
+			sourceErr = err
+			quote.Warnings = append(quote.Warnings, "catalog_unavailable")
 		}
 		var model *catalogModel
 		for i := range snapshot.Models {
@@ -286,13 +345,15 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if model == nil {
-			problem(w, 404, "model_not_found", "Catalog model not found")
-			return
+			model = &catalogModel{ID: input.ModelID, Source: input.Source}
 		}
 		basisEvidence = model.Pricing
+		baseSource, rawPricing = input.Source, model.Pricing
 		quote.RateSource = input.Source
 		quote.SourceURL = snapshot.SourceURL
-		quote.FetchedAt = &snapshot.FetchedAt
+		if !snapshot.FetchedAt.IsZero() {
+			quote.FetchedAt = &snapshot.FetchedAt
+		}
 		quote.Stale = stale
 		quote.Confidence = "single_source"
 		if input.Source == "openrouter" || input.Source == "deepinfra" {
@@ -327,13 +388,16 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 				quote.InputPerMillion = ""
 				quote.OutputPerMillion = ""
 			}
-			var tiers map[string]resolvedServiceTier
 			if input.Source == "cost_map" {
 				tiers = catalogServiceTiers(*model, pricingFeed{snapshot: snapshot, stale: stale})
 			}
-			quoteServiceTier(&quote, input.ServiceTier, tiers)
 		}
 	}
+	if quote.Status == "unknown" && input.Unit != nil && (quote.Unit == "per_million_text_tokens" || quote.Unit == store.ImageTokenUnit && *input.Unit == "per_image") {
+		quote.Unit = *input.Unit
+	}
+	baseQuote := quote
+	quoteServiceTier(&quote, input.ServiceTier, tiers)
 	// Bind only the rate identity/provenance, never requested quantities. This is
 	// content-version detection, not a signature or a financial authorization.
 	basisJSON, basisErr := json.Marshal(struct {
@@ -346,10 +410,6 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 	}
 	digest := sha256.Sum256(basisJSON)
 	quote.BasisID = hex.EncodeToString(digest[:])
-	if input.ExpectedBasisID != nil && *input.ExpectedBasisID != quote.BasisID {
-		problem(w, 409, "price_basis_changed", "The reference rate changed; review a new quote")
-		return
-	}
 	if input.Quantity != nil {
 		if quote.Unit == "per_million_text_tokens" {
 			problem(w, 422, "unsupported_quote_profile", "This source does not publish a matching media unit")
@@ -365,6 +425,55 @@ func (s *Server) estimateAdvisoryCost(w http.ResponseWriter, r *http.Request) {
 	}
 	if input.ServiceTier != "" && quote.Unit != "per_million_text_tokens" {
 		problem(w, 422, "unsupported_quote_profile", "Service tiers price text tokens only")
+		return
+	}
+	var snapshot store.RateSnapshot
+	var contextReason string
+	if configuredPrice != nil {
+		contextReason = configuredPrice.applyTextPriceEvidence(&snapshot)
+	} else {
+		contextReason = catalogTextPrices(baseSource, rawPricing, &snapshot)
+	}
+	baseSnapshot := snapshot
+	if tier, ok := tiers[input.ServiceTier]; ok {
+		if tier.LongContext != nil {
+			snapshot.LongContext = tier.LongContext
+		} else if snapshot.LongContext != nil {
+			snapshot.LongContext = &store.RateSnapshotLongTier{ThresholdTokens: snapshot.LongContext.ThresholdTokens}
+		}
+	}
+	quoteContextTier(&quote, input.InputTokens, &snapshot, contextReason)
+	if quote.Status != "available" && quote.Unit != store.ImageTokenUnit {
+		baseSnapshot.Unit, baseSnapshot.Currency = baseQuote.Unit, "USD"
+		baseSnapshot.InputPerMillion, baseSnapshot.OutputPerMillion = baseQuote.InputPerMillion, baseQuote.OutputPerMillion
+		baseSnapshot.ServiceTiers = snapshotServiceTiers(tiers)
+		baseSnapshot.UnitPrice = baseQuote.UnitPrice
+		count := int64(0)
+		if input.InputTokens != nil {
+			count, _ = strconv.ParseInt(*input.InputTokens, 10, 64)
+		}
+		evidence := s.estimateEvidence(c, input.ProviderID, input.ModelID, "")
+		prices, unitPrice, reason, basis := evidence.QuoteRates(&baseSnapshot, input.ServiceTier, count, quote.Unit)
+		if unitPrice != "" || prices.Input != "" && prices.Output != "" {
+			quote.InputPerMillion, quote.OutputPerMillion, quote.UnitPrice = prices.Input, prices.Output, unitPrice
+			quote.Status, quote.Reason, quote.EstimateBasis = "estimated", reason, basis
+			quote.Coverage = []string{"conservative_rate_estimate"}
+			estimateJSON, err := json.Marshal([]any{quote.BasisID, quote.Unit, prices, unitPrice, basis})
+			if err != nil {
+				s.fail(w, r, 500, "invalid_price_basis", "Cannot identify the advisory rate basis", err)
+				return
+			}
+			hash := sha256.Sum256(estimateJSON)
+			quote.BasisID = hex.EncodeToString(hash[:])
+		}
+
+	}
+	if sourceErr != nil && quote.Status == "unknown" {
+		s.fail(w, r, http.StatusServiceUnavailable, "pricing_unavailable", "Advisory rates unavailable", sourceErr)
+		return
+	}
+	if input.ExpectedBasisID != nil && *input.ExpectedBasisID != quote.BasisID {
+		problem(w, 409, "price_basis_changed", "The reference rate changed; review a new quote")
 		return
 	}
 	calculateAdvisoryQuote(&quote, input)

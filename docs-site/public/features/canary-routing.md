@@ -79,7 +79,7 @@ A policy outside these rules fails to load with a message such as `model "chat" 
 | --- | --- |
 | What it does | Applies an alias's `canary` policy: a keyed digest of the key or session draws its side once, the stable side never reaches the canary or shadow target and the canary side tries the canary target first |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The split runs on every route listed below; routing status adds `canary` |
 | When off | An alias with a policy routes only to its stable targets (the kill switch); the policy stays validated |
 | Requires | Nothing else. With [plans](/docs/features/entitlements/), the team's `canary_routing` entitlement |
@@ -117,7 +117,7 @@ With `canary_shadow`, a sample of eligible requests is copied in the background 
 | --- | --- |
 | What it does | Copies a sample of stateless requests in the background to `canary.shadow.target`, as the same key and charged to it, with the answer discarded |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Eligible requests are copied at `canary.shadow.percent`, bounded by `max_concurrency`; caches are bypassed; never for files, batches, realtime or stateful calls |
 | When off | No copy is sent; the shadow target is still never reached by the stable or canary side |
 | Requires | `canary_routing`. It is an operator control, not a plan right. Each copy costs a provider call on the shadow target |
@@ -144,7 +144,7 @@ Raising the percent again, or making the canary the stable target, is a normal s
 | --- | --- |
 | What it does | Sets the canary percent to 0 when the canary target's error rate or mean latency in the window passes its threshold |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The rollback applies on the replica at once and is written as an audited routing version when the store allows; promotion stays a human action |
 | When off | `canary.auto_rollback` is not evaluated and the canary keeps its percent; [route experiments](/docs/features/route-experiments/) cannot use guarded rollback |
 | Requires | `canary_routing`; `routing_versions` and PostgreSQL to store the rollback for every replica (otherwise it stays `local`). It is an operator control |
@@ -172,7 +172,7 @@ With `routing_versions`, every console or API save of an alias records the saved
 | --- | --- |
 | What it does | Records every console or API save of a model as an immutable version (the last 50 per alias), listed in the model editor and rolled back in one click as a new audited save |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Saves write a version in the same transaction; the list and rollback endpoints answer |
 | When off | Saves record no version; both endpoints answer `404 feature_disabled` ("Routing versions are disabled"); stored versions stay in the table |
 | Requires | `admin_model_editor` and PostgreSQL (without the store the endpoints answer `503 storage_unavailable`) |

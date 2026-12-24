@@ -41,7 +41,7 @@ models:
 | --- | --- |
 | What it does | Turns on the explicit, private exact cache for embeddings and moderations |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | An alias with `cache.enabled: true` serves an identical request that carries `X-Gateway-Cache: allow` from the cache; a hit records no new tokens and still counts toward RPM; responses are kept in process memory (or the [shared backend](cache-backends.md)), never in PostgreSQL, logs, telemetry or metrics |
 | When off | Requests reach the provider and carry no `X-Gateway-Cache` header; `GET` and `DELETE /api/v1/admin/cache` answer `404 feature_disabled`; the in-memory entries are cleared |
 | Requires | A `cache` policy on the alias and the request header; with [plans](entitlements.md), the team's `exact_cache` entitlement |

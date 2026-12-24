@@ -12,11 +12,8 @@ import {
 import { readCustomRoles } from "../src/customRoles.ts";
 import { roleCatalog } from "./customRolesFixtures.mjs";
 import { fixtures } from "./browser/fixtures.mjs";
-import {
-  endpoints,
-  exampleFor,
-  endpointState,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor, endpointState } from "../src/endpointReference.ts";
 const catalog = () => ({
   version: 7,
   base_fingerprint: "a".repeat(64),

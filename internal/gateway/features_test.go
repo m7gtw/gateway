@@ -19,8 +19,8 @@ import (
 
 // This controlled profile consumes only the selected shipped flags. It does not
 // claim that the full base profile's external services have been started.
-func TestShippedDisabledFeatureProfilePostgres(t *testing.T) {
-	targets := []string{"identity_details", "request_log_columns", "ask_ai", "log_destinations", "secret_manager", "guardrail_policies", "guardrail_compliance", "playground_media", "cost_adjustments", "cost_optimization", "mcp_catalog", "skill_registry", "skill_management", "skill_entitlements"}
+func TestShippedFeatureDefaultsAndOverridesPostgres(t *testing.T) {
+	targets := []string{"identity_details", "request_log_columns", "ask_ai", "log_destinations", "secret_manager", "guardrail_policies", "guardrail_compliance", "cost_adjustments", "cost_optimization", "mcp_catalog", "skill_management", "skill_entitlements"}
 	raw, err := os.ReadFile("../../config/gateway.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -82,18 +82,18 @@ func TestShippedDisabledFeatureProfilePostgres(t *testing.T) {
 	cacheBefore, logsBefore := cacheFingerprint(s.config.Load().CacheBackend), logFingerprint(s.config.Load())
 	for _, id := range targets {
 		value, present := shipped.Features[id]
-		if !present || value {
-			t.Fatalf("shipped %s must explicitly be false", id)
+		if !present || !value {
+			t.Fatalf("shipped %s must explicitly be true", id)
 		}
-		s.base.Features[id] = value
 	}
-	if err := s.RefreshControl(ctx); err != nil {
-		t.Fatal(err)
-	}
+	editLiveConfig(s, func(c *liveConfig) {
+		for _, id := range targets {
+			c.Features[id] = false
+		}
+	})
 	after := request("GET", "/api/v1/admin/config", "", "", 200)
-	// Omission and explicit false have the same behavior, but only the
-	// explicit declaration has YAML provenance. Keep every other catalog
-	// field identical; never normalize away an unexpected origin or grant.
+	// Explicitly disabling these flags changes their state and provenance.
+	// Compare the rest of the catalog to catch neighboring changes.
 	explicit := make(map[string]bool, len(targets))
 	for _, id := range targets {
 		explicit[id] = true
@@ -106,15 +106,16 @@ func TestShippedDisabledFeatureProfilePostgres(t *testing.T) {
 			copyRow[key] = value
 		}
 		if explicit[row["id"].(string)] {
-			if row["source"] != "default" || row["enabled"] != false || row["base_enabled"] != false {
+			if row["source"] != "default" || row["enabled"] != true || row["base_enabled"] != true || row["requested"] != true {
 				t.Fatalf("omitted flag has incorrect state: %v", row)
 			}
 			copyRow["source"] = "yaml"
+			copyRow["enabled"], copyRow["base_enabled"], copyRow["requested"] = false, false, false
 		}
 		wantCatalog = append(wantCatalog, copyRow)
 	}
 	if !reflect.DeepEqual(wantCatalog, after["feature_catalog"]) {
-		t.Fatal("explicit false changed catalog beyond declared provenance")
+		t.Fatal("explicit false changed unrelated catalog fields")
 	}
 	for _, field := range []string{"permissions", "admin_role", "can_manage", "can_manage_keys"} {
 		if !reflect.DeepEqual(before[field], after[field]) {

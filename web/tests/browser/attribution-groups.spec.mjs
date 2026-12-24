@@ -155,7 +155,9 @@ async function open(page) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Attribution groups", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Attribution groups");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Attribution groups",
+  );
 }
 
 test("attribution groups show coverage, spend and publish a new version with CAS", async ({
@@ -170,11 +172,19 @@ test("attribution groups show coverage, spend and publish a new version with CAS
   const table = page.getByRole("table", { name: "Spend by attribution group" });
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(table).toContainText("(unattributed)");
+  await page
+    .locator("summary")
+    .getByText("Version history", { exact: true })
+    .click();
   await expect(
     page
       .getByRole("table", { name: "Attribution rule versions" })
       .getByRole("row"),
   ).toHaveCount(3);
+  await page
+    .locator("summary")
+    .getByText("Rules and team defaults", { exact: true })
+    .click();
   await expect(page.getByText("Differs from the YAML base")).toBeVisible();
   const rules = page.getByRole("table", { name: "Attribution rules in force" });
   await expect(rules).toContainText("10");
@@ -186,7 +196,11 @@ test("attribution groups show coverage, spend and publish a new version with CAS
   });
   await expect(defaults).toContainText("default_group");
   await expect(defaults).toContainText("support-bot");
-  const editor = page.getByLabel("Attribution rules JSON");
+  await page.getByRole("button", { name: "Edit rules" }).click();
+  const editor = page.getByRole("textbox", {
+    name: "Attribution rules JSON",
+    exact: true,
+  });
   await editor.fill('{"groups":[],"rules":[],"teams":[]}');
   // Every time the editor turns editable again is recorded: after a publish
   // it must stay locked until the reload has put the saved version in it,
@@ -210,13 +224,15 @@ test("attribution groups show coverage, spend and publish a new version with CAS
   await page.getByRole("button", { name: "Publish new version" }).click();
   await expect.poll(() => writes.length).toBe(1);
   await reloaded;
-  await expect(editor).toBeEnabled();
-  expect(await page.evaluate(() => window.__editorUnlocks)).toBe(1);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit rules" })).toBeEnabled();
+  expect(await page.evaluate(() => window.__editorUnlocks)).toBe(0);
   expect(writes[0]).toEqual({
     method: "PUT",
     path: "/attribution-groups",
     body: { version: 2, policy: { groups: [], rules: [], teams: [] } },
   });
+  await page.getByRole("button", { name: "Edit rules" }).click();
   await editor.fill("not json");
   await page.getByRole("button", { name: "Publish new version" }).click();
   await expect(page.getByRole("alert")).toContainText(
@@ -230,7 +246,18 @@ test("viewers read attribution groups without publishing, and the page is hidden
 }) => {
   await mockGroups(page, { role: "viewer" });
   await open(page);
-  await expect(page.getByLabel("Attribution rules JSON")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Edit rules" })).toHaveCount(0);
+  await page
+    .locator("summary")
+    .getByText("Rules and team defaults", { exact: true })
+    .click();
+  await page
+    .locator("summary")
+    .getByText("Effective rules JSON", { exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Effective attribution rules JSON"),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Publish new version" }),
   ).toHaveCount(0);
@@ -261,7 +288,15 @@ test("attribution groups show the budget charge beside the estimate", async ({
     table.getByRole("columnheader", { name: "Charged against budget" }),
   ).toBeVisible();
   await expect(table).toContainText("0.001 (+1 held)");
-  await expect(page.getByText(/priced from the price book/)).toBeVisible();
+  const heading = page.getByRole("heading", {
+    name: "Spend by group (last 30 days)",
+  });
+  await heading.getByRole("button", { name: "More information" }).click();
+  await expect(
+    heading
+      .getByRole("tooltip")
+      .filter({ hasText: "known price book valuations" }),
+  ).toBeVisible();
 });
 
 test("attribution groups have no budget column without budget_charge_reports", async ({

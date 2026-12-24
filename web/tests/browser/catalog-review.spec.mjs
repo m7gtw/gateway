@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 // Catalog_review: the review screen shows the diff and sends exact
 // decisions with CSRF; nothing is applied by the import itself.
@@ -137,6 +137,7 @@ async function openReview(page, { viewer = false } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Cost attribution");
   return {
     panel: page.getByRole("region", { name: "Catalog review" }),
     writes,

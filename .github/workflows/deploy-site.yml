@@ -44,6 +44,7 @@ on:
       - "scripts/build-hosted-docs.sh"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
+  workflow_call:
 
 permissions: {}
 
@@ -66,9 +67,9 @@ jobs:
     name: Build the site
     if: ${{ github.repository == 'm7gtw/gateway' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
-      contents: read
+      contents: read # check out the source for the site build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,13 +105,13 @@ jobs:
     if: ${{ github.repository == 'm7gtw/gateway' }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     # Holds the secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_PAGES_API_TOKEN
     # and nothing else; deploys only from main, with no required reviewer
     # (docs/ci.md, deploying the site from CI).
     environment: site
     permissions:
-      contents: read
+      contents: read # check out the deployment scripts, Functions and migrations
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

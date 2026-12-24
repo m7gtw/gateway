@@ -27,7 +27,7 @@ features:
 | --- | --- |
 | What it does | Makes each item of a new experiment run one trace with its judges nested, and gives datasets a version history |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Traced experiment runs, dataset version history with diff, notes and restore, item provenance and **Add to dataset** from a span, a run on an older version, judging a past run again with an estimate, the `experiment_finished` alert event and the alert rules of the `experiments` signal, the experiments an alias serves. Runs also take trials, sessions and per-session judges, split their cost into task and judges, and two item traces compare side by side |
 | When off | Nothing of the above is computed or stored and its routes answer `404 feature_disabled`; runs have one trace per call |
 | Requires | `evaluation_tracing` (and `span_store` to store the spans); under plan entitlements the team's plan must include it |
@@ -44,7 +44,7 @@ features:
 | --- | --- |
 | What it does | Turns a dataset into a suite of assertions with a pass or fail verdict |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Suites of assertions over a dataset with trials, a pass threshold and a minimum pass rate, and their CI verdict through the public API. See [Regression suites](#regression-suites) |
 | When off | The suite routes answer `404 feature_disabled`; nothing of a suite is computed or stored |
 | Requires | `experiment_traces` (and `evals_public_api` for the CI routes); under plan entitlements the team's plan must include it |
@@ -61,7 +61,7 @@ features:
 | --- | --- |
 | What it does | Lets a run's items be executed by the team's own endpoint instead of a model alias |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Runs whose items the team's own endpoint executes, signed and behind the outbound URL guard, within the bounds of `evaluation.remote_experiments`. See [Remote experiments](#remote-experiments) |
 | When off | The remote endpoint routes answer `404 feature_disabled`; a team losing the flag stops its remote runs |
 | Requires | `experiment_traces`; under plan entitlements the team's plan must include it |
@@ -78,7 +78,7 @@ features:
 | --- | --- |
 | What it does | Generates a summary of compared runs through the chat alias each team chose |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Summarize the comparison** makes one priced `experiment_summary` helper call of the team per summary; the summary is not stored. See [Comparison summaries](#comparison-summaries) |
 | When off | The summary routes answer `404 feature_disabled` |
 | Requires | `experiment_traces`; a summary alias chosen by the team (there is no default); under plan entitlements the team's plan must include it |

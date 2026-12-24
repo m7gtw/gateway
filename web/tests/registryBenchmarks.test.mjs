@@ -10,11 +10,8 @@ import {
   benchmarkQuery,
 } from "../src/registryBenchmarks.ts";
 import { benchmarkResponse } from "./registryBenchmarksFixtures.mjs";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 import { fixtures } from "./browser/fixtures.mjs";
 test("benchmark URL owns explicit profile/cohort, exact model filter and canonical bounded query", () => {
   const query = {

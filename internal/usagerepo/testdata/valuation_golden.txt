@@ -1,4 +1,12 @@
 adjusted/discount, margin and fee | state=known | reason=text_token_estimate | amount=0.0119725 | input=0.003 | output=0.0075 | base=0.0105
+fallback/cache read | state=estimated | reason=nearest_field_estimate | amount=0.000018 | input=0.000003 | output=0.000015
+fallback/cache write | state=estimated | reason=nearest_field_estimate | amount=0.000018 | input=0.000003 | output=0.000015
+fallback/counters | state=estimated | reason=token_count_estimate | amount=0.000018 | input=0.000003 | output=0.000015
+fallback/earlier attempt | state=estimated | reason=attempt_cost_estimate | amount=0.010518 | input=0.003 | output=0.0075 | line1=estimated/token_count_estimate/0.000018 | line2=known/text_token_estimate/0.0105
+fallback/media units | state=estimated | reason=media_units_estimate | amount=0.04 | input=- | output=0.04
+fallback/tool model | state=estimated | reason=tool_model_cost_estimate | amount=0.0135 | input=0.009 | output=0.0045 | part=advisor/estimated/same_provider_price_estimate/0.009
+fallback/unpriceable media | state=unknown | reason=rate_unavailable | amount=- | input=- | output=-
+fallback/unpriceable model | state=unknown | reason=rate_unavailable | amount=- | input=- | output=-
 image tokens/negative counter | state=unknown | reason=invalid_counters | amount=- | input=- | output=-
 image tokens/no usage | state=unknown | reason=usage_unreported | amount=- | input=- | output=-
 image tokens/output not split | state=unknown | reason=image_output_split_unreported | amount=- | input=- | output=-

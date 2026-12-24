@@ -42,7 +42,7 @@ The flag is a runtime flag (**Settings & sources → Feature flags**): turning i
 | --- | --- |
 | What it does | Resolves `models[].alias_of` entries: another client name for a canonical model, with its targets, policies and access |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request for the alias is served as the canonical model ([what the alias inherits](#what-the-alias-inherits)); usage records the canonical `model` and the `requested_model` |
 | When off | Alias entries stay stored and validated but serve nothing: `404 model_not_found`, or `403 model_forbidden` for a key that names only the canonical model; they leave `/v1/models`, and the CSV export drops its `requested_model` column |
 | Requires | Nothing else. `model_follows` and `organization_model_aliases` require it, so turning it off while either is on is refused (`model_follows requires model_aliases`, `organization_model_aliases requires organizations and model_aliases`) |
@@ -68,6 +68,26 @@ Validation, at load and on every model API write:
 - **No chains, no cycles.** `alias_of` must name a model with targets. An alias of an alias is refused with the name of the model to point to instead, so `a → b → a` cannot exist.
 - **No collisions.** An alias ID cannot repeat any other model or alias ID.
 - **The canonical model cannot disappear under its alias.** Deleting a model that an alias names is refused (`422 model_in_use`); delete or repoint the alias first.
+
+## Upstream model listing warnings
+
+In **Model catalog → Create model** or **Edit routing**, choose a connection and start typing in **Upstream model**. With `external_model_catalog` and `provider_model_discovery` enabled and `catalog:read` permission, connections that publish a listing offer model IDs as suggestions. The editor warns when an ID is missing from a fresh listing. You can still save it. After saving an enabled chat or embedding alias, select **Test it** to send a test request through the gateway. To compare multiple aliases with the listing, open [Review model changes](/docs/features/providers/#review-model-changes).
+
+`PUT /api/v1/admin/models/{id}` returns HTTP 200 with `version`, `model` and an optional `warnings` array. Each warning identifies the provider, upstream model and zero-based index in `model.targets`.
+
+```json
+{
+  "target_index": 0,
+  "provider": "openai",
+  "model": "gpt-4.1-nano",
+  "code": "model_not_listed",
+  "message": "openai does not list this model"
+}
+```
+
+The gateway uses the existing connection discovery flags and cache, so there is no separate setting. The write checks only declared targets for callers who can read the connection catalog. It skips wildcard targets (`*`), native passthrough labels, unsupported connections and unavailable or stale listings. An `alias_of` or `follows` entry has no targets of its own. The listing check is advisory and a test request confirms whether the saved route works. See [Provider model discovery](/docs/features/providers/#provider_model_discovery-flag).
+
+At startup and after a configuration update, the gateway checks the effective configuration in the background. It logs `model_not_listed` with `alias`, `provider` and `model` once per affected target for each version it checks. Provider requests run outside startup and configuration publication.
 
 ## What the alias inherits
 
@@ -213,7 +233,7 @@ A moving alias is an alias: once the key passes the access check with the moving
 | --- | --- |
 | What it does | Resolves `models[].follows` moving aliases to the newest declared version of a model family on one provider, recording the resolved model on usage and reporting every change |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each moving alias serves its resolution, computed once per published configuration ([how it resolves](#how-it-resolves)); every change is logged and sent as the `model_follow_changed` alert event |
 | When off | Moving aliases stay stored, validated and resolved but serve nothing (`404 model_not_found`); a resolution change is logged but not alerted |
 | Requires | `model_aliases` (otherwise the configuration is refused with `model_follows requires model_aliases`) |

@@ -172,6 +172,7 @@ func trajectoryFixture(t *testing.T, mutate func(a *config.AutoRoute)) (*Server,
 		config.Model{ID: "judge", Targets: []config.Target{{Provider: "a", Model: "judge-upstream"}}},
 		config.Model{ID: "agent", Capabilities: agentSurfaces, AutoRoute: a},
 	)
+	addTestTextPrices(c, "a", "small-upstream", "mid-upstream", "big-upstream", "judge-upstream")
 	c.Keys[0].AllowedModels = []string{"agent", "small", "mid", "big", "judge"}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)

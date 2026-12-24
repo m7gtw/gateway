@@ -1,4 +1,5 @@
 import type { Config, Model } from "./api";
+import { Help } from "./Help";
 
 // Why a declared model of the provider is not a candidate; the
 // server's codes, in words.
@@ -42,7 +43,17 @@ export function FollowsEditor({
       className="target-routing follows-fields"
       aria-label="Moving alias"
     >
-      <legend>Moving alias</legend>
+      <legend>
+        Moving alias
+        <Help>
+          The alias serves the declared, enabled model whose every target is on
+          the chosen provider with an upstream model of the family, choosing the
+          highest version (then date, then revision). Words such as latest or
+          preview never qualify. Keys must be granted this alias by name. Every
+          change of resolution is logged and recorded as the
+          model_follow_changed alert event.
+        </Help>
+      </legend>
       <label className="follows-toggle">
         <input
           type="checkbox"
@@ -126,16 +137,12 @@ export function FollowsEditor({
               </option>
             ))}
           </select>
-          <p className="feature-help">
-            {!enabled &&
-              "Moving aliases are disabled: this alias is kept and serves nothing. "}
-            The alias serves the declared, enabled model whose every target is
-            on this provider with an upstream model of the family, choosing the
-            highest version (then date, then revision). Words such as latest or
-            preview never qualify. Keys must be granted this alias by name.
-            Every change of resolution is logged and recorded as the
-            model_follow_changed alert event.
-          </p>
+          {!enabled && (
+            <p className="feature-help">
+              Moving aliases are disabled: this alias is kept and serves
+              nothing.
+            </p>
+          )}
           {saved && resolution && (
             <div className="follows-resolution" role="status">
               <strong>Resolution</strong>{" "}

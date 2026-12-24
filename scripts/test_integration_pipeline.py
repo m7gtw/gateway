@@ -220,12 +220,8 @@ class Checks(unittest.TestCase):
         return slept
 
     def test_the_required_checks_are_the_ruleset_s(self):
-        self.assertEqual(len(self.REQUIRED), 9)
-        self.assertNotIn("Browser suite", self.REQUIRED)
-        for name in ("Semgrep CE security rules", "Security scan", "Dependency review",
-                     "Release gate (every group passed)", "Release build",
-                     "Site build (when the change touches it)"):
-            self.assertIn(name, self.REQUIRED)
+        # pipeline.yml's aggregate job is the one required check.
+        self.assertEqual(self.REQUIRED, ["required"])
 
     def test_it_waits_until_every_required_check_passed(self):
         passed = {name: "pass" for name in self.REQUIRED}
@@ -237,7 +233,7 @@ class Checks(unittest.TestCase):
 
     def test_a_failed_required_check_stops_with_main_untouched(self):
         failing = {name: "pass" for name in self.REQUIRED}
-        failing[self.REQUIRED[1]] = "fail"
+        failing[self.REQUIRED[-1]] = "fail"
         with self.assertRaisesRegex(pipeline.PipelineError, "main was not moved"):
             self.wait([failing])
 
@@ -247,6 +243,37 @@ class Checks(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()), \
                 self.assertRaisesRegex(pipeline.PipelineError, "not passed after"):
             pipeline.step_checks({"branch": "b"}, sleep=lambda s: None, clock=lambda: next(ticks))
+
+
+class StaleStamp(unittest.TestCase):
+    """The merge publishes the version the pull request's run stamped: one
+    published since that run would make the delivery fail after main moved."""
+
+    def guard(self, published, stamped):
+        tree = "t" * 40
+        answers = {"deliver.yml": 0, "pipeline.yml": [{"databaseId": 7}],
+                   "artifacts": [f"candidate-{tree}-{stamped}-checksums", "other"]}
+
+        def gh_json(*args):
+            for key, value in answers.items():
+                if key in " ".join(args):
+                    return value
+            raise AssertionError(args)
+
+        def git(*args, **kw):
+            if args[0] == "ls-remote":
+                return f"a\trefs/tags/v{published}\nb\trefs/tags/v0.0.1"
+            return tree
+
+        with mock.patch.object(pipeline, "gh_json", gh_json), mock.patch.object(pipeline, "git", git):
+            pipeline.candidate_still_next("s" * 40, sleep=lambda s: None, clock=lambda: 0)
+
+    def test_a_stamp_already_published_refuses_before_main_moves(self):
+        with self.assertRaisesRegex(pipeline.PipelineError, "already published"):
+            self.guard("0.1.10", "0.1.10")
+
+    def test_the_next_version_passes(self):
+        self.guard("0.1.9", "0.1.10")
 
 
 class Site(unittest.TestCase):

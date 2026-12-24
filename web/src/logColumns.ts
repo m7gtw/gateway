@@ -3,18 +3,21 @@ export const logColumnCatalog = [
   { id: "status", label: "HTTP status" },
   { id: "at", label: "Time" },
   { id: "principal", label: "Principal" },
+  { id: "organization_id", label: "Organization" },
   { id: "team", label: "Team" },
+  { id: "project_id", label: "Project" },
+  { id: "key_id", label: "Key ID" },
+  { id: "owner", label: "Owner" },
+  { id: "created_by", label: "Created by" },
   { id: "operation", label: "Operation" },
   { id: "model", label: "Model" },
   { id: "provider", label: "Provider" },
   { id: "duration_ms", label: "Latency" },
   { id: "request_id", label: "Request ID", required: true },
   { id: "trace_id", label: "Trace ID" },
-  { id: "key_id", label: "Key ID" },
   { id: "input_tokens", label: "Input tokens" },
   { id: "output_tokens", label: "Output tokens" },
   { id: "tags", label: "Usage tags" },
-  { id: "owner", label: "Owner" },
   { id: "end_user", label: "End user" },
   { id: "ttfb_ms", label: "Time to first byte" },
   { id: "session_id", label: "Session" },
@@ -27,6 +30,7 @@ export const defaultLogColumns: LogColumn[] = [
   "status",
   "at",
   "principal",
+  "organization_id",
   "team",
   "operation",
   "model",
@@ -85,6 +89,14 @@ export function validRequestLogPage(value: unknown): value is LogPage {
             (Number.isSafeInteger(row[key]) && Number(row[key]) >= 0),
         ) &&
         [
+          "organization_id",
+          "organization_name",
+          "team_name",
+          "project_id",
+          "project_name",
+          "owner_name",
+          "created_by_name",
+          "created_by",
           "owner_kind",
           "owner_id",
           "end_user",
@@ -93,6 +105,7 @@ export function validRequestLogPage(value: unknown): value is LogPage {
         ].every(
           (key) => row[key] === undefined || typeof row[key] === "string",
         ) &&
+        (row.valuation === undefined || validLogValuation(row.valuation)) &&
         (row.timeout_kind === undefined ||
           [
             "first_byte",
@@ -117,5 +130,28 @@ export function validRequestLogPage(value: unknown): value is LogPage {
             )))
       );
     })
+  );
+}
+
+function validLogValuation(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const cost = value as Record<string, unknown>;
+  return (
+    typeof cost.state === "string" &&
+    [
+      "reason",
+      "rate_snapshot_id",
+      "original_rate_snapshot_id",
+      "price_rule",
+    ].every(
+      (key) => cost[key] === undefined || typeof cost[key] === "string",
+    ) &&
+    (cost.revalued === undefined || typeof cost.revalued === "boolean") &&
+    (cost.amount_usd === undefined ||
+      (typeof cost.amount_usd === "string" &&
+        /^\d+(\.\d+)?$/.test(cost.amount_usd))) &&
+    (cost.basis === undefined ||
+      (Array.isArray(cost.basis) &&
+        cost.basis.every((item) => typeof item === "string")))
   );
 }

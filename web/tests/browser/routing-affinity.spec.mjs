@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 function routingStatus(mode = "shared") {
   return {
@@ -170,10 +171,11 @@ for (const width of [1440, 390])
       )
       .toBe(true);
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Routing and health",
+    );
     const group = page.getByRole("group", { name: "Routing affinity policy" });
     await group.getByLabel("Configure routing affinity").check();
     await group
@@ -183,9 +185,9 @@ for (const width of [1440, 390])
     await group.getByLabel("Pins per replica").fill("5000");
     await expect
       .poll(() =>
-        page
-          .locator(".editor")
-          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+          (e) => e.scrollWidth <= e.clientWidth + 1,
+        ),
       )
       .toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
@@ -235,10 +237,11 @@ test("affinity flag off hides the editor section and pins", async ({
 }) => {
   const calls = await open(page, { enabled: false });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   await expect(
     page.getByRole("group", { name: "Routing affinity policy" }),
   ).toHaveCount(0);

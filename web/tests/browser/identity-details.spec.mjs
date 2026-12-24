@@ -1,3 +1,4 @@
+import { openManage } from "./row-menu.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 const specs = [
@@ -283,10 +284,22 @@ async function setup(page, spec, { enabled = true, handler } = {}) {
   }
   return { params, requests: () => detailRequests };
 }
+async function openReport(page, spec) {
+  if (spec.resource === "keys") {
+    await openManage(page, spec.label);
+    await page
+      .getByRole("group", { name: `Manage ${spec.label}`, exact: true })
+      .getByRole("button", { name: "Open", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Reports", exact: true }).click();
+  } else {
+    await page
+      .getByRole("button", { name: `${spec.view} ${spec.label}`, exact: true })
+      .click();
+  }
+}
 async function open(page, spec) {
-  await page
-    .getByRole("button", { name: `${spec.view} ${spec.label}`, exact: true })
-    .click();
+  await openReport(page, spec);
   await expect(
     page.getByRole("heading", { name: spec.label, exact: true }),
   ).toBeVisible();
@@ -443,9 +456,7 @@ test("mismatched successful response fails closed in the view", async ({
     handler: (route) =>
       route.fulfill({ json: { ...detail(spec), id: "key_foreign" } }),
   });
-  await page
-    .getByRole("button", { name: `${spec.view} ${spec.label}`, exact: true })
-    .click();
+  await openReport(page, spec);
   await expect(page.getByRole("alert")).toContainText(
     "Invalid entity detail response",
   );

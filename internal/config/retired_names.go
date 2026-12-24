@@ -12,6 +12,8 @@ import (
 // this table only turns its generic refusal into one that names the
 // replacement, so a configuration with an old name fails with the fix in the message.
 var retiredConfigKeys = []struct{ old, new, fix string }{
+	{"quotas.organizations", "organizations", "use tenant organization IDs in quota policies"},
+	{"quotas.projects", "projects", "declare each project with team_id and remove parent_id"},
 	{"storage.postgres", "storage.database", "the keys inside keep their names"},
 	{"clickhouse", "analytics_store", "add engine: clickhouse to it; the keys inside keep their names"},
 }

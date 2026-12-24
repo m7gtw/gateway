@@ -354,6 +354,11 @@ func (s *Server) prepareQuotaWire(w http.ResponseWriter, r *http.Request, m *con
 			s.quotaExceeded(w, r, exceeded)
 		case customerQuotaError(w, e):
 		case errors.Is(e, store.ErrQuotaProfile):
+			if reason == "" && a.ProviderID != "" && a.EstimatedRate == nil &&
+				!targetPriceable(c, u.model, config.Target{Provider: a.ProviderID, Model: a.UpstreamModel}, capability, s.cachedValuationFeeds(c)) {
+				modelPriceRequired(w, u.model)
+				return false
+			}
 			// The reason names the field family that left the profile, so an
 			// agent author can see what to drop; it never echoes the body.
 			var limit *store.QuotaProfileLimit
@@ -429,6 +434,7 @@ func (s *Server) quotaAdmission(r *http.Request, u *usageState, m *config.Model,
 		// request; token ceilings still do.
 		a.EnforceBudget = false
 	}
+	s.captureBudgetEstimate(c, &a, capability)
 	return a
 }
 
@@ -441,6 +447,10 @@ func (s *Server) quotaIdentity(r *http.Request, u *usageState, m *config.Model, 
 	a.TraceID = span.TraceID
 	a.KeyID = u.keyID
 	a.TeamID = u.team
+	a.ProjectID = u.projectID
+	if u.ownerKind == config.OwnerKindUser {
+		a.OwnerUserID = u.ownerID
+	}
 	if c.Features["end_user_budgets"] {
 		a.EndUser = u.endUser
 	}

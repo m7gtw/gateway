@@ -144,7 +144,7 @@ func TestValidatorCatalogTierNames(t *testing.T) {
 		"cost map 128k":             {"cost_map", `{"input_cost_per_token":1e-06,"output_cost_per_token":2e-06,"input_cost_per_token_above_128k_tokens":2e-06,"output_cost_per_token_above_128k_tokens":4e-06}`, true, false, 128000},
 		"cost map two thresholds":   {"cost_map", `{"input_cost_per_token":1e-06,"output_cost_per_token":2e-06,"input_cost_per_token_above_128k_tokens":2e-06,"output_cost_per_token_above_128k_tokens":4e-06,"input_cost_per_token_above_200k_tokens":3e-06,"output_cost_per_token_above_200k_tokens":5e-06}`, false, true, 0},
 		"cost map million spelling": {"cost_map", `{"input_cost_per_token":1e-06,"output_cost_per_token":2e-06,"input_cost_per_token_above_1m_tokens":2e-06}`, false, true, 0},
-		"cost map tier w/o output":  {"cost_map", `{"input_cost_per_token":1e-06,"output_cost_per_token":2e-06,"input_cost_per_token_above_200k_tokens":2e-06}`, false, true, 0},
+		"cost map tier w/o output":  {"cost_map", `{"input_cost_per_token":1e-06,"output_cost_per_token":2e-06,"input_cost_per_token_above_200k_tokens":2e-06}`, true, false, 200000},
 		"models.dev 128k":           {"modelsdev", `{"input":1,"output":2,"context_over_128k":{"input":2,"output":4}}`, true, false, 128000},
 		"models.dev uppercase K":    {"modelsdev", `{"input":1,"output":2,"context_over_200K":{"input":2,"output":4}}`, false, true, 0},
 		"models.dev million":        {"modelsdev", `{"input":1,"output":2,"context_over_1m":{"input":2,"output":4}}`, false, true, 0},
@@ -153,7 +153,7 @@ func TestValidatorCatalogTierNames(t *testing.T) {
 		"one-hour write only":       {"cost_map", `{"input_cost_per_token":1e-06,"output_cost_per_token":2e-06,"cache_creation_input_token_cost_above_1hr":2e-06}`, false, false, 0},
 	} {
 		rate, resolved, unresolved := catalogValuationState(tc.source, tc.raw)
-		if resolved != tc.resolved || unresolved != tc.unresolved || resolved && rate.LongContext.ThresholdTokens != tc.threshold {
+		if resolved != tc.resolved || unresolved != tc.unresolved || resolved && (rate.LongContext == nil || rate.LongContext.ThresholdTokens != tc.threshold) {
 			t.Errorf("%s: resolved %v unresolved %v tier %+v", name, resolved, unresolved, rate.LongContext)
 		}
 	}

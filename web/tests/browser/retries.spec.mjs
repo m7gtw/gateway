@@ -1,5 +1,7 @@
+import { revealHelp } from "./fixtures.mjs";
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 async function openEditor(
   page,
@@ -73,11 +75,13 @@ async function openEditor(
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  if (!viewer)
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+  if (!viewer) {
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Timeouts and retries",
+    );
+  }
   return writes;
 }
 for (const width of [1440, 390])
@@ -141,7 +145,7 @@ test("chat alias with two targets configures a retry policy", async ({
   });
   const policy = page.getByRole("group", { name: "Inference retry policy" });
   await expect(
-    policy.getByText(/Each\s+target gets these attempts/),
+    await revealHelp(policy, /Each\s+target gets these attempts/),
   ).toBeVisible();
   await expect(policy.getByRole("alert")).toHaveCount(0);
   await policy.getByLabel("Configure inference retry policy").check();

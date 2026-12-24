@@ -67,14 +67,14 @@ func (s *Server) monitorReadVisibility(ctx context.Context, c *config.Config, se
 // aliasTokenRate is the price of an alias's first target per million
 // input and output tokens, as the reports value it; known is false for a
 // route with no price.
-func (s *Server) aliasTokenRate(ctx context.Context, c *config.Config, alias string) (input, output float64, known bool) {
-	rate := s.rateOf(c, alias, s.reportPrices(ctx, c))
+func (s *Server) aliasTokenRate(ctx context.Context, c *config.Config, alias string, inputTokens int64) (input, output float64, known bool) {
+	rate := s.rateOf(c, alias, s.reportPrices(ctx, c), &inputTokens)
 	return rate.Input, rate.Output, rate.Known
 }
 
 // aliasRateKnown reports whether the alias's route has a price.
 func (s *Server) aliasRateKnown(ctx context.Context, c *config.Config, alias string) bool {
-	_, _, known := s.aliasTokenRate(ctx, c, alias)
+	_, _, known := s.aliasTokenRate(ctx, c, alias, 0)
 	return known
 }
 

@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 // models[].codex.base_instructions: a textarea in the model
 // editor, gated by codex_model_catalog and absent from aliases; empty clears
@@ -50,11 +51,12 @@ async function openEditor(page, id) {
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .locator(".model-card")
-    .filter({ has: page.getByRole("heading", { name: id, exact: true }) })
-    .getByRole("button", { name: /Edit routing/ })
-    .click();
+  await editModel(page, id);
+  if (id === "chat-default")
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Prompt and passthrough",
+    );
 }
 
 test("the Codex base instructions are saved, counted and cleared", async ({

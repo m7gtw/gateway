@@ -1,0 +1,15 @@
+.durable-queues-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--density-gap);
+  min-width: 0;
+}
+.durable-queues-page :is(.page-heading, .mcp-execution) {
+  margin: 0;
+}
+.queue-filters .list-search {
+  flex: 0 1 15rem;
+}
+.queue-actions {
+  text-align: right;
+}

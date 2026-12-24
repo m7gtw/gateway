@@ -169,7 +169,7 @@ func (s *Server) realtimeClientSecret(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "scope_forbidden", "An ephemeral token cannot issue another")
 		return
 	}
-	k := s.callerFor(w, r, "route:realtime")
+	k := s.callerForInference(w, r, "route:realtime")
 	if k == nil {
 		return
 	}

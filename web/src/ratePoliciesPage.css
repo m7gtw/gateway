@@ -1,6 +1,6 @@
 .rate-policy-editor {
   display: grid;
-  gap: 16px;
+  gap: 1rem;
   min-width: 0;
 }
 .rate-policy-editor > p {
@@ -12,13 +12,10 @@
   align-content: start;
   min-width: 0;
 }
-.rate-policy-editor__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.identity-row.rate-policy-card {
+  padding-block: var(--density-row-pad, 0.5rem);
 }
-.rate-policy-card h3,
-.rate-policy-card p,
+.rate-policy-card strong,
 .rate-policy-card small {
   overflow-wrap: anywhere;
 }
@@ -29,4 +26,11 @@
 .rate-policy-would-limit {
   display: block;
   color: var(--color-warning-text);
+}
+
+[aria-label="Rate policies filters"] > select[aria-label="Policy status"] {
+  width: 8rem;
+}
+[aria-label="Rate policies filters"] > select[aria-label="Policy subject"] {
+  width: 13rem;
 }

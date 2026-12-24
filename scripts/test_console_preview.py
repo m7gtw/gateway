@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from console_preview import stale_build_input  # noqa: E402
 
 INPUTS = ("src/nested/App.tsx", "public/api-docs.js", "index.html", "vite.config.ts", "tsconfig.json",
-          "package.json", "package-lock.json", "scripts/copy-swagger.mjs")
+          "package.json", "package-lock.json", "scripts/copy-swagger.mjs",
+          "scripts/copy-endpoint-catalog.mjs")
 
 
 def touch(path, mtime):

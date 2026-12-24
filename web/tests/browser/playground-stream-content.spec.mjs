@@ -46,7 +46,7 @@ for (const width of [1440, 390])
         );
       },
     });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByRole("button", { name: "Add function tool" }).click();
     await page.getByLabel("Tool 1 name").fill("add");
     await page.getByLabel("Stream text response").check();
@@ -81,7 +81,7 @@ test("a streamed JSON-schema answer shows as structured output with its check", 
           ])
         : undefined,
   });
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Response format").selectOption("json_schema");
   await page.getByLabel("Schema name").fill("answer");
   await page
@@ -123,7 +123,7 @@ for (const width of [1440, 390])
             ])
           : undefined,
     });
-    await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+    await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
     await page.getByLabel("Spoken answer").selectOption("coral");
     await page.getByLabel("Stream text response").check();
     await page.getByLabel("Message", { exact: true }).fill("Say hi");
@@ -152,7 +152,7 @@ test("a whole spoken answer is played from WAV and its transcript kept", async (
           })
         : undefined,
   });
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByLabel("Spoken answer").selectOption("alloy");
   await page.getByLabel("Message", { exact: true }).fill("Speak");
   await page.getByRole("button", { name: "Send message" }).click();
@@ -168,7 +168,7 @@ test("without playground_stream_content a streamed tool call is refused and no v
     features: { ...streamFeatures, playground_stream_content: false },
   });
   await expect(page.getByLabel("Spoken answer")).toHaveCount(0);
-  await page.getByLabel("Model alias", { exact: true }).fill("chat-a");
+  await page.getByLabel("Model", { exact: true }).selectOption("chat-a");
   await page.getByRole("button", { name: "Add function tool" }).click();
   await page.getByLabel("Tool 1 name").fill("add");
   await page.getByLabel("Stream text response").check();

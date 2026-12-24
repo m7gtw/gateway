@@ -1,3 +1,4 @@
+import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, can, number, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -275,7 +276,9 @@ function LogDestinationStarter() {
       </pre>
       <button
         type="button"
-        className="identity-button"
+        className="identity-button copy-icon-button"
+        aria-label={copied ? "Copied" : "Copy block"}
+        title={copied ? "Copied" : "Copy block"}
         onClick={() =>
           void navigator.clipboard
             .writeText(example.yaml)
@@ -283,7 +286,11 @@ function LogDestinationStarter() {
             .catch(() => setCopied(false))
         }
       >
-        {copied ? "Copied" : "Copy block"}
+        {copied ? (
+          <Check size={14} aria-hidden="true" />
+        ) : (
+          <Copy size={14} aria-hidden="true" />
+        )}
       </button>
     </div>
   );

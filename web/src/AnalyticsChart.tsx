@@ -72,14 +72,16 @@ export function AnalyticsChart({
               : "Persisted usage"}
         </span>
       </div>
-      <div className="analysis-chart-legend">
-        {names.map((name, i) => (
-          <span key={name}>
-            <i style={{ background: palette[i] }} />
-            {name}
-          </span>
-        ))}
-      </div>
+      {names.length > 1 && (
+        <div className="analysis-chart-legend">
+          {names.map((name, i) => (
+            <span key={name}>
+              <i style={{ background: palette[i] }} />
+              {name}
+            </span>
+          ))}
+        </div>
+      )}
       {!finite.length ? (
         <div className="analysis-chart-empty">
           No measurements reported in this interval.

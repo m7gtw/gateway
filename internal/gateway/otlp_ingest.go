@@ -1870,7 +1870,7 @@ func (s *Server) estimateAppSpanCost(c *config.Config, prices map[string]resolve
 	}
 	row.CostState, row.CostUSD = "unknown", nil
 	attrs["cost_source"] = "unknown"
-	in, out, ok := appSpanRates(c, prices, row.Model)
+	in, out, ok := appSpanRates(c, prices, row.Model, row.InputTokens)
 	if row.Model != "" && !ok {
 		if is, _ := attrs["issues"].([]any); len(is) < otlpMaxIssues {
 			attrs["issues"] = append(is, otlpIssueOf("model_not_priced"))
@@ -1920,7 +1920,7 @@ func markServedByGateway(row *store.SpanRow, req store.SpanRow) {
 // appSpanRates finds the input and output price per million of a model:
 // a gateway alias first, else a price book entry of that model ID (the
 // first by provider, so the same upload always prices the same way).
-func appSpanRates(c *config.Config, prices map[string]resolvedPrice, model string) (*big.Rat, *big.Rat, bool) {
+func appSpanRates(c *config.Config, prices map[string]resolvedPrice, model string, inputTokens *int64) (*big.Rat, *big.Rat, bool) {
 	if model == "" {
 		return nil, nil, false
 	}
@@ -1928,8 +1928,20 @@ func appSpanRates(c *config.Config, prices map[string]resolvedPrice, model strin
 		if item.Status != "available" || item.Stale {
 			return nil, nil, false
 		}
-		in, ok1 := new(big.Rat).SetString(item.InputPerMillion)
-		out, ok2 := new(big.Rat).SetString(item.OutputPerMillion)
+		rate := store.RateSnapshot{InputPerMillion: item.InputPerMillion, OutputPerMillion: item.OutputPerMillion}
+		if inputTokens == nil {
+			return nil, nil, false
+		}
+		if catalogTextPrices(item.Source, item.textPriceEvidence(), &rate) != "" {
+			return nil, nil, true
+		}
+		selected, reason := rate.TokenPricesForInput(*inputTokens)
+		if reason != "" {
+			// This rate matched, but has no price for the measured input.
+			return nil, nil, true
+		}
+		in, ok1 := new(big.Rat).SetString(selected.Input)
+		out, ok2 := new(big.Rat).SetString(selected.Output)
 		if !ok1 || !ok2 || in.Sign() < 0 || out.Sign() < 0 {
 			return nil, nil, false
 		}
@@ -1937,8 +1949,8 @@ func appSpanRates(c *config.Config, prices map[string]resolvedPrice, model strin
 	}
 	if m, _ := c.ResolveModel(model); m != nil && len(m.Targets) > 0 {
 		if item, ok := prices[priceKey(m.Targets[0].Provider, m.Targets[0].Model)]; ok {
-			if in, out, ok := pick(item); ok {
-				return in, out, true
+			if in, out, matched := pick(item); matched {
+				return in, out, in != nil
 			}
 		}
 	}
@@ -1950,8 +1962,8 @@ func appSpanRates(c *config.Config, prices map[string]resolvedPrice, model strin
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if in, out, ok := pick(prices[k]); ok {
-			return in, out, true
+		if in, out, matched := pick(prices[k]); matched {
+			return in, out, in != nil
 		}
 	}
 	return nil, nil, false

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useState } from "react";
 import { managedPolicy, managedPreset, managedRange } from "./managedPolicy.ts";
 import type { Target } from "./api";
@@ -109,32 +110,35 @@ function FairnessFields({
               <option value="organization">Organization</option>
             </select>
           </label>
-          <label>
-            Weights (one tenant=weight per line)
-            <textarea
-              rows={3}
-              placeholder="team-gold=3"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                const next = parseFairnessWeights(e.target.value);
-                if (typeof next !== "string")
-                  onChange({
-                    ...policy,
-                    fairness: {
-                      by: f.by,
-                      ...(Object.keys(next).length ? { weights: next } : {}),
-                    },
-                  });
-              }}
-            />
-          </label>
-          <small>
-            Waiters are admitted by weighted round robin across the tenants that
-            are waiting (default weight 1, up to 100), first in first out within
-            one. A full queue makes room for a tenant under its share by
-            refusing the newest waiter of the tenant furthest over its own.
-          </small>
+          <div className="field-with-help">
+            <label>
+              Weights (one tenant=weight per line)
+              <textarea
+                rows={3}
+                placeholder="team-gold=3"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  const next = parseFairnessWeights(e.target.value);
+                  if (typeof next !== "string")
+                    onChange({
+                      ...policy,
+                      fairness: {
+                        by: f.by,
+                        ...(Object.keys(next).length ? { weights: next } : {}),
+                      },
+                    });
+                }}
+              />
+            </label>
+            <Help>
+              Waiters are admitted by weighted round robin across the tenants
+              that are waiting (default weight 1, up to 100), first in first out
+              within one. A full queue makes room for a tenant under its share
+              by refusing the newest waiter of the tenant furthest over its own.
+            </Help>
+          </div>
+
           {typeof parsed === "string" && <p role="alert">{parsed}</p>}
         </>
       )}
@@ -157,11 +161,14 @@ export function RoutingTargetFields({
       className="target-routing"
       aria-label="Target routing and admission"
     >
-      <legend>Routing & destination limits</legend>
-      <p>
-        Local to each process. Responses keeps its original target order.
-        Missing weights preserve ordered fallback.
-      </p>
+      <legend aria-label="Routing & destination limits">
+        Routing & destination limits
+        <Help>
+          Local to each process. Responses keeps its original target order.
+          Missing weights preserve ordered fallback.
+        </Help>
+      </legend>
+
       <label>
         Selection weight
         <input
@@ -185,39 +192,42 @@ export function RoutingTargetFields({
           ? "Weighted routing enabled"
           : "Weighted routing disabled; stored weights are inactive"}
       </small>
-      <label>
-        <input
-          type="checkbox"
-          checked={Boolean(policy)}
-          onChange={(e) =>
-            onChange({
-              ...target,
-              admission: e.target.checked
-                ? {
-                    max_concurrency: Number(
-                      managedPreset(
-                        "models[].targets[].admission.max_concurrency",
+      <div className="heading-with-help">
+        <label>
+          <input
+            type="checkbox"
+            checked={Boolean(policy)}
+            onChange={(e) =>
+              onChange({
+                ...target,
+                admission: e.target.checked
+                  ? {
+                      max_concurrency: Number(
+                        managedPreset(
+                          "models[].targets[].admission.max_concurrency",
+                        ),
                       ),
-                    ),
-                    queue_capacity: Number(
-                      managedPreset(
-                        "models[].targets[].admission.queue_capacity",
+                      queue_capacity: Number(
+                        managedPreset(
+                          "models[].targets[].admission.queue_capacity",
+                        ),
                       ),
-                    ),
-                    queue_timeout: managedPreset(
-                      "models[].targets[].admission.queue_timeout",
-                    ),
-                  }
-                : undefined,
-            })
-          }
-        />
-        Configure destination admission
-      </label>
-      <small>
-        Aliases without their own policy inherit any ceiling configured by
-        another active alias for this provider/model.
-      </small>
+                      queue_timeout: managedPreset(
+                        "models[].targets[].admission.queue_timeout",
+                      ),
+                    }
+                  : undefined,
+              })
+            }
+          />
+          Configure destination admission
+        </label>
+        <Help>
+          Aliases without their own policy inherit any ceiling configured by
+          another active alias for this provider/model.
+        </Help>
+      </div>
+
       {policy && (
         <>
           <p>

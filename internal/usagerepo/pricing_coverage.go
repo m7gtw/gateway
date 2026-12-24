@@ -12,7 +12,8 @@ import (
 const (
 	// PricingComplete is a known cost, a valid zero (a cache hit)
 	// included.
-	PricingComplete = "complete"
+	PricingComplete  = "complete"
+	PricingEstimated = "estimated"
 	// PricingPartial is a cost that could not be completed because the
 	// final usage or the price of cached tokens is missing.
 	PricingPartial = "partial"
@@ -36,7 +37,7 @@ const (
 )
 
 // PricingStatuses are the statuses in display order.
-var PricingStatuses = []string{PricingComplete, PricingPartial, PricingInconsistent, PricingUnavailable, PricingCovered}
+var PricingStatuses = []string{PricingComplete, PricingEstimated, PricingPartial, PricingInconsistent, PricingUnavailable, PricingCovered}
 
 // PricingPartialReasons are the valuation reasons that leave a call
 // partially priced: the provider's final usage did not arrive whole, or a
@@ -59,6 +60,8 @@ func PricingCoverage(v UsageValuation) string {
 			return PricingInconsistent
 		}
 		return PricingComplete
+	case ValuationEstimated:
+		return PricingEstimated
 	case "partial":
 		return PricingPartial
 	case ValuationCovered:

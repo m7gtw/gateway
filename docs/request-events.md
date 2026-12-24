@@ -97,10 +97,11 @@ Every member is always present. `null` means unknown or not applicable, never ze
 | `tokens.cache_read` | integer or null | Prompt-cache reads the provider reported (OpenAI `cached_tokens`, Anthropic `cache_read_input_tokens`, Gemini `cachedContentTokenCount`). |
 | `tokens.cache_write` | integer or null | Prompt-cache writes: Anthropic `cache_creation_input_tokens`, the `prompt_tokens_details.cache_creation_tokens` of a translated Claude answer (Anthropic or Bedrock), or an OpenAI-compatible `cache_write_tokens`. |
 | `tokens.reasoning` | integer or null | Reasoning tokens (OpenAI `reasoning_tokens`, Gemini `thoughtsTokenCount`, the `output_tokens_details.thinking_tokens` of an Anthropic Messages answer), included in `output` by those providers. |
-| `cost.state` | string | `known`, `partial` or `unknown`, as in [usage valuation](usage-valuation.md). |
-| `cost.amount` | string or null | Exact decimal amount when the state is `known`. A string, so no float rounding. |
+| `cost.state` | string | `known`, `estimated`, `covered`, `partial` or `unknown`, as in [usage valuation](usage-valuation.md). |
+| `cost.amount` | string or null | USD amount for a known or estimated cost, encoded as a decimal string. |
 | `cost.currency` | string or null | `USD` when there is an amount. |
-| `cost.reason` | string or null | Why the cost is what it is: `text_token_estimate` for a known cost, otherwise the reason it is unknown (`valuation_disabled` without `usage_valuation`, `rate_unavailable`, `multiple_upstream_attempts`, `non_success_response`, ...). |
+| `cost.reason` | string or null | The valuation reason, such as `token_count_estimate` when tokenizer counts fill gaps in reported usage or `valuation_disabled` when valuation is off. |
+| `cost.basis` | array of strings, optional | Up to 32 details about the rates and measurements used to estimate the cost. |
 | `key_id` | string | The key's ID, never its value. |
 | `principal` | string or null | The key's principal. |
 | `team` | string or null | The key's team. |

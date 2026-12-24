@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/store"
 )
 
 // The default bounds of the in-process exact cache, read from the
@@ -76,6 +77,13 @@ func TestExactCacheIsolationExactBytesExpiryCredentialAndConfiguration(t *testin
 	for _, args := range []struct{ key, team, body string }{{"key-two", "team-one", payload}, {"key-one", "team-two", payload}, {"key-one", "team-one", `{ "model":"public","input":"synthetic"}`}} {
 		if _, hit = prepareCache(t, s, cacheRequest(s, args.body, args.key, args.team), args.body); hit {
 			t.Fatal("cross identity or nonexact bytes hit")
+		}
+	}
+	for _, scope := range []struct{ organization, project string }{{"other-org", ""}, {"", "other-project"}} {
+		scoped := cacheRequest(s, payload, "key-one", "team-one")
+		usageFor(scoped).organization, usageFor(scoped).projectID = scope.organization, scope.project
+		if _, hit = prepareCache(t, s, scoped, payload); hit {
+			t.Fatalf("another organization or project reused the entry: %+v", scope)
 		}
 	}
 	rotated := cacheRequest(s, payload, "key-one", "team-one")
@@ -272,13 +280,14 @@ func TestExactCacheRealOperationHitFreshCorrelationAndNoProviderUsage(t *testing
 			if first.Code != 200 || first.Header().Get("X-Gateway-Cache") != "miss" || hit.Header().Get("X-Gateway-Cache") != "hit" || calls.Load() != 1 {
 				t.Fatalf("miss/hit failed %d/%d/%d headers=%v", first.Code, hit.Code, calls.Load(), hit.Header())
 			}
-			if hit.Header().Get("X-Request-Id") != "cache-hit" || hit.Header().Get("Cache-Control") != "private, no-store" || first.Body.String() != hit.Body.String() {
+			if trace := hit.Header().Get("Traceparent"); trace == "" || trace == first.Header().Get("Traceparent") ||
+				hit.Header().Get("X-Request-Id") != "cache-hit" || hit.Header().Get("Cache-Control") != "private, no-store" || first.Body.String() != hit.Body.String() {
 				t.Fatal("replay headers/body mismatch")
 			}
 			if bypass := makeCall("cache-bypass", false); bypass.Code != 200 || calls.Load() != 2 || bypass.Header().Get("X-Gateway-Cache") != "" {
 				t.Fatal("non-opt-in request used cache")
 			}
-			r := cacheRequest(s, `{"model":"public","input":"synthetic"}`, "test", "")
+			r := cacheRequest(s, `{"model":"public","input":"synthetic"}`, "test", s.config.Load().Keys[0].Team)
 			session, found := s.prepareExactCache(r, &s.current(r).Models[0], capability, []byte(`{"model":"public","input":"synthetic"}`))
 			if !found {
 				t.Fatal("expected populated cache")
@@ -286,9 +295,13 @@ func TestExactCacheRealOperationHitFreshCorrelationAndNoProviderUsage(t *testing
 			u := usageFor(r)
 			u.inputTokens = new(int64)
 			u.outputTokens = new(int64)
+			u.cachedInput = new(int64)
 			s.serveExactCacheHit(httptest.NewRecorder(), r, session)
-			if u.inputTokens != nil || u.outputTokens != nil || u.valuation == nil || u.valuation.reason != "cache_hit" {
-				t.Fatal("hit counted provider usage")
+			rate, reason, tokens := u.valuationInputs()
+			value := u.requestValuation(store.UsageEvent{Status: http.StatusOK}, rate, reason)
+			if u.inputTokens != nil || u.outputTokens != nil || u.cachedInput != nil || tokens != nil ||
+				value.State != "known" || value.Reason != "cache_hit" || value.AmountUSD == nil || *value.AmountUSD != "0" {
+				t.Fatalf("hit carried provider usage or a wrong valuation: input=%v output=%v tokens=%v valuation=%+v", u.inputTokens, u.outputTokens, tokens, value)
 			}
 		})
 	}
@@ -414,7 +427,10 @@ func TestExactCacheAdministrativeStatusPurgeCSRFAndNoContentLeak(t *testing.T) {
 	if !consoleRouteAllowed("operator", &http.Request{Pattern: "DELETE /api/admin/cache"}) {
 		t.Fatal("operator cannot purge process cache")
 	}
-	csrf := strings.Split(cookie, ".")[1]
+	csrf := cookieCSRF(cookie)
+	if csrf == "" {
+		t.Fatal("admin session cookie did not contain a CSRF token")
+	}
 	purged := adminProviderRequest(s, "DELETE", "/api/v1/admin/cache", cookie, csrf, "")
 	if purged.Code != 200 || !strings.Contains(purged.Body.String(), `"entries":0`) {
 		t.Fatal("purge did not clear local cache")

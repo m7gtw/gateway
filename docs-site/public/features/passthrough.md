@@ -71,6 +71,8 @@ Paths cannot contain another authority/URL, query, fragment, dot segment or ambi
 
 The execution flag `provider_passthrough` and the separate usage flag `provider_passthrough_usage` default to `false`. Usage depends on execution. If a non-`none` profile is configured while its usage flag is off, the action refuses rather than silently disabling the configured observation. Use `none` explicitly when no measurement is wanted.
 
+The target must have an applicable price or comparable catalog evidence. An unpriceable alias returns `422 model_price_required` before any upstream call. Add the target's rate to the Price book to enable the action.
+
 OpenAI profiles require an OpenAI-protocol connection, Anthropic Messages requires Anthropic, and GenerateContent requires Gemini. JSON observation uses the existing 64 KiB capture bound; an answer beyond the measurement profile may be relayed with unknown usage. SSE measurement additionally requires [`stream_usage`](/docs/features/stream-usage/#stream_usage-flag) and its bounded supported event profile. Binary vendor event streams are relayed as bytes, with no invented token decoder.
 
 ## Feature flags
@@ -86,7 +88,7 @@ OpenAI profiles require an OpenAI-protocol connection, Anthropic Messages requir
 | --- | --- |
 | What it does | Serves operator-pinned opaque provider actions: a request to `/v1/passthrough/{alias}` is forwarded as bytes to the target's fixed method and path |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Aliases with the `passthrough` capability answer. There is no retry, fallback or response cache, and payloads are not telemetry (see [Raw request and response](#raw-request-and-response)) |
 | When off | `/v1/passthrough/{alias}` answers `404 feature_disabled` ("Inference capability is disabled"). The aliases stay in the configuration |
 | Requires | Nothing else. A caller needs `route:passthrough` and the alias in its key and team policy; with [plan entitlements](/docs/features/entitlements/) on, the team's plan must include it |
@@ -103,7 +105,7 @@ features:
 | --- | --- |
 | What it does | Measures the tokens a native passthrough answer reports, through the alias's `usage_profile` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Reported token counts of JSON answers (64 KiB capture bound) and, with `stream_usage`, of supported SSE streams are recorded without altering the response. Missing usage stays unknown, never zero. Usage does not qualify an action for a budget or TPM reservation |
 | When off | An alias whose `usage_profile` is not `none` refuses before sending with `503 passthrough_usage_disabled`. Aliases with `usage_profile: none` are unaffected |
 | Requires | `provider_passthrough`; `stream_usage` for SSE measurement |

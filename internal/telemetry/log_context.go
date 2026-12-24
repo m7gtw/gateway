@@ -16,6 +16,10 @@ const (
 	LogPrincipal    = "principal"
 	LogTeam         = "team"
 	LogOrganization = "organization_id"
+	LogProject      = "project_id"
+	LogKeyCreator   = "created_by"
+	LogOwnerKind    = "owner_kind"
+	LogOwnerID      = "owner_id"
 )
 
 // ContextHandler adds the request ID, trace ID and span ID of the span in
@@ -67,6 +71,7 @@ func (h *ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	// path, and the call sites that log the most already carry every ID,
 	// so nothing is added and the record is not copied.
 	var hasRequest, hasTrace, hasSpan, hasKey, hasPrincipal, hasTeam, hasOrganization bool
+	var hasProject, hasCreator, hasOwnerKind, hasOwnerID bool
 	r.Attrs(func(a slog.Attr) bool {
 		switch a.Key {
 		case LogRequestID:
@@ -83,10 +88,18 @@ func (h *ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 			hasTeam = true
 		case LogOrganization:
 			hasOrganization = true
+		case LogProject:
+			hasProject = true
+		case LogKeyCreator:
+			hasCreator = true
+		case LogOwnerKind:
+			hasOwnerKind = true
+		case LogOwnerID:
+			hasOwnerID = true
 		}
 		return true
 	})
-	var extra [7]slog.Attr
+	var extra [11]slog.Attr
 	n := 0
 	add := func(key, value string, present bool) {
 		if value != "" && !present && !h.bound[key] {
@@ -104,6 +117,10 @@ func (h *ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 		add(LogPrincipal, id.Principal, hasPrincipal)
 		add(LogTeam, id.Team, hasTeam)
 		add(LogOrganization, id.Organization, hasOrganization)
+		add(LogProject, id.ProjectID, hasProject)
+		add(LogKeyCreator, id.KeyCreatedBy, hasCreator)
+		add(LogOwnerKind, id.OwnerKind, hasOwnerKind)
+		add(LogOwnerID, id.OwnerID, hasOwnerID)
 	}
 	if n == 0 {
 		return h.inner.Handle(ctx, r)

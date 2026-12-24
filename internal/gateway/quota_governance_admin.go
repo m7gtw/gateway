@@ -12,21 +12,16 @@ import (
 )
 
 func (s *Server) registerQuotaGovernanceRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/admin/quota-accounts", s.quotaAccounts)
-	mux.HandleFunc("POST /api/admin/quota-accounts", s.quotaAccountWrite)
-	mux.HandleFunc("PUT /api/admin/quota-accounts/{id}", s.quotaAccountWrite)
-	mux.HandleFunc("GET /api/admin/quota-attributions", s.quotaAttributions)
-	mux.HandleFunc("PUT /api/admin/quota-attributions/{key_id}", s.quotaAttributionWrite)
 	mux.HandleFunc("GET /api/admin/quota-alerts", s.quotaAlerts)
 	mux.HandleFunc("POST /api/admin/quota-alerts/{id}/ack", s.quotaAlertAck)
 }
 func (s *Server) quotaGovernanceError(w http.ResponseWriter, r *http.Request, e error) {
 	if errors.Is(e, store.ErrQuotaGovernanceInvalid) {
-		problem(w, 422, "invalid_quota_governance", "Invalid financial attribution, account or membership")
+		problem(w, 422, "invalid_quota_governance", "Invalid key project or owner membership")
 		return
 	}
 	if errors.Is(e, store.ErrIdentityNotFound) {
-		problem(w, 404, "not_found", "Quota account not found")
+		problem(w, 404, "not_found", "Budget alert not found")
 		return
 	}
 	s.quotaError(w, r, e)
@@ -45,96 +40,6 @@ func decodeQuotaGovernanceJSON(w http.ResponseWriter, r *http.Request, out any, 
 		}
 	}
 	return decodeAdminJSONBytes(w, raw, out)
-}
-func (s *Server) quotaAccounts(w http.ResponseWriter, r *http.Request) {
-	if !s.quotaReady(w, r, false) {
-		return
-	}
-	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-	defer cancel()
-	v, e := s.store.QuotaAccounts(ctx)
-	if e != nil {
-		s.quotaGovernanceError(w, r, e)
-		return
-	}
-	adminJSONResponse(w, map[string]any{"items": v, "limit": 500})
-}
-func (s *Server) quotaAccountWrite(w http.ResponseWriter, r *http.Request) {
-	if !s.quotaReady(w, r, true) {
-		return
-	}
-	var input struct {
-		Kind     string `json:"kind"`
-		Name     string `json:"name"`
-		ParentID string `json:"parent_id"`
-		Version  *int64 `json:"version"`
-		Disabled bool   `json:"disabled"`
-	}
-	if !decodeQuotaGovernanceJSON(w, r, &input, 4096) {
-		return
-	}
-	if input.Version == nil || *input.Version < 0 || r.Method == http.MethodPut && *input.Version == 0 {
-		problem(w, 400, "invalid_version", "Explicit account version required; zero only for creation")
-		return
-	}
-	v := store.QuotaAccount{Kind: input.Kind, Name: input.Name, ParentID: input.ParentID, Version: *input.Version, Disabled: input.Disabled}
-	if r.Method == http.MethodPut {
-		v.ID = r.PathValue("id")
-	}
-	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-	defer cancel()
-	v, e := s.store.WriteQuotaAccount(ctx, v, telemetry.FromContext(r.Context()).RequestID)
-	if e != nil {
-		s.quotaGovernanceError(w, r, e)
-		return
-	}
-	adminJSONResponse(w, v)
-}
-func (s *Server) quotaAttributions(w http.ResponseWriter, r *http.Request) {
-	if !s.quotaReady(w, r, false) {
-		return
-	}
-	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-	defer cancel()
-	v, e := s.store.QuotaAttributions(ctx)
-	if e != nil {
-		s.quotaGovernanceError(w, r, e)
-		return
-	}
-	adminJSONResponse(w, map[string]any{"items": v, "limit": 500})
-}
-func (s *Server) quotaAttributionWrite(w http.ResponseWriter, r *http.Request) {
-	if !s.quotaReady(w, r, true) {
-		return
-	}
-	var input struct {
-		KeyID          string `json:"key_id"`
-		UserID         string `json:"user_id"`
-		ProjectID      string `json:"project_id"`
-		OrganizationID string `json:"organization_id"`
-		Version        *int64 `json:"version"`
-		Disabled       bool   `json:"disabled"`
-	}
-	if !decodeQuotaGovernanceJSON(w, r, &input, 4096) {
-		return
-	}
-	if input.Version == nil || *input.Version < 0 {
-		problem(w, 400, "invalid_version", "Explicit nonnegative binding version required")
-		return
-	}
-	if input.KeyID != "" && input.KeyID != r.PathValue("key_id") {
-		problem(w, 400, "invalid_quota_attribution", "Key ID must match path")
-		return
-	}
-	v := store.QuotaAttribution{KeyID: r.PathValue("key_id"), UserID: input.UserID, ProjectID: input.ProjectID, OrganizationID: input.OrganizationID, Version: *input.Version, Disabled: input.Disabled}
-	ctx, cancel := s.adminStoreContext(r.Context(), 5*time.Second)
-	defer cancel()
-	v, e := s.store.WriteQuotaAttribution(ctx, v, telemetry.FromContext(r.Context()).RequestID)
-	if e != nil {
-		s.quotaGovernanceError(w, r, e)
-		return
-	}
-	adminJSONResponse(w, v)
 }
 func (s *Server) quotaAlerts(w http.ResponseWriter, r *http.Request) {
 	if !s.quotaReady(w, r, false) {

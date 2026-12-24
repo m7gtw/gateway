@@ -107,7 +107,7 @@ features:
 | --- | --- |
 | What it does | Turns on **Request logs**: the filterable, paged list of persisted request metadata in the console and `GET /api/v1/admin/logs` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each authorized call that `usage_analytics` recorded is listed with key, team, model, provider, status, duration and tokens. A page holds 1–100 rows (`limit`, default 50) at an `offset` of 0–10,000, over a range of at most 90 days; outside those bounds the API answers `400 invalid_limit`, `400 invalid_offset` or `400 invalid_range` |
 | When off | `GET /api/v1/admin/logs` answers `404 feature_disabled`; the usage events stay in PostgreSQL, recorded by `usage_analytics` |
 | Requires | `ui` and `usage_analytics`; otherwise the configuration is refused with `request_logs requires ui and usage_analytics`. Every other flag of this section except `request_timing` requires `request_logs` |
@@ -119,7 +119,7 @@ features:
 | --- | --- |
 | What it does | Selectable columns and server-side sorting in Request logs |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The page offers **Columns**, and `GET /api/v1/admin/logs` accepts one `sort` (`at`, `duration_ms` or `status`) and one `order` (`asc` or `desc`); without them the order is `at` `desc` |
 | When off | The default columns, newest first; a `sort` or `order` parameter answers `400 invalid_log_order` |
 | Requires | `request_logs`; otherwise the configuration is refused with `request_log_columns requires request_logs` |
@@ -131,7 +131,7 @@ features:
 | --- | --- |
 | What it does | Filters request history by one exact HTTP status |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/logs` takes `status_code` from 100 to 599; any other value answers `400 invalid_status_code` |
 | When off | A `status_code` parameter answers `404 feature_disabled`; the `status` filter (`all`, `success`, `error`) still works |
 | Requires | `request_logs`; otherwise the configuration is refused with `request_log_status_code requires request_logs` |
@@ -143,7 +143,7 @@ features:
 | --- | --- |
 | What it does | CSV export of up to 10,000 filtered request log rows |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Export CSV** on Request logs and `GET /api/v1/admin/logs/export` download the rows of the current filters; the session, end user, timing and attempts columns follow their own flags |
 | When off | `GET /api/v1/admin/logs/export` answers `404 feature_disabled` |
 | Requires | `request_logs`; otherwise the configuration is refused with `request_log_export requires request_logs` |
@@ -155,7 +155,7 @@ features:
 | --- | --- |
 | What it does | Refreshes the first page of Request logs automatically while it is open |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | On the first page of a preset time range (not a custom range), a live switch re-reads the applied filters every 5 seconds while the browser tab is visible. It never changes the filters or the reader's authorization |
 | When off | No live switch; the list changes only when you apply filters or reload |
 | Requires | `request_logs`; otherwise the configuration is refused with `request_log_live_tail requires request_logs` |
@@ -167,7 +167,7 @@ features:
 | --- | --- |
 | What it does | Records the time to the first response byte of each inference request (`ttfb_ms`; time to first token for streams) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `ttfb_ms` appears in Request logs, the CSV export, the `ttfb` query field on logs and the `avg_ttfb_ms` analytics metric |
 | When off | New requests record no time to first byte; the field and the metric are hidden, and the [request journey](#request-journey) states the gap |
 | Requires | `usage_analytics`; otherwise the configuration is refused with `end_user_tracking and request_timing require usage_analytics` |
@@ -179,13 +179,19 @@ features:
 | --- | --- |
 | What it does | Records how many upstream attempts (retries and fallbacks) each request made |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The **Attempts** column, the attempts field of the CSV export and the `attempts` fact of the request journey |
 | When off | New requests record no attempt count; the column is hidden and the journey states the gap |
 | Requires | `request_logs`; otherwise the configuration is refused with `request_attempts requires request_logs` |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/request_attempts` when `feature_management` is on |
 
 ### Request journey
+
+In **Request logs**, open a row to inspect its upstream attempts and guardrail outcomes. Expand an attempt to see the recorded provider and target, HTTP status, latency, retry or fallback reason, and any available valuation. Guardrail rows show the recorded stage, action and reason or findings. Attempt timing and guardrail checks come from retained spans. The drawer shows which details are missing when only the request record or charge lines are available.
+
+Under **Captured payloads**, choose **Show captured content** to reveal the request and response views that the team's capture policy retained and your role permits. Each revealed view has a **Copy** button. The gateway audits the reveal. See [Content capture](/docs/features/content-capture/).
+
+After a Playground inference request or an inference test of a saved model or provider target, open **Request logs** in the same tab to see **Test call** on the matching request ID. The page briefly refreshes the first page of a rolling time range if the row has yet to arrive. Your active filters still apply. The Providers page's model-listing connection check does not run an inference request.
 
 The journey also lists the request's **budget reservations** (state, reserved and settled amounts when you see the valuation, and `backfill` when the reservation was charged later for a period budgets were off) and its **durable receipts** (`pending`, `completed` or `indeterminate`, with the reason). A request the gateway process died during shows as a `502` row with `error_code` `outcome_indeterminate`, an `unknown` reservation and an `indeterminate` receipt, and can still be replayed: its request was captured before the send.
 
@@ -206,12 +212,12 @@ features:
   - response (status, duration, time to first byte, tokens);
   - when you may see cost, valuation (`known`, `partial`, `unknown` or `unvalued`, with its basis).
 - **Not recorded**: every journey states the storage contract's own limits (per-attempt provider/status/timing, internal stage durations, guardrails that passed, spans, bodies) and the gaps of this record, such as attempts or time to first byte not recorded (the flag was off or the record predates it), token usage not reported (unknown is not zero) or no valuation.
-- **Provider sends** (`journey_attempt_lines`, off by default; requires `request_journey` and [`attempt_charge_lines`](/docs/features/usage-valuation/)): a retried or fallen-back request lists each send under the upstream stage, oldest first, from its charge lines.
+- **Provider sends** (`journey_attempt_lines`, off by default; requires `request_journey` and [`attempt_charge_lines`](/docs/features/usage-valuation/)): a retried or fallen-back request lists sends under **Upstream attempts**, oldest first, from its charge lines.
   - Each send shows provider, upstream model, outcome (`answered`, `provider_error`, `transport_failure`, `unmeasured_answer`), HTTP status and which send was final; with cost visible also each send's valuation, amount and tokens, never its rate.
   - The "per-attempt provider/status/timing" gap then narrows to `attempt_timing_not_persisted`: only the timing of each send is unknown.
-  - A request with one send needs no list (the record is that send). A retried record from before the lines were on keeps the old gap.
+  - The flag adds charge-line details only for requests with multiple sends. A retried record from before the lines were on keeps the old gap.
   - The lines are read in the journey's own snapshot, after the team filter.
-- **Stored spans** (`span_store`, off by default): when the [span store](/docs/features/traces/) has the request's spans, the journey links its trace (`stored_trace` with the trace and request span ID, and an **Open trace** button) and does not list the gaps the spans cover: `stage_timing_not_persisted`, `attempt_detail_not_persisted`, `attempt_timing_not_persisted`, `guardrail_passes_not_persisted` and `spans_in_trace_backend`. A request without stored spans (older, sampled out) keeps them.
+- **Stored spans** (`span_store`, on in the shipped profile): when the [span store](/docs/features/traces/) has the request's spans, the journey links its trace (`stored_trace` with the trace and request span ID, and an **Open trace** button) and does not list the gaps the spans cover: `stage_timing_not_persisted`, `attempt_detail_not_persisted`, `attempt_timing_not_persisted`, `guardrail_passes_not_persisted` and `spans_in_trace_backend`. A request without stored spans (older, sampled out) keeps them.
 - **Records with this request ID**: clients may reuse an ID; up to 20 records are listed (the newest kept) and the stages describe the latest.
 - **Same trace**: up to 20 other requests that share the trace ID (the earliest kept), with request ID, operation, model, status and duration only; each opens its own journey.
 - **Copy link** gives `https://<console>/ui/#/logs/request/<request-id>`. The link carries only the request ID: opening it signs in as usual and asks the server again with that session. The [Evals](/docs/features/evals/#from-an-evaluation-to-its-request) screens link every request ID they show to this permalink.
@@ -219,7 +225,7 @@ features:
 
 **Who sees a journey.** Authorization is the request log's: `logs:read`, plus live team membership for team roles, applied in SQL before both limits, so another team's records neither appear nor use up a limit. A missing and an out-of-scope request ID give the same `404`, so a link reveals nothing to someone outside its team; removing a membership closes the link on the next request.
 
-**Which fields appear.** Fields follow the same flags as the CSV export. Bodies are never returned.
+**Which fields appear.** Fields follow the same flags as the CSV export. Payloads come from the separate audited capture reveal.
 
 | Field | Shown with |
 | --- | --- |
@@ -255,7 +261,7 @@ With the flag off the endpoint answers `404 feature_disabled` and the drawer kee
 | --- | --- |
 | What it does | Replaces the fixed three-step sketch in the request details with the stages, records, related trace requests and recording gaps the gateway persisted, plus a permalink |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The request details show the journey and `GET /api/v1/admin/requests/{id}/journey` answers, under `logs:read` and live team membership; it reads existing columns and indexes, with no migration |
 | When off | The endpoint answers `404 feature_disabled` and the drawer keeps the sketch built from the list row |
 | Requires | `request_logs`; otherwise the configuration is refused with `request_journey requires request_logs` |
@@ -267,7 +273,7 @@ With the flag off the endpoint answers `404 feature_disabled` and the drawer kee
 | --- | --- |
 | What it does | Lists each provider send of a retried or fallen-back request under the journey's upstream stage, from its charge lines |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each send shows provider, upstream model, outcome, HTTP status and whether it was final (with cost visible, its valuation, amount and tokens); the gap narrows to `attempt_timing_not_persisted` |
 | When off | The journey shows only the attempt count, with the "per-attempt provider/status/timing" gap |
 | Requires | `request_journey` and [`attempt_charge_lines`](/docs/features/usage-valuation/); with either off the lines are not read |
@@ -285,7 +291,7 @@ features:
 
 A coding agent needs none of the headers below: with [`agent_recognition`](/docs/features/agent-recognition/) the gateway reads the agent, the run and its subagents from the client's own requests, and a recognized run appears here as a session (the run ID is the session, the client the agent, the run that spawned it the parent session). The headers are for your own agent code, and they win over what recognition reads.
 
-`agent_sessions` (off by default; requires `session_tracking`, which requires `request_logs`) turns a session into a graph of its steps. An agent framework already groups its calls with `X-Gateway-Session-Id`; with the flag on it may also declare, per request:
+`agent_sessions` (on in the shipped profile; requires `session_tracking`, which requires `request_logs`) turns a session into a graph of its steps. An agent framework already groups its calls with `X-Gateway-Session-Id`; with the flag on it may also declare, per request:
 
 | Header | Meaning | Rules |
 | --- | --- | --- |
@@ -363,7 +369,7 @@ With the flag off the endpoint answers `404 feature_disabled`, the console shows
 | --- | --- |
 | What it does | Reads the `X-Gateway-Agent-Id`, `X-Gateway-Turn-Id` and `X-Gateway-Parent-Session-Id` headers and turns a session into a graph of its steps, with observed and asserted links |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The headers are validated (an invalid or repeated one answers `400 invalid_agent_context` before any provider call) and written to `gateway_agent_steps` after each usage event; **Show agent graph** and `GET /api/v1/admin/sessions/{id}/graph` answer; [agent usage](/docs/features/agent-usage/) reads the declared agent and its `X-Gateway-Agent-Version` |
 | When off | The headers are ignored, the endpoint answers `404 feature_disabled`, the console shows no graph and existing rows stay until retention removes them |
 | Requires | `session_tracking` (which requires `request_logs`); otherwise the configuration is refused with `agent_sessions requires session_tracking` |
@@ -389,13 +395,13 @@ The gateway sends logs and traces over OTLP/HTTP, in binary protobuf by default,
 
 ### Send telemetry to your collector
 
-The gateway **exports** telemetry; it does not run the tool that collects it. Out of the box nothing is sent anywhere: the OTLP flags are off, and no deploy method starts a collector unless you ask for one. Logs still go to stdout as JSON.
+OTLP flags default on. Each exporter waits for a receiver URL, and deploy methods start a collector only when you enable its profile. Logs go to stdout as JSON with or without a receiver.
 
 | You run | Turn on | Point at |
 | --- | --- | --- |
 | An OpenTelemetry Collector, or any OTLP/HTTP receiver | [`otlp_logs`](#otlp_logs-flag), [`otlp_traces`](#otlp_traces-flag), [`otlp_metrics`](#otlp_metrics-flag), each on its own | `telemetry.otlp.*_endpoint`, or `OTEL_EXPORTER_OTLP_*_ENDPOINT` |
 | Vector | The same OTLP flags | Vector's `opentelemetry` source ([Vector and S3](#without-a-collector-vector-and-s3)) |
-| Prometheus, or anything that scrapes | Nothing: [`metrics_endpoint`](#metrics_endpoint-flag) is on in the shipped configuration | `GET /metrics` on the gateway port |
+| Prometheus, or anything that scrapes | [`metrics_endpoint`](#metrics_endpoint-flag) and [`metrics_auth`](#metrics_auth-flag) default on | `GET /metrics` on the gateway port with a gateway key scoped to `metrics:read` |
 | S3, GCS, Azure Blob, Langfuse, Datadog or an HTTP sink, without a collector | [`log_destinations`](#log_destinations-flag) | Destinations declared in the YAML or the console |
 
 **Turn the OTLP export on.** In your gateway YAML (`config/gateway.yaml` for Compose and the binary, `gateway.config` in the Helm values):
@@ -438,7 +444,7 @@ Exported OTLP spans carry the same identity as `gateway.key.id`, `gateway.princi
 
 ### Destinations and startup
 
-The `otlp_logs` and `otlp_traces` boot flags enable the two exporters independently. With a flag enabled, its destination is selected once at startup, in this order: nonempty signal-specific environment override, explicit YAML value, default. An empty environment override falls back to YAML/default. The defaults are `http://127.0.0.1:4318/v1/logs` and `http://127.0.0.1:4318/v1/traces`:
+The `otlp_logs` and `otlp_traces` boot flags enable the two exporters independently. With a flag enabled, its destination is selected once at startup, from a nonempty signal-specific environment override or the explicit YAML value. An empty environment override falls back to YAML. Without either, that exporter stays inactive and Settings & sources shows the missing endpoint.
 
 ```yaml
 telemetry:
@@ -449,11 +455,11 @@ telemetry:
 
 | Parameter | Default | Allowed values | Effect |
 | --- | --- | --- | --- |
-| `telemetry.otlp.logs_endpoint` (environment override `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) | `http://127.0.0.1:4318/v1/logs` | Absolute `http` or `https` URL with a hostname and a valid port if supplied, up to 2,048 bytes; no user info, query or fragment | OTLP/HTTP address the logs exporter sends to, with the signal path |
-| `telemetry.otlp.traces_endpoint` (environment override `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) | `http://127.0.0.1:4318/v1/traces` | Same as above | OTLP/HTTP address the traces exporter sends to, with the signal path |
+| `telemetry.otlp.logs_endpoint` (environment override `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) | Empty | Absolute `http` or `https` URL with a hostname and a valid port if supplied, up to 2,048 bytes; no user info, query or fragment | OTLP/HTTP address the logs exporter sends to, with the signal path |
+| `telemetry.otlp.traces_endpoint` (environment override `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) | Empty | Same as above | OTLP/HTTP address the traces exporter sends to, with the signal path |
 | `telemetry.otlp.protocol` (environment override `OTEL_EXPORTER_OTLP_PROTOCOL`) | `http/protobuf` | `http/protobuf`, `http/json` | Encoding of every OTLP signal (logs, traces and metrics); any other value, gRPC included, stops the boot with the setting named |
 
-The shipped base YAML and its Helm copy explicitly contain the loopback URLs, so their source is `yaml`; only an omitted/empty YAML endpoint without an override reports `default`.
+The shipped YAML and its Helm copy leave the URLs empty. The applied source is `yaml` or `environment` when a receiver is configured.
 
 `telemetry.otlp.protocol` selects the encoding for both signals: `http/protobuf` (the default, `application/x-protobuf`) or `http/json` (`application/json`). Every OTLP receiver must accept protobuf; some accept nothing else (Vector's `opentelemetry` source, measured on 0.61). The standard `OTEL_EXPORTER_OTLP_PROTOCOL` variable overrides the YAML when an exporter is enabled. Any other value, gRPC included, stops the boot with the setting named.
 
@@ -467,7 +473,7 @@ Use an absolute `http` or `https` URL with a hostname and a valid port if suppli
 | --- | --- |
 | What it does | Exports the structured logs over OTLP/HTTP to `telemetry.otlp.logs_endpoint` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false`, also in the shipped `config/gateway.yaml`: the gateway sends nothing until you name a receiver ([send telemetry to your collector](#send-telemetry-to-your-collector)) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every log record also goes to the receiver through a bounded queue of 1,024 records; a batch that fails to send is not retried, and dropped records are counted in `gateway_otel_dropped_total{signal="logs"}`. Requests never wait for the receiver |
 | When off | JSON logs on stdout only; the YAML endpoint is still validated and its environment override is ignored |
 | Requires | Nothing else to boot; a reachable OTLP receiver to deliver |
@@ -479,7 +485,7 @@ Use an absolute `http` or `https` URL with a hostname and a valid port if suppli
 | --- | --- |
 | What it does | Exports the request, provider attempt and tool spans over OTLP/HTTP to `telemetry.otlp.traces_endpoint`, with the [GenAI semantic conventions](#genai-semantic-conventions) |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false`, also in the shipped `config/gateway.yaml`: the gateway sends nothing until you name a receiver ([send telemetry to your collector](#send-telemetry-to-your-collector)) |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Spans go to the receiver through a bounded send queue of 1,024 spans, sent in batches of up to 100 at least once a second (`internal/telemetry/trace.go`); a send times out after 5 s and a batch that fails is not retried. When the receiver fails, requests go on and dropped spans are counted in `gateway_otel_dropped_total{signal="traces"}` |
 | When off | No span is exported; the YAML endpoint is still validated and its environment override is ignored. The [span store](/docs/features/traces/#span_store-flag) does not depend on it |
 | Requires | Nothing else to boot; a reachable OTLP receiver to deliver |
@@ -790,7 +796,7 @@ Enable `features.logging_management` (default `false`) with `ui` and PostgreSQL 
 | --- | --- |
 | What it does | A versioned, audited runtime minimum severity for the owned JSON and OTLP logger, over the YAML `logging.level` baseline |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → Runtime logging** and `GET`, `PUT`, `DELETE /api/v1/admin/logging` read, save and revert the override; each replica applies it after its configuration refresh |
 | When off | That replica's YAML or default minimum applies again; a saved override stays dormant and applies again when the flag comes back |
 | Requires | `ui` and PostgreSQL (a URL in the variable `storage.database_url_env` names, `GATEWAY_DATABASE_URL` by default); otherwise the configuration is refused with `logging_management requires ui and storage` |
@@ -895,13 +901,14 @@ Beside the request log row's fields, a record carries what the usage ledger know
 
 | Field | Present when | Value |
 | --- | --- | --- |
-| `cost_usd` | The request's [valuation](/docs/features/usage-valuation/) is known | The cost the ledger records, as an exact decimal (the `X-Gateway-Cost` value) |
-| `input_cost_usd`, `output_cost_usd` | The cost is known and its input and output parts add up to it | The two parts, as exact decimals |
-| `price_source` | The cost is known | `catalog` (an automatic catalog price), `price_book` or `price_book_override` (a price book entry, the latter replacing an available catalog price) |
+| `cost_usd` | The request has a [valuation](/docs/features/usage-valuation/) with an amount | The cost the ledger records, as an exact decimal |
+| `cost_state`, `cost_basis` | The amount is estimated | `estimated` and the evidence or assumptions used to calculate it |
+| `input_cost_usd`, `output_cost_usd` | The input and output parts add up to the recorded cost | The two parts, as exact decimals |
+| `price_source` | The valuation identifies a price source | `catalog` (an automatic catalog price), `price_book` or `price_book_override` (a price book entry, the latter replacing an available catalog price) |
 | `prompt_tokens`, `cache_read_tokens`, `cache_write_tokens` | The answer's usage proved the split the valuation prices | The whole prompt, prompt-cache reads and writes included; the cache reads; the cache writes (five-minute and one-hour) |
 | `reasoning_tokens` | The provider reported a reasoning count | That count, as reported: inside the output tokens on some providers, beside them on others |
 
-A request that is not priced (no price, valuation off, a failed or cancelled answer, an indeterminate outcome) and a Realtime session's record carry no cost fields.
+An indeterminate HTTP request with a durable receipt can carry its estimated amount and basis even with detailed valuation off. Realtime sessions record costs per response in the usage ledger.
 
 ```yaml
 features:
@@ -974,7 +981,7 @@ This is best-effort export, not durable or exactly-once delivery.
 | --- | --- |
 | What it does | Delivers a metadata record of every request (never prompt or answer) to the destinations of the `log_destinations` block |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each declared destination gets its own worker and bounded queue; a full queue drops records instead of delaying inference. Status, and the synthetic test of `POST /api/v1/admin/log-destinations/{id}/test`, are in **Settings & sources** |
 | When off | Nothing is delivered and the workers retire; the destination status and test routes answer `404 feature_disabled`. The YAML block stays and is still validated |
 | Requires | Nothing else; each destination needs its credential in the variables it names |
@@ -1033,7 +1040,7 @@ Labels come only from configuration (route, status, provider, model, guardrail o
 | --- | --- |
 | What it does | Serves `GET /metrics` in the Prometheus text format |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `/metrics` answers with the series listed above, without authentication unless [`metrics_auth`](#metrics_auth-flag) is on: restrict who reaches it with a network or ingress policy |
 | When off | `/metrics` answers `404 feature_disabled`; the [`otlp_metrics`](#otlp_metrics-flag) push works without it |
 | Requires | Nothing else. The former ID `prometheus_metrics` is refused at load naming `metrics_endpoint` |
@@ -1056,7 +1063,7 @@ Why a key and not the admin token: the scrape credential is stored in a Promethe
 | --- | --- |
 | What it does | Requires a bearer gateway key with the `metrics:read` scope on `GET /metrics` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `/metrics` answers `200` only to a static or managed key holding `metrics:read` (or `*`). No bearer, or one that is no usable key: `401` with `WWW-Authenticate: Bearer realm="metrics"`. A valid key without the scope: `403 scope_forbidden`. A failed key lookup (database down): `503` with `Retry-After: 1`, never the series. Each scrape costs one key lookup (static keys are compared in memory) |
 | When off | `/metrics` needs no credential; protect it with a network or ingress policy |
 | Requires | `metrics_endpoint`; operator control |
@@ -1069,6 +1076,7 @@ features:
 keys:
   - id: prometheus
     principal: prometheus
+    team: platform
     kind: service_account
     sha256_env: PROMETHEUS_KEY_SHA256   # SHA-256 of the scrape key, hex
     scopes: [metrics:read]
@@ -1158,7 +1166,7 @@ max by (policy) (gateway_budget_remaining_usd)
 | --- | --- |
 | What it does | Adds `gateway_inference_requests_total` and the `gateway_inference_request_duration_seconds` histogram, by `provider`, `model`, `streaming` and `outcome` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every finished inference request is counted once, a retry or fallback inside it included, on `/metrics` and the OTLP metrics push |
 | When off | The two families are not written |
 | Requires | Nothing else; `metrics_endpoint` or `otlp_metrics` to read them |
@@ -1174,7 +1182,7 @@ The flag that counts each answered model call by whether its cost could be compu
 | --- | --- |
 | What it does | Adds `price_source` (`catalog`, `price_book`, `price_book_override`) to `gateway_cost_usd_total` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | New series carry the label beside the old unlabelled ones, which stop growing; sum by `provider, model` to read both |
 | When off | Cost series carry `provider` and `model` only |
 | Requires | `usage_valuation` (an unknown cost is never counted) |
@@ -1270,7 +1278,7 @@ The values describe what this replica applied, not what others did; no label car
 | --- | --- |
 | What it does | Exports `gateway_control_version`, `gateway_control_refresh_age_seconds`, `gateway_control_refresh_failures_total`, `gateway_control_sync_trips_total`, `gateway_control_stale`, `gateway_control_refresh_rejected`, `gateway_emergency_stop_check_age_seconds` and `gateway_emergency_stop_propagation_seconds` per replica |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The series appear on `/metrics` and the OTLP metrics push |
 | When off | The series are not written |
 | Requires | A database holding the control configuration; without one the series are absent |
@@ -1360,7 +1368,7 @@ rate(vllm:generation_tokens_total[2m]) / rate(vllm:request_decode_time_seconds_s
 | --- | --- |
 | What it does | Scrapes the own Prometheus metrics of the connections that set `providers[].metrics_path` and re-exports them through `/metrics` and OTLP metrics, with the connection as the `provider` label |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each replica scrapes every opted-in connection each `provider_metrics.interval` (default `15s`), keeping at most `provider_metrics.max_series` series (default 500) per connection; extra series scale as connections × `max_series` × replicas |
 | When off | Nothing is scraped, the kept series are dropped, `/metrics` carries none of them and the provider cards show no scrape state |
 | Requires | Nothing else; at least one connection with `metrics_path` for it to read anything |
@@ -1443,7 +1451,7 @@ With [`features.operational_alerts`](/docs/features/alerting/#operational_alerts
 
 ## OTLP metrics
 
-The `otlp_metrics` boot flag (off by default, operator control, restart required) pushes the same series `/metrics` serves to an OTLP/HTTP receiver, such as an OpenTelemetry Collector. It does not need `metrics_endpoint`, and it changes nothing in `/metrics`.
+The `otlp_metrics` boot flag (on by default, operator control, restart required) pushes the same series `/metrics` serves to an OTLP/HTTP receiver, such as an OpenTelemetry Collector. It needs an OTLP destination and works independently of the `metrics_endpoint` feature flag.
 
 ```yaml
 features:
@@ -1458,7 +1466,7 @@ telemetry:
 
 | Parameter | Default | Allowed values | Environment override | Effect |
 | --- | --- | --- | --- | --- |
-| `telemetry.otlp.metrics_endpoint` | `http://127.0.0.1:4318/v1/metrics` | Same rules as the other endpoints: absolute `http`/`https`, valid host and port, no user info, query or fragment, up to 2,048 bytes | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | OTLP/HTTP address the metrics are pushed to, with the signal path |
+| `telemetry.otlp.metrics_endpoint` | Empty | Same rules as the other endpoints: absolute `http`/`https`, valid host and port, no user info, query or fragment, up to 2,048 bytes | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | OTLP/HTTP address the metrics are pushed to, with the signal path |
 | `telemetry.otlp.metrics_interval` | `60s` | `1s` to `1h` | `OTEL_METRIC_EXPORT_INTERVAL` (milliseconds) | Time between two snapshots |
 | `telemetry.otlp.metrics_timeout` | `10s`, or the interval when that is shorter | `100ms` to `1m`; an explicit value must not exceed the interval | `OTEL_METRIC_EXPORT_TIMEOUT` (milliseconds) | Bound of one send; a send past it is abandoned and counted as dropped |
 | `telemetry.otlp.protocol` | `http/protobuf` | `http/protobuf` or `http/json` | `OTEL_EXPORTER_OTLP_PROTOCOL` | Encoding, shared with logs and traces |
@@ -1485,7 +1493,7 @@ On Kubernetes with the Prometheus Operator, the Helm chart can render a ServiceM
 | --- | --- |
 | What it does | Pushes the series `/metrics` serves to `telemetry.otlp.metrics_endpoint` every `telemetry.otlp.metrics_interval` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | One background worker sends one cumulative snapshot per interval; a failed send loses only that snapshot and is counted in `gateway_otel_dropped_total{signal="metrics"}`. Collection holds a database pool connection while it runs, like a scrape |
 | When off | Nothing is pushed; the YAML values are still validated. `/metrics` is unchanged |
 | Requires | Nothing else (not `metrics_endpoint`); a reachable OTLP receiver to deliver |
@@ -1558,7 +1566,7 @@ Enable `features.log_destination_management` (default `false`) with `log_destina
 | --- | --- |
 | What it does | A versioned, audited runtime list of destination instances, each bound to a connection template the YAML `log_destinations` block declares |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → Destination configuration** and `GET`, `PUT`, `DELETE /api/v1/admin/log-destination-policy` replace the effective list for new completions; at most the current and one retired generation are kept, and a handoff may drop metadata (counted in `dropped_during_reconfiguration`) |
 | When off | The YAML list applies again, with the historical lock and drain behaviour; a saved policy stays dormant for a later re-enable |
 | Requires | `log_destinations`, `ui` and PostgreSQL; otherwise the configuration is refused with `log_destination_management requires log_destinations, ui and storage` |

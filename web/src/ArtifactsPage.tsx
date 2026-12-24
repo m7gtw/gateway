@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Search, X } from "lucide-react";
+import { Modal } from "./Modal";
+import { useAccessColumns } from "./AccessListTools";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
+import { useEffect, useState } from "react";
+import { Check, Copy, Search } from "lucide-react";
 import { api, can, type Config } from "./api";
 import { RowMenu } from "./RowMenu";
 import "./artifacts.css";
@@ -148,68 +152,45 @@ export function ArtifactsPage({
   // The objects span every organization: only the operator who edits the
   // settings (features:manage) lists them.
   const operator = can(config, "features:manage");
-  const sections: [string, string][] = admin
-    ? [
-        ["library", "Library"],
-        ...(operator ? [["objects", "Objects"] as [string, string]] : []),
-        ["settings", "Settings"],
-      ]
-    : [["library", "Library"]];
-  const [section, setSection] = useState("library");
+  const [refresh, setRefresh] = useState(0);
+  const [objectsOpen, setObjectsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <section className="page artifacts-page" aria-label="Artifacts">
       <div className="page-heading">
         <div>
-          <div className="eyebrow violet">MCP / ARTIFACTS</div>
-          <h1>Artifacts</h1>
-          <p>
+          <PageTitle title="Artifacts">
             Pages your agents publish with the artifact tools. A page opens in
             its own sandboxed tab: it cannot reach the network, your session or
             this console.
-          </p>
+          </PageTitle>
         </div>
+        <button
+          className="identity-button primary"
+          onClick={() => setRefresh((n) => n + 1)}
+        >
+          Refresh pages
+        </button>
       </div>
-      <div className="page-tabs" role="tablist" aria-label="Artifacts">
-        {sections.map(([id, label], at) => (
-          <button
-            key={id}
-            id={`artifacts-tab-${id}`}
-            type="button"
-            role="tab"
-            aria-selected={section === id}
-            aria-controls={`artifacts-section-${id}`}
-            tabIndex={section === id ? 0 : -1}
-            className={section === id ? "active" : ""}
-            onClick={() => setSection(id)}
-            onKeyDown={(e) => {
-              const step =
-                e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-              if (!step) return;
-              const next =
-                sections[(at + step + sections.length) % sections.length][0];
-              setSection(next);
-              document.getElementById(`artifacts-tab-${next}`)?.focus();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div
-        id={`artifacts-section-${section}`}
-        role="tabpanel"
-        aria-labelledby={`artifacts-tab-${section}`}
-      >
-        {section === "library" && (
-          <Library config={config} csrf={csrf} admin={admin} />
-        )}
-        {section === "objects" && (
-          <ArtifactObjects config={config} csrf={csrf} />
-        )}
-        {section === "settings" && (
-          <ArtifactSettings config={config} csrf={csrf} />
-        )}
-      </div>
+      <Library config={config} csrf={csrf} admin={admin} refresh={refresh} />
+      {operator && (
+        <details
+          className="feature-group"
+          onToggle={(e) => e.currentTarget.open && setObjectsOpen(true)}
+        >
+          <summary>Stored objects</summary>
+          {objectsOpen && <ArtifactObjects config={config} csrf={csrf} />}
+        </details>
+      )}
+      {admin && (
+        <details
+          className="feature-group"
+          onToggle={(e) => e.currentTarget.open && setSettingsOpen(true)}
+        >
+          <summary>Artifact policy and agent setup</summary>
+          {settingsOpen && <ArtifactSettings config={config} csrf={csrf} />}
+        </details>
+      )}
     </section>
   );
 }
@@ -218,10 +199,12 @@ function Library({
   config,
   csrf,
   admin,
+  refresh,
 }: {
   config: Config;
   csrf: string;
   admin: boolean;
+  refresh: number;
 }) {
   const manager = can(config, "artifacts:manage");
   const [view, setView] = useState("mine");
@@ -229,10 +212,14 @@ function Library({
   const [items, setItems] = useState<Artifact[] | null>(null);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState("");
+  const columns = useAccessColumns(
+    config.admin_user_id || "",
+    "artifact-pages",
+    ["Owner", "Updated"],
+  );
   const [reload, setReload] = useState(0);
   const [sharing, setSharing] = useState<Artifact | null>(null);
   // The Manage button of the row whose dialog is open gets the focus back.
-  const shareFrom = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -254,7 +241,7 @@ function Library({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [view, query, reload]);
+  }, [view, query, reload, refresh]);
   const remove = (a: Artifact) => {
     if (!window.confirm(`Delete "${a.title}"? Its link stops working.`)) return;
     api(`/artifacts/${a.id}`, { method: "DELETE" }, csrf)
@@ -290,6 +277,7 @@ function Library({
               </option>
             ))}
         </select>
+        {columns.menu}
         <span className="list-count" role="status">
           {items ? count(items.length, "page") : "Loading pages"}
         </span>
@@ -305,26 +293,29 @@ function Library({
         </p>
       )}
       {items && items.length === 0 && (
-        <div className="panel artifacts-empty">
-          <strong>No pages yet</strong>
-          <p>
-            {admin
-              ? "Connect an agent from Settings and ask it to publish one with artifact_publish."
-              : "Ask an administrator for a key with mcp:artifacts, then ask your agent to publish one with artifact_publish."}
-          </p>
-        </div>
+        <p className="table-note" data-records>
+          No pages yet.{" "}
+          {admin
+            ? "Connect an agent under Artifact policy and agent setup."
+            : "Ask an administrator for an artifact publishing key."}
+        </p>
       )}
       {items && items.length > 0 && (
         <div
           className="panel identity-list artifacts-list"
+          data-records
           role="table"
           aria-label="Pages"
         >
           <div className="identity-list-head" role="row">
             <span role="columnheader">TITLE</span>
-            <span role="columnheader">OWNER</span>
+            <span role="columnheader" hidden={columns.hide(0)}>
+              OWNER
+            </span>
             <span role="columnheader">VISIBILITY</span>
-            <span role="columnheader">UPDATED</span>
+            <span role="columnheader" hidden={columns.hide(1)}>
+              UPDATED
+            </span>
             <span role="columnheader">
               <span className="artifacts-hidden">Actions</span>
             </span>
@@ -344,7 +335,13 @@ function Library({
                   {a.format} · {bytes(a.size_bytes)}
                 </small>
               </div>
-              <span role="cell">{a.owner_name}</span>
+              <span
+                role="cell"
+                hidden={columns.hide(0)}
+                title={a.owner_user_id}
+              >
+                {a.owner_name}
+              </span>
               <span role="cell">
                 <span
                   className={
@@ -355,19 +352,16 @@ function Library({
                 </span>
                 {a.over_cap && <small>Over its cap: closed to others</small>}
               </span>
-              <span role="cell">{when(a.updated_at)}</span>
+              <span role="cell" hidden={columns.hide(1)}>
+                {when(a.updated_at)}
+              </span>
               <span role="cell" className="artifacts-actions">
                 {a.invites !== undefined && (
                   <RowMenu label={`Manage ${a.title}`}>
                     <button
                       type="button"
                       className="identity-link"
-                      onClick={() => {
-                        shareFrom.current = document.querySelector(
-                          `[aria-label="${CSS.escape(`Manage ${a.title}`)}"]`,
-                        );
-                        setSharing(a);
-                      }}
+                      onClick={() => setSharing(a)}
                     >
                       Share
                     </button>
@@ -390,10 +384,11 @@ function Library({
           artifact={sharing}
           csrf={csrf}
           onDone={(note) => {
-            shareFrom.current?.focus();
             setSharing(null);
-            if (note) setMessage(note);
-            setReload((n) => n + 1);
+            if (note) {
+              setMessage(note);
+              setReload((n) => n + 1);
+            }
           }}
         />
       )}
@@ -412,30 +407,28 @@ function ShareDialog({
   csrf: string;
   onDone: (note: string) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const note = useRef("");
+  const [busy, setBusy] = useState(false);
   const [visibility, setVisibility] = useState(artifact.visibility);
   const [add, setAdd] = useState("");
   const [removed, setRemoved] = useState<string[]>([]);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
   const invitees =
     artifact.invitees ??
     (artifact.invites || []).map((id) => ({ id, name: id }));
-  const close = () => dialog.current?.close();
+  const close = () => onDone("");
   return (
-    <dialog
-      ref={dialog}
+    <Modal
+      title={`Share “${artifact.title}”`}
       className="artifacts-dialog"
-      aria-labelledby="artifacts-share-title"
-      onClose={() => onDone(note.current)}
+      onClose={close}
+      busy={busy}
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          setError("");
           api<Artifact>(
             `/artifacts/${artifact.id}/sharing`,
             {
@@ -452,27 +445,16 @@ function ShareDialog({
             csrf,
           )
             .then((a) => {
-              note.current = a.public_url
-                ? `Shared. Public link: ${location.origin}${a.public_url.replace(/^https?:\/\/[^/]+/, "")}`
-                : "Shared.";
-              close();
+              onDone(
+                a.public_url
+                  ? `Shared. Public link: ${location.origin}${a.public_url.replace(/^https?:\/\/[^/]+/, "")}`
+                  : "Shared.",
+              );
             })
-            .catch((e: Error) => setError(e.message));
+            .catch((e: Error) => setError(e.message))
+            .finally(() => setBusy(false));
         }}
       >
-        <div className="artifacts-dialog-head">
-          <h2 id="artifacts-share-title" title={artifact.title}>
-            Share “{artifact.title}”
-          </h2>
-          <button
-            type="button"
-            className="artifacts-close"
-            aria-label="Close"
-            onClick={close}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
         <label className="artifacts-field">
           <span>Visibility</span>
           <select
@@ -535,15 +517,24 @@ function ShareDialog({
           </p>
         )}
         <div className="artifacts-actions-row">
-          <button type="button" className="identity-button" onClick={close}>
+          <button
+            type="button"
+            className="identity-button"
+            onClick={close}
+            disabled={busy}
+          >
             Cancel
           </button>
-          <button type="submit" className="identity-button primary">
+          <button
+            type="submit"
+            className="identity-button primary"
+            disabled={busy}
+          >
             Save
           </button>
         </div>
       </form>
-    </dialog>
+    </Modal>
   );
 }
 
@@ -556,8 +547,9 @@ function Snippet({ label, text }: { label: string; text: string }) {
         <span>{label}</span>
         <button
           type="button"
-          className="identity-button"
-          aria-label={`Copy ${label}`}
+          className="identity-button copy-icon-button"
+          aria-label={copied === "Copied" ? "Copied" : `Copy ${label}`}
+          title={copied === "Copied" ? "Copied" : "Copy"}
           onClick={() => {
             if (!navigator.clipboard) {
               setCopied("Select it to copy");
@@ -574,7 +566,6 @@ function Snippet({ label, text }: { label: string; text: string }) {
           ) : (
             <Copy size={14} aria-hidden="true" />
           )}
-          {copied === "Copied" ? "Copied" : "Copy"}
         </button>
       </div>
       {copied && copied !== "Copied" && <small role="status">{copied}</small>}
@@ -658,12 +649,15 @@ function ArtifactSettings({ config, csrf }: { config: Config; csrf: string }) {
   return (
     <>
       <div className="panel artifacts-panel">
-        <h2>Connect an agent</h2>
-        <p className="muted">
-          A key with an owner and the scopes mcp:read, mcp:execute and
-          mcp:artifacts connects an agent to the endpoint below. Export the key
-          as M7GTW_KEY, then run the line for your client.
-        </p>
+        <h2 aria-label="Connect an agent">
+          Connect an agent
+          <Help>
+            A key with an owner and the scopes mcp:read, mcp:execute and
+            mcp:artifacts connects an agent to the endpoint below. Export the
+            key as M7GTW_KEY, then run the line for your client.
+          </Help>
+        </h2>
+
         <Snippet label="Endpoint" text={settings.endpoint} />
         {connectSnippets(settings.endpoint).map(([client, snippet]) => (
           <Snippet key={client} label={client} text={snippet} />
@@ -948,16 +942,18 @@ function ArtifactObjects({ config, csrf }: { config: Config; csrf: string }) {
                 </span>
               </span>
               <span role="cell" className="artifacts-actions">
-                {editable && o.state !== "orphaned" && (
-                  <button
-                    type="button"
-                    className="identity-button"
-                    aria-label={`Delete object ${o.name}`}
-                    onClick={() => remove(o)}
-                  >
-                    Delete
-                  </button>
-                )}
+                <RowMenu label={`Manage ${o.name}`}>
+                  {editable && o.state !== "orphaned" && (
+                    <button
+                      type="button"
+                      className="identity-button"
+                      aria-label={`Delete object ${o.name}`}
+                      onClick={() => remove(o)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </RowMenu>
               </span>
             </div>
           ))}

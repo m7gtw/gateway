@@ -41,6 +41,8 @@ func TestNativeSkillsAdmission(t *testing.T) {
 	translated.ID = "mixed"
 	translated.Targets = []config.Target{{Provider: "native", Model: "claude-test"}, {Provider: "other", Model: "gpt-test"}}
 	c.Models = append(c.Models, translated)
+	addTestTextPrices(c, "native", "claude-test")
+	addTestTextPrices(c, "other", "gpt-test")
 	c.Keys[0].AllowedModels = []string{"public", "mixed"}
 	send := func(model, container string) *httptest.ResponseRecorder {
 		body := `{"model":"` + model + `","max_tokens":5,"messages":[{"role":"user","content":"x"}]`
@@ -149,6 +151,8 @@ func TestNativeSkillsNoFallback(t *testing.T) {
 	c.Providers = append(c.Providers, one, two)
 	c.Models[0].Capabilities = []string{"messages"}
 	c.Models[0].Targets = []config.Target{{Provider: "one", Model: "claude-test"}, {Provider: "two", Model: "claude-test"}}
+	addTestTextPrices(c, "one", "claude-test")
+	addTestTextPrices(c, "two", "claude-test")
 	send := func(container string) int {
 		body := `{"model":"public","max_tokens":5,"messages":[{"role":"user","content":"x"}]` + container + `}`
 		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

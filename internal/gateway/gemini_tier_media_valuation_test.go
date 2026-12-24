@@ -64,9 +64,11 @@ const geminiTextPart = `{"text":"Hello"}`
 func valueGeminiBoth(t *testing.T, name, parts, usage string, rate func() *store.RateSnapshot, media geminiMedia) (json, stream store.UsageValuation) {
 	t.Helper()
 	state := &usageState{valuation: &valuationAttempt{rate: rate(), attempts: 1, profile: "generate_content", media: media}}
-	markValuationResponse(state, []byte(geminiAnswer(parts, usage)))
+	answer := []byte(geminiAnswer(parts, usage))
+	markValuationResponse(state, answer)
+	state.valuation.outputText = valuationText(nil, answer)
 	r, reason, tokens := state.valuationInputs()
-	json = store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: tokens}, r, reason)
+	json = state.valuation.evaluate(store.UsageEvent{Status: 200, Tokens: tokens}, r, reason)
 
 	v := &valuationAttempt{rate: rate(), profile: "generate_content", media: media}
 	running := `{"promptTokenCount":10,"candidatesTokenCount":1,"totalTokenCount":11}`
@@ -75,7 +77,7 @@ func valueGeminiBoth(t *testing.T, name, parts, usage string, rate func() *store
 	if result.Status != "reported" {
 		t.Fatalf("%s: stream status %q", name, result.Status)
 	}
-	stream = store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: v.tokens}, v.rate, v.reason)
+	stream = v.evaluate(store.UsageEvent{Status: 200, Tokens: v.tokens}, v.rate, v.reason)
 	return json, stream
 }
 
@@ -153,6 +155,12 @@ func TestGeminiTiersAndMediaAreValued(t *testing.T) {
 		}
 		json, stream := valueGeminiBoth(t, tc.name, parts, tc.usage, rate, tc.media)
 		for path, v := range map[string]store.UsageValuation{"json": json, "stream": stream} {
+			if tc.state == "unknown" || tc.reason == "provisioned_estimated" {
+				if v.State != "estimated" || v.AmountUSD == nil || len(v.Basis) == 0 || !strings.Contains(v.Basis[0], tc.reason) {
+					t.Errorf("%s (%s): missing valuation estimate and basis for %s: %+v", tc.name, path, tc.reason, v)
+				}
+				continue
+			}
 			if v.State != tc.state || v.Reason != tc.reason {
 				t.Errorf("%s (%s): %s/%s, want %s/%s", tc.name, path, v.State, v.Reason, tc.state, tc.reason)
 				continue
@@ -238,14 +246,7 @@ func TestGeminiMediaRequestProfile(t *testing.T) {
 	if reason != "" || !media.audioIn || media.imageIn || media.videoIn || media.imageOut {
 		t.Fatalf("audio request: %q %+v", reason, media)
 	}
-	if !geminiMediaPriced(geminiTierRate(), media) {
-		t.Fatal("audio priced by the rate")
-	}
-	noAudio := geminiTierRate()
-	noAudio.AudioInputPerMillion = ""
-	if geminiMediaPriced(noAudio, media) {
-		t.Fatal("audio without a price")
-	}
+
 	image := `{"contents":[{"role":"user","parts":[{"text":"draw a cat"}]}],"generationConfig":{"responseModalities":["TEXT","IMAGE"]}}`
 	if reason := valuationRequestProfile("generate_content", []byte(image), false); reason != "non_text_modality" {
 		t.Fatalf("text profile: %q", reason)

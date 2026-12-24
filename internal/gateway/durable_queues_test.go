@@ -148,7 +148,10 @@ func TestDurableQueueLogDeliveryRetryDeadLetterReprocessPostgres(t *testing.T) {
 	logRetryBase = time.Millisecond
 	t.Cleanup(func() { logRetryBase = old })
 	s, _, admin := ownershipFixture(t, "http://127.0.0.1:1")
-	csrf := strings.Split(admin, ".")[1]
+	csrf := cookieCSRF(admin)
+	if csrf == "" {
+		t.Fatal("bootstrap administrator session has no CSRF token")
+	}
 	logs := &lockedBuffer{}
 	s.log = slog.New(slog.NewJSONHandler(logs, nil))
 	if got := adminGet(s, "/api/v1/admin/queues", admin); got.Code != 404 {
@@ -159,12 +162,16 @@ func TestDurableQueueLogDeliveryRetryDeadLetterReprocessPostgres(t *testing.T) {
 	editLiveConfig(s, func(c *config.Config) { c.Features["granular_rbac"] = true })
 	_, viewer := namedConsoleUser(t, s, admin, csrf, "viewer")
 	operatorID, operator := namedConsoleUser(t, s, admin, csrf, "operator")
+	viewerCSRF, operatorCSRF := cookieCSRF(viewer), cookieCSRF(operator)
+	if viewerCSRF == "" || operatorCSRF == "" {
+		t.Fatal("viewer or operator session has no CSRF token")
+	}
 	team := adminProviderRequest(s, "POST", "/api/admin/teams", admin, csrf, `{"name":"Queue team"}`)
 	var teamRow store.Team
 	json.Unmarshal(team.Body.Bytes(), &teamRow)
 	_, teamAdmin := namedConsoleUser(t, s, admin, csrf, "team_admin", teamRow.ID)
 	asOperator := func(method, path, body string) *httptest.ResponseRecorder {
-		return adminProviderRequest(s, method, path, operator, strings.Split(operator, ".")[2], body)
+		return adminProviderRequest(s, method, path, operator, operatorCSRF, body)
 	}
 
 	// A failed batch is queued, not dropped; the same batch is admitted once.
@@ -214,7 +221,7 @@ func TestDurableQueueLogDeliveryRetryDeadLetterReprocessPostgres(t *testing.T) {
 		{"POST", "/api/v1/admin/queues/log_delivery/dead-letters/reprocess", `{"all":true}`},
 		{"POST", "/api/v1/admin/queues/log_delivery/dead-letters/purge", `{"all":true,"confirm":true}`},
 	} {
-		if got := adminProviderRequest(s, call.method, call.path, viewer, strings.Split(viewer, ".")[2], call.body); got.Code != 403 {
+		if got := adminProviderRequest(s, call.method, call.path, viewer, viewerCSRF, call.body); got.Code != 403 {
 			t.Fatal("viewer", call.method, call.path, got.Code)
 		}
 	}

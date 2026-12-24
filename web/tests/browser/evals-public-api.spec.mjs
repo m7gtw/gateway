@@ -1,5 +1,10 @@
+import {
+  fillKeyPrincipal,
+  newKeyDialog,
+  openKeyAccess,
+} from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
 
 // The key editor grants evals:read and evals:write only with the
 // flag on, and API runs are marked as such in the experiments list and the
@@ -126,10 +131,13 @@ test("key editor grants the public evals scopes only with the flag", async ({
   const writes = await mock(page, { publicApi: true });
   await open(page, "Virtual keys");
   await page.getByRole("button", { name: "Create key", exact: true }).click();
-  await page.getByLabel("Alias").fill("ci-evals");
-  await page.getByLabel("Principal").fill("ci");
+  await newKeyDialog(page)
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("ci-evals");
+  await fillKeyPrincipal(newKeyDialog(page), "ci");
   await page.getByRole("combobox", { name: /^Team/ }).selectOption(team.id);
-  await page.getByLabel("Route access preset").selectOption("custom");
+  await openFold(page, "Access");
+  await (await openKeyAccess(newKeyDialog(page))).selectOption("custom");
   const checks = page.locator(".identity-checks");
   for (const scope of ["evals:read", "evals:write"]) {
     const row = checks.locator("label", {
@@ -142,7 +150,9 @@ test("key editor grants the public evals scopes only with the flag", async ({
     checks.locator("label", { has: page.getByText("evals:read") }),
   ).toContainText("/v1/datasets/{name}/items");
   await checks.getByRole("checkbox", { name: "chat-default" }).check();
-  await page.getByRole("button", { name: "Generate key" }).click();
+  await newKeyDialog(page)
+    .getByRole("button", { name: "Create key", exact: true })
+    .click();
   await expect(
     page.getByText("gw_synthetic_secret_shown_once", { exact: true }),
   ).toBeVisible();
@@ -156,9 +166,12 @@ test("without the flag the scopes are not offered", async ({ page }) => {
   await mock(page, { publicApi: false });
   await open(page, "Virtual keys");
   await page.getByRole("button", { name: "Create key", exact: true }).click();
-  await page.getByLabel("Route access preset").selectOption("custom");
+  await openFold(page, "Access");
+  await (await openKeyAccess(newKeyDialog(page))).selectOption("custom");
   await expect(
-    page.locator(".identity-checks").getByText("route:models", { exact: true }),
+    newKeyDialog(page).getByRole("checkbox", {
+      name: /^List accessible models/,
+    }),
   ).toBeVisible();
   for (const scope of ["evals:read", "evals:write"])
     await expect(page.getByText(scope, { exact: true })).toHaveCount(0);
@@ -171,13 +184,14 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1000 });
     await mock(page, { publicApi: true });
     await open(page, "Evals");
-    await expect(page.locator(".content h1")).toHaveText("Evals");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
     const list = page.getByLabel("Experiment results");
     await expect(list).toContainText("capitals · API · gpt-4o-mini");
     await expect(list).toContainText("capitals · chat-default");
-    await expect(page.getByLabel("Experiments API")).toContainText(
-      "POST /v1/dataset-run-items",
-    );
+    await page.getByRole("button", { name: "Experiments API" }).click();
+    await expect(
+      page.getByRole("tooltip").filter({ hasText: "Code and CI open runs" }),
+    ).toContainText("POST /v1/dataset-run-items");
     await page.getByLabel("Select run ci-prompt-b for comparison").check();
     await page.getByLabel("Select run nightly for comparison").check();
     await page.getByRole("button", { name: "Compare runs (2)" }).click();

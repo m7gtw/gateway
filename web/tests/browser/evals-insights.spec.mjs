@@ -336,7 +336,7 @@ async function mock(page, { manage = true, live = false } = {}) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Evals", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
   return calls;
 }
 
@@ -485,7 +485,7 @@ test("score analytics shows statistics, distribution and trend", async ({
   await section.getByLabel("Analytics score").selectOption("helpfulness");
   await section.getByLabel("Analytics period").selectOption("7");
   await section.getByLabel("Analytics source").selectOption("annotation");
-  await section.getByRole("button", { name: "Analyze" }).click();
+  await page.getByRole("button", { name: "Analyze", exact: true }).click();
   await expect(section.getByLabel("Score statistics")).toContainText(
     "Mean2.500",
   );
@@ -524,7 +524,7 @@ test("score analytics explains a score with several data types", async ({
   const section = page.locator('[aria-label="Score analytics"]');
   await section.getByLabel("Analytics team").selectOption(team.id);
   await section.getByLabel("Analytics score").selectOption("mixed");
-  await section.getByRole("button", { name: "Analyze" }).click();
+  await page.getByRole("button", { name: "Analyze", exact: true }).click();
   await expect(section.getByRole("status")).toContainText(
     "several data types (categorical, numeric)",
   );

@@ -14,7 +14,7 @@ Provider-native skills are not the gateway's [skill registry](skill-registry.md)
 | --- | --- |
 | What it does | Lets Messages requests that carry `container.skills` through, on aliases whose targets are all native Anthropic Messages targets |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | requests in the [supported profile](#supported-profile) are forwarded; the provider runs code in its container with the request's data. With [feature plans](entitlements.md) on, the caller's team plan must also include `native_skills` |
 | When off | a request with `container.skills` answers `422 native_skills_disabled`; requests without it are unchanged |
 | Requires | `anthropic_messages` |

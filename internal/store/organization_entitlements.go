@@ -29,7 +29,7 @@ func organizationEntitlementsInTx(ctx context.Context, tx pgx.Tx, base config.Pl
 	for _, b := range base.OrganizationBindings {
 		bindings[b.OrganizationID] = OrganizationEntitlementView{OrganizationPlanBinding: b, Source: "yaml"}
 	}
-	rows, err := tx.Query(ctx, `SELECT b.organization_id,b.body,b.is_override,b.version FROM gateway_organization_entitlements b JOIN gateway_organizations o ON o.id=b.organization_id WHERE o.deleted_at IS NULL ORDER BY b.organization_id LIMIT 5001`)
+	rows, err := tx.Query(ctx, `SELECT organization_id,body,is_override,version FROM gateway_organization_entitlements ORDER BY organization_id LIMIT 5001`)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (s *Store) SetOrganizationEntitlement(ctx context.Context, base config.Plan
 	} else if err != nil {
 		return 0, err
 	}
-	if !active {
+	if !active && !revert {
 		return 0, ErrIdentityNotFound
 	}
 	if err = entitlementLock(ctx, tx); err != nil {
@@ -194,6 +194,9 @@ func (s *Store) SetOrganizationEntitlement(ctx context.Context, base config.Plan
 	}
 	action := "organization_entitlement.set"
 	if revert {
+		if err = checkLastPlanBindingRemoval(ctx, tx, base); err != nil {
+			return 0, err
+		}
 		action = "organization_entitlement.revert"
 	}
 	if err = entitlementAudit(ctx, tx, action, in.OrganizationID, requestID, version); err != nil {
@@ -208,15 +211,45 @@ func (s *Store) SetOrganizationEntitlement(ctx context.Context, base config.Plan
 // plan, as it is now, governs a read of them made through the organization
 // (an organization administrator reading what a team recorded there before
 // it moved away): no team's plan can, the team's plan is another
-// organization's by then. It fails closed: an organization with no binding,
-// a disabled binding or plan, a plan that is gone, or organization plans
-// switched off, has no right.
+// organization's by then. Once plan enforcement is configured, an
+// organization without an enabled plan has no rights for these reads.
 func (s *Store) OrganizationFeatureRights(ctx context.Context, base config.PlanEntitlementsConfig, organization string) (map[string]bool, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	rights, err := organizationFeatureRights(ctx, tx, base, organization)
+	if err != nil {
+		return nil, err
+	}
+	return rights, tx.Commit(ctx)
+}
+
+func organizationFeatureRights(ctx context.Context, tx pgx.Tx, base config.PlanEntitlementsConfig, organization string) (map[string]bool, error) {
 	rights := map[string]bool{}
-	if !base.OrganizationCeilings || organization == "" {
+	if organization == "" {
 		return rights, nil
 	}
-	catalog, err := s.Entitlements(ctx, base)
+	var active bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gateway_organizations WHERE id=$1 AND deleted_at IS NULL)`, organization).Scan(&active)
+	if err != nil || !active {
+		return rights, err
+	}
+	unbound, err := plansUnbound(ctx, tx, base)
+	if err != nil {
+		return nil, err
+	}
+	if unbound {
+		for _, right := range config.EntitlementRights() {
+			rights[right] = true
+		}
+		return rights, nil
+	}
+	if !base.OrganizationCeilings {
+		return rights, nil
+	}
+	catalog, err := entitlementsInTx(ctx, tx, base)
 	if err != nil {
 		return nil, err
 	}
@@ -233,4 +266,23 @@ func (s *Store) OrganizationFeatureRights(ctx context.Context, base config.PlanE
 		}
 	}
 	return rights, nil
+}
+
+// ScopedPlanRights keeps both halves of an organization administrator's
+// projection on one snapshot, including the first and last binding.
+func (s *Store) ScopedPlanRights(ctx context.Context, base config.PlanEntitlementsConfig, teams []string, organization string) (map[string][]string, map[string]bool, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback(ctx)
+	teamRights, err := teamFeatureAccess(ctx, tx, base, teams)
+	if err != nil {
+		return nil, nil, err
+	}
+	orgRights, err := organizationFeatureRights(ctx, tx, base, organization)
+	if err != nil {
+		return nil, nil, err
+	}
+	return teamRights, orgRights, tx.Commit(ctx)
 }

@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown } from "lucide-react";
 
 // One "Manage" menu per table row: the row's non-destructive actions
 // fold into it, and only the destructive action stays beside it. The actions
@@ -20,10 +19,12 @@ import { ChevronDown } from "lucide-react";
 // become the containing block and cut the last rows' menus off.
 export function RowMenu({
   label,
+  buttonText = "Manage",
   children,
 }: {
   // Names the row, e.g. "Manage Production assistant".
   label: string;
+  buttonText?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -112,7 +113,7 @@ export function RowMenu({
           close(true);
         }}
       >
-        Manage <ChevronDown size={14} aria-hidden="true" />
+        {buttonText}
       </button>
       {open &&
         createPortal(
@@ -151,7 +152,7 @@ export function RowMenu({
           >
             {children}
           </div>,
-          document.body,
+          toggle.current?.closest("dialog[open]") ?? document.body,
         )}
     </span>
   );

@@ -1,3 +1,4 @@
+import { dialogOverflow, formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -163,7 +164,9 @@ async function mock(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Alert channels", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Alert channels");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Alert channels",
+  );
   if (await toggle.isVisible())
     await expect
       .poll(() =>
@@ -189,9 +192,16 @@ test("lists channels without URLs and creates a webhook with exact fields", asyn
   const yamlRow = page
     .locator(".identity-row")
     .filter({ hasText: "Ops Slack" });
-  await expect(yamlRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await yamlRow.getByRole("button", { name: "Manage Ops Slack" }).click();
+  await expect(
+    page.getByRole("button", { name: "Test", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Edit", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add channel" }).click();
-  const form = page.getByLabel("Alert channel form");
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("Audit-Hook");
   await form.getByLabel("Name").fill("Audit hook");
   await form.getByLabel("Kind").selectOption("webhook");
@@ -207,6 +217,10 @@ test("lists channels without URLs and creates a webhook with exact fields", asyn
   await form
     .getByLabel("Webhook URL")
     .fill("https://hooks.example.com/private/path?sig=abc");
+  await form
+    .locator("summary")
+    .filter({ hasText: "Signing, headers and channel state" })
+    .click();
   await form.getByLabel(/Signing secret/).fill("whsec_0123456789abcdef");
   await form.getByRole("button", { name: "Save channel" }).click();
   await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
@@ -233,12 +247,23 @@ test("lists channels without URLs and creates a webhook with exact fields", asyn
 
 test("test send and failed delivery retry are explicit", async ({ page }) => {
   const calls = await mock(page);
-  const row = page.locator(".identity-row").filter({ hasText: "Finance hook" });
-  await row.getByRole("button", { name: "Test" }).click();
+  const row = page
+    .getByLabel("Alert channel results")
+    .locator(".identity-row")
+    .filter({ hasText: "Finance hook" });
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Test" }).click();
   await expect(row).toContainText("test upstream_retryable (503)");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Recent deliveries$/ })
+    .click();
   const delivery = page.getByLabel("Alert deliveries");
   await expect(delivery).toContainText("HTTP 400 · upstream_rejected");
-  await delivery.getByRole("button", { name: "Retry" }).click();
+  await delivery
+    .getByRole("button", { name: "Manage delivery qalert_1" })
+    .click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect
     .poll(() => calls.filter((c) => c.method === "POST").length)
     .toBe(2);
@@ -272,8 +297,14 @@ test("viewer reads channels and deliveries without actions", async ({
   await expect(page.getByRole("button", { name: "Add channel" })).toHaveCount(
     0,
   );
-  await expect(page.getByRole("button", { name: "Test" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(
+    page
+      .getByLabel("Alert channel results")
+      .getByRole("button", { name: /^Manage / }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Alert deliveries").locator(".row-menu-toggle"),
+  ).toHaveCount(0);
 });
 
 test("page fits at mobile width", async ({ page }) => {
@@ -282,6 +313,10 @@ test("page fits at mobile width", async ({ page }) => {
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Recent deliveries$/ })
+    .click();
   const select = page.getByLabel("Delivery status");
   expect(
     await select.evaluate((el) => getComputedStyle(el).backgroundColor),
@@ -301,7 +336,7 @@ test("alert names preserve 80 Unicode runes and server rejects 81 without losing
 }) => {
   const calls = await mock(page);
   await page.getByRole("button", { name: "Add channel", exact: true }).click();
-  const form = page.getByLabel("Alert channel form");
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
   await form.getByLabel("ID", { exact: true }).fill("unicode");
   const name = "😀".repeat(80);
   await form.getByLabel("Name", { exact: true }).fill(name);
@@ -346,12 +381,13 @@ test("digest policy stages with flag off, validates bounds and preserves omitted
   page,
 }) => {
   const calls = await mock(page);
-  await page
-    .locator(".identity-row")
-    .filter({ hasText: "Finance hook" })
-    .getByRole("button", { name: "Edit", exact: true })
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
+  await form
+    .locator("summary")
+    .filter({ hasText: "Digest and routing" })
     .click();
-  const form = page.getByLabel("Alert channel form");
   await expect(form.getByTestId("digest-feature-state")).toContainText(
     "Feature disabled",
   );
@@ -391,10 +427,17 @@ test("configured digest defaults and immutable delivery summaries are distinct f
   page,
 }) => {
   const calls = await mock(page, { configured: true, digestDelivery: true });
-  const row = page.locator(".identity-row").filter({ hasText: "Finance hook" });
+  const row = page
+    .getByLabel("Alert channel results")
+    .locator(".identity-row")
+    .filter({ hasText: "Finance hook" });
   await expect(row).toContainText(
     "Configured digest paused · next-window policy: every 24h · up to 100 alerts · feature disabled",
   );
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Recent deliveries$/ })
+    .click();
   const digest = page
     .locator(".alert-delivery")
     .filter({ hasText: "adigest_test" });
@@ -407,12 +450,16 @@ test("configured digest defaults and immutable delivery summaries are distinct f
   await expect(
     page.locator(".alert-delivery").filter({ hasText: "qalert_1" }),
   ).toContainText("quota_budget_threshold");
-  await digest.getByRole("button", { name: "Retry", exact: true }).click();
+  await digest
+    .getByRole("button", { name: "Manage delivery adigest_test" })
+    .click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect
     .poll(() => calls.filter((c) => c.method === "POST").at(-1)?.path)
     .toBe("/alert-deliveries/finance/adigest_test/retry");
-  await row.getByRole("button", { name: "Edit", exact: true }).click();
-  const form = page.getByLabel("Alert channel form");
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
   await form.getByRole("button", { name: "Save channel" }).click();
   await expect.poll(() => calls.some((c) => c.method === "PUT")).toBe(true);
   expect(
@@ -424,15 +471,16 @@ test("observed write denial clears private digest draft and stops stale write co
   page,
 }) => {
   await mock(page, { digests: true, configured: true });
-  await page
-    .locator(".identity-row")
-    .filter({ hasText: "Finance hook" })
-    .getByRole("button", { name: "Edit", exact: true })
-    .click();
-  const form = page.getByLabel("Alert channel form");
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
   await form
     .getByLabel("Webhook URL (leave empty to keep)")
     .fill("https://hooks.example.com/private-test-digest");
+  await form
+    .locator("summary")
+    .filter({ hasText: "Signing, headers and channel state" })
+    .click();
   await form.getByLabel(/Signing secret/).fill("PRIVATE_DIGEST_SECRET_1234");
   await page.route("**/api/v1/admin/alert-channels/finance", async (route) => {
     if (route.request().method() === "PUT")
@@ -470,12 +518,15 @@ for (const width of [1440, 390]) {
       configured: true,
       digestDelivery: true,
     });
-    await page
-      .locator(".identity-row")
-      .filter({ hasText: "Finance hook" })
-      .getByRole("button", { name: "Edit", exact: true })
+    const results = page.getByLabel("Alert channel results");
+    const resultsBox = await results.boundingBox();
+    await page.getByRole("button", { name: "Manage Finance hook" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = formDialog(page, /^(New alert channel|Edit .+)$/);
+    await form
+      .locator("summary")
+      .filter({ hasText: "Digest and routing" })
       .click();
-    const form = page.getByLabel("Alert channel form");
     await expect(form.getByTestId("digest-feature-state")).toContainText(
       "Feature enabled",
     );
@@ -488,13 +539,14 @@ for (const width of [1440, 390]) {
         () => document.documentElement.scrollWidth - innerWidth,
       ),
     ).toBeLessThanOrEqual(0);
-    const formBox = await form.boundingBox();
-    const resultsBox = await page
-      .getByLabel("Alert channel results")
-      .boundingBox();
-    expect(resultsBox.y - (formBox.y + formBox.height)).toBeGreaterThanOrEqual(
-      12,
-    );
+    await expect(form).toHaveAttribute("aria-modal", "true");
+    expect(await dialogOverflow(form)).toBeLessThanOrEqual(1);
+    expect(await results.boundingBox()).toEqual(resultsBox);
+    await form.getByRole("button", { name: "Close", exact: true }).click();
+    await page
+      .locator("summary")
+      .filter({ hasText: /^Recent deliveries$/ })
+      .click();
     await expect(
       page.locator(".alert-delivery").filter({ hasText: "adigest_test" }),
     ).toContainText("12 alerts");
@@ -536,11 +588,8 @@ test("a read denial aborts an in-flight test and its late result cannot restore 
   const start = page.waitForRequest((req) =>
     req.url().endsWith("/finance/test"),
   );
-  await page
-    .locator(".identity-row")
-    .filter({ hasText: "Finance hook" })
-    .getByRole("button", { name: "Test", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Test", exact: true }).click();
   await start;
   await page.route("**/api/v1/admin/alert-channels", async (route) =>
     route.fulfill({
@@ -551,12 +600,18 @@ test("a read denial aborts an in-flight test and its late result cannot restore 
   const aborted = page.waitForEvent("requestfailed", {
     predicate: (req) => req.url().endsWith("/finance/test"),
   });
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Recent deliveries$/ })
+    .click();
   await page.getByLabel("Delivery status").selectOption("failed");
   await expect(page.getByRole("status")).toHaveText("Access changed");
   await aborted;
   release();
   await complete;
-  await expect(page.getByLabel("Alert channel form")).toHaveCount(0);
+  await expect(formDialog(page, /^(New alert channel|Edit .+)$/)).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("button", { name: "Test", exact: true }),
   ).toHaveCount(0);
@@ -568,10 +623,18 @@ test("rotates a webhook secret with an overlap and ends the overlap", async ({
   page,
 }) => {
   const calls = await mock(page, { rotation: true, overlap: true });
-  const row = page.locator(".identity-row").filter({ hasText: "Finance hook" });
+  const row = page
+    .getByLabel("Alert channel results")
+    .locator(".identity-row")
+    .filter({ hasText: "Finance hook" });
   await expect(row).toContainText("Rotating · previous secret also signs");
-  await row.getByRole("button", { name: "Edit" }).click();
-  const form = page.getByLabel("Alert channel form");
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
+  await form
+    .locator("summary")
+    .filter({ hasText: "Signing, headers and channel state" })
+    .click();
   const rotate = form.getByLabel("Rotate with an overlap");
   await expect(rotate).toBeDisabled();
   await expect(form).toContainText("for the overlap (24h0m0s)");
@@ -596,7 +659,12 @@ test("rotates a webhook secret with an overlap and ends the overlap", async ({
     signing_secret: "whsec_next_0123456789",
     rotate_signing_secret: true,
   });
-  await row.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await form
+    .locator("summary")
+    .filter({ hasText: "Signing, headers and channel state" })
+    .click();
   await form.getByLabel("End the overlap now").check();
   await form.getByRole("button", { name: "Save channel" }).click();
   await expect
@@ -610,12 +678,20 @@ test("rotates a webhook secret with an overlap and ends the overlap", async ({
 
 test("rotation stays off without its feature flag", async ({ page }) => {
   const calls = await mock(page, { overlap: true });
-  const row = page.locator(".identity-row").filter({ hasText: "Finance hook" });
+  const row = page
+    .getByLabel("Alert channel results")
+    .locator(".identity-row")
+    .filter({ hasText: "Finance hook" });
   await expect(row).toContainText("not signing (alert_signing_rotation off)");
-  await row.getByRole("button", { name: "Edit" }).click();
-  const form = page.getByLabel("Alert channel form");
+  await page.getByRole("button", { name: "Manage Finance hook" }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  const form = formDialog(page, /^(New alert channel|Edit .+)$/);
+  await form
+    .locator("summary")
+    .filter({ hasText: "Signing, headers and channel state" })
+    .click();
   await expect(form.getByLabel("Rotate with an overlap")).toHaveCount(0);
-  await expect(form).toContainText("Feature disabled (alert_signing_rotation)");
+  await expect(form).toContainText("Signing rotation off");
   await form.getByLabel(/Signing secret/).fill("whsec_next_0123456789");
   await form.getByRole("button", { name: "Save channel" }).click();
   await expect

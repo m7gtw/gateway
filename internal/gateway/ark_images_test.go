@@ -137,14 +137,14 @@ func TestArkImageGenerationThroughTheGateway(t *testing.T) {
 		t.Fatalf("streamed generation: %d cost %q", status, cost)
 	}
 
-	// Ark's error answer reaches the client with its status; nothing is valued.
+	// Ark's refusals reach the client with their status and zero cost.
 	up.status, up.answer = 400, `{"error":{"code":"InvalidParameter","message":"The parameter size specified in the request is not valid.","param":"size","type":"BadRequest"}}`
 	status, cost, body = arkPost(t, gateway, "/v1/images/generations", "application/json", []byte(`{"model":"public","prompt":"p","size":"512x512"}`))
-	if status != 400 || cost != "" || !strings.Contains(body, "InvalidParameter") {
+	if status != 400 || cost != "0" || !strings.Contains(body, "InvalidParameter") || up.text(t, "size") != "512x512" {
 		t.Fatalf("upstream error: %d cost %q body %s", status, cost, body)
 	}
 	up.status, up.answer = 429, `{"error":{"code":"RateLimitExceeded.EndpointIPMExceeded","message":"The request failed because the endpoint has exceeded the IPM limit.","type":"TooManyRequests"}}`
-	if status, cost, _ = arkPost(t, gateway, "/v1/images/generations", "application/json", []byte(`{"model":"public","prompt":"p"}`)); status != 429 || cost != "" {
+	if status, cost, _ = arkPost(t, gateway, "/v1/images/generations", "application/json", []byte(`{"model":"public","prompt":"p"}`)); status != 429 || cost != "0" {
 		t.Fatalf("rate limit: %d cost %q", status, cost)
 	}
 }
@@ -216,9 +216,14 @@ func TestArkImageEditsThroughTheGateway(t *testing.T) {
 // Another openai-protocol connection keeps the Images API's own edit route.
 func TestArkImageEditOnlyOnArkPresets(t *testing.T) {
 	up, gateway, s := arkGateway(t, "byteplus")
-	s.config.Load().Providers[0].Preset = ""
-	if status, _, _ := arkPost(t, gateway, "/v1/images/edits", "application/json", []byte(`{"model":"public","prompt":"p","images":[{"image_url":"data:image/png;base64,iVBORw0KGgo="}]}`)); status != 200 || up.path != "/api/v3/images/edits" || up.body["images"] == nil {
-		t.Fatalf("plain connection: %d %s %s", status, up.path, up.body)
+	editLiveConfig(s, func(c *config.Config) { c.Providers[0].Preset = "" })
+	edit := []byte(`{"model":"public","prompt":"p","images":[{"image_url":"data:image/png;base64,iVBORw0KGgo="}]}`)
+	if status, _, body := arkPost(t, gateway, "/v1/images/edits", "application/json", edit); status != 200 || up.requests != 1 || up.path != "/api/v3/images/edits" || up.body["images"] == nil {
+		t.Fatalf("plain connection: %d %s, upstream %s %s", status, body, up.path, up.body)
+	}
+	editLiveConfig(s, func(c *config.Config) { c.PriceBook = nil })
+	if status, _, body := arkPost(t, gateway, "/v1/images/edits", "application/json", edit); status != 422 || !strings.Contains(body, "model_price_required") || up.requests != 1 {
+		t.Fatalf("unpriced edit: %d after %d upstream calls: %s", status, up.requests, body)
 	}
 }
 

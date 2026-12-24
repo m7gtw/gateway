@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Rocket, X } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -143,13 +144,16 @@ export function PromptLabels({
   ];
   return (
     <section className="panel prompt-labels" aria-label="Labels">
-      <h2>
-        <Rocket size={16} aria-hidden="true" /> Labels
-      </h2>
-      <p className="muted">
-        A label names the revision an environment uses. Applications read or
-        render the prompt by label; a request rendered by label records it.
-      </p>
+      <div className="heading-with-help">
+        <h2>
+          <Rocket size={16} aria-hidden="true" /> Labels
+        </h2>
+        <Help>
+          A label names the revision an environment uses. Applications read or
+          render the prompt by label; a request rendered by label records it.
+        </Help>
+      </div>
+
       {labels === null ? (
         <p className="muted">{error ? "" : "Reading the labels…"}</p>
       ) : labels.length === 0 ? (

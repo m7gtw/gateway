@@ -38,11 +38,11 @@
 .managed-key-cache-control input {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 2.5rem;
   box-sizing: border-box;
   border: 1px solid var(--color-line-strong);
   border-radius: 9px;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   font: inherit;
   color: var(--color-text);
   background: var(--color-surface);

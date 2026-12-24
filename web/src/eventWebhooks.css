@@ -1,0 +1,42 @@
+.event-webhooks .webhook-secondary {
+  max-inline-size: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--density-small);
+}
+
+.event-webhooks .webhook-event-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--density-gap);
+  padding: 0;
+  border: 0;
+}
+
+.event-webhooks .webhook-event-picker label,
+.event-webhooks .webhook-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: var(--density-control);
+}
+
+.event-webhooks .webhook-actions {
+  text-align: right;
+}
+
+.event-webhooks .webhook-filters select {
+  inline-size: 11rem;
+  max-inline-size: 100%;
+}
+
+.event-webhooks .page-heading {
+  margin: 0;
+}
+
+.event-webhooks {
+  display: grid;
+  gap: var(--density-gap);
+  min-width: 0;
+}

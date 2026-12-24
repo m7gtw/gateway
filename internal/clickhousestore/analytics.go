@@ -262,10 +262,10 @@ func (a Analytics) Analytics(ctx context.Context, f store.Filter) (store.Report,
 	return r, err
 }
 
-const eventColumns = `occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,owner_kind,owner_id,end_user,ttfb_ms,session_id,attempts,timeout_kind,requested_model,service_tier,error_code,guardrail_blocked,origin,helper_kind,parent_request_id,batch_id,organization_id,prompt_id,prompt_revision,prompt_source,prompt_label,stream_settle`
+const eventColumns = `id,occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,owner_kind,owner_id,project_id,key_created_by,end_user,ttfb_ms,session_id,attempts,timeout_kind,requested_model,service_tier,error_code,guardrail_blocked,origin,helper_kind,parent_request_id,batch_id,organization_id,prompt_id,prompt_revision,prompt_source,prompt_label,stream_settle`
 
 func (a Analytics) recent(ctx context.Context, w string, args []any) ([]store.UsageEvent, error) {
-	events, err := scanEvents(a.Store, ctx, `SELECT `+eventColumns+` FROM `+a.table()+` WHERE `+w+` ORDER BY occurred_at DESC, id DESC LIMIT 50`, args...)
+	events, _, err := scanEvents(a.Store, ctx, `SELECT `+eventColumns+` FROM `+a.table()+` WHERE `+w+` ORDER BY occurred_at DESC, id DESC LIMIT 50`, args...)
 	for i := range events {
 		// The recent list carries the analytics columns only, as in PostgreSQL.
 		e := &events[i]
@@ -276,20 +276,22 @@ func (a Analytics) recent(ctx context.Context, w string, args []any) ([]store.Us
 	return events, err
 }
 
-func scanEvents(s *Store, ctx context.Context, sql string, args ...any) ([]store.UsageEvent, error) {
+func scanEvents(s *Store, ctx context.Context, sql string, args ...any) ([]store.UsageEvent, []int64, error) {
 	out := []store.UsageEvent{}
+	var ids []int64
 	rows, err := s.conn.Query(ctx, sql, args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e store.UsageEvent
+		var id int64
 		var status int32
 		var attempts *int64
 		var revision int32
-		if err := rows.Scan(&e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.Organization, &e.PromptID, &revision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle); err != nil {
-			return nil, err
+		if err := rows.Scan(&id, &e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS, &e.SessionID, &attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.Organization, &e.PromptID, &revision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle); err != nil {
+			return nil, nil, err
 		}
 		e.At, e.Status, e.PromptRevision = e.At.UTC(), int(status), int(revision)
 		if attempts != nil {
@@ -297,6 +299,7 @@ func scanEvents(s *Store, ctx context.Context, sql string, args ...any) ([]store
 			e.Attempts = &n
 		}
 		out = append(out, e)
+		ids = append(ids, id)
 	}
-	return out, rows.Err()
+	return out, ids, rows.Err()
 }

@@ -64,7 +64,7 @@ func TestUsageTagsReviewLegacyReceiptAndValuationFingerprintsRemainIdempotentWit
 	e := valuationEvent("platform")
 	e.DurationMS = 42
 	receiptID := corekit.RandomHex(16)
-	if err := db.BeginDurableUsage(ctx, receiptID, e); err != nil {
+	if err := db.BeginDurableUsage(ctx, receiptID, e, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.FinalizeDurableUsage(ctx, receiptID, e, nil, false); err != nil {
@@ -121,7 +121,7 @@ func TestUsageTagsReviewAllStorePredicatesKeepFourWayANDAndTeamIsolationWithPost
 	add := func(eventID string, event store.UsageEvent) {
 		t.Helper()
 		v := store.EvaluateUsage(event, valuationRate(), "")
-		if err := db.BeginDurableUsage(ctx, eventID, event); err != nil {
+		if err := db.BeginDurableUsage(ctx, eventID, event, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.FinalizeDurableUsage(ctx, eventID, event, &v, false); err != nil {
@@ -171,8 +171,8 @@ func TestUsageTagsReviewAllStorePredicatesKeepFourWayANDAndTeamIsolationWithPost
 		t.Fatalf("durable SQL positions/predicates differ %+v %v", receipts, err)
 	}
 	f.Tags = map[string]string{"env": "retired-enum", "app": "web", "stage": "stable", "region": "missing"}
-	if result, err := db.UsageValuations(ctx, f, 0, 1); err != nil || result.Coverage.Events != 0 || result.KnownAmountUSD != nil {
-		t.Fatalf("empty tags filter invented spend %+v %v", result, err)
+	if result, err := db.UsageValuations(ctx, f, 0, 1); err != nil || result.Coverage.Events != 0 || result.KnownAmountUSD == nil || *result.KnownAmountUSD != "0" {
+		t.Fatalf("empty tags filter did not report zero spend %+v %v", result, err)
 	}
 }
 
@@ -183,7 +183,7 @@ func TestUsageTagsReviewReceiptTagConflictCannotWinFinalizationRaceWithPostgres(
 	e := valuationEvent("platform")
 	e.Tags = map[string]string{"env": "prod"}
 	id := corekit.RandomHex(16)
-	if err := db.BeginDurableUsage(ctx, id, e); err != nil {
+	if err := db.BeginDurableUsage(ctx, id, e, nil); err != nil {
 		t.Fatal(err)
 	}
 	altered := e

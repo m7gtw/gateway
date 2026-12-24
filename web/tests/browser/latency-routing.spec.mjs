@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { controlHeight, fixtures, editModel, openFold } from "./fixtures.mjs";
 async function open(
   page,
   { enabled = true, existing = false, viewer = false, invalid = false } = {},
@@ -144,26 +145,28 @@ for (const width of [1440, 390])
     await expect(region).toContainText("Unknown or expired header score");
     await expect(region).toContainText("excludes gateway queues");
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Routing and health",
+    );
     const group = page.getByRole("group", { name: "Latency routing policy" });
     await group.getByLabel("Configure latency routing policy").check();
     await group.getByLabel("Maximum sample age").fill("45s");
     await group.getByLabel("Probe every N selections").fill("12");
     const input = group.getByLabel("Maximum sample age");
+    const minimum = await controlHeight(page);
     const themed = () =>
-      input.evaluate((e) => {
+      input.evaluate((e, minimum) => {
         const s = getComputedStyle(e);
         const n = s.backgroundColor.match(/\d+/g)?.map(Number) || [];
         return (
           n.length >= 3 &&
           Math.max(...n.slice(0, 3)) < 90 &&
-          parseFloat(s.height) >= 38 &&
+          parseFloat(s.height) >= minimum &&
           parseFloat(s.borderRadius) >= 7
         );
-      });
+      }, minimum);
     expect(await themed()).toBe(true);
     await input.evaluate((e) => {
       e.style.backgroundColor = "white";
@@ -174,9 +177,9 @@ for (const width of [1440, 390])
     expect(await themed()).toBe(true);
     await expect
       .poll(() =>
-        page
-          .locator(".editor")
-          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+          (e) => e.scrollWidth <= e.clientWidth + 1,
+        ),
       )
       .toBe(true);
     await page.screenshot({
@@ -208,10 +211,11 @@ test("latency flag off preserves removable latent policy and suppresses status f
   ).toHaveCount(0);
   expect(calls.some((c) => c.path === "/routing-status")).toBe(false);
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   const group = page.getByRole("group", { name: "Latency routing policy" });
   await expect(group).toContainText("stored policy is inactive");
   await group.getByLabel("Configure latency routing policy").uncheck();
@@ -248,10 +252,11 @@ test("V6 latency draft uses explicit creation presets and rejects missing age", 
 }) => {
   const calls = await open(page);
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   const group = page.getByRole("group", { name: "Latency routing policy" });
   await group.getByLabel("Configure latency routing policy").check();
   await expect(group.getByLabel("Maximum sample age")).toHaveValue("1m");

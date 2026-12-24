@@ -204,7 +204,7 @@ data: {"type":"message-end","delta":{"finish_reason":"TOOL_CALL","usage":{"bille
 		t.Fatal(err)
 	}
 	_, finish, usage, calls, done := readChunks(t, out.String())
-	if finish != "tool_calls" || !done || usage != nil || calls[0] != [2]string{"w", `{"city":"Paris"}`} {
+	if finish != "tool_calls" || !done || usage != nil || len(calls) != 1 || calls[0] != [2]string{"w", `{"city":"Paris"}`} {
 		t.Fatalf("%q %v %v", finish, calls, usage)
 	}
 	// A stream cut before message-end, or ending in ERROR, never gets [DONE].
@@ -246,7 +246,7 @@ func TestCohereEmbeddingsBatchAndShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(calls) != 2 || len(calls[0]["texts"].([]any)) != 96 || calls[0]["path"] != "/embed" || calls[0]["input_type"] != "search_query" || calls[0]["output_dimension"] != 256.0 {
-		t.Fatalf("calls %v", calls[0])
+		t.Fatalf("calls %v", calls)
 	}
 	var got struct {
 		Data []struct {

@@ -3,8 +3,10 @@ package config
 import (
 	"encoding/json"
 	"errors"
-	"go.yaml.in/yaml/v3"
+	"slices"
 	"strconv"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // SystemPromptPolicy binds inference to a still-current, team-owned publication.
@@ -14,6 +16,9 @@ type SystemPromptPolicy struct {
 	OwnerTeam string `yaml:"owner_team" json:"owner_team"`
 	Revision  int    `yaml:"revision" json:"revision"`
 	Position  string `yaml:"position,omitempty" json:"position,omitempty"`
+
+	// PlaygroundMCPServers are console test preferences, not grants.
+	PlaygroundMCPServers []string `yaml:"playground_mcp_servers,omitempty" json:"playground_mcp_servers,omitempty"`
 }
 
 func CloneSystemPromptPolicy(p *SystemPromptPolicy) *SystemPromptPolicy {
@@ -21,6 +26,7 @@ func CloneSystemPromptPolicy(p *SystemPromptPolicy) *SystemPromptPolicy {
 		return nil
 	}
 	v := *p
+	v.PlaygroundMCPServers = slices.Clone(p.PlaygroundMCPServers)
 	return &v
 }
 func (p SystemPromptPolicy) EffectivePosition() string {
@@ -34,12 +40,21 @@ func NormalizeSystemPromptPolicy(p *SystemPromptPolicy) (*SystemPromptPolicy, er
 	if p == nil {
 		return nil, nil
 	}
-	v := *p
+	v := CloneSystemPromptPolicy(p)
 	if !ValidPromptID(v.PromptID) || v.OwnerTeam == "" || len(v.OwnerTeam) > 128 || !validPromptText(v.OwnerTeam, false) || v.Revision < 1 || v.Revision > MaxPromptRevisions || (v.Position != "" && v.Position != "replace" && v.Position != "prepend") {
 		return nil, errors.New("invalid system prompt reference")
 	}
+	if len(v.PlaygroundMCPServers) > 8 {
+		return nil, errors.New("at most eight Playground MCP servers are allowed")
+	}
+	slices.Sort(v.PlaygroundMCPServers)
+	for i, id := range v.PlaygroundMCPServers {
+		if !ValidMCPToolName(id) || id == "." || id == ".." || (i > 0 && id == v.PlaygroundMCPServers[i-1]) {
+			return nil, errors.New("invalid or duplicate Playground MCP server")
+		}
+	}
 	v.Position = v.EffectivePosition()
-	return &v, nil
+	return v, nil
 }
 func EqualSystemPromptPolicy(a, b *SystemPromptPolicy) bool {
 	x, e := NormalizeSystemPromptPolicy(a)
@@ -50,7 +65,8 @@ func EqualSystemPromptPolicy(a, b *SystemPromptPolicy) bool {
 	if x == nil || y == nil {
 		return x == nil && y == nil
 	}
-	return *x == *y
+	return x.PromptID == y.PromptID && x.OwnerTeam == y.OwnerTeam && x.Revision == y.Revision &&
+		x.Position == y.Position && slices.Equal(x.PlaygroundMCPServers, y.PlaygroundMCPServers)
 }
 func (p *SystemPromptPolicy) UnmarshalJSON(raw []byte) error {
 	v, err := decodePromptJSON(raw)
@@ -65,6 +81,10 @@ func (p *SystemPromptPolicy) UnmarshalJSON(raw []byte) error {
 		switch k {
 		case "prompt_id", "owner_team", "position":
 			if text, ok := v.(string); !ok || text == "" {
+				return errors.New("invalid system prompt reference")
+			}
+		case "playground_mcp_servers":
+			if _, ok := v.([]any); !ok {
 				return errors.New("invalid system prompt reference")
 			}
 		case "revision":
@@ -115,16 +135,25 @@ func validateSystemPromptYAML(doc *yaml.Node) error {
 		}
 		for k, f := range fields {
 			v := f.node
-			if v == nil || v.Kind != yaml.ScalarNode {
+			if v == nil {
 				return bad()
 			}
 			switch k {
 			case "prompt_id", "owner_team", "position":
-				if v.Tag != "!!str" || v.Value == "" {
+				if v.Kind != yaml.ScalarNode || v.Tag != "!!str" || v.Value == "" {
 					return bad()
 				}
+			case "playground_mcp_servers":
+				if v.Kind != yaml.SequenceNode {
+					return bad()
+				}
+				for _, item := range v.Content {
+					if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
+						return bad()
+					}
+				}
 			case "revision":
-				if v.Tag != "!!int" || v.Value == "" {
+				if v.Kind != yaml.ScalarNode || v.Tag != "!!int" || v.Value == "" {
 					return bad()
 				}
 				for _, r := range v.Value {

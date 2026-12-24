@@ -18,6 +18,7 @@ features:
   - id: local
     kind: virtual
     principal: application
+    team: platform
     sha256_env: TOKEN_LOGIN_KEY_HASH
     allowed_models: [model]
 providers:
@@ -45,7 +46,7 @@ func TestTokenLoginDefaultsAndStartupGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Admin.TokenLoginEnabled() || c.Admin.TokenLoginSource() != "default" || strings.Join(c.ConsoleLoginMethods(), ",") != "token" {
+	if !c.Admin.TokenLoginEnabled() || c.Admin.TokenLoginSource() != "default" || strings.Join(c.ConsoleLoginMethods(), ",") != "token,personal_token" {
 		t.Fatalf("default = %v %s %v", c.Admin.TokenLoginEnabled(), c.Admin.TokenLoginSource(), c.ConsoleLoginMethods())
 	}
 	// admin.token_bearer is an opt-in operator control: off when omitted.
@@ -63,7 +64,7 @@ func TestTokenLoginDefaultsAndStartupGuard(t *testing.T) {
 
 	// Without another way in, the gateway refuses to start and names the
 	// ways out; it never starts with a console nobody can open.
-	_, err = LoadRaw([]byte(tokenLoginYAML("  token_login: false\n", "")))
+	_, err = LoadRaw([]byte(tokenLoginYAML("  token_login: false\n", "  console_users: false\n")))
 	if err == nil {
 		t.Fatal("token_login false without console users was accepted")
 	}

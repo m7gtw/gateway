@@ -99,6 +99,10 @@ for (const width of [1440, 390])
       });
     });
     await openMCP(page, { width });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Tool search$/ })
+      .click();
     const panel = page.getByRole("region", { name: "MCP tool search" });
     await expect(panel).toContainText(
       "Embeddings alias embed-small, charged to this key",
@@ -142,6 +146,10 @@ test("MCP tool search explains refusals and hides when disabled", async ({
     }),
   );
   await openMCP(page);
+  await page
+    .locator("details.feature-group > summary")
+    .filter({ hasText: /^Tool search$/ })
+    .click();
   const panel = page.getByRole("region", { name: "MCP tool search" });
   await panel.getByLabel("Search inference key").fill(fakeKey);
   await panel.getByLabel("Tool search query").fill("rain");
@@ -151,10 +159,8 @@ test("MCP tool search explains refusals and hides when disabled", async ({
   );
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await openMCP(page, { enabled: false });
+  await expect(page.getByText("Tool execution", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "MCP tools", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "MCP tool search" }),
+    page.getByRole("region", { name: "MCP tool search", includeHidden: true }),
   ).toHaveCount(0);
 });

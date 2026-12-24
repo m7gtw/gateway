@@ -277,27 +277,29 @@ func (s *Server) listKeys(w http.ResponseWriter, r *http.Request) {
 	session, _ := s.readSession(r)
 	var items []store.ManagedKey
 	var err error
-	if corekit.ScopedConsoleRole(session.Role) {
-		items, err = s.store.ListManagedKeysInScope(ctx, session.TeamIDs)
+	if r.URL.Query().Get("source") != "yaml" {
+		if corekit.ScopedConsoleRole(session.Role) {
+			items, err = s.store.ListManagedKeysInScope(store.WithOrganizationScope(ctx, session.OrganizationID), readerScope(session))
+		} else {
+			items, err = s.store.ListManagedKeys(ctx)
+		}
 	} else {
-		items, err = s.store.ListManagedKeys(ctx)
+		items = []store.ManagedKey{}
 	}
 	if err != nil {
 		s.fail(w, r, 503, "storage_unavailable", "Keys unavailable", err)
 		return
 	}
+	var declared []store.ManagedKey
 	for _, k := range s.current(r).Keys {
-		if corekit.ScopedConsoleRole(session.Role) {
-			allowed := false
-			for _, id := range session.TeamIDs {
-				allowed = allowed || id == k.Team
-			}
-			if !allowed {
-				continue
-			}
-		}
-		items = append(items, store.ManagedKey{ID: k.ID, Alias: k.ID, Kind: k.Kind, Principal: k.Principal, Team: k.Team, AllowedModels: k.AllowedModels, Scopes: k.Scopes, ExpiresAt: k.ExpiresAt, Source: "yaml", AllowedSourceCIDRs: append([]string{}, k.AllowedSourceCIDRs...), Owner: config.CloneKeyOwner(k.Owner), Require: k.Require.Clone()})
+		declared = append(declared, store.ManagedKey{ID: k.ID, CreatedBy: "yaml", ProjectID: k.ProjectID, Reason: k.Reason, Tags: config.CloneUsageTags(k.Tags), Alias: k.ID, Kind: k.Kind, Principal: k.Principal, Team: k.Team, AllowedModels: k.AllowedModels, Scopes: k.Scopes, ExpiresAt: k.ExpiresAt, Source: "yaml", AllowedSourceCIDRs: append([]string{}, k.AllowedSourceCIDRs...), Owner: config.CloneKeyOwner(k.Owner), Require: k.Require.Clone()})
 	}
+	yamlKeys, err := s.store.DeclaredKeyOwnership(store.WithOrganizationScope(ctx, session.OrganizationID), declared, readerScope(session))
+	if err != nil {
+		s.fail(w, r, 503, "storage_unavailable", "Declared keys unavailable", err)
+		return
+	}
+	items = append(items, yamlKeys...)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"data": items})
 }
@@ -317,6 +319,9 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt          json.RawMessage   `json:"expires_at"`
 		ExpiresIn          json.RawMessage   `json:"expires_in"`
 		Tags               map[string]string `json:"tags"`
+		OrganizationID     string            `json:"organization_id"`
+		ProjectID          string            `json:"project_id"`
+		Reason             string            `json:"reason"`
 		Owner              *config.KeyOwner  `json:"owner"`
 		// Require adds to the team's attribution requirement.
 		Require *config.AttributionRequirement `json:"require"`
@@ -336,7 +341,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 			problem(w, 400, "invalid_request", "Non-null key fields required")
 			return
 		}
-		if name != "alias" && name != "kind" && name != "principal" && name != "team" && name != "allowed_models" && name != "scopes" && name != "expires_at" && name != "expires_in" && name != "tags" && name != "owner" && name != "require" && name != "allowed_source_cidrs" {
+		if name != "alias" && name != "kind" && name != "principal" && name != "team" && name != "allowed_models" && name != "scopes" && name != "expires_at" && name != "expires_in" && name != "tags" && name != "owner" && name != "require" && name != "allowed_source_cidrs" && name != "organization_id" && name != "project_id" && name != "reason" {
 			problem(w, 400, "invalid_request", "Unexpected key field")
 			return
 		}
@@ -355,6 +360,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 	input.Alias, input.Principal = strings.TrimSpace(input.Alias), strings.TrimSpace(input.Principal)
 	if len(input.Alias) < 2 || len(input.Alias) > 128 || len(input.Principal) < 2 || len(input.Principal) > 128 || strings.ContainsAny(input.Alias+input.Principal, "\r\n\x00") || !corekit.SafeIdentityID.MatchString(input.Team) || !config.ValidKeyKind(input.Kind) || len(input.Scopes) == 0 || len(input.Scopes) > 16 || len(input.AllowedModels) == 0 || len(input.AllowedModels) > 100 {
 		problem(w, 400, "invalid_key", "Invalid key metadata")
+		return
+	}
+	if !config.ValidKeyReason(input.Reason) {
+		problem(w, 400, "invalid_reason", "Reason must be at most 512 UTF-8 bytes")
 		return
 	}
 	validModels := map[string]bool{}
@@ -414,6 +423,9 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "scope_forbidden", "Team administrators must select explicit inference routes")
 		return
 	}
+	if input.Owner == nil && modelSnapshot.Features["identity_ownership"] && config.ValidConsoleUserID(session.UserID) {
+		input.Owner = &config.KeyOwner{Kind: config.OwnerKindUser, ID: session.UserID}
+	}
 	if input.Owner != nil {
 		if !modelSnapshot.Features["identity_ownership"] {
 			problem(w, 400, "ownership_disabled", "Key ownership is disabled")
@@ -423,8 +435,8 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 			problem(w, 400, "invalid_owner", "Owner must be user:<id> or workload:<id>")
 			return
 		}
-		if session.Role != "admin" {
-			problem(w, 403, "owner_forbidden", "Only global administrators assign key owners")
+		if session.Role != "admin" && (input.Owner.Kind != config.OwnerKindUser || input.Owner.ID != session.UserID) {
+			problem(w, 403, "owner_forbidden", "Only global administrators assign another key owner")
 			return
 		}
 	}
@@ -471,7 +483,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 	id := idPrefix + corekit.RandomHex(12)
 	secret := "gw_" + corekit.RandomHex(32)
 	digest := sha256.Sum256([]byte(secret))
-	k := store.ManagedKey{ID: id, Source: "console", Alias: input.Alias, Kind: input.Kind, Principal: input.Principal, Team: input.Team, AllowedModels: input.AllowedModels, Scopes: input.Scopes, ExpiresAt: expiry, Tags: input.Tags, Owner: input.Owner, CreatedAt: time.Now().UTC().Truncate(time.Microsecond), Require: require, AllowedSourceCIDRs: cidrs}
+	k := store.ManagedKey{ID: id, OrganizationID: input.OrganizationID, ProjectID: input.ProjectID, Reason: input.Reason, Source: "console", Alias: input.Alias, Kind: input.Kind, Principal: input.Principal, Team: input.Team, AllowedModels: input.AllowedModels, Scopes: input.Scopes, ExpiresAt: expiry, Tags: input.Tags, Owner: input.Owner, CreatedAt: time.Now().UTC().Truncate(time.Microsecond), Require: require, AllowedSourceCIDRs: cidrs}
 	scopedUser := session.UserID
 	k, err = s.store.CreateManagedKeyResolved(ctx, k, digest[:], requestIDOf(r), modelVersion, scopedUser, baseTeamPolicy(modelSnapshot, k.Team), modelSnapshot.Features["team_policy_enforcement"], expiresIn)
 	// Even a timed-out call may have committed: the new secret must work at once.
@@ -490,6 +502,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, store.ErrTeamForbidden) {
 			problem(w, 403, "team_forbidden", "This team is outside the session membership")
+			return
+		}
+		if errors.Is(err, store.ErrQuotaGovernanceInvalid) {
+			problem(w, 422, "invalid_project", "Choose an active project in this team")
 			return
 		}
 		if errors.Is(err, store.ErrOwnerInvalid) {

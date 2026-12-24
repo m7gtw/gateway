@@ -381,6 +381,11 @@ func runProviderContract(t *testing.T, p config.Provider, c providerContract) {
 	cfg.Providers[0] = p
 	cfg.Models[0].Capabilities = []string{c.capability}
 	cfg.Models[0].Targets = []config.Target{{Provider: p.ID, Model: c.model, Paths: c.paths}}
+	if media, ok := mediaRates[c.capability]; ok && !tokenPricedSpeech(p, c.capability) {
+		addTestMediaPrices(cfg, p.ID, media.unit, c.model)
+	} else {
+		addTestTextPrices(cfg, p.ID, c.model)
+	}
 	for _, f := range append([]string{config.InferenceCapabilityFlags[c.capability]}, c.flags...) {
 		if f != "" {
 			cfg.Features[f] = true

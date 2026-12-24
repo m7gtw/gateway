@@ -499,6 +499,10 @@
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
  },
+ "event_webhooks": {
+  "class": "free",
+  "evidence": "TestEventWebhooksPostgres verifies flag-off API refusal and preserves source and queued records while dispatch is paused"
+ },
  "evaluation_metrics": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
@@ -1190,6 +1194,10 @@
  "playground": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "playground_agent_builder": {
+  "class": "free",
+  "evidence": "Controls the console builder; published prompt bindings, authorized keys and request valuation retain their own enforcement"
  },
  "playground_compare_turns": {
   "class": "free",
@@ -1898,6 +1906,10 @@
  "usage_tags": {
   "class": "free",
   "evidence": "integrity audit, shipped: same data; budget: same data"
+ },
+ "usage_revaluation": {
+  "class": "free",
+  "evidence": "TestAdminUsageRevaluePostgres covers the flag-off refusal and flag-on preview without writes. TestRevalueUsagePostgres checks that apply only fills eligible missing amounts, preserves original proofs and known amounts, and never charges a budget."
  },
  "user_bulk_management": {
   "class": "free",

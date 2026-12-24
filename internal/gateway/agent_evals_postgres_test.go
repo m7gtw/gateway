@@ -508,7 +508,7 @@ func TestAgentEvalMetricsWaitForAcceptedCallsPostgres(t *testing.T) {
 	}
 	accept := func(id string, e store.UsageEvent) {
 		t.Helper()
-		if err := l.db.BeginDurableUsage(ctx, id, e); err != nil {
+		if err := l.db.BeginDurableUsage(ctx, id, e, nil); err != nil {
 			t.Fatal("receipt", err)
 		}
 	}

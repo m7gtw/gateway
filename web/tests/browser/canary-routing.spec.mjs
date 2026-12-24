@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 function routingStatus() {
   return {
@@ -193,10 +194,11 @@ for (const width of [1440, 390])
       )
       .toBe(true);
     await navigate(page, "Model catalog");
-    await page
-      .getByRole("button", { name: "Edit routing", exact: true })
-      .first()
-      .click();
+    await editModel(page);
+    await openFold(
+      formDialog(page, /^(Create model|Edit .+)$/),
+      "Routing and health",
+    );
     const group = page.getByRole("group", { name: "Canary routing policy" });
     await group.getByLabel("Configure a canary").check();
     await group.getByLabel("Canary target").selectOption("1");
@@ -215,9 +217,9 @@ for (const width of [1440, 390])
     await group.getByLabel("Window", { exact: true }).fill("10m");
     await expect
       .poll(() =>
-        page
-          .locator(".editor")
-          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        formDialog(page, /^(Create model|Edit .+)$/).evaluate(
+          (e) => e.scrollWidth <= e.clientWidth + 1,
+        ),
       )
       .toBe(true);
     await page.getByRole("button", { name: "Save model", exact: true }).click();
@@ -244,6 +246,7 @@ for (const width of [1440, 390])
     );
     expect(calls.filter((c) => c.method === "PUT").length).toBe(writes);
     // Versions: newest first, the current one without a button.
+    await openFold(formDialog(page, /^(Create model|Edit .+)$/), "Advanced");
     const panel = page.getByRole("region", { name: "Routing versions" });
     await expect(panel).toContainText(
       "v3 · Automatic canary rollback · current",
@@ -272,10 +275,11 @@ test("canary flags off hide the editor section, versions and status", async ({
 }) => {
   const { calls } = await open(page, { enabled: false });
   await navigate(page, "Model catalog");
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   await expect(
     page.getByRole("group", { name: "Canary routing policy" }),
   ).toHaveCount(0);

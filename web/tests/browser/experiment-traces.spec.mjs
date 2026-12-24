@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import fs from "node:fs";
-import { fixtures } from "./fixtures.mjs";
+import { openFold, fixtures } from "./fixtures.mjs";
 
 // The dataset's version
 // history, diff and item history, the experiments list's evaluator
@@ -406,7 +407,7 @@ async function openEvals(page) {
     .locator(".sidebar nav")
     .getByRole("button", { name: "Evals", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
 }
 
 for (const width of [1440, 390]) {
@@ -418,7 +419,12 @@ for (const width of [1440, 390]) {
     await page.getByRole("tab", { name: /Datasets/ }).click();
     const list = page.getByLabel("Dataset results", { exact: true });
     await expect(list.getByText("3", { exact: true }).first()).toBeVisible();
-    await list.getByRole("button", { name: "Open dataset capitals" }).click();
+    await list
+      .getByRole("button", { name: "Manage capitals", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Open dataset capitals", exact: true })
+      .click();
     const panel = page.getByLabel("Dataset items", { exact: true });
     await expect(panel.getByText("v3 latest")).toBeVisible();
     await expect(
@@ -479,6 +485,7 @@ for (const width of [1440, 390]) {
     const calls = await mock(page, width);
     await openEvals(page);
     const list = page.getByLabel("Experiment results", { exact: true });
+    await openFold(page, "Experiment trends");
     const chart = page.getByLabel("Chart across experiments");
     await expect(chart.getByRole("img")).toBeVisible();
     await chart.getByLabel("Chart metric").selectOption("topic");
@@ -521,7 +528,8 @@ for (const width of [1440, 390]) {
       )
       .toBe(2);
     // The run detail links each item to its trace and the run to Traces.
-    await list
+    await page.getByRole("button", { name: `Manage ${runs[0].name}` }).click();
+    await page
       .getByRole("button", { name: `Open run ${runs[0].name}` })
       .click();
     const detail = page.getByLabel("Run detail");
@@ -540,7 +548,7 @@ for (const width of [1440, 390]) {
     expectNoOverflow(await overflow(page, [".run-trace-actions"]));
     // New experiment: a version of the dataset, and the review.
     await page.getByRole("button", { name: "New experiment" }).click();
-    const form = page.getByLabel("Experiment form");
+    const form = formDialog(page, "New experiment");
     await form.getByLabel("Dataset version").selectOption(versions[1].at);
     await form.getByRole("button", { name: "Check items" }).click();
     await expect(form.getByLabel("Item check")).toContainText(
@@ -566,7 +574,12 @@ for (const width of [1440, 390]) {
     await mock(page, width);
     await openEvals(page);
     await page.getByRole("tab", { name: /Suites/ }).click();
-    await page.getByRole("button", { name: "Open suite release gate" }).click();
+    await page
+      .getByRole("button", { name: "Manage release gate", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Open suite release gate", exact: true })
+      .click();
     const runsPanel = page.getByLabel("Suite runs");
     await expect(runsPanel).toContainText("failed · exit 1");
     await expect(runsPanel).toContainText("4/5 items passed (80%, needs 90%)");
@@ -576,7 +589,7 @@ for (const width of [1440, 390]) {
     await shot(page, "suites", width);
     expectNoOverflow(await overflow(page, [".suite-run"]));
     await page.getByRole("button", { name: "New suite" }).click();
-    const form = page.getByLabel("Suite form");
+    const form = formDialog(page, /^(New|Edit) suite$/);
     await form.getByRole("button", { name: "Add sentence assertion" }).click();
     await expect(form.getByLabel("Assertion 1 sentence")).toBeVisible();
     expectNoOverflow(await overflow(page, [".suite-assertion"]));

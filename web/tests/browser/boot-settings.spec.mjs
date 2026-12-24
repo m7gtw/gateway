@@ -1,5 +1,5 @@
 import { test, expect, endsOnPlantedDefect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup, openFlagGroup } from "./fixtures.mjs";
 import fs from "node:fs";
 
 // The parameter catalog version the console asks /config for (getConfig in
@@ -290,6 +290,8 @@ async function open(
   });
   await page.goto("/ui/#/configuration");
   await page.locator(".app-shell").waitFor();
+  if (["admin", "viewer"].includes(role))
+    await openSettingsGroup(page, "Gateway");
   return {
     config,
     requests,
@@ -322,7 +324,11 @@ for (const width of [1440, 390]) {
       card.getByRole("row", { name: /Connection idle timeout/ }),
     ).toContainText("Default");
     await expect(card).toContainText("Changes require a rollout");
-    await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(
+      card
+        .getByRole("button")
+        .and(page.locator("button:not(.help-tip-button)")),
+    ).toHaveCount(0);
     await expect(card.locator("input,select,textarea")).toHaveCount(0);
     const infra = page.getByRole("region", {
       name: "Infrastructure configuration",
@@ -423,6 +429,7 @@ for (const width of [1440, 390]) {
     ).toHaveCount(0);
     delete config.features.boot_settings_view;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(card).toHaveCount(0);
     config.features.boot_settings_view = true;
     config.infrastructure.settings = [
@@ -430,7 +437,9 @@ for (const width of [1440, 390]) {
       ...rows().slice(1),
     ];
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(card).toBeVisible();
+    await openFlagGroup(page, "Settings");
     await expect(
       page
         .locator(".setting-row")
@@ -450,6 +459,7 @@ for (const width of [1440, 390]) {
     });
     config.infrastructure.settings = rows();
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(card).toContainText("45s");
   });
 
@@ -473,6 +483,7 @@ for (const width of [1440, 390]) {
       source: null,
     }));
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       card.getByRole("cell", {
         name: /^(?:Applied value |Source )?Unavailable$/,
@@ -481,6 +492,7 @@ for (const width of [1440, 390]) {
     ).toHaveCount(8);
     delete config.infrastructure.settings;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       card.getByRole("cell", {
         name: /^(?:Applied value |Source )?Unavailable$/,
@@ -503,6 +515,7 @@ for (const width of [1440, 390])
           name: "Infrastructure configuration",
         });
         await expect(infra).toBeVisible();
+        await openFlagGroup(page, "Observability");
         const feature = page.locator(".setting-row").filter({
           has: page.getByText("request timing", { exact: true }),
         });
@@ -544,6 +557,7 @@ for (const width of [1440, 390])
         await page
           .getByRole("button", { name: "Refresh configuration", exact: true })
           .click();
+        await openSettingsGroup(page, "Gateway");
         await expect(infra).toBeVisible();
         await expect(
           page.getByRole("region", { name: "Boot settings", exact: true }),
@@ -590,6 +604,7 @@ for (const access of ["flag", "permission", "scoped role"])
         delete config.infrastructure;
       }
     });
+    await openFlagGroup(page, "Observability");
     await page
       .locator(".setting-row")
       .filter({ has: page.getByText("request timing", { exact: true }) })
@@ -617,7 +632,9 @@ for (const role of ["operator", "team_viewer"])
       page.getByRole("region", { name: "Go runtime settings", exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Settings & sources", exact: true }),
+      page
+        .locator("nav")
+        .getByRole("button", { name: "Settings & sources", exact: true }),
     ).toHaveCount(0);
   });
 
@@ -648,7 +665,9 @@ for (const width of [1440, 390]) {
       card.getByRole("cell", { name: /^(?:Applied value )?0s$/, exact: true }),
     ).toHaveCount(1);
     await expect(card).toContainText("Changes require a rollout");
-    await expect(card.locator("input,select,textarea,button")).toHaveCount(0);
+    await expect(
+      card.locator("input, select, textarea, button:not(.help-tip-button)"),
+    ).toHaveCount(0);
     await expect(http.getByRole("rowheader")).toHaveCount(4);
     await expect(
       http.getByRole("row", { name: /Request read timeout/ }),
@@ -690,6 +709,7 @@ for (const width of [1440, 390]) {
         }),
       );
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       const sourceName =
         source === "yaml" ? /^(?:Source )?YAML$/ : /^(?:Source )?Default$/;
       await expect(
@@ -771,6 +791,7 @@ for (const width of [1440, 390]) {
       if (value === undefined) delete config.infrastructure.lifecycle_settings;
       else config.infrastructure.lifecycle_settings = value;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         card.getByRole("cell", {
           name: /^(?:Applied value |Source )?Unavailable$/,
@@ -802,6 +823,7 @@ for (const width of [1440, 390]) {
       url: "PRIVATE_HEALTH",
     };
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       card.getByRole("cell", { name: /^(?:Applied value )?0s$/, exact: true }),
     ).toHaveCount(1);
@@ -849,6 +871,7 @@ for (const width of [1440, 390]) {
         restart_required: true,
       };
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(summary.getByText(label, { exact: true })).toBeVisible();
       await expect(summary).toContainText(
         "Destination private; not a health result",
@@ -859,7 +882,11 @@ for (const width of [1440, 390]) {
       await expect(summary).toContainText(
         "own environment and configuration file when invoked",
       );
-      await expect(summary.getByRole("button")).toHaveCount(0);
+      await expect(
+        summary
+          .getByRole("button")
+          .and(page.locator("button:not(.help-tip-button)")),
+      ).toHaveCount(0);
       await expect(card.getByRole("rowheader")).toHaveCount(4);
       await expect(
         card.getByRole("row", { name: /Request read timeout/ }),
@@ -933,6 +960,7 @@ for (const width of [1440, 390]) {
       if (value === undefined) delete config.infrastructure.healthcheck_target;
       else config.infrastructure.healthcheck_target = value;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         summary.getByText("Unavailable", { exact: true }),
       ).toBeVisible();
@@ -955,6 +983,7 @@ for (const width of [1440, 390]) {
     };
     config.infrastructure.settings = [];
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       summary.getByText("Configured · YAML", { exact: true }),
     ).toBeVisible();
@@ -1009,7 +1038,9 @@ for (const width of [1440, 390]) {
       "Memory share is retained and inactive",
     );
     await expect(card).toContainText("not an RSS cap");
-    await expect(card.locator("input,select,textarea,button")).toHaveCount(0);
+    await expect(
+      card.locator("input, select, textarea, button:not(.help-tip-button)"),
+    ).toHaveCount(0);
     await expect(
       page
         .getByRole("region", { name: "Boot settings", exact: true })
@@ -1066,6 +1097,7 @@ for (const width of [1440, 390]) {
       };
       config.infrastructure.runtime_settings = current;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         applied.getByLabel("Applied GC percent", { exact: true }),
       ).toContainText(source === "derived" ? "200" : "-1 (off)");
@@ -1152,6 +1184,7 @@ for (const width of [1440, 390]) {
       if (value === undefined) delete config.infrastructure.runtime_settings;
       else config.infrastructure.runtime_settings = value;
       await page.reload();
+      await openSettingsGroup(page, "Gateway");
       await expect(
         card.getByRole("cell", {
           name: /^(?:Configured value |Source )?Unavailable$/,
@@ -1184,6 +1217,7 @@ for (const width of [1440, 390]) {
     config.infrastructure.settings = [];
     config.infrastructure.lifecycle_settings = [];
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       card.getByRole("region", { name: "Applied runtime values", exact: true }),
     ).toContainText("9223372036854775807 bytes");
@@ -1302,6 +1336,7 @@ for (const width of [1440, 390]) {
     ]);
     config.infrastructure.parameter_catalog = structuredClone(parameterCatalog);
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(card).toContainText("33554433 bytes");
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({
@@ -1310,6 +1345,7 @@ for (const width of [1440, 390]) {
     config.infrastructure.parameter_catalog.parameters[34].sentinels[0].value =
       "PRIVATE_CANARY";
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(
       card.getByLabel("Applied memory limit", { exact: true }),
     ).toContainText("Unavailable");
@@ -1317,6 +1353,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator("body")).not.toContainText("PRIVATE_CANARY");
     config.infrastructure.parameter_catalog = legacy;
     await page.reload();
+    await openSettingsGroup(page, "Gateway");
     await expect(card).toContainText("33554433 bytes");
     expect(
       requests

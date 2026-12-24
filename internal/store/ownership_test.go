@@ -297,14 +297,19 @@ func TestOwnershipPostgresUsageCaptureAndReceipts(t *testing.T) {
 	// owner (for example after a rebind) is a conflict, never a silent rewrite.
 	id := hex.EncodeToString(ownershipDigest("receipt")[:16])
 	begin := owned
-	begin.RequestID = "r-durable"
-	if err = s.BeginDurableUsage(ctx, id, begin); err != nil {
+	begin.RequestID, begin.Organization = "r-durable", "original-organization"
+	if err = s.BeginDurableUsage(ctx, id, begin, nil); err != nil {
 		t.Skip("durable usage requires fsync on the test database:", err)
 	}
 	rebound := begin
 	rebound.OwnerKind, rebound.OwnerID = "user", "usr_"+strings.Repeat("1", 32)
 	if err = s.FinalizeDurableUsage(ctx, id, rebound, nil, false); !errors.Is(err, ErrConflict) {
 		t.Fatal("receipt owner rewritten", err)
+	}
+	foreign := begin
+	foreign.Organization = "another-organization"
+	if err = s.FinalizeDurableUsage(ctx, id, foreign, nil, false); !errors.Is(err, ErrConflict) {
+		t.Fatal("receipt organization rewritten", err)
 	}
 	if err = s.FinalizeDurableUsage(ctx, id, begin, nil, false); err != nil {
 		t.Fatal(err)
@@ -316,7 +321,7 @@ func TestOwnershipPostgresUsageCaptureAndReceipts(t *testing.T) {
 	id2 := hex.EncodeToString(ownershipDigest("receipt-end-user")[:16])
 	declared := begin
 	declared.RequestID, declared.EndUser = "r-end-user", "alice"
-	if err = s.BeginDurableUsage(ctx, id2, declared); err != nil {
+	if err = s.BeginDurableUsage(ctx, id2, declared, nil); err != nil {
 		t.Fatal(err)
 	}
 	other := declared

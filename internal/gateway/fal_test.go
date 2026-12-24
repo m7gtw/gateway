@@ -31,6 +31,7 @@ func TestFalImages(t *testing.T) {
 	c.Providers[0].Protocol, c.Providers[0].APIKeyEnv, c.Providers[0].Auth = "fal", "TEST_FAL_KEY", nil
 	c.Models[0].Capabilities = []string{"images"}
 	c.Models[0].Targets[0].Model = "fal-ai/flux/schnell"
+	addTestMediaPrices(c, "a", "per_image", "fal-ai/flux/schnell", "flux")
 	draw := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+testToken)

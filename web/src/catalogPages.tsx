@@ -1,3 +1,4 @@
+import { Modal } from "./Modal";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import {
   ProviderNetworkFields,
@@ -52,7 +53,7 @@ import { ResiliencePanel } from "./ResiliencePanel";
 import { can } from "./api";
 import { bootstrapEnum } from "./bootstrapPolicy.ts";
 import { matchingParameterCatalog } from "./parameterCatalog.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   mcpDrift,
   mcpHealthSummary,
@@ -62,7 +63,7 @@ import {
   type MCPScheduledHealth,
   type MCPScheduledSettings,
 } from "./mcpHealth";
-import { Boxes, Search, Server, ShieldCheck } from "lucide-react";
+import { Search, ShieldCheck } from "lucide-react";
 import { AboutPanel } from "./AboutPanel";
 import { MCPBootHistory } from "./MCPBootHistory";
 import {
@@ -94,7 +95,21 @@ import {
   usesStaticSecret,
 } from "./providerAuth";
 import { Empty } from "./components";
+import { Help, More } from "./Help";
+import { ProviderFold } from "./ProviderFold";
+import {
+  canDiscoverModels,
+  canManageModels,
+  ProviderModelsDialog,
+  ProviderOnboarding,
+} from "./ProviderModelsDialog";
+import { canExposeAllModels, ExposeAllModels } from "./ExposeAllModels";
+import { RowMenu } from "./RowMenu";
+import { fetchConnectionModels } from "./externalCatalog";
+import "./providers.css";
 import { ListToolbar } from "./ListToolbar";
+import { catalogProbes, TargetProbes, useProbeSelection } from "./TargetProbes";
+import { PayloadPreview } from "./PayloadPreview";
 import { matchesSearch } from "./listFilters";
 
 // "Name: value" lines to a header map; the server validates names and
@@ -162,11 +177,19 @@ export function ProvidersPage({
 }: {
   config: Config | null;
   csrf: string;
-  onChanged: () => Promise<void>;
-  // Opens the model catalog on this connection's live models.
-  onAddModel?: (providerID: string) => void;
+  onChanged: (signal?: AbortSignal) => Promise<void>;
+  onAddModel: (providerID: string) => void;
 }) {
   const providerRead = can(config, "providers:read");
+  const probes = useMemo(
+    () => catalogProbes(config, csrf, "providers"),
+    [config, csrf],
+  );
+  const probeGroups = useMemo(
+    () => new Set(probes.map((probe) => probe.group)),
+    [probes],
+  );
+  const probeSelection = useProbeSelection();
   const providerWritable =
     can(config, "providers:manage") &&
     !!config?.features.provider_management &&
@@ -243,6 +266,7 @@ export function ProvidersPage({
   const [protocolFilter, setProtocolFilter] = useState("");
   const [credentialFilter, setCredentialFilter] = useState("");
   const [editingID, setEditingID] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
   const [id, setID] = useState("");
   const [baseURL, setBaseURL] = useState("");
   const [protocol, setProtocol] = useState("openai");
@@ -265,6 +289,19 @@ export function ProvidersPage({
   // The network references reviewed when the editor opened for a connection.
   const reviewedNetworkRefs = useRef("");
   const [preset, setPreset] = useState("");
+  // The ID is prefilled from the preset until the person types their own.
+  const idTouched = useRef(false);
+  const autoID = useRef("");
+  const [modelsFor, setModelsFor] = useState("");
+  const [savedID, setSavedID] = useState("");
+  const [onboarding, setOnboarding] = useState(false);
+  const discoveryOn = canDiscoverModels(config);
+  const setupModels = discoveryOn || canExposeAllModels(config);
+  // An "Expose all models" error, shown on its row (the menu closes).
+  const [exposeErrors, setExposeErrors] = useState<Record<string, string>>({});
+  const [tests, setTests] = useState<
+    Record<string, { state: "running" | "ok" | "error"; text: string }>
+  >({});
   const [auth, setAuth] = useState<ProviderAuth>({ type: "bearer" });
   const [originalAuthType, setOriginalAuthType] = useState("bearer");
   const [draftVersion, setDraftVersion] = useState<number | null>(null);
@@ -338,6 +375,9 @@ export function ProvidersPage({
     setNetworkIssue("");
     setOriginalNetwork(false);
     setEditingID(null);
+    setOnboarding(false);
+    setModelsFor("");
+    setSavedID("");
     setDraftVersion(null);
     setSecret("");
     setAuthIssue("");
@@ -361,6 +401,10 @@ export function ProvidersPage({
     catalog,
     providerSchemaValid,
     config?.features.provider_management,
+    config?.permissions.join(","),
+    discoveryOn,
+    config?.features.admin_model_editor,
+    config?.features.wildcard_aliases,
     config?.permissions.includes("providers:manage"),
     config?.features.provider_credential_pools,
     config?.features.provider_credential_cooldowns,
@@ -405,6 +449,8 @@ export function ProvidersPage({
     providerOperation.current++;
     providerRequest.current?.abort();
     setEditingID(null);
+    setOnboarding(false);
+    setPreview(false);
     setDraftVersion(null);
     setSecret("");
     setPoolDraft(null);
@@ -416,13 +462,27 @@ export function ProvidersPage({
     setOriginalNetwork(false);
     setBusy(false);
   }
+  // The preset's own ID, or the first free "<id>-2", "<id>-3", ...
+  function freeProviderID(base: string) {
+    const taken = new Set((config?.providers || []).map((x) => x.id));
+    if (!taken.has(base)) return base;
+    for (let n = 2; ; n++)
+      if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+  }
   function applyPreset(id: string) {
     setPreset(id);
     const p = presets.find((x) => x.id === id);
+    if (!idTouched.current) {
+      const next = p ? freeProviderID(p.id) : "";
+      autoID.current = next;
+      setID(next);
+    }
     if (!p) return;
     setProtocol(p.protocol);
     setBaseURL(p.base_url);
     setAPIVersion(p.protocol === "anthropic" ? "2023-06-01" : "");
+    if (secret)
+      setMessage("The typed API key was cleared when the preset changed.");
     setSecret("");
     try {
       setAuth(
@@ -436,6 +496,7 @@ export function ProvidersPage({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   function openEditor(provider?: Config["providers"][number]) {
+    setPreview(false);
     providerOperation.current++;
     providerRequest.current?.abort();
     setPoolDraft(null);
@@ -487,6 +548,12 @@ export function ProvidersPage({
       version >= 0;
     setDraftVersion(validVersion ? version : null);
     reviewedNetworkRefs.current = networkReferenceKey(provider);
+    idTouched.current = false;
+    autoID.current = "";
+    setOnboarding(false);
+    setModelsFor("");
+    setSavedID("");
+    setMessage("");
     setEditingID(provider?.id || "");
     setID(provider?.id || "");
     setBaseURL(provider?.base_url || "");
@@ -547,8 +614,62 @@ export function ProvidersPage({
   }
   function openPreset(preset: ProviderPreset) {
     openEditor();
-    setID(preset.id);
     applyPreset(preset.id);
+  }
+  function providerSaveBody() {
+    if (
+      !poolDraft &&
+      (originalPool ||
+        requiresFreshSecret(editingID, originalAuthType, auth.type)) &&
+      !secret
+    )
+      throw new Error("This authentication change requires a fresh API key.");
+    if (poolDraft && (!poolPolicy || !staticSecret))
+      throw new Error(
+        "Remove the pool before changing to a cloud-identity or keyless authentication mode.",
+      );
+    const pool =
+      poolDraft && poolPolicy
+        ? providerPoolPayload(poolDraft, poolPolicy)
+        : null;
+    const authPayload = providerAuthPayload(
+      auth,
+      protocol,
+      configParameterCatalog(config),
+    );
+    return {
+      version: draftVersion,
+      provider: {
+        id,
+        protocol,
+        base_url: baseURL,
+        api_version:
+          protocol === "anthropic" || protocol === "runway" ? apiVersion : "",
+        ...(preset ? { preset } : {}),
+        // Omitted when empty: the server rebuilds the provider on
+        // every save, so leaving it out also clears old headers.
+        ...(httpVersion ? { http_version: httpVersion } : {}),
+        ...(headersText.trim() ? { headers: parseHeaders(headersText) } : {}),
+        ...(parseHeaderNames(forwardText).length
+          ? { forward_client_headers: parseHeaderNames(forwardText) }
+          : {}),
+        ...providerMetricsPayload(metricsPath, metricsCredential),
+        ...providerLabelsPayload(labelsText),
+        ...(priorityPayGo ? { priority_paygo: priorityPayGo } : {}),
+        ...providerBatchPayload(batchStorage, batchStored),
+        auth: authPayload,
+        ...networkPayload(
+          networkDirty,
+          networkDraft,
+          networkDefinition,
+          networkRefs,
+          networkPools,
+        ),
+        ...(pool ? pool.provider : originalPool ? { credentials: [] } : {}),
+      },
+      secret: staticSecret && !pool ? secret : "",
+      ...(pool ? { credential_secrets: pool.credential_secrets } : {}),
+    };
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -565,6 +686,17 @@ export function ProvidersPage({
       ((originalPool || poolDraft) && !poolAccess.pool_write)
     )
       return;
+    if (editingID === "" && setupModels) {
+      try {
+        providerSaveBody();
+        setPreview(false);
+        setOnboarding(true);
+        setMessage("");
+      } catch (e) {
+        setMessage((e as Error).message);
+      }
+      return;
+    }
     const operation = ++providerOperation.current,
       controller = new AbortController();
     providerRequest.current?.abort();
@@ -576,76 +708,17 @@ export function ProvidersPage({
     setBusy(true);
     setMessage("");
     try {
-      if (
-        !poolDraft &&
-        (originalPool ||
-          requiresFreshSecret(editingID, originalAuthType, auth.type)) &&
-        !secret
-      )
-        throw new Error("This authentication change requires a fresh API key.");
-      if (poolDraft && (!poolPolicy || !staticSecret))
-        throw new Error(
-          "Remove the pool before changing to a cloud-identity or keyless authentication mode.",
-        );
-      const pool =
-        poolDraft && poolPolicy
-          ? providerPoolPayload(poolDraft, poolPolicy)
-          : null;
-      const authPayload = providerAuthPayload(
-        auth,
-        protocol,
-        configParameterCatalog(config),
-      );
       await api(
         `/providers/${encodeURIComponent(id)}`,
         {
           method: "PUT",
           signal: controller.signal,
-          body: JSON.stringify({
-            version: draftVersion,
-            provider: {
-              id,
-              protocol,
-              base_url: baseURL,
-              api_version:
-                protocol === "anthropic" || protocol === "runway"
-                  ? apiVersion
-                  : "",
-              ...(preset ? { preset } : {}),
-              // Omitted when empty: the server rebuilds the provider on
-              // every save, so leaving it out also clears old headers.
-              ...(httpVersion ? { http_version: httpVersion } : {}),
-              ...(headersText.trim()
-                ? { headers: parseHeaders(headersText) }
-                : {}),
-              ...(parseHeaderNames(forwardText).length
-                ? { forward_client_headers: parseHeaderNames(forwardText) }
-                : {}),
-              ...providerMetricsPayload(metricsPath, metricsCredential),
-              ...providerLabelsPayload(labelsText),
-              ...(priorityPayGo ? { priority_paygo: priorityPayGo } : {}),
-              ...providerBatchPayload(batchStorage, batchStored),
-              auth: authPayload,
-              ...networkPayload(
-                networkDirty,
-                networkDraft,
-                networkDefinition,
-                networkRefs,
-                networkPools,
-              ),
-              ...(pool
-                ? pool.provider
-                : originalPool
-                  ? { credentials: [] }
-                  : {}),
-            },
-            secret: staticSecret && !pool ? secret : "",
-            ...(pool ? { credential_secrets: pool.credential_secrets } : {}),
-          }),
+          body: JSON.stringify(providerSaveBody()),
         },
         csrf,
       );
       if (!valid()) return;
+      setSavedID(id);
       closeProviderEditor();
       await onChanged();
     } catch (e) {
@@ -660,6 +733,39 @@ export function ProvidersPage({
     } finally {
       if (valid()) setBusy(false);
     }
+  }
+  // The discovery API doubles as a connection check: it lists the models
+  // with the provider's own credential, so a bad key or URL fails here.
+  async function testConnection(pid: string) {
+    setTests((t) => ({ ...t, [pid]: { state: "running", text: "Testing…" } }));
+    try {
+      const r = await fetchConnectionModels(pid, new AbortController().signal);
+      if (r.sources[0]?.state !== "fresh")
+        throw new Error("A current listing is unavailable.");
+      setTests((t) => ({
+        ...t,
+        [pid]: {
+          state: "ok",
+          text: `Connected · ${r.models.length} model${r.models.length === 1 ? "" : "s"} listed`,
+        },
+      }));
+    } catch (e) {
+      setTests((t) => ({
+        ...t,
+        [pid]: {
+          state: "error",
+          text: `Failed: ${(e as Error).message || "no answer from the provider"}`,
+        },
+      }));
+    }
+  }
+  function testResult(pid: string) {
+    const t = tests[pid];
+    return t ? (
+      <span className="provider-test" data-state={t.state} role="status">
+        {t.text}
+      </span>
+    ) : null;
   }
   async function remove(id: string) {
     if (
@@ -718,6 +824,49 @@ export function ProvidersPage({
     (preset.protocol !== "gemini" ||
       !!config.features.gemini_generate_content) &&
     (preset.protocol !== "systemone" || !!config.features.systemone_decisions);
+  const presetInfo = presets.find((p) => p.id === preset);
+  // Base URL is an essential field only when the person must fill it in.
+  const urlEssential = !presetInfo || presetInfo.template === true;
+  const foldKey = `${editingID ?? ""}|${preset}`;
+  const authChange = (next: ProviderAuth) => {
+    if (next.type !== auth.type) setSecret("");
+    setAuth(next);
+  };
+  const baseURLField = (
+    <label>
+      Base URL
+      <input
+        type="url"
+        value={baseURL}
+        onChange={(e) => {
+          setBaseURL(e.target.value);
+          setSecret("");
+        }}
+        required
+        placeholder={presetInfo?.base_url || "https://api.example.com/v1"}
+      />
+    </label>
+  );
+  const specificFields =
+    !!config &&
+    (!!config.features.provider_metrics_scrape ||
+      (protocol === "gemini" &&
+        !!(
+          config.features.provider_static_labels ||
+          labelsText.trim() ||
+          config.features.vertex_priority_paygo ||
+          priorityPayGo
+        )) ||
+      (!!config.features.provider_batches &&
+        (protocol === "bedrock" ||
+          protocol === "gemini" ||
+          (protocol === "openai" && baseURL.includes("/endpoints/openapi")))));
+  const metricsSummary = config?.features.provider_metrics_scrape
+    ? providerMetricsSettingsSummary(config)
+    : "";
+  const labelsSummary = config?.features.provider_request_labels
+    ? providerRequestLabelsSummary(config)
+    : "";
   const directory = presets.filter((p) =>
     matchesSearch(directoryQuery, p.id, p.name, p.protocol, p.base_url),
   );
@@ -726,11 +875,13 @@ export function ProvidersPage({
       <div className="page-heading">
         <div>
           <div className="eyebrow violet">GATEWAY / PROVIDERS</div>
-          <h1>Providers</h1>
-          <p>
-            The upstream APIs your gateway sends traffic to, how it behaves when
-            they fail, and what it can answer without calling them.
-          </p>
+          <div className="heading-with-help">
+            <h1>Providers</h1>
+            <Help>
+              The upstream APIs your gateway sends traffic to, how it behaves
+              when they fail, and what it can answer without calling them.
+            </Help>
+          </div>
         </div>
         <div className="identity-actions">
           {catalog && (
@@ -751,430 +902,666 @@ export function ProvidersPage({
             )}
         </div>
       </div>
-      {message && (
+      {(editingID === null || onboarding || !providerWritable) && message && (
         <div className="identity-message" role="alert">
           {message}
         </div>
       )}
-      {config?.features.provider_metrics_scrape &&
-        providerMetricsSettingsSummary(config) && (
-          <p className="feature-help provider-metrics-settings">
-            {providerMetricsSettingsSummary(config)}
-          </p>
-        )}
-      {config?.features.provider_request_labels &&
-        providerRequestLabelsSummary(config) && (
-          <p className="feature-help provider-request-labels-settings">
-            {providerRequestLabelsSummary(config)}
-          </p>
-        )}
-      {config?.features.proxy_pools && can(config, "providers:read") && (
-        <ProxyPoolsPanel refresh={`${config.admin_user_id}:${message}`} />
+      {savedID && (
+        <div className="identity-message" role="status">
+          Provider {savedID} saved.
+        </div>
       )}
       {catalog &&
         config?.features.provider_management &&
         providerSchemaValid &&
         editingID !== null &&
-        providerWritable && (
-          <form className="panel identity-form" onSubmit={(e) => void save(e)}>
-            <div className="panel-head">
-              <h3>{editingID ? `Edit ${editingID}` : "Add provider"}</h3>
-            </div>
-            {draftVersion !== null && (
-              <p className="feature-help">
-                Draft configuration version {draftVersion}. Close and reopen the
-                editor to review a newer configuration.
+        providerWritable &&
+        !onboarding && (
+          <Modal
+            title={editingID ? `Edit ${editingID}` : "Add provider"}
+            onClose={closeProviderEditor}
+            busy={busy}
+            wide
+            help={
+              <Help>
+                {draftVersion !== null &&
+                  `Draft of configuration version ${draftVersion}: close and reopen the editor to review a newer one. `}
+                The credential is encrypted in PostgreSQL and is never shown
+                again. Use HTTPS outside local port-forward.
+              </Help>
+            }
+          >
+            {editingID && draftVersion !== config.version && (
+              <p role="status">
+                Configuration v{config.version} · draft v{draftVersion}
               </p>
             )}
-            {authIssue ? (
-              <p role="alert">{authIssue}</p>
-            ) : (
-              <div className="identity-grid">
-                {!editingID &&
-                  config?.features.provider_presets !== false &&
-                  presets.length > 0 && (
-                    <label className="identity-wide">
-                      Preset
-                      <select
-                        value={preset}
-                        onChange={(e) => applyPreset(e.target.value)}
-                        aria-label="Provider preset"
-                      >
-                        <option value="">Custom endpoint</option>
-                        {presets.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                            {p.template ? " (fill in the URL)" : ""}
-                          </option>
-                        ))}
-                      </select>
+            {editingID && (
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy}
+                onClick={async () => {
+                  const operation = ++providerOperation.current;
+                  providerRequest.current?.abort();
+                  const controller = new AbortController();
+                  providerRequest.current = controller;
+                  setBusy(true);
+                  try {
+                    await onChanged(controller.signal);
+                  } catch (error) {
+                    if (providerOperation.current !== operation) return;
+                    const failure = error as Error & { status?: number };
+                    if (failure.status === 401 || failure.status === 403) {
+                      deniedProviderConfigs.add(config);
+                      closeProviderEditor();
+                    }
+                    setMessage(failure.message);
+                  } finally {
+                    if (providerOperation.current === operation) setBusy(false);
+                  }
+                }}
+              >
+                Refresh provider configuration
+              </button>
+            )}
+            {message && (
+              <p role="alert" className="identity-message">
+                {message}
+              </p>
+            )}
+            <form
+              className="identity-form"
+              onSubmit={(e) => void save(e)}
+              onInvalidCapture={(e) => {
+                // A required field inside a closed fold must open it, or the
+                // browser cannot focus the field and refuses silently.
+                const fold = (e.target as HTMLElement).closest("details");
+                if (fold) fold.open = true;
+              }}
+            >
+              {authIssue ? (
+                <p role="alert">{authIssue}</p>
+              ) : (
+                <>
+                  <div className="identity-grid">
+                    {!editingID &&
+                      config?.features.provider_presets !== false &&
+                      presets.length > 0 && (
+                        <label className="identity-wide">
+                          Preset
+                          <select
+                            value={preset}
+                            onChange={(e) => applyPreset(e.target.value)}
+                            aria-label="Provider preset"
+                          >
+                            <option value="">Custom endpoint</option>
+                            {presets.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                                {p.template ? " (fill in the URL)" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    <label>
+                      Provider ID
+                      <input
+                        value={id}
+                        onChange={(e) => {
+                          idTouched.current = true;
+                          setID(e.target.value.toLowerCase());
+                        }}
+                        disabled={Boolean(editingID)}
+                        pattern="[a-z][a-z0-9_-]{0,63}"
+                        maxLength={64}
+                        required
+                        placeholder={preset || "my-provider"}
+                      />
                     </label>
-                  )}
-                <label>
-                  Provider ID
-                  <input
-                    value={id}
-                    onChange={(e) => setID(e.target.value.toLowerCase())}
-                    disabled={Boolean(editingID)}
-                    pattern="[a-z][a-z0-9_-]{0,63}"
-                    maxLength={64}
-                    required
-                    placeholder="deepinfra"
-                  />
-                </label>
-                <label>
-                  Protocol
-                  <select
-                    value={protocol}
-                    onChange={(e) => {
-                      setProtocol(e.target.value);
-                      setAuth(resetAuthForProtocol(e.target.value, auth));
-                      setSecret("");
-                      setAPIVersion(
-                        e.target.value === "anthropic"
-                          ? "2023-06-01"
-                          : e.target.value === "runway"
-                            ? "2024-11-06"
-                            : "",
-                      );
-                    }}
-                  >
-                    {providerProtocols
-                      .filter(
-                        ([id, , flag]) =>
-                          !flag || config?.features[flag] || id === protocol,
-                      )
-                      .map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                {protocol === "cloudflare_ai" && (
-                  <p>
-                    Replace <code>your-account-id</code> with your Cloudflare
-                    account ID before saving. Use the Workers AI API token as
-                    the credential.
-                  </p>
-                )}
-                <label>
-                  Base URL
-                  <input
-                    type="url"
-                    value={baseURL}
-                    onChange={(e) => setBaseURL(e.target.value)}
-                    required
-                    placeholder="https://api.deepinfra.com/v1/openai"
-                  />
-                </label>
-                {(protocol === "anthropic" || protocol === "runway") && (
-                  <label>
-                    Native API version
-                    <input
-                      value={apiVersion}
-                      onChange={(e) => setAPIVersion(e.target.value)}
-                      pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
-                      placeholder="2023-06-01"
-                    />
-                  </label>
-                )}
-                <label>
-                  HTTP version
-                  <select
-                    value={httpVersion}
-                    onChange={(e) => setHTTPVersion(e.target.value)}
-                    aria-label="HTTP version"
-                  >
-                    <option value="">
-                      Automatic (HTTP/2; HTTP/1.1 for Google)
-                    </option>
-                    {bootstrapEnum("providers[].http_version").values.map(
-                      (v) => (
-                        <option key={v} value={v}>
-                          {v === "auto"
-                            ? "Automatic (explicit)"
-                            : v === "http1"
-                              ? "HTTP/1.1"
-                              : "HTTP/2"}
-                        </option>
-                      ),
+                    {urlEssential && baseURLField}
+                    {protocol === "cloudflare_ai" && (
+                      <p className="identity-wide">
+                        Replace <code>your-account-id</code> with your
+                        Cloudflare account ID before saving. Use the Workers AI
+                        API token as the credential.
+                      </p>
                     )}
-                  </select>
-                </label>
-                <label>
-                  Fixed headers (optional, one per line)
-                  <textarea
-                    value={headersText}
-                    onChange={(e) => setHeadersText(e.target.value)}
-                    rows={2}
-                    placeholder="anthropic-workspace-id: wrkspc_..."
-                    aria-describedby="provider-headers-help"
-                  />
-                  <small id="provider-headers-help">
-                    Sent on every call to this provider. Not for credentials:
-                    values are visible to administrators.
-                  </small>
-                </label>
-                <label>
-                  Forwarded client headers (optional, one name per line)
-                  <textarea
-                    value={forwardText}
-                    onChange={(e) => setForwardText(e.target.value)}
-                    rows={2}
-                    placeholder="OpenAI-Beta"
-                    aria-describedby="provider-forward-help"
-                  />
-                  <small id="provider-forward-help">
-                    Copied from the client&apos;s request to this provider, as
-                    sent. Nothing else the client sends is forwarded;
-                    credential, cookie, tracing and signing headers are refused.
-                  </small>
-                </label>
-                {(config.features.provider_static_labels ||
-                  labelsText.trim()) &&
-                  protocol === "gemini" && (
-                    <label>
-                      Static request labels (optional, one per line)
-                      <textarea
-                        value={labelsText}
-                        onChange={(e) => setLabelsText(e.target.value)}
-                        rows={2}
-                        placeholder="app: m7gtw"
-                        aria-describedby="provider-labels-help"
-                      />
-                      <small id="provider-labels-help">
-                        Vertex AI only: sent as request labels on every
-                        generateContent call of this connection while the
-                        provider_static_labels flag is on, so the cloud bill can
-                        be filtered by them. Lowercase letters, digits, _ and -.
-                      </small>
-                    </label>
-                  )}
-                {(config.features.vertex_priority_paygo || priorityPayGo) &&
-                  protocol === "gemini" && (
-                    <label>
-                      Vertex AI Priority PayGo
-                      <select
-                        value={priorityPayGo}
-                        onChange={(e) => setPriorityPayGo(e.target.value)}
-                        aria-describedby="provider-priority-help"
-                      >
-                        <option value="">Off (standard pay-as-you-go)</option>
-                        <option value="on">On: Priority PayGo only</option>
-                        <option value="provisioned_first">
-                          Provisioned Throughput first, then Priority PayGo
-                        </option>
-                      </select>
-                      <small id="provider-priority-help">
-                        Gemini on Vertex AI at the global, us or eu location
-                        only. While the vertex_priority_paygo flag is on, each
-                        generateContent call asks Google for Priority PayGo; the
-                        answer is billed at the priority price, or at the
-                        standard one when Google downgrades it.
-                      </small>
-                    </label>
-                  )}
-                {config.features.provider_metrics_scrape && (
-                  <>
-                    <label>
-                      Model server metrics path (optional)
-                      <input
-                        value={metricsPath}
-                        onChange={(e) => setMetricsPath(e.target.value)}
-                        pattern={providerMetricsPathPattern}
-                        maxLength={256}
-                        placeholder="/metrics"
-                        aria-describedby="provider-metrics-help"
-                      />
-                      <small id="provider-metrics-help">
-                        For a self-hosted model server (vLLM, llama.cpp): the
-                        path of its own Prometheus metrics, read on this
-                        connection&apos;s host and never another. The gateway
-                        scrapes it on an interval and shows the series in
-                        /metrics and OTLP with this connection as the{" "}
-                        <code>provider</code> label. Empty: not scraped.
-                      </small>
-                    </label>
-                    <label className="identity-check">
-                      <input
-                        type="checkbox"
-                        checked={metricsCredential}
-                        disabled={!metricsPath.trim()}
-                        onChange={(e) => setMetricsCredential(e.target.checked)}
-                      />
-                      Send this connection&apos;s bearer secret with the metrics
-                      scrape (only for a server whose metrics need it)
-                    </label>
-                  </>
-                )}
-                {config.features.provider_batches &&
-                  (protocol === "bedrock" ||
-                    protocol === "gemini" ||
-                    (protocol === "openai" &&
-                      baseURL.includes("/endpoints/openapi"))) && (
-                    <fieldset aria-label="Batch storage">
-                      <legend>Batch storage (Vertex AI and Bedrock)</legend>
-                      <small>
-                        Where a provider batch reads its input and writes its
-                        results: Cloud Storage prefixes for Vertex AI (Gemini,
-                        or partner and open models on the OpenAI-compatible
-                        endpoint in a region), S3 prefixes and the job&apos;s
-                        service role for Bedrock. Empty: this connection runs no
-                        provider batch.
-                      </small>
-                      {providerBatchFields
-                        .filter((f) => protocol === "bedrock" || !f.bedrockOnly)
-                        .map((f) => (
-                          <label key={f.key}>
-                            {f.label}
+                    <ProviderAuthFields
+                      part="details"
+                      auth={auth}
+                      protocol={protocol}
+                      customEndpoint={
+                        protocol === "bedrock" &&
+                        !!customEndpointURL &&
+                        baseURL === customEndpointURL
+                      }
+                      onChange={authChange}
+                    />
+                    {editingID &&
+                      usesStaticSecret(originalAuthType) &&
+                      !staticSecret && (
+                        <p role="status" className="identity-wide">
+                          Saving removes this connection&apos;s current API-key
+                          selection. Returning to an API-key type requires a
+                          fresh key.
+                        </p>
+                      )}
+                    {staticSecret && !poolDraft && (
+                      <label>
+                        API key
+                        <input
+                          type="password"
+                          value={secret}
+                          onChange={(e) => setSecret(e.target.value)}
+                          required={
+                            originalPool ||
+                            requiresFreshSecret(
+                              editingID,
+                              originalAuthType,
+                              auth.type,
+                            )
+                          }
+                          autoComplete="new-password"
+                          placeholder={
+                            originalPool ||
+                            requiresFreshSecret(
+                              editingID,
+                              originalAuthType,
+                              auth.type,
+                            )
+                              ? "Fresh provider credential required"
+                              : "Leave blank to keep current credential"
+                          }
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="provider-folds" key={foldKey}>
+                    <ProviderFold
+                      summary="Connection"
+                      open={
+                        !!editingID &&
+                        (!!httpVersion ||
+                          auth.type !== "bearer" ||
+                          (!!apiVersion &&
+                            apiVersion !==
+                              (protocol === "anthropic" ? "2023-06-01" : "")))
+                      }
+                    >
+                      <div className="identity-grid">
+                        <label>
+                          Protocol
+                          <select
+                            value={protocol}
+                            onChange={(e) => {
+                              setProtocol(e.target.value);
+                              setAuth(
+                                resetAuthForProtocol(e.target.value, auth),
+                              );
+                              setSecret("");
+                              setAPIVersion(
+                                e.target.value === "anthropic"
+                                  ? "2023-06-01"
+                                  : e.target.value === "runway"
+                                    ? "2024-11-06"
+                                    : "",
+                              );
+                            }}
+                          >
+                            {providerProtocols
+                              .filter(
+                                ([id, , flag]) =>
+                                  !flag ||
+                                  config?.features[flag] ||
+                                  id === protocol,
+                              )
+                              .map(([id, label]) => (
+                                <option key={id} value={id}>
+                                  {label}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        {!urlEssential && baseURLField}
+                        <ProviderAuthFields
+                          part="type"
+                          auth={auth}
+                          protocol={protocol}
+                          onChange={authChange}
+                        />
+                        {(protocol === "anthropic" ||
+                          protocol === "runway") && (
+                          <label>
+                            Native API version
                             <input
-                              value={batchStorage[f.key] || ""}
-                              maxLength={2048}
-                              placeholder={f.placeholder}
-                              onChange={(e) =>
-                                setBatchStorage({
-                                  ...batchStorage,
-                                  [f.key]: e.target.value,
-                                })
+                              value={apiVersion}
+                              onChange={(e) => setAPIVersion(e.target.value)}
+                              pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
+                              placeholder={
+                                protocol === "runway"
+                                  ? "2024-11-06"
+                                  : "2023-06-01"
                               }
                             />
                           </label>
-                        ))}
-                    </fieldset>
-                  )}
-                <ProviderAuthFields
-                  auth={auth}
-                  protocol={protocol}
-                  customEndpoint={
-                    protocol === "bedrock" &&
-                    !!customEndpointURL &&
-                    baseURL === customEndpointURL
-                  }
-                  onChange={(next) => {
-                    if (next.type !== auth.type) setSecret("");
-                    setAuth(next);
-                  }}
+                        )}
+                        <label>
+                          HTTP version
+                          <select
+                            value={httpVersion}
+                            onChange={(e) => setHTTPVersion(e.target.value)}
+                            aria-label="HTTP version"
+                          >
+                            <option value="">
+                              Automatic (HTTP/2; HTTP/1.1 for Google)
+                            </option>
+                            {bootstrapEnum(
+                              "providers[].http_version",
+                            ).values.map((v) => (
+                              <option key={v} value={v}>
+                                {v === "auto"
+                                  ? "Automatic (explicit)"
+                                  : v === "http1"
+                                    ? "HTTP/1.1"
+                                    : "HTTP/2"}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    </ProviderFold>
+                    <ProviderFold
+                      summary="Headers"
+                      open={
+                        !!editingID &&
+                        !!(headersText.trim() || forwardText.trim())
+                      }
+                    >
+                      <div className="identity-grid">
+                        <label>
+                          <span>
+                            Fixed headers (optional, one per line)
+                            <Help>
+                              Sent on every call to this provider. Not for
+                              credentials: values are visible to administrators.
+                            </Help>
+                          </span>
+                          <textarea
+                            aria-label="Fixed headers (optional, one per line)"
+                            value={headersText}
+                            onChange={(e) => setHeadersText(e.target.value)}
+                            rows={2}
+                            placeholder={
+                              protocol === "anthropic"
+                                ? "anthropic-workspace-id: wrkspc_..."
+                                : "x-custom-header: value"
+                            }
+                          />
+                        </label>
+                        <label>
+                          <span>
+                            Forwarded client headers (optional, one name per
+                            line)
+                            <Help>
+                              Copied from the client&apos;s request to this
+                              provider, as sent. Nothing else the client sends
+                              is forwarded; credential, cookie, tracing and
+                              signing headers are refused.
+                            </Help>
+                          </span>
+                          <textarea
+                            aria-label="Forwarded client headers (optional, one name per line)"
+                            value={forwardText}
+                            onChange={(e) => setForwardText(e.target.value)}
+                            rows={2}
+                            placeholder={
+                              protocol === "anthropic"
+                                ? "anthropic-beta"
+                                : protocol === "openai"
+                                  ? "OpenAI-Beta"
+                                  : "x-custom-header"
+                            }
+                          />
+                        </label>
+                      </div>
+                    </ProviderFold>
+                    {specificFields && (
+                      <ProviderFold
+                        summary="Metrics, labels and batches"
+                        open={
+                          !!editingID &&
+                          !!(
+                            metricsPath ||
+                            labelsText.trim() ||
+                            priorityPayGo ||
+                            batchStored
+                          )
+                        }
+                      >
+                        <div className="identity-grid">
+                          {(config.features.provider_static_labels ||
+                            labelsText.trim()) &&
+                            protocol === "gemini" && (
+                              <label>
+                                <span>
+                                  Static request labels (optional, one per line)
+                                  <Help>
+                                    Vertex AI only: sent as request labels on
+                                    every generateContent call of this
+                                    connection while the provider_static_labels
+                                    flag is on, so the cloud bill can be
+                                    filtered by them. Lowercase letters, digits,
+                                    _ and -.
+                                  </Help>
+                                </span>
+                                <textarea
+                                  value={labelsText}
+                                  onChange={(e) =>
+                                    setLabelsText(e.target.value)
+                                  }
+                                  rows={2}
+                                  placeholder="app: m7gtw"
+                                />
+                              </label>
+                            )}
+                          {(config.features.vertex_priority_paygo ||
+                            priorityPayGo) &&
+                            protocol === "gemini" && (
+                              <label>
+                                <span>
+                                  Vertex AI Priority PayGo
+                                  <Help>
+                                    Gemini on Vertex AI at the global, us or eu
+                                    location only. While the
+                                    vertex_priority_paygo flag is on, each
+                                    generateContent call asks Google for
+                                    Priority PayGo; the answer is billed at the
+                                    priority price, or at the standard one when
+                                    Google downgrades it.
+                                  </Help>
+                                </span>
+                                <select
+                                  value={priorityPayGo}
+                                  onChange={(e) =>
+                                    setPriorityPayGo(e.target.value)
+                                  }
+                                >
+                                  <option value="">
+                                    Off (standard pay-as-you-go)
+                                  </option>
+                                  <option value="on">
+                                    On: Priority PayGo only
+                                  </option>
+                                  <option value="provisioned_first">
+                                    Provisioned Throughput first, then Priority
+                                    PayGo
+                                  </option>
+                                </select>
+                              </label>
+                            )}
+                          {config.features.provider_metrics_scrape && (
+                            <>
+                              <label>
+                                <span>
+                                  Model server metrics path (optional)
+                                  <Help>
+                                    For a self-hosted model server (vLLM,
+                                    llama.cpp): the path of its own Prometheus
+                                    metrics, read on this connection&apos;s host
+                                    and never another. The gateway scrapes it on
+                                    an interval and shows the series in /metrics
+                                    and OTLP with this connection as the{" "}
+                                    <code>provider</code> label. Empty: not
+                                    scraped.
+                                  </Help>
+                                </span>
+                                <input
+                                  aria-label="Model server metrics path (optional)"
+                                  value={metricsPath}
+                                  onChange={(e) =>
+                                    setMetricsPath(e.target.value)
+                                  }
+                                  pattern={providerMetricsPathPattern}
+                                  maxLength={256}
+                                  placeholder="/metrics"
+                                />
+                              </label>
+                              <label className="identity-check">
+                                <input
+                                  type="checkbox"
+                                  checked={metricsCredential}
+                                  disabled={!metricsPath.trim()}
+                                  onChange={(e) =>
+                                    setMetricsCredential(e.target.checked)
+                                  }
+                                />
+                                Send this connection&apos;s bearer secret with
+                                the metrics scrape
+                                <Help>
+                                  Only for a server whose metrics need it.
+                                </Help>
+                              </label>
+                            </>
+                          )}
+                        </div>
+                        {config.features.provider_batches &&
+                          (protocol === "bedrock" ||
+                            protocol === "gemini" ||
+                            (protocol === "openai" &&
+                              baseURL.includes("/endpoints/openapi"))) && (
+                            <fieldset aria-label="Batch storage">
+                              <legend>
+                                Batch storage (Vertex AI and Bedrock)
+                              </legend>
+                              <Help>
+                                Where a provider batch reads its input and
+                                writes its results: Cloud Storage prefixes for
+                                Vertex AI (Gemini, or partner and open models on
+                                the OpenAI-compatible endpoint in a region), S3
+                                prefixes and the job&apos;s service role for
+                                Bedrock. Empty: this connection runs no provider
+                                batch.
+                              </Help>
+                              {providerBatchFields
+                                .filter(
+                                  (f) =>
+                                    protocol === "bedrock" || !f.bedrockOnly,
+                                )
+                                .map((f) => (
+                                  <label key={f.key}>
+                                    {f.label}
+                                    <input
+                                      value={batchStorage[f.key] || ""}
+                                      maxLength={2048}
+                                      placeholder={f.placeholder}
+                                      onChange={(e) =>
+                                        setBatchStorage({
+                                          ...batchStorage,
+                                          [f.key]: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                ))}
+                            </fieldset>
+                          )}
+                      </ProviderFold>
+                    )}
+                    {poolPolicy && (
+                      <ProviderFold
+                        summary="Credentials pool"
+                        open={!!editingID && !!poolDraft}
+                      >
+                        {poolPolicy && (
+                          <ProviderCredentialsFields
+                            policy={poolPolicy}
+                            draft={poolDraft}
+                            onChange={(v) => {
+                              setPoolDraft(v);
+                              setSecret("");
+                            }}
+                            supportsStatic={staticSecret}
+                            weighted={
+                              config.features.provider_credential_pools === true
+                            }
+                            cooldowns={
+                              config.features.provider_credential_cooldowns ===
+                              true
+                            }
+                            busy={busy}
+                            poolWrite={poolAccess.pool_write}
+                            cooldownWrite={poolAccess.cooldown_write}
+                          />
+                        )}
+                      </ProviderFold>
+                    )}
+                    {networkDefinition && networkAccess.write && (
+                      <ProviderFold
+                        summary="Network"
+                        open={!!editingID && originalNetwork}
+                      >
+                        <ProviderNetworkFields
+                          profile={networkDraft}
+                          references={networkRefs}
+                          pools={networkPools}
+                          poolsEnabled={config.features.proxy_pools === true}
+                          definition={networkDefinition}
+                          enabled={config.features.provider_network === true}
+                          write={networkAccess.write && !networkIssue}
+                          busy={busy}
+                          onChange={(v) => {
+                            setNetworkDraft(v);
+                            setNetworkDirty(true);
+                          }}
+                        />
+                      </ProviderFold>
+                    )}
+                  </div>
+                </>
+              )}
+              {!networkAccess.write && originalNetwork && (
+                <p role="status">
+                  This provider has a read-only network profile. Saving or
+                  reverting the provider requires network-policy write access.
+                </p>
+              )}
+              {networkIssue && <p role="alert">{networkIssue}</p>}
+              {preview && (
+                <PayloadPreview
+                  build={providerSaveBody}
+                  staticCredential={staticSecret}
+                  retainedNetwork={networkDraft}
                 />
-                {editingID &&
-                  usesStaticSecret(originalAuthType) &&
-                  !staticSecret && (
-                    <p role="status" className="identity-wide">
-                      Saving removes this connection&apos;s current API-key
-                      selection. Returning to an API-key type requires a fresh
-                      key.
-                    </p>
+              )}
+              <div className="identity-form-foot">
+                <span />
+                <div className="identity-actions">
+                  {editingID &&
+                    discoveryOn &&
+                    editedProvider?.model_listing === true && (
+                      <>
+                        {testResult(editingID)}
+                        <button
+                          type="button"
+                          className="identity-button"
+                          disabled={tests[editingID]?.state === "running"}
+                          onClick={() => void testConnection(editingID)}
+                        >
+                          Test connection
+                        </button>
+                      </>
+                    )}
+                  <button
+                    type="button"
+                    className="identity-button"
+                    onClick={closeProviderEditor}
+                  >
+                    Cancel
+                  </button>
+                  {(editingID !== "" || !setupModels) && (
+                    <button
+                      type="button"
+                      className="identity-button"
+                      aria-expanded={preview}
+                      onClick={() => setPreview(!preview)}
+                    >
+                      Preview
+                    </button>
                   )}
-                {poolPolicy && (
-                  <ProviderCredentialsFields
-                    policy={poolPolicy}
-                    draft={poolDraft}
-                    onChange={(v) => {
-                      setPoolDraft(v);
-                      setSecret("");
-                    }}
-                    supportsStatic={staticSecret}
-                    weighted={
-                      config.features.provider_credential_pools === true
+                  <button
+                    className="identity-button primary"
+                    disabled={
+                      busy ||
+                      !!authIssue ||
+                      !!networkIssue ||
+                      (originalNetwork && !networkAccess.write) ||
+                      (networkDirty &&
+                        !!networkProfileError(
+                          networkDraft,
+                          networkDefinition,
+                          networkRefs,
+                          networkPools,
+                        )) ||
+                      draftVersion === null ||
+                      ((originalPool || !!poolDraft) && !poolAccess.pool_write)
                     }
-                    cooldowns={
-                      config.features.provider_credential_cooldowns === true
+                  >
+                    {editingID === "" && setupModels
+                      ? "Next: Models"
+                      : "Save provider"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </Modal>
+        )}
+      {onboarding &&
+        catalog &&
+        config &&
+        providerSchemaValid &&
+        providerWritable &&
+        editingID === "" && (
+          <ProviderOnboarding
+            config={config}
+            csrf={csrf}
+            providerID={id}
+            build={providerSaveBody}
+            staticCredential={staticSecret}
+            onBack={() => setOnboarding(false)}
+            onClose={closeProviderEditor}
+            onChanged={onChanged}
+            onProviderSaved={() => {
+              setSecret("");
+              setPoolDraft((draft) =>
+                draft
+                  ? {
+                      ...draft,
+                      entries: draft.entries.map((entry) => ({
+                        ...entry,
+                        secret: "",
+                      })),
                     }
-                    busy={busy}
-                    poolWrite={poolAccess.pool_write}
-                    cooldownWrite={poolAccess.cooldown_write}
-                  />
-                )}
-                {staticSecret && !poolDraft && (
-                  <label>
-                    API key
-                    <input
-                      type="password"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                      required={
-                        originalPool ||
-                        requiresFreshSecret(
-                          editingID,
-                          originalAuthType,
-                          auth.type,
-                        )
-                      }
-                      autoComplete="new-password"
-                      placeholder={
-                        originalPool ||
-                        requiresFreshSecret(
-                          editingID,
-                          originalAuthType,
-                          auth.type,
-                        )
-                          ? "Fresh provider credential required"
-                          : "Leave blank to keep current credential"
-                      }
-                    />
-                  </label>
-                )}
-              </div>
-            )}
-            {networkDefinition && networkAccess.write && (
-              <ProviderNetworkFields
-                profile={networkDraft}
-                references={networkRefs}
-                pools={networkPools}
-                poolsEnabled={config.features.proxy_pools === true}
-                definition={networkDefinition}
-                enabled={config.features.provider_network === true}
-                write={networkAccess.write && !networkIssue}
-                busy={busy}
-                onChange={(v) => {
-                  setNetworkDraft(v);
-                  setNetworkDirty(true);
-                }}
-              />
-            )}
-            {!networkAccess.write && originalNetwork && (
-              <p role="status">
-                This provider has a read-only network profile. Saving or
-                reverting the provider requires network-policy write access.
-              </p>
-            )}
-            {networkIssue && <p role="alert">{networkIssue}</p>}
-            <div className="identity-form-foot">
-              <span>
-                The credential is encrypted in PostgreSQL and is never shown
-                again. Use HTTPS outside local port-forward.
-              </span>
-              <div className="identity-actions">
-                <button
-                  type="button"
-                  className="identity-button"
-                  onClick={closeProviderEditor}
-                >
-                  Cancel
-                </button>
-                <button
-                  className="identity-button primary"
-                  disabled={
-                    busy ||
-                    !!authIssue ||
-                    !!networkIssue ||
-                    (originalNetwork && !networkAccess.write) ||
-                    (networkDirty &&
-                      !!networkProfileError(
-                        networkDraft,
-                        networkDefinition,
-                        networkRefs,
-                        networkPools,
-                      )) ||
-                    draftVersion === null ||
-                    ((originalPool || !!poolDraft) && !poolAccess.pool_write)
-                  }
-                >
-                  Save provider
-                </button>
-              </div>
-            </div>
-          </form>
+                  : null,
+              );
+            }}
+          />
+        )}
+      {modelsFor &&
+        config &&
+        discoveryOn &&
+        can(config, "models:read") &&
+        config.providers.some((p) => p.id === modelsFor && p.model_listing) && (
+          <ProviderModelsDialog
+            key={modelsFor}
+            config={config}
+            csrf={csrf}
+            providerID={modelsFor}
+            onClose={() => setModelsFor("")}
+            onChanged={onChanged}
+          />
         )}
       <div className="page-tabs" role="tablist" aria-label="Provider views">
         {tabs.map(([id, label]) => (
@@ -1225,116 +1612,226 @@ export function ProvidersPage({
               <option value="missing">Credential missing</option>
             </select>
           </ListToolbar>
+          <TargetProbes
+            scope="providers"
+            csrf={csrf}
+            version={config.version}
+            probes={probes}
+            selected={probeSelection.selected}
+          />
           {!providers.length && (
-            <Empty label="No configured providers match these filters" />
+            <Empty
+              records
+              label={
+                config?.providers.length
+                  ? "No configured providers match these filters"
+                  : "No providers configured"
+              }
+            />
           )}
-          <div className="catalog-grid">
-            {providers.map((p) => (
-              <div className="panel catalog-card" key={p.id}>
-                <span className="catalog-glyph">
-                  <Server size={20} />
-                </span>
-                <h3>{p.id}</h3>
-                <span
-                  className={
-                    "feature-status " +
-                    (p.credential_configured ? "enabled" : "")
-                  }
-                >
-                  {p.credential_configured
-                    ? "Credential present"
-                    : "Credential missing"}
-                </span>
-                <p>
-                  {p.protocol} protocol
-                  {p.api_version ? ` · API ${p.api_version}` : ""}
-                  {p.effective_http
-                    ? ` · ${p.effective_http === "http1" ? "HTTP/1.1" : "HTTP/2"}`
-                    : ""}{" "}
-                  · {p.source === "console" ? "Console override" : "YAML"}
-                </p>
-                <code>{p.base_url}</code>
-                {config.features.provider_metrics_scrape && p.metrics_path && (
-                  <p className="provider-metrics-state">
-                    {providerMetricsSummary(p.metrics_path, p.metrics_scrape)}
-                  </p>
-                )}
-                <ProviderNetworkSummary
-                  value={p.network_policy}
-                  enabled={config.features.provider_network === true}
-                />
-                {p.credentials && (
-                  <ProviderPoolSummary provider={p} policy={poolPolicy} />
-                )}
-
-                {p.custom_endpoint && (
-                  <p className="provider-custom-endpoint">
-                    Custom endpoint from the YAML: AWS credentials go to this
-                    host
-                    {p.allow_insecure_http ? " (plain HTTP allowed)" : ""}.
-                  </p>
-                )}
-                <div className="catalog-foot">
-                  {
-                    config?.models.filter((m) =>
-                      m.targets.some((t) => t.provider === p.id),
-                    ).length
-                  }{" "}
-                  model aliases
-                  {/* The next step after a connection: a model on it. */}
-                  {onAddModel &&
-                    // Only where the live listing can answer: not a plan
-                    // (client_subscription) connection, not a protocol the
-                    // gateway cannot list.
-                    p.model_listing === true &&
-                    !config?.models.some((m) =>
-                      m.targets.some((t) => t.provider === p.id),
-                    ) &&
-                    config?.features.external_model_catalog &&
-                    config.features.provider_model_discovery &&
-                    can(config, "catalog:read") &&
-                    can(config, "models:manage") && (
-                      <button
-                        type="button"
-                        className="identity-link"
-                        onClick={() => onAddModel(p.id)}
-                      >
-                        Add a model from {p.id}
-                      </button>
-                    )}
-                  {providerWritable &&
-                    config?.features.provider_management &&
-                    providerSchemaValid && (
-                      <div className="identity-actions">
-                        <button
-                          className="identity-link"
-                          disabled={busy}
-                          onClick={() => openEditor(p)}
-                        >
-                          Edit
-                        </button>
-                        {p.source === "console" && (
-                          <button
-                            className="identity-link"
-                            disabled={
-                              busy ||
-                              (!!readNetworkFacts(
-                                p.network_policy,
-                                config.features.provider_network === true,
-                              )?.configured &&
-                                !networkAccess.write)
-                            }
-                            onClick={() => void remove(p.id)}
-                          >
-                            {p.declared ? "Revert to YAML" : "Remove"}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                </div>
+          {providers.length > 0 && (
+            // One compact row per provider (web/AGENTS.md, "Simple by
+            // default"): name and protocol, address, credential, aliases and
+            // actions; the network, pool and endpoint details sit in its Help.
+            <div
+              className="panel provider-list"
+              aria-label="Providers"
+              data-records
+            >
+              <div className="provider-list-head" aria-hidden="true">
+                <span>PROVIDER</span>
+                <span>ADDRESS</span>
+                <span>CREDENTIAL</span>
+                <span>ALIASES</span>
+                <span className="provider-list-actions-head">ACTIONS</span>
               </div>
-            ))}
-          </div>
+              {providers.map((p) => {
+                const aliases =
+                  config?.models.filter((m) =>
+                    m.targets.some((t) => t.provider === p.id),
+                  ).length ?? 0;
+                return (
+                  <div className="provider-item" key={p.id}>
+                    <div className="provider-item-name">
+                      <span className="provider-item-title">
+                        {probeGroups.has(p.id) && (
+                          <label className="probe-select">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${p.id} for target checks`}
+                              checked={probeSelection.selected.has(p.id)}
+                              onChange={() => probeSelection.toggle(p.id)}
+                            />
+                          </label>
+                        )}
+                        <strong>{p.id}</strong>
+                        <Help>
+                          <ProviderNetworkSummary
+                            value={p.network_policy}
+                            enabled={config.features.provider_network === true}
+                          />
+                          {config.features.provider_metrics_scrape &&
+                            p.metrics_path && (
+                              <p className="provider-metrics-state">
+                                {providerMetricsSummary(
+                                  p.metrics_path,
+                                  p.metrics_scrape,
+                                )}
+                              </p>
+                            )}
+                          {p.credentials && (
+                            <ProviderPoolSummary
+                              provider={p}
+                              policy={poolPolicy}
+                            />
+                          )}
+                          {p.custom_endpoint && (
+                            <p className="provider-custom-endpoint">
+                              Custom endpoint from the YAML: AWS credentials go
+                              to this host
+                              {p.allow_insecure_http
+                                ? " (plain HTTP allowed)"
+                                : ""}
+                              .
+                            </p>
+                          )}
+                        </Help>
+                      </span>
+                      <small>
+                        {p.protocol}
+                        {p.api_version ? ` · API ${p.api_version}` : ""}
+                        {p.effective_http
+                          ? ` · ${p.effective_http === "http1" ? "HTTP/1.1" : "HTTP/2"}`
+                          : ""}{" "}
+                        · {p.source === "console" ? "Console" : "YAML"}
+                      </small>
+                    </div>
+                    <code className="provider-item-url" title={p.base_url}>
+                      {p.base_url}
+                    </code>
+                    <span>
+                      <span
+                        className={
+                          "feature-status " +
+                          (p.credential_configured ? "enabled" : "")
+                        }
+                      >
+                        {p.credential_configured ? "Present" : "Missing"}
+                      </span>
+                    </span>
+                    <span
+                      className="provider-item-aliases"
+                      title={
+                        config.models.some((m) => m.id === `${p.id}/*`)
+                          ? `All models exposed through ${p.id}/*`
+                          : undefined
+                      }
+                    >
+                      {aliases}
+                      {config.models.some((m) => m.id === `${p.id}/*`) && (
+                        <small> · all exposed</small>
+                      )}
+                    </span>
+                    <div className="provider-item-actions">
+                      {/* One status line, then one menu: every row the same shape. */}
+                      {testResult(p.id)}
+                      {exposeErrors[p.id] && (
+                        <small
+                          className="provider-test"
+                          data-state="error"
+                          role="alert"
+                        >
+                          {exposeErrors[p.id]}
+                        </small>
+                      )}
+                      <RowMenu label={`Manage ${p.id}`}>
+                        {aliases === 0 &&
+                          discoveryOn &&
+                          p.model_listing === true &&
+                          p.credential_configured !== false &&
+                          canManageModels(config) && (
+                            <button
+                              type="button"
+                              className="identity-link"
+                              onClick={() => onAddModel(p.id)}
+                            >
+                              Add a model from {p.id}
+                            </button>
+                          )}
+                        {discoveryOn && p.model_listing === true && (
+                          <>
+                            <button
+                              type="button"
+                              className="identity-link"
+                              aria-label="Test connection"
+                              disabled={tests[p.id]?.state === "running"}
+                              onClick={() => void testConnection(p.id)}
+                            >
+                              Test connection
+                            </button>
+                            {can(config, "models:read") && (
+                              <button
+                                type="button"
+                                className="identity-link"
+                                onClick={() => {
+                                  closeProviderEditor();
+                                  setModelsFor(p.id);
+                                }}
+                              >
+                                Review model changes
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <ExposeAllModels
+                          config={config}
+                          csrf={csrf}
+                          providerID={p.id}
+                          onChanged={onChanged}
+                          variant="menu"
+                          onError={(message) =>
+                            setExposeErrors((old) => ({
+                              ...old,
+                              [p.id]: message,
+                            }))
+                          }
+                        />
+                        {providerWritable &&
+                          config?.features.provider_management &&
+                          providerSchemaValid && (
+                            <>
+                              <button
+                                className="identity-link"
+                                disabled={busy}
+                                onClick={() => openEditor(p)}
+                              >
+                                Edit
+                              </button>
+                              {p.source === "console" && (
+                                <button
+                                  className="identity-link"
+                                  disabled={
+                                    busy ||
+                                    (!!readNetworkFacts(
+                                      p.network_policy,
+                                      config.features.provider_network === true,
+                                    )?.configured &&
+                                      !networkAccess.write)
+                                  }
+                                  onClick={() => void remove(p.id)}
+                                >
+                                  {p.declared ? "Revert to YAML" : "Remove"}
+                                </button>
+                              )}
+                            </>
+                          )}
+                      </RowMenu>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className="info-strip">
             <ShieldCheck size={18} />
             YAML credentials use Kubernetes Secrets. Console credentials are
@@ -1344,14 +1841,7 @@ export function ProvidersPage({
       )}
       {catalog && view === "integrations" && (
         <>
-          <AboutPanel id="provider-integrations" title="Connect a new provider">
-            <p>
-              Every provider the gateway knows how to call, with its address and
-              authentication already filled in. Pick one to open the form ready
-              to save; you only add the credential.
-            </p>
-          </AboutPanel>
-          <label className="list-search integration-search">
+          <label className="list-search integration-search" data-records-filter>
             <Search size={16} aria-hidden="true" />
             <input
               type="search"
@@ -1369,6 +1859,7 @@ export function ProvidersPage({
               <section
                 key={group}
                 className="integration-group"
+                data-records
                 aria-label={group}
               >
                 <div className="catalog-section-heading">
@@ -1422,6 +1913,19 @@ export function ProvidersPage({
               </section>
             );
           })}
+          <details className="feature-group">
+            <summary>Connect a new provider</summary>
+            <AboutPanel
+              id="provider-integrations"
+              title="Connect a new provider"
+            >
+              <p>
+                Every provider the gateway knows how to call, with its address
+                and authentication already filled in. Pick one to open the form
+                ready to save; you only add the credential.
+              </p>
+            </AboutPanel>
+          </details>
         </>
       )}
       {resilience && view === "resilience" && config && (
@@ -1536,6 +2040,27 @@ export function ProvidersPage({
           )}
         </>
       )}
+      {(metricsSummary || labelsSummary) && (
+        <details className="feature-group">
+          <summary>Provider metrics and request labels</summary>
+          {metricsSummary && (
+            <p className="feature-help provider-metrics-settings">
+              {metricsSummary}
+            </p>
+          )}
+          {labelsSummary && (
+            <p className="feature-help provider-request-labels-settings">
+              {labelsSummary}
+            </p>
+          )}
+        </details>
+      )}
+      {config?.features.proxy_pools && can(config, "providers:read") && (
+        <details className="feature-group">
+          <summary>Proxy pools</summary>
+          <ProxyPoolsPanel refresh={`${config.admin_user_id}:${message}`} />
+        </details>
+      )}
     </>
   );
 }
@@ -1583,6 +2108,13 @@ export function MCPPage({
   const [scheduleSettings, setScheduleSettings] =
     useState<MCPScheduledSettings>();
   const [checking, setChecking] = useState("");
+  const [detailsID, setDetailsID] = useState("");
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const registryEnabled = Boolean(config?.features.mcp_registry);
+  const executionEnabled = Boolean(
+    registryEnabled && config?.features.mcp_execution,
+  );
+  const canManage = can(config, "mcp:manage");
   useEffect(() => {
     if (!mayEdit) {
       setEditingID(null);
@@ -1595,9 +2127,7 @@ export function MCPPage({
     }
   }, [mayEdit]);
   const healthEnabled = Boolean(
-    config?.features.mcp_health_checks &&
-    config?.features.mcp_execution &&
-    config?.features.mcp_registry,
+    executionEnabled && config?.features.mcp_health_checks,
   );
   // Reading cached results never contacts an MCP server; only the explicit
   // per-server action below does.
@@ -1651,8 +2181,11 @@ export function MCPPage({
       live = false;
     };
   }, [scheduleEnabled, config?.version]);
+  function showRowError(serverID: string, message: string) {
+    setRowErrors((current) => ({ ...current, [serverID]: message }));
+  }
   async function setSchedule(serverID: string, enabled: boolean | null) {
-    setMessage("");
+    showRowError(serverID, "");
     try {
       applySchedule(
         await api<{
@@ -1665,12 +2198,12 @@ export function MCPPage({
         ),
       );
     } catch (e) {
-      setMessage((e as Error).message);
+      showRowError(serverID, (e as Error).message);
     }
   }
   async function checkHealth(serverID: string) {
     setChecking(serverID);
-    setMessage("");
+    showRowError(serverID, "");
     try {
       const result = await api<MCPHealthResult>(
         `/mcp/servers/${encodeURIComponent(serverID)}/health`,
@@ -1679,7 +2212,7 @@ export function MCPPage({
       );
       setHealth((current) => ({ ...current, [serverID]: result }));
     } catch (e) {
-      setMessage((e as Error).message);
+      showRowError(serverID, (e as Error).message);
     } finally {
       setChecking("");
     }
@@ -1746,7 +2279,7 @@ export function MCPPage({
     )
       return;
     setBusy(true);
-    setMessage("");
+    showRowError(server.id, "");
     try {
       await api(
         `/mcp/servers/${encodeURIComponent(server.id)}`,
@@ -1755,12 +2288,13 @@ export function MCPPage({
       );
       await onChanged();
     } catch (e) {
-      setMessage((e as Error).message);
+      showRowError(server.id, (e as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  const servers = (config?.mcp_servers || []).filter(
+  const registered = config?.mcp_servers || [];
+  const servers = registered.filter(
     (item) =>
       matchesSearch(query, item.id, item.name, item.url, item.scopes) &&
       (!statusFilter ||
@@ -1769,26 +2303,23 @@ export function MCPPage({
   return (
     <>
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">CATALOG / MCP</div>
+        <div className="heading-with-help">
           <h1>MCP registry</h1>
-          <p>
-            Central inventory of MCP servers and scoped discovery endpoints.
-          </p>
+          <Help label="About MCP registry">
+            Registry access requires mcp:read and any scopes on the server. Tool
+            execution needs a separate grant. Health checks require boot trust
+            and run on demand or on the configured schedule.
+          </Help>
         </div>
-        <div className="identity-actions">
-          <span className="count-pill">
-            {config?.mcp_servers.length || 0} servers
-          </span>
-          {mayEdit && (
-            <button
-              className="identity-button primary"
-              onClick={() => openEditor()}
-            >
-              Add server
-            </button>
-          )}
-        </div>
+        {mayEdit && (
+          <button
+            className="identity-button primary"
+            disabled={busy}
+            onClick={() => openEditor()}
+          >
+            Add server
+          </button>
+        )}
       </div>
       {message && (
         <div className="identity-message" role="alert">
@@ -1796,252 +2327,328 @@ export function MCPPage({
         </div>
       )}
       {editingID !== null && mayEdit && (
-        <form className="panel identity-form" onSubmit={(e) => void save(e)}>
-          <div className="panel-head">
-            <h3>{editingID ? `Edit ${editingID}` : "Add MCP server"}</h3>
-          </div>
-          <div className="identity-grid">
-            <label>
-              Server ID
-              <input
-                value={id}
-                onChange={(e) => setID(e.target.value.toLowerCase())}
-                disabled={Boolean(editingID)}
-                pattern="[a-z][a-z0-9_-]{0,63}"
-                maxLength={64}
-                required
-                placeholder="knowledge-base"
-              />
-            </label>
-            <label>
-              Display name
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={128}
-                required
-                placeholder="Knowledge base"
-              />
-            </label>
-            <label>
-              Streamable HTTP endpoint
-              <input
-                type="url"
-                value={url}
-                onChange={(e) => setURL(e.target.value)}
-                required
-                placeholder="https://mcp.example.com/mcp"
-              />
-            </label>
-            <label>
-              Required scopes, comma separated
-              <input
-                value={scopes}
-                onChange={(e) => setScopes(e.target.value)}
-                placeholder="team:team_id"
-              />
-            </label>
-          </div>
-          <label className="identity-check">
-            <input
-              type="checkbox"
-              checked={disabled}
-              onChange={(e) => setDisabled(e.target.checked)}
-            />
-            Disable discovery for this server
-          </label>
-          <div className="identity-form-foot">
-            <span>
-              Every caller needs mcp:read. A team:&lt;team_id&gt; scope limits
-              visibility to keys assigned to that team. No tool calls occur
-              here.
-            </span>
-            <div className="identity-actions">
-              <button
-                type="button"
-                className="identity-button"
-                onClick={() => setEditingID(null)}
-              >
-                Cancel
-              </button>
-              <button className="identity-button primary" disabled={busy}>
-                Save server
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
-      <ListToolbar
-        label="MCP servers"
-        query={query}
-        onQuery={setQuery}
-        count={servers.length}
-        total={config?.mcp_servers.length || 0}
-        onReset={() => {
-          setQuery("");
-          setStatusFilter("");
-        }}
-      >
-        <select
-          aria-label="MCP status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+        <Modal
+          title={editingID ? `Edit ${editingID}` : "Add MCP server"}
+          onClose={() => setEditingID(null)}
+          busy={busy}
         >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="disabled">Disabled</option>
-        </select>
-      </ListToolbar>
-      {!config?.features.mcp_registry ? (
-        <Empty label="MCP registry is disabled by configuration" />
-      ) : servers.length ? (
-        <div className="catalog-grid">
-          {servers.map((s) => (
-            <div className="panel catalog-card" key={s.id}>
-              <span className="catalog-glyph">
-                <Boxes size={20} />
-              </span>
-              <h3>{s.name}</h3>
-              <p>
-                {s.id} · {s.transport} ·{" "}
-                {s.source === "console" ? "Console" : "YAML"}
-                {s.disabled ? " · Disabled" : ""}
-              </p>
-              <code>{s.url}</code>
-              {config?.features.mcp_team_credentials &&
-                config.features.mcp_execution &&
-                s.execution_trusted &&
-                !s.disabled &&
-                can(config, "mcp:manage") && (
-                  <MCPTeamCredentials serverID={s.id} csrf={csrf} />
-                )}
-              {healthEnabled && s.execution_trusted && !s.disabled && (
-                <MCPHealthRow
-                  result={newerHealth(health[s.id], scheduled[s.id]?.result)}
-                  checking={checking === s.id}
-                  canCheck={can(config, "mcp:manage")}
-                  onCheck={() => void checkHealth(s.id)}
-                  schedule={scheduleEnabled ? scheduled[s.id] : undefined}
-                  scheduleSettings={scheduleSettings}
-                  onSchedule={(enabled) => void setSchedule(s.id, enabled)}
+          {message && (
+            <p role="alert" className="identity-message">
+              {message}
+            </p>
+          )}
+          <form className="identity-form" onSubmit={(e) => void save(e)}>
+            <div className="identity-grid">
+              <label>
+                Server ID
+                <input
+                  value={id}
+                  onChange={(e) => setID(e.target.value.toLowerCase())}
+                  disabled={Boolean(editingID)}
+                  pattern="[a-z][a-z0-9_\-]{0,63}"
+                  autoFocus={!editingID}
+                  maxLength={64}
+                  required
+                  placeholder="knowledge-base"
                 />
-              )}
-              {healthEnabled &&
-                config?.features.mcp_boot_discovery_history &&
-                s.execution_trusted &&
-                can(config, "mcp:read") && <MCPBootHistory serverID={s.id} />}
-              <div className="catalog-foot">
-                {(s.scopes || []).length
-                  ? `Required: mcp:read + ${s.scopes.join(", ")}`
-                  : "Required: mcp:read"}
-                {mayEdit && (
-                  <div className="identity-actions">
+              </label>
+              <label>
+                Display name
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={128}
+                  autoFocus={Boolean(editingID)}
+                  required
+                  placeholder="Knowledge base"
+                />
+              </label>
+              <label>
+                Streamable HTTP endpoint
+                <input
+                  type="url"
+                  value={url}
+                  onChange={(e) => setURL(e.target.value)}
+                  required
+                  placeholder="https://mcp.example.com/mcp"
+                />
+              </label>
+            </div>
+            <More summary="Scopes and discovery">
+              <div className="identity-grid">
+                <label>
+                  Required scopes, comma separated{" "}
+                  <Help>
+                    A team:&lt;team_id&gt; scope limits visibility to keys
+                    assigned to that team.
+                  </Help>
+                  <input
+                    value={scopes}
+                    onChange={(e) => setScopes(e.target.value)}
+                    placeholder="team:team_id"
+                  />
+                </label>
+                <label className="identity-check">
+                  <input
+                    type="checkbox"
+                    checked={disabled}
+                    onChange={(e) => setDisabled(e.target.checked)}
+                  />
+                  Disable discovery for this server
+                </label>
+              </div>
+            </More>
+            <div className="identity-form-foot">
+              <div className="identity-actions">
+                <button
+                  type="button"
+                  className="identity-button"
+                  onClick={() => setEditingID(null)}
+                >
+                  Cancel
+                </button>
+                <button className="identity-button primary" disabled={busy}>
+                  Save server
+                </button>
+              </div>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {registryEnabled && registered.length > 0 && (
+        <ListToolbar
+          label="MCP servers"
+          query={query}
+          onQuery={setQuery}
+          count={servers.length}
+          total={registered.length}
+          onReset={() => {
+            setQuery("");
+            setStatusFilter("");
+          }}
+        >
+          <select
+            aria-label="MCP status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">Any status</option>
+            <option value="active">Active</option>
+            <option value="disabled">Disabled</option>
+          </select>
+        </ListToolbar>
+      )}
+      {!registryEnabled || !servers.length ? (
+        <p className="muted" data-records={registryEnabled || undefined}>
+          {!registryEnabled
+            ? "MCP registry is disabled by configuration"
+            : registered.length
+              ? "No MCP servers match these filters"
+              : "No MCP servers registered"}
+        </p>
+      ) : (
+        <ul
+          className="mcp-server-list"
+          aria-label="Registered MCP servers"
+          data-records
+        >
+          {servers.map((server) => {
+            const { id: serverID, execution_trusted: trusted } = server;
+            const checks = healthEnabled && trusted && !server.disabled;
+            const schedule =
+              checks && scheduleEnabled ? scheduled[serverID] : undefined;
+            const credentials =
+              executionEnabled &&
+              trusted &&
+              !server.disabled &&
+              canManage &&
+              config?.features.mcp_team_credentials;
+            const history =
+              healthEnabled &&
+              trusted &&
+              config?.features.mcp_boot_discovery_history &&
+              can(config, "mcp:read");
+            const showDetails = Boolean(schedule || credentials || history);
+            const expanded = showDetails && detailsID === serverID;
+            return (
+              <li className="mcp-server-row" key={serverID}>
+                <div>
+                  <strong>{server.name}</strong>
+                  <small>
+                    {serverID} · {server.url}
+                  </small>
+                  {!!server.scopes?.length && (
+                    <small>Scopes: {server.scopes.join(", ")}</small>
+                  )}
+                  {rowErrors[serverID] && (
+                    <small role="alert">{rowErrors[serverID]}</small>
+                  )}
+                </div>
+                <div>
+                  <small>
+                    {server.disabled ? "Disabled" : "Active"} ·{" "}
+                    {server.transport} ·{" "}
+                    {server.source === "console" ? "Console" : "YAML"}
+                  </small>
+                  {checking === serverID ? (
+                    <small role="status">Checking…</small>
+                  ) : checks ? (
+                    <MCPHealthRow
+                      result={newerHealth(health[serverID], schedule?.result)}
+                    />
+                  ) : null}
+                </div>
+                <RowMenu label={`Manage ${serverID}`}>
+                  {mayEdit && (
                     <button
                       className="identity-link"
                       disabled={busy}
-                      onClick={() => openEditor(s)}
+                      onClick={() => openEditor(server)}
                     >
                       Edit
                     </button>
-                    {s.source === "console" && (
-                      <button
-                        className="identity-link"
-                        disabled={busy}
-                        onClick={() => void remove(s)}
+                  )}
+                  {checks && canManage && (
+                    <button
+                      className="identity-link"
+                      disabled={!!checking}
+                      onClick={() => void checkHealth(serverID)}
+                    >
+                      {checking === serverID ? "Checking…" : "Check health"}
+                    </button>
+                  )}
+                  {showDetails && (
+                    <button
+                      className="identity-link"
+                      onClick={() => setDetailsID(expanded ? "" : serverID)}
+                    >
+                      {expanded ? "Hide server details" : "Server details"}
+                    </button>
+                  )}
+                  {mayEdit && server.source === "console" && (
+                    <button
+                      className="identity-link"
+                      disabled={busy}
+                      onClick={() => void remove(server)}
+                    >
+                      {server.declared ? "Revert to YAML" : "Remove"}
+                    </button>
+                  )}
+                </RowMenu>
+                {expanded && (
+                  <div className="mcp-server-details">
+                    {schedule && (
+                      <small
+                        className="mcp-schedule"
+                        aria-label="Scheduled health checks"
                       >
-                        {s.declared ? "Revert to YAML" : "Remove"}
-                      </button>
+                        {mcpScheduleText(schedule, scheduleSettings)}
+                        {canManage && (
+                          <select
+                            aria-label="Scheduled checks"
+                            value={
+                              schedule.enabled_source !== "console"
+                                ? "inherit"
+                                : schedule.enabled
+                                  ? "on"
+                                  : "off"
+                            }
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              void setSchedule(
+                                serverID,
+                                value === "inherit" ? null : value === "on",
+                              );
+                            }}
+                          >
+                            <option value="inherit">Inherit</option>
+                            <option value="on">On</option>
+                            <option value="off">Off</option>
+                          </select>
+                        )}
+                      </small>
                     )}
+                    {credentials && (
+                      <MCPTeamCredentials serverID={serverID} csrf={csrf} />
+                    )}
+                    {history && <MCPBootHistory serverID={serverID} />}
                   </div>
                 )}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Empty label="No MCP servers match these filters" />
+              </li>
+            );
+          })}
+        </ul>
       )}
-      <AssetDiscoveryPanel
-        enabled={Boolean(config?.features.asset_discovery)}
-      />
-      {/* The execution settings mean nothing while MCP execution is off. */}
-      <MCPExecutionSettingsPanel
-        mcp_execution={
-          config?.features.mcp_execution ? config.mcp_execution : undefined
-        }
-        openapi_enabled={Boolean(config?.features.mcp_openapi_tools)}
-        schedule_enabled={Boolean(config?.features.mcp_scheduled_health)}
-        user_oauth_enabled={Boolean(config?.features.mcp_user_oauth)}
-      />
-      <MCPToolSearchPanel
-        enabled={Boolean(
-          config?.features.mcp_tool_search &&
-          config?.features.mcp_execution &&
-          config?.features.mcp_registry,
+      {executionEnabled && (
+        <details className="feature-group">
+          <summary>Tool execution</summary>
+          <MCPToolsPanel servers={registered} enabled />
+        </details>
+      )}
+      {executionEnabled && config?.features.mcp_tool_search && (
+        <details className="feature-group">
+          <summary>Tool search</summary>
+          <MCPToolSearchPanel enabled mcp_execution={config.mcp_execution} />
+        </details>
+      )}
+      {config?.features.asset_discovery && (
+        <details className="feature-group">
+          <summary>Asset discovery</summary>
+          <AssetDiscoveryPanel enabled />
+        </details>
+      )}
+      {executionEnabled && config?.features.mcp_ingress && (
+        <details className="feature-group">
+          <summary>Connect an MCP client</summary>
+          <MCPIngressPanel
+            enabled
+            composed={Boolean(config.features.mcp_composition)}
+            apps_enabled={Boolean(config.features.mcp_apps)}
+            servers={registered}
+            mcp_execution={config.mcp_execution}
+            protocol={config.mcp_protocol}
+          />
+        </details>
+      )}
+      {config?.features.mcp_execution_audit &&
+        config.features.mcp_execution &&
+        can(config, "mcp_audit:read") && (
+          <details className="feature-group">
+            <summary>Execution audit</summary>
+            <MCPExecutionAuditPanel
+              enabled
+              mcp_execution={config.mcp_execution}
+            />
+          </details>
         )}
-        mcp_execution={config?.mcp_execution}
-      />
-      <MCPIngressPanel
-        enabled={Boolean(
-          config?.features.mcp_ingress &&
-          config?.features.mcp_execution &&
-          config?.features.mcp_registry,
-        )}
-        composed={Boolean(config?.features.mcp_composition)}
-        apps_enabled={Boolean(config?.features.mcp_apps)}
-        servers={config?.mcp_servers || []}
-        mcp_execution={config?.mcp_execution}
-        protocol={config?.mcp_protocol}
-      />
+      {config?.features.mcp_execution && config.mcp_execution && (
+        <details className="feature-group">
+          <summary>Execution settings</summary>
+          <MCPExecutionSettingsPanel
+            mcp_execution={config.mcp_execution}
+            openapi_enabled={Boolean(config.features.mcp_openapi_tools)}
+            schedule_enabled={Boolean(config.features.mcp_scheduled_health)}
+            user_oauth_enabled={Boolean(config.features.mcp_user_oauth)}
+          />
+        </details>
+      )}
       {config?.features.mcp_apps && config.features.mcp_ingress && (
-        <MCPAppsPolicyPanel config={config} csrf={csrf} />
+        <details className="feature-group">
+          <summary>Apps policy</summary>
+          <MCPAppsPolicyPanel config={config} csrf={csrf} />
+        </details>
       )}
       {config?.features.management_mcp && can(config, "config:read") && (
-        <ManagementMCPPanel config={config} csrf={csrf} />
+        <details className="feature-group">
+          <summary>Management MCP</summary>
+          <ManagementMCPPanel config={config} csrf={csrf} />
+        </details>
       )}
-      <MCPExecutionAuditPanel
-        enabled={Boolean(
-          config?.features.mcp_execution_audit &&
-          config?.features.mcp_execution &&
-          can(config, "mcp_audit:read"),
-        )}
-        mcp_execution={config?.mcp_execution}
-      />
-      <MCPToolsPanel
-        servers={config?.mcp_servers || []}
-        enabled={Boolean(
-          config?.features.mcp_execution && config?.features.mcp_registry,
-        )}
-      />
-      <div className="info-strip">
-        <ShieldCheck size={18} />
-        Registry metadata does not grant execution. The optional REST tool
-        facade uses pinned boot trust and the legacy MCP 2025-11-25 profile;
-        Health checks run only on request, only for servers with boot execution
-        trust; OAuth and the current protocol profile remain separate
-        capabilities.
-      </div>
     </>
   );
 }
 
-function MCPHealthRow({
-  result,
-  checking,
-  canCheck,
-  onCheck,
-  schedule,
-  scheduleSettings,
-  onSchedule,
-}: {
-  result?: MCPHealthResult;
-  checking: boolean;
-  canCheck: boolean;
-  onCheck: () => void;
-  schedule?: MCPScheduledHealth;
-  scheduleSettings?: MCPScheduledSettings;
-  onSchedule?: (enabled: boolean | null) => void;
-}) {
+function MCPHealthRow({ result }: { result?: MCPHealthResult }) {
   const summary = mcpHealthSummary(result);
   return (
     <div className="mcp-health">
@@ -2061,37 +2668,6 @@ function MCPHealthRow({
       </span>
       {mcpDrift(result) && (
         <small className="mcp-drift">{mcpDrift(result)}</small>
-      )}
-      {canCheck && (
-        <button className="identity-link" disabled={checking} onClick={onCheck}>
-          {checking ? "Checking…" : "Check health"}
-        </button>
-      )}
-      {schedule && (
-        <small className="mcp-schedule" aria-label="Scheduled health checks">
-          {mcpScheduleText(schedule, scheduleSettings)}
-          {canCheck && onSchedule && (
-            <select
-              aria-label="Scheduled checks"
-              value={
-                schedule.enabled_source === "console"
-                  ? schedule.enabled
-                    ? "on"
-                    : "off"
-                  : "inherit"
-              }
-              onChange={(e) =>
-                onSchedule(
-                  e.target.value === "inherit" ? null : e.target.value === "on",
-                )
-              }
-            >
-              <option value="inherit">Inherit</option>
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
-          )}
-        </small>
       )}
     </div>
   );

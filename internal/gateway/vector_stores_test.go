@@ -88,6 +88,7 @@ func TestVectorStoresPostgres(t *testing.T) {
 	c := s.config.Load()
 	c.Storage.DatabaseURLEnv = "TEST_OWNERSHIP_DATABASE_URL"
 	c.Models = append(c.Models, config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "bow-64"}}})
+	addTestTextPrices(c, "a", "bow-64")
 	key := func(teamID string, models, scopes string) string {
 		w := write("POST", "/api/admin/keys", `{"alias":"k`+corekit.RandomHex(4)+`","kind":"service_account","principal":"svc","team":"`+teamID+`","allowed_models":`+models+`,"scopes":`+scopes+`}`)
 		var k struct{ Secret string }
@@ -117,7 +118,10 @@ func TestVectorStoresPostgres(t *testing.T) {
 		t.Fatal("flag off", got.Code)
 	}
 	editLiveConfig(s, func(c *config.Config) { c.Features["vector_stores"] = true })
-	editLiveConfig(s, func(c *config.Config) { c.Keys[0].Scopes = append(c.Keys[0].Scopes, "vector_store:read") })
+	editLiveConfig(s, func(c *config.Config) {
+		c.Keys[0].Team = ""
+		c.Keys[0].Scopes = append(c.Keys[0].Scopes, "vector_store:read")
+	})
 	if got := req(testToken, "GET", "/v1/vector_stores", ""); got.Code != 403 || !strings.Contains(got.Body.String(), "team_required") {
 		t.Fatal("key without team reached stores", got.Code, got.Body.String())
 	}

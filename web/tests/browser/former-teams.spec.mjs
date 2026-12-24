@@ -268,7 +268,7 @@ for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     const requests = await mock(page);
     await openFromMenu(page, "Evals");
-    await expect(page.locator(".content h1")).toHaveText("Evals");
+    await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
     // Every team of the session until one is chosen.
     await expect(page.getByText("capitals-" + current.id)).toBeVisible();
     expect(last(requests, "/evals/runs")).toEqual({});
@@ -364,7 +364,7 @@ test("a session without departed teams gets no departed group and no new selecto
   await expect(receiptTeam.locator("option")).toHaveCount(1);
   await expect(receiptTeam.locator("optgroup")).toHaveCount(0);
   await openFromMenu(page, "Evals");
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
   await expect(page.getByText("capitals-" + current.id)).toBeVisible();
   await expect(page.getByLabel("Recorded by team")).toHaveCount(0);
   await page.goto("/ui/#/traces");

@@ -1,10 +1,22 @@
+import { openManage } from "./row-menu.mjs";
+import { formDialog, newKeyDialog, openKeyAccess } from "./form-dialog.mjs";
 import { skillFixture } from "./skill-fixture.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  fixtures,
+  openSettingsGroup,
+  openFold,
+  openModelFold,
+  revealHelp,
+  editModel,
+  modelRow,
+  chooseRowAction,
+} from "./fixtures.mjs";
 import { quotaCatalog, quotaStatus, quotaLedger } from "./quota-fixture.mjs";
 import { pageScrollTop, scrollPageEnd } from "./page-scroll.mjs";
 
 const menus = [
+  ["Home", "Home"],
   ["Usage", "Usage"],
   ["Playground", "Playground"],
   ["Logs", "Request logs"],
@@ -320,7 +332,16 @@ async function mockConsole(page, options = {}) {
     let data;
     if (path === "/session") data = { csrf_token: "synthetic-csrf" };
     else if (path === "/config") data = config;
-    else if (path === "/analytics") data = fixtures.report;
+    else if (path === "/analytics")
+      data = options.noTraffic
+        ? {
+            ...fixtures.report,
+            summary: Object.fromEntries(
+              Object.keys(fixtures.report.summary).map((key) => [key, 0]),
+            ),
+            timeline: [],
+          }
+        : fixtures.report;
     else if (path === "/skills") data = skillFixture().page;
     else if (path === "/skills/review-request") data = skillFixture().detail;
     else if (path === "/skills/review-request/versions")
@@ -430,19 +451,26 @@ async function mockConsole(page, options = {}) {
       data = {
         currency: "USD",
         unit: "estimated_text_token_cost",
-        coverage: { events: 1, known: 0, partial: 0, unknown: 1, unvalued: 0 },
-        known_amount_usd: null,
-        items: options.empty
-          ? []
-          : [
-              {
-                ...fixtures.event,
-                event_id: "synthetic_event",
-                state: "unknown",
-                reason: "stream_unvalued",
-                amount_usd: null,
-              },
-            ],
+        coverage: {
+          events: options.noTraffic ? 0 : 1,
+          known: 0,
+          partial: 0,
+          unknown: options.noTraffic ? 0 : 1,
+          unvalued: 0,
+        },
+        known_amount_usd: options.noTraffic ? "0" : null,
+        items:
+          options.empty || options.noTraffic
+            ? []
+            : [
+                {
+                  ...fixtures.event,
+                  event_id: "synthetic_event",
+                  state: "unknown",
+                  reason: "stream_unvalued",
+                  amount_usd: null,
+                },
+              ],
         has_more: false,
         next_offset: 0,
       };
@@ -544,24 +572,7 @@ async function mockConsole(page, options = {}) {
         trust_requires_restart: true,
       };
     else if (path === "/realtime-policy")
-      data = {
-        version: config.version,
-        override: null,
-        effective: {
-          max_session: "30m0s",
-          max_sessions_per_key: 100,
-          key_session_limits: {},
-          default_max_output_tokens: 4096,
-        },
-        sources: {
-          max_session: "yaml",
-          max_sessions_per_key: "default",
-          key_session_limits: "default",
-          default_max_output_tokens: "default",
-        },
-        restart_required: false,
-        applies_to: "new_sessions",
-      };
+      data = { ...fixtures.realtimePolicy, version: config.version };
     else if (path === "/logging")
       data = {
         version: config.version,
@@ -640,9 +651,7 @@ async function mockConsole(page, options = {}) {
     await route.fulfill({ json: data });
   });
   await page.goto("/ui/");
-  await expect(page.locator(".content h1")).toHaveText(
-    config.admin_role === "operator" ? "Model catalog" : menus[0][1],
-  );
+  await expect(page.locator(".content h1")).toHaveAccessibleName(menus[0][1]);
   return requests;
 }
 
@@ -660,7 +669,7 @@ async function navigate(page, label) {
     .locator(".sidebar nav")
     .getByRole("button", { name: label, exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText(
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
     menus.find(([name]) => name === label)[1],
   );
   if (
@@ -691,18 +700,23 @@ async function navigate(page, label) {
 async function expectSoundLayout(page) {
   const layout = await page.evaluate(() => {
     const root = document.documentElement;
+    const scroller = document.querySelector(".page-scroll");
     const cards = [
       ...document.querySelectorAll(
         ".content .panel,.content .metric-card,.content .log-filters",
       ),
-    ].filter((el) => el.getBoundingClientRect().width > 0);
+    ].filter(
+      (el) => el.checkVisibility() && el.getBoundingClientRect().width > 0,
+    );
     const structural = [
       ...document.querySelectorAll(
         ".external-catalog,.model-card,.catalog-card,.endpoint-index,.endpoint-detail,.log-filters,.metric-card,.settings-panel,.rate-policy-card,.identity-form",
       ),
     ];
     const squeezed = structural
-      .filter((el) => getComputedStyle(el).display === "flex")
+      .filter(
+        (el) => el.checkVisibility() && getComputedStyle(el).display === "flex",
+      )
       .map((el) => el.className);
     const overlap = [];
     for (let i = 0; i < cards.length; i++)
@@ -730,7 +744,10 @@ async function expectSoundLayout(page) {
         content: el.scrollWidth,
       }));
     return {
-      overflow: root.scrollWidth - innerWidth,
+      overflow: Math.max(
+        root.scrollWidth - root.clientWidth,
+        scroller.scrollWidth - scroller.clientWidth,
+      ),
       squeezed,
       overlap,
       clipped,
@@ -770,9 +787,15 @@ for (const viewport of [
     for (const [name] of menus) {
       await test.step(name, async () => {
         await navigate(page, name);
+        if (name === "API reference")
+          await expect(
+            page.getByRole("heading", { name: "Endpoint directory" }),
+          ).toBeVisible();
         await expectSoundLayout(page);
         expect(await pageScrollTop(page)).toBe(0);
         if (name === "Settings & sources") {
+          await openSettingsGroup(page, "Gateway");
+          await openSettingsGroup(page, "Observability");
           await expect(
             page.getByRole("region", { name: "Runtime logging", exact: true }),
             page.getByRole("region", { name: "Realtime policy", exact: true }),
@@ -900,6 +923,7 @@ test("catalog filters remain readable between mobile and tablet breakpoints", as
   await page.setViewportSize({ width: 632, height: 844 });
   await mockConsole(page);
   await navigate(page, "Model catalog");
+  await openFold(page, "Discover available models");
   const filterWidths = () =>
     page
       .locator(".external-catalog .filter-bar select")
@@ -942,6 +966,7 @@ test("credential filters compose, reset, and identify expired keys", async ({
     .getByLabel("Search Virtual keys", { exact: true })
     .fill("  RESEARCH   BOT  ");
   await expect(page.locator(".identity-row")).toHaveCount(1);
+  await openFold(page.locator(".key-more-filters"), "Filters");
   await page
     .getByLabel("Key type", { exact: true })
     .selectOption("service_account");
@@ -959,6 +984,7 @@ test("catalog filters, pagination and upstream failures retain a coherent page",
 }) => {
   await mockConsole(page);
   await navigate(page, "Model catalog");
+  await openFold(page, "Discover available models");
   await expect(page.locator(".external-model-row")).toHaveCount(25);
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.locator(".external-model-row")).toHaveCount(6);
@@ -976,7 +1002,7 @@ test("catalog filters, pagination and upstream failures retain a coherent page",
   await page
     .getByLabel("Search Configured models", { exact: true })
     .fill("BAAI/bge");
-  await expect(page.locator(".model-card")).toHaveCount(1);
+  await expect(page.locator(".model-row:not(.model-row-head)")).toHaveCount(1);
   await page
     .getByLabel("Model status", { exact: true })
     .selectOption("disabled");
@@ -990,6 +1016,7 @@ test("all public sources merge into one catalog and name each source", async ({
 }) => {
   const requests = await mockConsole(page);
   await navigate(page, "Model catalog");
+  await openFold(page, "Discover available models");
   await page.getByLabel("Catalog source", { exact: true }).selectOption("all");
   const total = fixtures.catalog.models.length * 4;
   await expect(page.locator(".catalog-pagination")).toContainText(
@@ -1012,6 +1039,7 @@ test("configured connections list their live models and prepare aliases routed t
 }) => {
   const requests = await mockConsole(page);
   await navigate(page, "Model catalog");
+  await openFold(page, "Discover available models");
   await page
     .getByLabel("Catalog source", { exact: true })
     .selectOption("connection");
@@ -1099,9 +1127,9 @@ test("auto-routed aliases show their routes, edit without targets and test a pro
     });
   });
   await navigate(page, "Model catalog");
-  const card = page.locator(".model-card").filter({ hasText: "auto" }).first();
+  const card = modelRow(page, "auto");
   await expect(card).toContainText("Auto routing · default chat-default");
-  await card.getByRole("button", { name: /Edit routing/ }).click();
+  await chooseRowAction(page, card, "Edit routing");
   const fields = page.getByRole("group", { name: "Auto routing" });
   await expect(fields.getByLabel("Embedding alias")).toHaveValue(
     "research-embedding",
@@ -1144,6 +1172,7 @@ test("complexity auto routing maps tiers without embeddings", async ({
   await navigate(page, "Model catalog");
   await page.getByRole("button", { name: "Add model", exact: true }).click();
   await page.getByPlaceholder("public-model-alias").fill("smart");
+  await openModelFold(page, "Auto routing");
   const fields = page.getByRole("group", { name: "Auto routing" });
   await fields
     .getByLabel("Route by prompt meaning instead of fixed targets")
@@ -1203,11 +1232,8 @@ for (const width of [390, 1280]) {
       });
     });
     await navigate(page, "Model catalog");
-    const card = page
-      .locator(".model-card")
-      .filter({ hasText: "smart" })
-      .first();
-    await card.getByRole("button", { name: /Edit routing/ }).click();
+    const card = modelRow(page, "smart");
+    await chooseRowAction(page, card, "Edit routing");
     const fields = page.getByRole("group", { name: "Auto routing" });
     await expect(fields.getByLabel("Tier decision")).toHaveValue("model");
     await expect(fields.getByLabel("Classifier alias")).toHaveValue(
@@ -1253,7 +1279,7 @@ for (const width of [390, 1280]) {
     // A successful save closes the editor; it was racing the next step.
     // Reopen it: back to local scoring drops the classifier entirely.
     await expect(fields).toHaveCount(0);
-    await card.getByRole("button", { name: /Edit routing/ }).click();
+    await chooseRowAction(page, card, "Edit routing");
     await fields.getByLabel("Tier decision").selectOption("");
     await expect(fields.getByLabel("Classifier alias")).toHaveCount(0);
   });
@@ -1291,18 +1317,14 @@ for (const width of [390, 1280]) {
     });
     await navigate(page, "Model catalog");
     await page.getByRole("button", { name: "Add model", exact: true }).click();
-    const provider = page
-      .locator(".target-editor")
-      .first()
-      .locator("select")
-      .first();
+    const provider = page.locator(".model-essentials select").first();
     await provider.selectOption("claude");
     await expect(
-      page.getByText("Anthropic serves the native", { exact: false }),
+      await revealHelp(page, "Anthropic serves the native"),
     ).toBeVisible();
     await provider.selectOption("vertex");
     await expect(
-      page.getByText("A Vertex AI connection also serves", { exact: false }),
+      await revealHelp(page, /A Vertex AI connection also\s+serves/),
     ).toBeVisible();
     await expect(
       page.getByText("Anthropic serves the native", { exact: false }),
@@ -1341,7 +1363,7 @@ for (const width of [390, 1280]) {
     await navigate(page, "Model catalog");
     await page.getByRole("button", { name: "Add model", exact: true }).click();
     await page.getByPlaceholder("public-model-alias").fill("deep");
-    const editor = page.locator(".target-editor").first();
+    const editor = page.locator(".model-essentials");
     // Only openai targets have two wire APIs.
     await editor.locator("select").first().selectOption("bedrock-vpce");
     await expect(editor.getByLabel("OpenAI API")).toHaveCount(0);
@@ -1358,7 +1380,7 @@ for (const width of [390, 1280]) {
     ).toHaveCount(0);
     await api.selectOption("auto");
     await expect(
-      page.getByText("Auto sends a request to Responses", { exact: false }),
+      await revealHelp(editor, "Auto sends a request to Responses"),
     ).toBeVisible();
     await expectSoundLayout(page);
     await api.selectOption("responses");
@@ -1382,12 +1404,12 @@ for (const width of [390, 1280]) {
     await navigate(page, "Model catalog");
     await page.getByRole("button", { name: "Add model", exact: true }).click();
     await page.getByPlaceholder("public-model-alias").fill("luna");
-    const editor = page.locator(".target-editor").first();
+    const editor = page.locator(".model-essentials");
     await editor.locator("select").first().selectOption("openai");
     await editor.getByLabel("OpenAI API").selectOption("auto");
     await editor.getByLabel("Upstream model").fill("gpt-6-luna");
     await expect(
-      page.getByText("Auto sends a request to Responses", { exact: false }),
+      await revealHelp(editor, "Auto sends a request to Responses"),
     ).toBeVisible();
     await expectSoundLayout(page);
     await page.getByRole("button", { name: /Save/ }).first().click();
@@ -1418,14 +1440,14 @@ test("provider catalog shows where a custom Bedrock endpoint sends credentials",
   });
   await navigate(page, "Providers");
   const card = page
-    .locator(".catalog-card")
+    .locator(".provider-item")
     .filter({ hasText: "bedrock-vpce" })
     .first();
   await expect(card).toContainText(
     "Custom endpoint from the YAML: AWS credentials go to this host",
   );
   await expect(
-    page.locator(".catalog-card").filter({ hasText: "openai" }).first(),
+    page.locator(".provider-item").filter({ hasText: "openai" }).first(),
   ).not.toContainText("Custom endpoint");
 });
 
@@ -1463,10 +1485,10 @@ test("agents page lists A2A agents and reads a card", async ({ page }) => {
     });
   });
   await navigate(page, "Agents");
-  await expect(page.locator(".catalog-card")).toContainText("Echo agent");
-  await expect(page.locator(".catalog-card")).toContainText(
-    "credential configured",
-  );
+  const echo = page.getByRole("group", { name: "Agent echo" });
+  await echo.getByRole("button", { name: "Echo agent" }).click();
+  await expect(echo).toContainText("Credential configured");
+  await echo.getByRole("button", { name: "Manage echo" }).click();
   await page.getByRole("button", { name: "Read agent card" }).click();
   await expect(page.getByLabel("Card of echo")).toContainText("protocol 1.0");
   expect(tested).toBe(true);
@@ -1480,13 +1502,17 @@ test("agents page lists A2A agents and reads a card", async ({ page }) => {
     killed = route.request().postDataJSON();
     await route.fulfill({ json: { version: 3 } });
   });
-  await page.getByRole("button", { name: "Disable (kill switch)" }).click();
+  await page.getByRole("button", { name: "Manage echo", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Disable (kill switch)", exact: true })
+    .click();
   await expect.poll(() => killed?.disabled).toBe(true);
   await page.getByRole("button", { name: "Add agent" }).click();
-  const form = page.getByRole("form", { name: "Agent form" });
+  const form = formDialog(page, /^(New|Edit) agent$/);
   await form.getByLabel("ID").fill("helper");
   await form.getByLabel("Name").fill("Helper");
   await form.getByLabel("JSON-RPC URL").fill("https://agents.example.test/rpc");
+  await openFold(form, "Card, credentials and team access");
   await form.getByLabel(/Credential environment variable/).fill("HELPER_TOKEN");
   await form.getByLabel(/Teams/).fill("platform, research");
   await form.getByRole("button", { name: "Save agent" }).click();
@@ -1563,33 +1589,42 @@ test("agents page registers an AG-UI agent and tests its connection", async ({
   // One list for both protocols, each agent under its own gateway path.
   const a2aCard = page.getByRole("group", { name: "Agent echo" });
   const card = page.getByRole("group", { name: "Agent assistant" });
-  await expect(a2aCard).toContainText("echo · A2A · YAML");
-  await expect(a2aCard).toContainText("/a2a/echo");
+  await expect(a2aCard).toContainText("A2A · YAML");
+  const echoMenu = await openManage(page, "echo");
   await expect(
-    a2aCard.getByRole("button", { name: "Read agent card" }),
+    echoMenu.getByRole("button", { name: "Read agent card", exact: true }),
   ).toBeVisible();
-  await expect(card).toContainText("assistant · AG-UI · console");
+  await expect(card).toContainText("AG-UI · Console");
   const origin = new URL(page.url()).origin;
+  const assistantMenu = await openManage(page, "assistant");
+  await assistantMenu
+    .getByRole("button", { name: "Client setup", exact: true })
+    .click();
   await expect(card).toContainText(`Clients call: ${origin}/ag-ui/assistant`);
-  // The client setup carries this gateway's URL and no key.
-  await card.getByText("Client setup").click();
   const setup = card.getByLabel("Client setup for assistant");
   await expect(setup).toContainText('from "@ag-ui/client"');
   await expect(setup).toContainText(`"${origin}/ag-ui/assistant"`);
   await expect(setup).not.toContainText("agents.example.test");
   // An AG-UI agent has no card: the action is a connection test.
+  const connectionActions = await openManage(page, "assistant");
   await expect(
-    card.getByRole("button", { name: "Read agent card" }),
+    connectionActions.getByRole("button", {
+      name: "Read agent card",
+      exact: true,
+    }),
   ).toHaveCount(0);
-  await card.getByRole("button", { name: "Test connection" }).click();
+  await connectionActions
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
   await expect(page.getByLabel("Connection of assistant")).toHaveText(
     "Endpoint reachable (HTTP 405); no run was started",
   );
   expect(probed).toBe("POST");
   await page.getByRole("button", { name: "Add agent" }).click();
-  const form = page.getByRole("form", { name: "Agent form" });
+  const form = formDialog(page, /^(New|Edit) agent$/);
   await expect(form.getByLabel("JSON-RPC URL")).toBeVisible();
   // The card URL belongs to A2A; the credential header waits for a variable.
+  await openFold(form, "Card, credentials and team access");
   await expect(form.getByLabel(/Agent card URL/)).toBeVisible();
   await form.getByLabel("Protocol").selectOption("ag_ui");
   await expect(form.getByLabel("JSON-RPC URL")).toHaveCount(0);
@@ -1597,13 +1632,13 @@ test("agents page registers an AG-UI agent and tests its connection", async ({
   await expect(form.getByLabel(/Credential header/)).toBeDisabled();
   await expect(form.getByRole("button", { name: "Save agent" })).toBeDisabled();
   await form.getByLabel("ID", { exact: true }).fill("copilot");
-  await form.getByLabel("Name").fill("Copilot");
+  await form.getByLabel("Name", { exact: true }).fill("Copilot");
   await form
     .getByLabel("AG-UI endpoint URL")
     .fill("https://agents.example.test/copilot");
   await form
     .getByLabel(/Credential environment variable/)
-    .fill("COPILOT_TOKEN");
+    .fill("AGENT_CREDENTIAL_COPILOT");
   await form.getByLabel(/Credential header/).fill("X-Api-Key");
   await form.getByLabel(/Teams/).fill("platform");
   await form.getByRole("button", { name: "Save agent" }).click();
@@ -1621,7 +1656,7 @@ test("agents page registers an AG-UI agent and tests its connection", async ({
         url: "https://agents.example.test/copilot",
         card_url: "",
         auth_header: "X-Api-Key",
-        secret_env: "COPILOT_TOKEN",
+        secret_env: "AGENT_CREDENTIAL_COPILOT",
         teams: ["platform"],
         disabled: false,
       },
@@ -1641,7 +1676,10 @@ test("agents page registers an AG-UI agent and tests its connection", async ({
     saved = route.request().postDataJSON();
     await route.fulfill({ json: { version: 6 } });
   });
-  await card.getByRole("button", { name: "Edit" }).click();
+  await openManage(page, "assistant");
+  await assistantMenu
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   await form.getByRole("button", { name: "Save agent" }).click();
   await expect.poll(() => saved?.agent?.protocol).toBe("ag_ui");
   await expect(page.getByLabel("Connection of assistant")).toHaveCount(0);
@@ -1666,16 +1704,19 @@ test("a connection test still running keeps its result through another agent's s
   });
   await navigate(page, "Agents");
   const card = page.getByRole("group", { name: "Agent assistant" });
-  const form = page.getByRole("form", { name: "Agent form" });
+  const form = formDialog(page, /^(New|Edit) agent$/);
   const result = page.getByLabel("Connection of assistant");
   // The echo agent is saved while the assistant's test runs: the result
   // still describes the assistant as it is, and shows.
-  await card.getByRole("button", { name: "Test connection" }).click();
-  await expect.poll(() => tests.length).toBe(1);
-  await page
-    .getByRole("group", { name: "Agent echo" })
-    .getByRole("button", { name: "Edit" })
+  await card
+    .getByRole("button", { name: "Manage assistant", exact: true })
     .click();
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
+  await expect.poll(() => tests.length).toBe(1);
+  await page.getByRole("button", { name: "Manage echo" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await form.getByRole("button", { name: "Save agent" }).click();
   // The form closes once the save has taken effect.
   await expect(form).toHaveCount(0);
@@ -1701,9 +1742,17 @@ test("a connection test still running keeps its result through another agent's s
       characterData: true,
     });
   });
-  await card.getByRole("button", { name: "Test connection" }).click();
+  await card
+    .getByRole("button", { name: "Manage assistant", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
   await expect.poll(() => tests.length).toBe(2);
-  await card.getByRole("button", { name: "Edit" }).click();
+  await card
+    .getByRole("button", { name: "Manage assistant", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await form.getByRole("button", { name: "Save agent" }).click();
   await expect(form).toHaveCount(0);
   expect(saves).toEqual(["echo", "assistant"]);
@@ -1715,7 +1764,12 @@ test("a connection test still running keeps its result through another agent's s
   await delivered;
   // A fresh test, sent after the stale answer arrived, shows: by then the
   // stale one has been handled.
-  await card.getByRole("button", { name: "Test connection" }).click();
+  await card
+    .getByRole("button", { name: "Manage assistant", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
   await expect.poll(() => tests.length).toBe(3);
   await answer(tests[2], 405);
   await expect(result).toHaveText(
@@ -1753,18 +1807,29 @@ test("agents menu is served by AG-UI alone and says what is off", async ({
     "A2A agents are off. Turn on a2a_agents in Settings & sources",
   );
   // Each agent that cannot answer says why, with the next step.
-  await expect(page.getByRole("group", { name: "Agent echo" })).toContainText(
+  await expect(
+    page.getByRole("group", { name: "Agent echo" }).getByText("Unavailable"),
+  ).toHaveAttribute(
+    "title",
     "A2A is off: turn on a2a_agents in Settings & sources to serve this agent.",
   );
   const card = page.getByRole("group", { name: "Agent assistant" });
-  await expect(card).toContainText("No team may call this agent yet");
-  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect(card.getByText("Unavailable")).toHaveAttribute(
+    "title",
+    /No team may call this agent yet/,
+  );
+  await card
+    .getByRole("button", { name: "Manage assistant", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
   await expect(
     card.getByRole("alert", { name: "Connection of assistant" }),
   ).toHaveText("agent refused the credential (HTTP 401)");
   // A new agent starts on the protocol that is on.
   await page.getByRole("button", { name: "Add agent" }).click();
-  const form = page.getByRole("form", { name: "Agent form" });
+  const form = formDialog(page, /^(New|Edit) agent$/);
   await expect(form.getByLabel("Protocol")).toHaveValue("ag_ui");
   await form.getByLabel("Protocol").selectOption("a2a");
   await expect(form).toContainText(
@@ -1786,11 +1851,10 @@ test("editing an agent keeps the hidden part of its URL unless asked", async ({
   });
   await navigate(page, "Agents");
   const card = page.getByRole("group", { name: "Agent echo" });
-  await card.getByRole("button", { name: "Edit" }).click();
-  const form = page.getByRole("form", { name: "Agent form" });
-  await expect(form).toContainText(
-    "Part of this agent's URL or card URL (a query string or fragment) is stored and not shown.",
-  );
+  await card.getByRole("button", { name: "Manage echo", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = formDialog(page, /^(New|Edit) agent$/);
+  await expect(form.getByLabel(/Remove hidden URL parameters/)).toBeVisible();
   // Editing another field saves the URL as shown and no replace request.
   await form.getByLabel("Name").fill("Echo agent, renamed");
   await form.getByRole("button", { name: "Save agent" }).click();
@@ -1799,14 +1863,18 @@ test("editing an agent keeps the hidden part of its URL unless asked", async ({
   expect(saves[0].agent.name).toBe("Echo agent, renamed");
   expect("replace_hidden_url" in saves[0]).toBe(false);
   // Removing the hidden part is a choice the administrator makes.
-  await card.getByRole("button", { name: "Edit" }).click();
-  await form.getByLabel(/Remove the hidden part/).check();
+  await card.getByRole("button", { name: "Manage echo", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await form.getByLabel(/Remove hidden URL parameters/).check();
   await form.getByRole("button", { name: "Save agent" }).click();
   await expect.poll(() => saves.length).toBe(2);
   expect(saves[1].replace_hidden_url).toBe(true);
   // The choice does not carry over to the next edit.
-  await card.getByRole("button", { name: "Edit" }).click();
-  await expect(form.getByLabel(/Remove the hidden part/)).not.toBeChecked();
+  await card.getByRole("button", { name: "Manage echo", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(
+    form.getByLabel(/Remove hidden URL parameters/),
+  ).not.toBeChecked();
   await expectSoundLayout(page);
 });
 
@@ -1825,7 +1893,8 @@ test("agents page fits at mobile width with the client setup open", async ({
   await mockAgents(page);
   await navigate(page, "Agents");
   const card = page.getByRole("group", { name: "Agent assistant" });
-  await card.getByText("Client setup").click();
+  await card.getByRole("button", { name: "Manage assistant" }).click();
+  await page.getByRole("button", { name: "Client setup", exact: true }).click();
   await expect(card.getByLabel("Client setup for assistant")).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
@@ -1841,12 +1910,11 @@ test("a target can be reserved for usage tags", async ({ page }) => {
     await route.fulfill({ json: { version: 2 } });
   });
   await navigate(page, "Model catalog");
-  await page
-    .locator(".model-card")
-    .filter({ hasText: "chat-default" })
-    .first()
-    .getByRole("button", { name: /Edit routing/ })
-    .click();
+  await editModel(page, "chat-default");
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   const tags = page.getByLabel(/Reserved for tags/).first();
   await tags.fill("tier=enterprise, region = eu");
   await tags.blur();
@@ -1864,12 +1932,11 @@ test("semantic fallbacks save with the model", async ({ page }) => {
     await route.fulfill({ json: { version: 2 } });
   });
   await navigate(page, "Model catalog");
-  await page
-    .locator(".model-card")
-    .filter({ hasText: "chat-default" })
-    .first()
-    .getByRole("button", { name: /Edit routing/ })
-    .click();
+  await editModel(page, "chat-default");
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   const fallbacks = page.getByRole("group", { name: "Semantic fallbacks" });
   await fallbacks
     .getByLabel("Context window exceeded")
@@ -1928,14 +1995,17 @@ test("routing strategy appears with two targets and saves with the model", async
     await route.fulfill({ json: { version: 2 } });
   });
   await navigate(page, "Model catalog");
-  await page
-    .locator(".model-card")
-    .filter({ hasText: "chat-default" })
-    .first()
-    .getByRole("button", { name: /Edit routing/ })
-    .click();
+  await editModel(page, "chat-default");
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Routing and health",
+  );
   const strategy = page.getByRole("group", { name: "Routing strategy" });
   await expect(strategy).toHaveCount(0);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Fallback targets",
+  );
   await page.getByRole("button", { name: "+ Add fallback target" }).click();
   await page.getByLabel("Upstream model").last().fill("cheaper-model");
   await strategy.getByLabel("Strategy").selectOption("cost");
@@ -1948,8 +2018,36 @@ test("routing strategy appears with two targets and saves with the model", async
 test("conversation endpoints are listed with their flag and example IDs", async ({
   page,
 }) => {
+  const assetPath = "/ui/endpoint-catalog.json";
+  const catalogRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === assetPath)
+      catalogRequests.push(request);
+  });
+  let firstRequest;
+  await page.route(
+    `**${assetPath}`,
+    (route) => {
+      firstRequest = route;
+    },
+    { times: 1 },
+  );
   await mockConsole(page);
+  expect(catalogRequests).toHaveLength(0);
   await navigate(page, "API reference");
+  await expect(page.getByText("Loading endpoints…")).toBeVisible();
+  await expect.poll(() => Boolean(firstRequest)).toBe(true);
+  await firstRequest.fulfill({ status: 503 });
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not load the endpoint catalog.",
+  );
+  const retry = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === assetPath,
+  );
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  const response = await retry;
+  expect(response.ok()).toBe(true);
+  expect(response.headers()["content-type"]).toContain("application/json");
   await page
     .getByLabel("Search Endpoints", { exact: true })
     .fill("/v1/conversations");
@@ -1961,7 +2059,14 @@ test("conversation endpoints are listed with their flag and example IDs", async 
     .click();
   const detail = page.locator(".endpoint-detail");
   await expect(detail).toContainText("Feature flag: conversations");
-  await expect(detail).toContainText("Required key scope: route:responses");
+  await detail
+    .getByRole("button", { name: "Endpoint access requirements" })
+    .click();
+  await expect(
+    detail
+      .getByRole("tooltip")
+      .filter({ hasText: "Required key scope: route:responses" }),
+  ).toBeVisible();
   await expect(detail.locator("pre")).toContainText(
     "/v1/conversations/$CONVERSATION_ID/items/$ITEM_ID",
   );
@@ -2000,23 +2105,23 @@ test("administrative inventories filter only authorized loaded data", async ({
 }) => {
   await mockConsole(page);
   for (const [menu, label, query, selector] of [
+    ["Providers", "Providers", "DEEPINFRA", ".provider-list .provider-item"],
+    ["Teams", "Teams", "research", '[aria-label="Team results"] .identity-row'],
     [
-      "Providers",
-      "Providers",
-      "DEEPINFRA",
-      ".catalog-grid:first-of-type .catalog-card",
+      "Console users",
+      "Console users",
+      "reader",
+      '[aria-label="Console user results"] .identity-row',
     ],
-    ["Teams", "Teams", "research", ".catalog-card"],
-    ["Console users", "Console users", "reader", ".identity-row"],
-    ["MCP registry", "MCP servers", "knowledge", ".catalog-card"],
+    ["MCP registry", "MCP servers", "knowledge", ".mcp-server-row"],
     ["Rate policies", "Rate policies", "platform", ".rate-policy-card"],
   ]) {
     await navigate(page, menu);
     await page.getByLabel(`Search ${label}`, { exact: true }).fill(query);
     if (menu === "Providers")
       await expect(
-        page.locator(".catalog-card").filter({
-          has: page.getByRole("heading", { name: "deepinfra", exact: true }),
+        page.locator(selector).filter({
+          has: page.getByText("deepinfra", { exact: true }),
         }),
       ).toHaveCount(1);
     else await expect(page.locator(selector)).toHaveCount(1);
@@ -2040,6 +2145,22 @@ test("administrative inventories filter only authorized loaded data", async ({
   await expect(
     featurePanel.locator(".setting-row .feature-status.enabled"),
   ).toHaveCount(0);
+});
+
+test("Home shows zero spend and an undefined unit cost for an empty period", async ({
+  page,
+}) => {
+  await mockConsole(page, { noTraffic: true });
+  const spend = page.locator(".home-tile").filter({ hasText: "Spend" });
+  await expect(spend.getByText("US$0.00", { exact: true })).toBeVisible();
+  await expect(
+    spend.getByText("No requests yet", { exact: true }),
+  ).toBeVisible();
+  const unitCost = page.locator(".home-tile").filter({ hasText: "Unit cost" });
+  await expect(unitCost.getByText("—", { exact: true })).toBeVisible();
+  await expect(
+    unitCost.getByText("No requests yet", { exact: true }),
+  ).toBeVisible();
 });
 
 test("request and audit filters send exact parameters and empty states stay usable", async ({
@@ -2066,7 +2187,9 @@ test("request and audit filters send exact parameters and empty states stay usab
   // Audit is a tab of Logs, with its own link.
   await page.getByRole("tab", { name: "Admin audit", exact: true }).click();
   await expect(page).toHaveURL(/#\/audit$/);
-  await expect(page.locator(".content h1")).toHaveText("Administrative audit");
+  await expect(page.locator(".content h1")).toHaveAccessibleName(
+    "Administrative audit",
+  );
   await page.getByLabel("Actor", { exact: true }).fill("operator-exact");
   await page
     .getByRole("button", { name: "Apply filters", exact: true })
@@ -2109,13 +2232,15 @@ test("creation forms and the model editor fit a narrow viewport without sending 
   ]) {
     await navigate(page, menu);
     await page.getByRole("button", { name: action, exact: true }).click();
-    await expect(page.locator(".identity-form")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
     await expectSoundLayout(page);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
   }
   await navigate(page, "Model catalog");
   await page.getByRole("button", { name: "Add model", exact: true }).click();
-  await expect(page.locator(".editor")).toBeVisible();
-  const box = await page.locator(".editor").boundingBox();
+  await expect(formDialog(page, /^(Create model|Edit .+)$/)).toBeVisible();
+  const box = await formDialog(page, /^(Create model|Edit .+)$/).boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.width).toBeLessThanOrEqual(390);
   expect(requests.every((r) => r.method === "GET")).toBe(true);
@@ -2151,16 +2276,26 @@ test("login remains stacked and shows an authentication error on a short viewpor
 test("layout gate rejects the historical horizontal-card regression", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await mockConsole(page);
-  await navigate(page, "Providers");
-  await page.evaluate(() => {
+  await navigate(page, "Model catalog");
+  await openFold(page, "Discover available models");
+  await expect(page.locator(".external-catalog")).toBeVisible();
+  const index = await page.evaluate(() => {
     const sheet = document.styleSheets[0];
-    sheet.insertRule(
-      ".panel,.metric-card{display:flex;align-items:center;gap:10px}",
+    return sheet.insertRule(
+      ".content .panel.external-catalog{display:flex!important;align-items:center;gap:10px;min-width:40rem}",
       sheet.cssRules.length,
     );
   });
-  await expect(expectSoundLayout(page)).rejects.toThrow();
+  try {
+    await expect(expectSoundLayout(page)).rejects.toThrow();
+  } finally {
+    await page.evaluate(
+      (rule) => document.styleSheets[0].deleteRule(rule),
+      index,
+    );
+  }
 });
 
 test("operator uses explicit permissions without fetching identity or usage", async ({
@@ -2178,6 +2313,7 @@ test("operator uses explicit permissions without fetching identity or usage", as
       permissions,
     },
   });
+  await navigate(page, "Model catalog");
   await expect(
     page.getByRole("button", { name: "Add model", exact: true }),
   ).toBeVisible();
@@ -2248,13 +2384,18 @@ test("disabled Chat flag removes its key preset and custom scope", async ({
   });
   await navigate(page, "Virtual keys");
   await page.getByRole("button", { name: "Create key", exact: true }).click();
-  const preset = page.getByLabel("Route access preset");
+  await openFold(page, "Access");
+  const preset = await openKeyAccess(newKeyDialog(page));
   await expect(preset).toHaveValue("discover");
   await expect(preset.locator('option[value="chat"]')).toHaveCount(0);
   await preset.selectOption("custom");
-  await expect(page.getByText("route:chat", { exact: true })).toHaveCount(0);
   await expect(
-    page.locator(".identity-checks").getByText("route:models", { exact: true }),
+    newKeyDialog(page).getByRole("checkbox", { name: /^Chat completions/ }),
+  ).toHaveCount(0);
+  await expect(
+    newKeyDialog(page).getByRole("checkbox", {
+      name: /^List accessible models/,
+    }),
   ).toBeVisible();
 });
 
@@ -2270,22 +2411,16 @@ test("key form offers only the models the chosen team policy allows", async ({
   await page.getByRole("button", { name: "Create key", exact: true }).click();
   const team = page.getByRole("combobox", { name: "Team", exact: true });
   const checks = page
-    .locator(".identity-field-title", { hasText: "Allowed models" })
-    .locator(
-      "xpath=following-sibling::div[contains(@class, 'identity-checks')][1]",
-    );
+    .getByRole("dialog", { name: "New virtual key", exact: true })
+    .locator(".key-create-models-head ~ .identity-checks");
   await team.selectOption(platform.id);
   await expect(checks.getByText("chat-default", { exact: true })).toBeVisible();
   await expect(
     checks.getByText("research-embedding", { exact: true }),
   ).toHaveCount(0);
-  await expect(
-    page.getByText("This team has no access policy yet"),
-  ).toHaveCount(0);
+  await expect(page.getByText("This team allows no model yet")).toHaveCount(0);
   await team.selectOption(research.id);
-  await expect(
-    page.getByText("This team has no access policy yet"),
-  ).toBeVisible();
+  await expect(page.getByText("This team allows no model yet")).toBeVisible();
   await expect(checks.getByText("chat-default", { exact: true })).toHaveCount(
     0,
   );

@@ -71,13 +71,32 @@ org.opencontainers.image.version annotation): image.tag when it names one,
 otherwise the chart's appVersion, which a release sets to its version. */}}
 {{- define "gateway.imageVersion" -}}
 {{- $tag := .Values.image.tag | default "" -}}
-{{- if and $tag (ne $tag "local") -}}{{- $tag -}}{{- else -}}{{- .Chart.AppVersion -}}{{- end -}}
+{{- if regexMatch "^v[0-9]+[.][0-9]+[.][0-9]+(-rc[.][1-9][0-9]*)?$" $tag -}}
+{{- trimPrefix "v" $tag -}}
+{{- else if and $tag (ne $tag "local") -}}
+{{- $tag -}}
+{{- else -}}
+{{- .Chart.AppVersion -}}
+{{- end -}}
 {{- end -}}
 
-{{/* OWNER/REPO of imageVerification.releaseWorkflow, for gh
-attestation verify --repo. */}}
+{{/* The signer workflow path for gh attestation verify --signer-workflow. */}}
+{{- define "gateway.releaseSignerWorkflow" -}}
+{{- trimPrefix "https://github.com/" .Values.imageVerification.releaseWorkflow -}}
+{{- end -}}
+
+{{/* The source ref shared by cosign, GitHub provenance and Kyverno. */}}
+{{- define "gateway.releaseSourceRef" -}}
+refs/heads/main
+{{- end -}}
+
+{{- define "gateway.releaseIdentity" -}}
+{{- printf "%s@%s" .Values.imageVerification.releaseWorkflow (include "gateway.releaseSourceRef" .) -}}
+{{- end -}}
+
+{{/* OWNER/REPO of the signer workflow, for gh attestation verify --repo. */}}
 {{- define "gateway.releaseRepository" -}}
-{{- $parts := trimPrefix "https://github.com/" .Values.imageVerification.releaseWorkflow | splitList "/" -}}
+{{- $parts := include "gateway.releaseSignerWorkflow" . | splitList "/" -}}
 {{- printf "%s/%s" (index $parts 0) (index $parts 1) -}}
 {{- end -}}
 

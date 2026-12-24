@@ -399,7 +399,7 @@ async function mock(
     .locator(".sidebar nav")
     .getByRole("button", { name: "Alerts", exact: true })
     .click();
-  await expect(page.locator(".content h1")).toHaveText("Alerts");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Alerts");
   if (await toggle.isVisible())
     await expect
       .poll(() =>
@@ -437,6 +437,12 @@ async function fits(page, selector, what) {
   }
 }
 
+async function openManage(page, row) {
+  const label = `Manage ${await row.getAttribute("aria-label")}`;
+  await row.getByRole("button", { name: label, exact: true }).click();
+  return page.getByRole("group", { name: label, exact: true });
+}
+
 for (const width of [1440, 390]) {
   test(`alerts list, details and actions at ${width}px`, async ({ page }) => {
     const calls = await mock(page, { width });
@@ -456,10 +462,14 @@ for (const width of [1440, 390]) {
     await expect(spike).toContainText("muted until");
     await expect(spike).toContainText("acknowledged by usr_ops");
     await fits(page, ".alerts-card", "alert card");
-    await fits(page, ".alerts-actions", "alert actions");
+    await fits(page, ".alerts-row", "alert row");
 
     // Details: the value, the window and the matched sample.
-    await critical.getByRole("button", { name: "Details" }).click();
+    await (
+      await openManage(page, critical)
+    )
+      .getByRole("button", { name: "Details" })
+      .click();
     const detail = critical.getByTestId("alert-detail");
     await expect(detail).toContainText("gte 10");
     await expect(detail).toContainText("requests where status ≥ 500");
@@ -468,7 +478,11 @@ for (const width of [1440, 390]) {
     await fits(page, ".alerts-samples > div", "sample row");
     await fits(page, ".alerts-detail", "alert detail");
     // A spike alert shows its daily series.
-    await spike.getByRole("button", { name: "Details" }).click();
+    await (
+      await openManage(page, spike)
+    )
+      .getByRole("button", { name: "Details" })
+      .click();
     await expect(spike.locator(".alerts-series span")).toHaveCount(8);
     await expect(spike.getByTestId("alert-detail")).toContainText(
       "Daily baseline",
@@ -480,42 +494,46 @@ for (const width of [1440, 390]) {
     });
 
     // Acknowledge, then resolve: exact calls, CSRF, and the list follows.
-    await critical.getByRole("button", { name: "Acknowledge" }).click();
+    await (
+      await openManage(page, critical)
+    )
+      .getByRole("button", { name: "Acknowledge" })
+      .click();
     await expect(page.getByRole("status")).toHaveText("Alert acknowledged");
     const ack = calls.find(
       (c) => c.path === "/alerts/alrt_critical/acknowledge",
     );
     expect(ack).toMatchObject({ method: "POST", csrf: "c", body: {} });
     await expect(critical.locator(".alerts-state")).toHaveText("acknowledged");
+    const acknowledged = await openManage(page, critical);
     await expect(
-      critical.getByRole("button", { name: "Acknowledge" }),
+      acknowledged.getByRole("button", { name: "Acknowledge" }),
     ).toHaveCount(0);
     // Mute with a chosen duration.
+    await acknowledged.getByRole("button", { name: "Mute…" }).click();
     await critical.getByLabel(/Mute duration/).selectOption("8h");
     await critical.getByRole("button", { name: "Mute", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Alert muted");
     expect(
       calls.find((c) => c.path === "/alerts/alrt_critical/mute").body,
     ).toEqual({ duration: "8h" });
-    await expect(
-      critical.getByRole("button", { name: "Unmute" }),
-    ).toBeVisible();
-    await critical.getByRole("button", { name: "Resolve" }).click();
+    const muted = await openManage(page, critical);
+    await expect(muted.getByRole("button", { name: "Unmute" })).toBeVisible();
+    await muted.getByRole("button", { name: "Resolve" }).click();
     await expect(page.getByRole("status")).toHaveText("Alert resolved");
     await expect(cards).toHaveCount(1);
 
     // Filters: resolved, a severity, a search.
-    await page
-      .getByRole("group", { name: "State" })
-      .getByRole("button", { name: /^Resolved/ })
-      .click();
+    await page.getByLabel("State", { exact: true }).selectOption("resolved");
     await expect(cards).toHaveCount(2);
     await expect(
       cards.filter({ hasText: "Pass rate 0.62" }).locator(".alerts-meta"),
     ).toContainText("evaluation monitor");
     await page.getByLabel("Severity").selectOption("info");
     await expect(cards).toHaveCount(1);
-    await page.getByLabel("Search").fill("nothing like this");
+    await page
+      .getByRole("searchbox", { name: "Search alerts" })
+      .fill("nothing like this");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByText("No alerts match these filters")).toBeVisible();
     expect(calls.filter((c) => c.path === "/alerts").at(-1).query).toContain(
@@ -541,12 +559,21 @@ for (const width of [1440, 390]) {
     const yaml = rows.filter({ hasText: "Guardrail blocked a request" });
     await expect(yaml).toContainText("YAML");
     await expect(yaml).toContainText("As traffic arrives");
-    await expect(yaml.getByRole("button", { name: "Edit" })).toHaveCount(0);
-    await expect(yaml.getByRole("button", { name: "Delete" })).toHaveCount(0);
-    await expect(yaml.getByRole("button", { name: /Mute/ })).toBeVisible();
+    const yamlActions = await openManage(page, yaml);
+    await expect(yamlActions.getByRole("button", { name: "Edit" })).toHaveCount(
+      0,
+    );
+    await expect(
+      yamlActions.getByRole("button", { name: "Delete" }),
+    ).toHaveCount(0);
+    await expect(
+      yamlActions.getByRole("button", { name: /Mute/ }),
+    ).toBeVisible();
+    await yamlActions.getByRole("button", { name: /Mute/ }).press("Escape");
     await fits(page, ".alerts-card", "rule card");
     // Built-in rules: on when a rule names them, off otherwise.
     const builtin = page.getByLabel("Built-in rules");
+    await builtin.locator("summary").click();
     await expect(builtin.locator(".alerts-builtin-row")).toHaveCount(2);
     await expect(builtin.locator(".alerts-builtin-state")).toHaveText([
       "off",
@@ -555,7 +582,9 @@ for (const width of [1440, 390]) {
     await fits(page, ".alerts-builtin-row", "built-in row");
 
     await page.getByRole("button", { name: "New rule" }).click();
-    const form = page.getByLabel("Alert rule form");
+    const form = page.getByRole("dialog", {
+      name: /^(New alert rule|Edit |Turn on: )/,
+    });
     await expect(
       form.getByRole("button", { name: "Create rule" }),
     ).toBeDisabled();
@@ -572,6 +601,10 @@ for (const width of [1440, 390]) {
     await form.getByLabel("Filter 2 field").selectOption("provider");
     await form.getByLabel("Filter 2 comparison").selectOption("neq");
     await form.getByLabel("Filter 2 values").fill("sandbox, staging");
+    await form
+      .locator("summary")
+      .getByText("Description, severity and notifications")
+      .click();
     await form.getByLabel(/On-call/).check();
     await fits(page, ".alerts-filter-row", "filter row");
     await fits(page, ".alerts-editor", "rule editor");
@@ -619,7 +652,9 @@ for (const width of [1440, 390]) {
     expect(
       calls.find((c) => c.path === "/alert-rules" && c.method === "POST").body,
     ).toEqual(expected);
-    await expect(page.getByLabel("Alert rule form")).toHaveCount(0);
+    await expect(
+      page.getByRole("dialog", { name: /^(New alert rule|Edit |Turn on: )/ }),
+    ).toHaveCount(0);
     await expect(rows).toHaveCount(3);
 
     // Turning a built-in rule on opens the editor with its defaults.
@@ -651,7 +686,11 @@ for (const width of [1440, 390]) {
     });
 
     // Mute and delete a stored rule.
-    await stored.getByRole("button", { name: "Mute 1 day" }).click();
+    await (
+      await openManage(page, stored)
+    )
+      .getByRole("button", { name: "Mute 1 day" })
+      .click();
     await expect
       .poll(() => calls.some((c) => c.path === "/alert-rules/ar_5xx/mute"))
       .toBe(true);
@@ -659,7 +698,11 @@ for (const width of [1440, 390]) {
       calls.find((c) => c.path === "/alert-rules/ar_5xx/mute").body,
     ).toEqual({ duration: "24h" });
     page.once("dialog", (dialog) => dialog.accept());
-    await stored.getByRole("button", { name: "Delete" }).click();
+    await (
+      await openManage(page, stored)
+    )
+      .getByRole("button", { name: "Delete" })
+      .click();
     await expect(page.getByRole("status").first()).toContainText(
       "Rule deleted",
     );
@@ -677,13 +720,12 @@ test("a reader sees alerts and rules without any write control", async ({
   await mock(page, { role: "team_viewer", manage: false });
   const cards = page.getByTestId("alert-card");
   await expect(cards).toHaveCount(2);
-  for (const name of ["Acknowledge", "Resolve", "Mute", "Unmute"])
-    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+  const menu = await openManage(page, cards.first());
+  for (const name of ["Acknowledge", "Resolve", "Mute…", "Unmute"])
+    await expect(menu.getByRole("button", { name, exact: true })).toHaveCount(
       0,
     );
-  await expect(
-    cards.first().getByRole("button", { name: "Details" }),
-  ).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Details" })).toBeVisible();
   await page.getByRole("tab", { name: /Rules/ }).click();
   await expect(page.getByTestId("alert-rule")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "New rule" })).toHaveCount(0);
@@ -698,10 +740,16 @@ test("a team administrator writes only inside its team and its channels", async 
   await mock(page, { role: "team_admin" });
   await page.getByRole("tab", { name: /Rules/ }).click();
   await page.getByRole("button", { name: "New rule" }).click();
-  const form = page.getByLabel("Alert rule form");
+  const form = page.getByRole("dialog", {
+    name: /^(New alert rule|Edit |Turn on: )/,
+  });
   // The only scope is the team, chosen from the session's own teams.
   await expect(form.getByLabel("Scope").locator("option")).toHaveText(["Team"]);
   await expect(form.getByLabel("Team", { exact: true })).toHaveValue(team);
+  await form
+    .locator("summary")
+    .getByText("Description, severity and notifications")
+    .click();
   await expect(form.getByLabel(/On-call/)).toBeVisible();
 });
 
@@ -710,8 +758,10 @@ test("a refused write removes the write controls and keeps the alerts", async ({
 }) => {
   await mock(page, { denyWrites: true });
   const cards = page.getByTestId("alert-card");
-  await cards
-    .filter({ hasText: "5xx burst on checkout" })
+  const row = cards.filter({ hasText: "5xx burst on checkout" });
+  await (
+    await openManage(page, row)
+  )
     .getByRole("button", { name: "Acknowledge" })
     .click();
   await expect(page.getByRole("status")).toHaveText("Not allowed");

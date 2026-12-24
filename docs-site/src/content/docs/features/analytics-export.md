@@ -11,7 +11,7 @@ Analytics export takes the usage summary into a spreadsheet or your monthly repo
 | --- | --- |
 | What it does | Exports the authorized, bounded analytics summary as CSV |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Usage → Export summary CSV** and `GET /api/v1/admin/analytics/export` return the file described below |
 | When off | `GET /api/v1/admin/analytics/export` answers `404 feature_disabled`; analytics itself is unchanged |
 | Requires | `usage_analytics` |

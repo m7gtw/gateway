@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { openSettingsGroup, fixtures } from "./fixtures.mjs";
 import examples from "../../src/logDestinationExamples.json" with { type: "json" };
 
 // With no log destination, the panel gives the next step: the YAML block
@@ -36,6 +36,7 @@ for (const width of [1440, 390])
       return route.fulfill({ json: value });
     });
     await page.goto("/ui/#/configuration");
+    await openSettingsGroup(page, "Observability");
     await page.locator(".app-shell").waitFor();
     const starter = page.locator(".log-destination-starter");
     await expect(starter).toContainText("No destination declared.");

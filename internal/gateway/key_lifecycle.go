@@ -32,7 +32,7 @@ func (s *Server) StartKeyLifecycle(parent context.Context) <-chan struct{} {
 }
 func (s *Server) runKeyLifecycle(parent context.Context) {
 	c := s.config.Load()
-	if s.store == nil || (!c.Features["scheduled_key_rotation"] && !c.Features["key_expiry_warnings"]) {
+	if s.store == nil || (!c.Features["scheduled_key_rotation"] && !c.Features["key_expiry_warnings"] && !c.Features[config.EventWebhooksFlag]) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, c.EffectiveKeySecurity().KeyLifecycle.StateTimeoutDuration())

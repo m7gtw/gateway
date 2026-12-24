@@ -7,16 +7,22 @@
 .artifacts-page {
   min-width: 0;
 }
+.artifacts-page .list-search {
+  min-width: 0;
+}
 .artifacts-page .page-tabs button,
 .artifacts-page .identity-button,
-.artifacts-page .row-menu-toggle,
 .artifacts-page .list-toolbar input,
 .artifacts-page .list-toolbar select,
-.artifacts-dialog .identity-button {
+.artifacts-dialog .identity-button,
+.artifacts-dialog .client-connect-close {
   min-height: var(--size-tap-target);
 }
-.artifacts-page .row-menu-toggle {
+.artifacts-page :is(.row-menu-toggle, .copy-icon-button) {
   min-width: var(--size-tap-target);
+}
+.artifacts-page .access-tools-options label {
+  min-height: var(--size-tap-target);
 }
 .artifacts-page .page-tabs button[aria-selected="true"] {
   font-weight: 700;
@@ -32,7 +38,7 @@
 .artifacts-page .muted,
 .artifacts-dialog .muted {
   color: var(--color-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -45,13 +51,12 @@
 
 /* The lists: the console's identity rows with columns of their own. */
 .artifacts-list {
-  margin-bottom: var(--space-5);
   --identity-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 0.8fr)
-    minmax(0, 1fr) minmax(88px, auto);
+    minmax(0, 1fr) minmax(5.5rem, auto);
 }
 .artifacts-objects {
   --identity-columns: minmax(0, 2.4fr) minmax(0, 0.8fr) minmax(0, 1fr)
-    minmax(0, 0.6fr) minmax(88px, auto);
+    minmax(0, 0.6fr) minmax(5.5rem, auto);
 }
 .artifacts-title {
   min-width: 0;
@@ -63,7 +68,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: var(--size-tap-target);
 }
@@ -78,6 +83,10 @@
   display: flex;
   justify-content: flex-end;
 }
+.artifacts-list .identity-row > [role="cell"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 900px) {
   .artifacts-list .identity-row > .artifacts-title {
     grid-column: 1 / -1;
@@ -86,30 +95,18 @@
     justify-content: flex-start;
   }
 }
-.artifacts-empty {
-  display: grid;
-  gap: var(--space-2);
-  padding: 22px;
-  margin-bottom: var(--space-5);
-  color: var(--color-text-body);
-  font-size: var(--font-size-sm);
-}
-.artifacts-empty p {
-  margin: 0;
-  color: var(--color-text-soft);
-}
 
 /* Settings and storage panels. */
 .artifacts-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-  padding: 22px;
-  margin-bottom: var(--space-5);
+  padding: 1.375rem;
   min-width: 0;
 }
 .artifacts-panel h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   letter-spacing: -0.02em;
   color: var(--color-text-high);
 }
@@ -132,12 +129,12 @@
 }
 .artifacts-values dt {
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .artifacts-values dd {
   margin: var(--space-1) 0 0;
   color: var(--color-text-high);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .artifacts-orphans {
@@ -173,7 +170,7 @@
   gap: var(--space-2);
   min-width: 0;
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 /* A setting's name and its source badge share one row. */
@@ -204,11 +201,11 @@
   background: var(--color-surface);
   color: var(--color-text-high);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .artifacts-field textarea {
-  min-height: 92px;
+  min-height: 5.75rem;
   padding: var(--space-2) var(--space-3);
   resize: vertical;
   font-family: var(--font-mono);
@@ -223,14 +220,14 @@
   width: max-content;
   max-width: 100%;
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   cursor: pointer;
 }
 .artifacts-check input {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 1.125rem;
+  height: 1.125rem;
   margin: 0;
   accent-color: var(--color-primary);
 }
@@ -253,7 +250,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 .artifacts-snippet small {
@@ -261,7 +258,7 @@
 }
 .artifacts-snippet pre {
   margin: 0;
-  padding: 14px 18px;
+  padding: 0.875rem 1.125rem;
   border-radius: var(--radius-field);
   background: var(--color-bg-deep);
   color: var(--color-text);
@@ -277,61 +274,18 @@
 }
 
 /* The share dialog: a native modal <dialog>. */
-.artifacts-dialog {
-  box-sizing: border-box;
-  width: min(560px, calc(100vw - 24px));
-  max-width: none;
-  max-height: calc(100dvh - 24px);
-  margin: auto;
-  padding: 24px 28px;
-  border: 0;
-  border-radius: var(--radius-panel);
-  color: var(--color-text);
-  background: var(--color-surface);
-  box-shadow:
-    var(--shadow-glass),
-    inset 0 0 0 1px var(--color-line-strong);
-  overflow: auto;
-}
-.artifacts-dialog::backdrop {
-  background: var(--color-bg-deep-ab3);
+.client-connect-dialog.artifacts-dialog {
+  width: min(35rem, calc(100vw - 1.5rem));
 }
 .artifacts-dialog form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
-.artifacts-dialog-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-4);
+.artifacts-dialog .client-connect-head h2 {
   min-width: 0;
-}
-.artifacts-dialog h2 {
-  display: -webkit-box;
-  margin: 0;
-  min-width: 0;
-  font-family: var(--font-display);
-  font-weight: var(--font-weight-regular);
-  font-size: var(--font-size-2xl);
-  line-height: 1.25;
-  overflow: hidden;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-.artifacts-close {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--size-tap-target);
-  height: var(--size-tap-target);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-glass-tint-clear);
-  color: var(--color-text-soft);
+  line-height: 1.25;
 }
 .artifacts-dialog .muted {
   margin: 0;
@@ -350,7 +304,7 @@
   gap: var(--space-3);
   min-width: 0;
   color: var(--color-text-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .artifacts-invitees li > span {
@@ -362,4 +316,16 @@
 .artifacts-invitees li.removed > span {
   color: var(--color-text-soft);
   text-decoration: line-through;
+}
+
+@media (min-width: 901px) {
+  .artifacts-list .identity-row > :last-child:not(.agent-setup) {
+    grid-column: -2;
+    justify-self: end;
+  }
+}
+.artifacts-page .help-tip-button,
+.artifacts-dialog .help-tip-button {
+  width: var(--control-height);
+  height: var(--control-height);
 }

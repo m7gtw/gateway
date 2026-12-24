@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { useEffect, useRef, useState } from "react";
 import { api, type Config } from "./api";
@@ -135,7 +136,15 @@ export function KeyPolicyPanel({
   return (
     <section className="panel identity-form" aria-label="Managed key policy">
       <div className="panel-head">
-        <h3>Managed key policy and lifecycle</h3>
+        <h3 aria-label="Managed key policy and lifecycle">
+          Managed key policy and lifecycle
+          <Help>
+            Prospective rules for managed creation, rotation and metadata
+            repairs. Never remains available: the optional maximum applies only
+            when an expiration was explicitly chosen. Existing traffic is not
+            revoked by policy changes.
+          </Help>
+        </h3>
         <button
           className="identity-button"
           disabled={busy}
@@ -144,12 +153,7 @@ export function KeyPolicyPanel({
           Reload key policy
         </button>
       </div>
-      <p>
-        Prospective rules for managed creation, rotation and metadata repairs.
-        Never remains available: the optional maximum applies only when an
-        expiration was explicitly chosen. Existing traffic is not revoked by
-        policy changes.
-      </p>
+
       {error && <p role="alert">{error}</p>}
       {denied.has(config) && (
         <p>
@@ -172,29 +176,33 @@ export function KeyPolicyPanel({
       {draft && d && (
         <>
           <div className="key-policy-grid">
-            <fieldset className="key-policy-fields" disabled={busy || ro}>
+            <fieldset className="key-policy-fields">
               <legend>Prospective issuance policy</legend>
-              <label>
-                Maximum lifetime for explicitly expiring credentials
-                <input
-                  aria-label="Maximum expiring key lifetime"
-                  value={draft.key_policy.max_expiring_lifetime}
-                  onChange={(e) =>
-                    update({
-                      key_policy: {
-                        ...draft.key_policy,
-                        max_expiring_lifetime: e.target.value,
-                      },
-                    })
-                  }
-                />
-                <small>
+              <div className="field-with-help">
+                <label>
+                  Maximum lifetime for explicitly expiring credentials
+                  <input
+                    disabled={busy || ro}
+                    aria-label="Maximum expiring key lifetime"
+                    value={draft.key_policy.max_expiring_lifetime}
+                    onChange={(e) =>
+                      update({
+                        key_policy: {
+                          ...draft.key_policy,
+                          max_expiring_lifetime: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <Help>
                   Default {d.policy.default.max_expiring_lifetime}: no maximum.
                   Never does not become an expiry.
-                </small>
-              </label>
+                </Help>
+              </div>
               <label className="checkbox-label">
                 <input
+                  disabled={busy || ro}
                   type="checkbox"
                   checked={draft.key_policy.require_owner}
                   onChange={(e) =>
@@ -208,72 +216,82 @@ export function KeyPolicyPanel({
                 />
                 Require a key owner for new issuance
               </label>
-              <label>
-                Required static metadata tag names
-                <input
-                  aria-label="Required key metadata tags"
-                  value={draft.key_policy.required_tags.join(",")}
-                  onChange={(e) =>
-                    update({
-                      key_policy: {
-                        ...draft.key_policy,
-                        required_tags: e.target.value
-                          ? e.target.value.split(",").map((x) => x.trim())
-                          : [],
-                      },
-                    })
-                  }
-                />
-                <small>
+              <div className="field-with-help">
+                <label>
+                  Required static metadata tag names
+                  <input
+                    disabled={busy || ro}
+                    aria-label="Required key metadata tags"
+                    value={draft.key_policy.required_tags.join(",")}
+                    onChange={(e) =>
+                      update({
+                        key_policy: {
+                          ...draft.key_policy,
+                          required_tags: e.target.value
+                            ? e.target.value.split(",").map((x) => x.trim())
+                            : [],
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <Help>
                   Comma-separated names. These are not request tags or routing
                   labels.
-                </small>
-              </label>
+                </Help>
+              </div>
             </fieldset>
-            <fieldset className="key-policy-fields" disabled={busy || ro}>
+            <fieldset className="key-policy-fields">
               <legend>Lifecycle worker</legend>
-              <label>
-                Worker interval
-                <input
-                  aria-label="Key lifecycle interval"
-                  value={draft.key_lifecycle.interval}
-                  onChange={(e) =>
-                    update({
-                      key_lifecycle: {
-                        ...draft.key_lifecycle,
-                        interval: e.target.value,
-                      },
-                    })
-                  }
-                />
-                <small>
+              <div className="field-with-help">
+                <label>
+                  Worker interval
+                  <input
+                    disabled={busy || ro}
+                    aria-label="Key lifecycle interval"
+                    value={draft.key_lifecycle.interval}
+                    onChange={(e) =>
+                      update({
+                        key_lifecycle: {
+                          ...draft.key_lifecycle,
+                          interval: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <Help>
                   Default {d.lifecycle.interval.default};{" "}
                   {d.lifecycle.interval.minimum}–{d.lifecycle.interval.maximum}.
-                </small>
-              </label>
-              <label>
-                State operation timeout
-                <input
-                  aria-label="Key lifecycle state timeout"
-                  value={draft.key_lifecycle.state_timeout}
-                  onChange={(e) =>
-                    update({
-                      key_lifecycle: {
-                        ...draft.key_lifecycle,
-                        state_timeout: e.target.value,
-                      },
-                    })
-                  }
-                />
-                <small>
+                </Help>
+              </div>
+              <div className="field-with-help">
+                <label>
+                  State operation timeout
+                  <input
+                    disabled={busy || ro}
+                    aria-label="Key lifecycle state timeout"
+                    value={draft.key_lifecycle.state_timeout}
+                    onChange={(e) =>
+                      update({
+                        key_lifecycle: {
+                          ...draft.key_lifecycle,
+                          state_timeout: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <Help>
                   Default {d.lifecycle.state_timeout.default};{" "}
                   {d.lifecycle.state_timeout.minimum}–
                   {d.lifecycle.state_timeout.maximum}.
-                </small>
-              </label>
+                </Help>
+              </div>
               <label>
                 Worker batch size
                 <input
+                  disabled={busy || ro}
                   type="number"
                   aria-label="Key lifecycle batch size"
                   min={d.lifecycle.batch_size.minimum}
@@ -289,27 +307,30 @@ export function KeyPolicyPanel({
                   }
                 />
               </label>
-              <label>
-                Expiry warning thresholds
-                <input
-                  aria-label="Key expiry warning thresholds"
-                  value={draft.key_lifecycle.warning_before.join(",")}
-                  onChange={(e) =>
-                    update({
-                      key_lifecycle: {
-                        ...draft.key_lifecycle,
-                        warning_before: e.target.value
-                          ? e.target.value.split(",").map((x) => x.trim())
-                          : [],
-                      },
-                    })
-                  }
-                />
-                <small>
+              <div className="field-with-help">
+                <label>
+                  Expiry warning thresholds
+                  <input
+                    disabled={busy || ro}
+                    aria-label="Key expiry warning thresholds"
+                    value={draft.key_lifecycle.warning_before.join(",")}
+                    onChange={(e) =>
+                      update({
+                        key_lifecycle: {
+                          ...draft.key_lifecycle,
+                          warning_before: e.target.value
+                            ? e.target.value.split(",").map((x) => x.trim())
+                            : [],
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <Help>
                   Up to {d.lifecycle.warning_before.maximum_items} durations; 0s
                   means an expired notice. No key secret is delivered.
-                </small>
-              </label>
+                </Help>
+              </div>
             </fieldset>
           </div>
           {keySecurityError(draft, d) && (

@@ -52,6 +52,9 @@ func TestAnthropicMessagesManagementWithPostgres(t *testing.T) {
 	}
 	csrf := strings.Split(cookie, ".")[1]
 	providerID := "anthropic_" + corekit.RandomHex(4)
+	// The alias needs a usable price before traffic (model_price_required).
+	addTestTextPrices(s.base, providerID, "claude-test")
+	addTestTextPrices(s.config.Load(), providerID, "claude-test")
 	providerBody, _ := json.Marshal(map[string]any{"version": s.version.Load(), "provider": map[string]string{"id": providerID, "protocol": "anthropic", "base_url": upstream.URL + "/v1", "api_version": "2023-06-01"}, "secret": "anthropic-provider-secret"})
 	if got := adminProviderRequest(s, "PUT", "/api/admin/providers/"+providerID, cookie, csrf, string(providerBody)); got.Code != 201 {
 		t.Fatalf("provider = %d %s", got.Code, got.Body.String())

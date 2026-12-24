@@ -14,11 +14,14 @@ import (
 )
 
 type ValuationCoverage struct {
-	Events   int64 `json:"events"`
-	Known    int64 `json:"known"`
-	Partial  int64 `json:"partial"`
-	Unknown  int64 `json:"unknown"`
-	Unvalued int64 `json:"unvalued"`
+	Estimated          int64   `json:"estimated"`
+	EstimatedAmountUSD *string `json:"estimated_amount_usd"`
+	EstimatedShare     *string `json:"estimated_share"`
+	Events             int64   `json:"events"`
+	Known              int64   `json:"known"`
+	Partial            int64   `json:"partial"`
+	Unknown            int64   `json:"unknown"`
+	Unvalued           int64   `json:"unvalued"`
 	// Covered counts the events a person's own provider plan paid for:
 	// valued, with tokens and no amount.
 	Covered int64 `json:"covered"`
@@ -30,7 +33,8 @@ type ValuationRow struct {
 	EventID string `json:"event_id"`
 	UsageEvent
 	UsageValuation
-	RateSnapshotID *string `json:"rate_snapshot_id"`
+	RateSnapshotID *string      `json:"rate_snapshot_id"`
+	Revaluation    *Revaluation `json:"revaluation,omitempty"`
 	// BudgetCharge is the budget side of the event.
 	BudgetCharge *BudgetCharge `json:"budget_charge,omitempty"`
 }
@@ -133,7 +137,7 @@ func whereValuationOf(f Filter) string {
 	return whereValuation + originClause("e.origin", f.Origin) + helperKindClause("e.helper_kind", f.HelperKind)
 }
 
-const valuationAggregate = `count(*),count(*) FILTER(WHERE v.state='known'),count(*) FILTER(WHERE v.state='partial'),count(*) FILTER(WHERE v.state='unknown'),count(*) FILTER(WHERE v.usage_id IS NULL),(sum(v.amount_usd) FILTER(WHERE v.state='known'))::text,count(*) FILTER(WHERE v.state='covered'),sum(v.list_price_usd)::text`
+const valuationAggregate = `count(*),count(*) FILTER(WHERE v.state='known'),count(*) FILTER(WHERE v.state='partial'),count(*) FILTER(WHERE v.state='unknown'),count(*) FILTER(WHERE v.usage_id IS NULL),(sum(v.amount_usd) FILTER(WHERE v.state IN ('known','estimated')))::text,count(*) FILTER(WHERE v.state='covered'),sum(v.list_price_usd)::text,count(*) FILTER(WHERE v.state='estimated'),(sum(v.amount_usd) FILTER(WHERE v.state='estimated'))::text,(coalesce(sum(v.amount_usd) FILTER(WHERE v.state='estimated'),0)/nullif(sum(v.amount_usd),0))::text`
 const valuationJoin = ` FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id `
 
 // The same authorized predicate precedes both aggregation and pagination. Legacy
@@ -155,9 +159,13 @@ func (s *Store) UsageValuations(ctx context.Context, f Filter, offset, limit int
 	}
 	defer tx.Rollback(ctx)
 	args := usageArgs(f)
-	err = tx.QueryRow(ctx, `SELECT `+valuationAggregate+valuationJoin+` WHERE `+whereValuationOf(f), args...).Scan(&r.Coverage.Events, &r.Coverage.Known, &r.Coverage.Partial, &r.Coverage.Unknown, &r.Coverage.Unvalued, &r.KnownAmountUSD, &r.Coverage.Covered, &r.Coverage.CoveredListPriceUSD)
+	err = tx.QueryRow(ctx, `SELECT `+valuationAggregate+valuationJoin+` WHERE `+whereValuationOf(f), args...).Scan(&r.Coverage.Events, &r.Coverage.Known, &r.Coverage.Partial, &r.Coverage.Unknown, &r.Coverage.Unvalued, &r.KnownAmountUSD, &r.Coverage.Covered, &r.Coverage.CoveredListPriceUSD, &r.Coverage.Estimated, &r.Coverage.EstimatedAmountUSD, &r.Coverage.EstimatedShare)
 	if err != nil {
 		return r, err
+	}
+	if r.Coverage.Events == 0 {
+		zero := "0"
+		r.KnownAmountUSD = &zero
 	}
 	if err = valuationSeries(ctx, tx, f, &r); err != nil {
 		return r, err
@@ -173,7 +181,7 @@ func (s *Store) UsageValuations(ctx context.Context, f Filter, offset, limit int
 			r.TruncatedDimensions = append(r.TruncatedDimensions, "by_tag")
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT coalesce(e.internal_event_id,''),e.occurred_at,e.request_id,e.trace_id,e.principal,e.key_id,e.team,e.operation,e.model,e.provider,e.status,e.duration_ms,e.input_tokens,e.output_tokens,e.tags,coalesce(v.state,'unvalued'),coalesce(v.reason,'valuation_not_recorded'),v.amount_usd::text,v.input_amount_usd::text,v.output_amount_usd::text,v.rate_snapshot_id,p.body,coalesce(e.service_tier,''),v.list_price_usd::text FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id LEFT JOIN gateway_usage_rate_snapshots p ON p.id=v.rate_snapshot_id WHERE `+whereValuationOf(f)+` ORDER BY e.occurred_at DESC,e.id DESC LIMIT $11 OFFSET $12`, append(args, limit+1, offset)...)
+	rows, err := tx.Query(ctx, `SELECT coalesce(e.internal_event_id,''),e.occurred_at,e.request_id,e.trace_id,e.principal,e.key_id,e.team,e.operation,e.model,e.provider,e.status,e.duration_ms,e.input_tokens,e.output_tokens,e.tags,coalesce(v.state,'unvalued'),coalesce(v.reason,'valuation_not_recorded'),v.amount_usd::text,v.input_amount_usd::text,v.output_amount_usd::text,v.rate_snapshot_id,p.body,coalesce(e.service_tier,''),v.list_price_usd::text,v.revaluation,v.basis FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id LEFT JOIN gateway_usage_rate_snapshots p ON p.id=v.rate_snapshot_id WHERE `+whereValuationOf(f)+` ORDER BY e.occurred_at DESC,e.id DESC LIMIT $11 OFFSET $12`, append(args, limit+1, offset)...)
 	if err != nil {
 		return r, err
 	}
@@ -181,7 +189,7 @@ func (s *Store) UsageValuations(ctx context.Context, f Filter, offset, limit int
 	for rows.Next() {
 		var item ValuationRow
 		var raw []byte
-		if err = rows.Scan(&item.EventID, &item.At, &item.RequestID, &item.TraceID, &item.Principal, &item.KeyID, &item.Team, &item.Operation, &item.Model, &item.Provider, &item.Status, &item.DurationMS, &item.InputTokens, &item.OutputTokens, &item.Tags, &item.State, &item.Reason, &item.AmountUSD, &item.InputAmountUSD, &item.OutputAmountUSD, &item.RateSnapshotID, &raw, &item.ServiceTier, &item.ListPriceUSD); err != nil {
+		if err = rows.Scan(&item.EventID, &item.At, &item.RequestID, &item.TraceID, &item.Principal, &item.KeyID, &item.Team, &item.Operation, &item.Model, &item.Provider, &item.Status, &item.DurationMS, &item.InputTokens, &item.OutputTokens, &item.Tags, &item.State, &item.Reason, &item.AmountUSD, &item.InputAmountUSD, &item.OutputAmountUSD, &item.RateSnapshotID, &raw, &item.ServiceTier, &item.ListPriceUSD, &item.Revaluation, &item.Basis); err != nil {
 			return r, err
 		}
 		if len(raw) > 0 {
@@ -257,7 +265,7 @@ func valuationSeries(ctx context.Context, tx pgx.Tx, f Filter, r *ValuationRepor
 	for rows.Next() {
 		var v ValuationPoint
 		c := &v.Coverage
-		if err := rows.Scan(&v.Time, &c.Events, &c.Known, &c.Partial, &c.Unknown, &c.Unvalued, &v.KnownAmountUSD, &c.Covered, &c.CoveredListPriceUSD); err != nil {
+		if err := rows.Scan(&v.Time, &c.Events, &c.Known, &c.Partial, &c.Unknown, &c.Unvalued, &v.KnownAmountUSD, &c.Covered, &c.CoveredListPriceUSD, &c.Estimated, &c.EstimatedAmountUSD, &c.EstimatedShare); err != nil {
 			rows.Close()
 			return err
 		}
@@ -285,7 +293,7 @@ func valuationSeries(ctx context.Context, tx pgx.Tx, f Filter, r *ValuationRepor
 		for rows.Next() {
 			var v ValuationBreakdown
 			c := &v.Coverage
-			if err := rows.Scan(&v.Name, &c.Events, &c.Known, &c.Partial, &c.Unknown, &c.Unvalued, &v.KnownAmountUSD, &c.Covered, &c.CoveredListPriceUSD); err != nil {
+			if err := rows.Scan(&v.Name, &c.Events, &c.Known, &c.Partial, &c.Unknown, &c.Unvalued, &v.KnownAmountUSD, &c.Covered, &c.CoveredListPriceUSD, &c.Estimated, &c.EstimatedAmountUSD, &c.EstimatedShare); err != nil {
 				rows.Close()
 				return err
 			}
@@ -313,7 +321,7 @@ func valuationTagBreakdown(ctx context.Context, tx pgx.Tx, f Filter) ([]Valuatio
 	defer rows.Close()
 	for rows.Next() {
 		var v ValuationBreakdown
-		if err = rows.Scan(&v.Name, &v.Coverage.Events, &v.Coverage.Known, &v.Coverage.Partial, &v.Coverage.Unknown, &v.Coverage.Unvalued, &v.KnownAmountUSD, &v.Coverage.Covered, &v.Coverage.CoveredListPriceUSD); err != nil {
+		if err = rows.Scan(&v.Name, &v.Coverage.Events, &v.Coverage.Known, &v.Coverage.Partial, &v.Coverage.Unknown, &v.Coverage.Unvalued, &v.KnownAmountUSD, &v.Coverage.Covered, &v.Coverage.CoveredListPriceUSD, &v.Coverage.Estimated, &v.Coverage.EstimatedAmountUSD, &v.Coverage.EstimatedShare); err != nil {
 			return nil, err
 		}
 		result = append(result, v)
@@ -327,18 +335,18 @@ func valuationTagBreakdown(ctx context.Context, tx pgx.Tx, f Filter) ([]Valuatio
 // ties are ordered by time and identifier so pages agree.
 func valuationPerRequest(ctx context.Context, tx pgx.Tx, f Filter, r *ValuationReport) error {
 	p := &ValuationPerRequest{}
-	err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE v.state='known'),count(*) FILTER(WHERE v.state IS DISTINCT FROM 'known'),
- trim_scale(percentile_disc(0.5) WITHIN GROUP (ORDER BY v.amount_usd) FILTER(WHERE v.state='known'))::text,
- trim_scale(percentile_disc(0.95) WITHIN GROUP (ORDER BY v.amount_usd) FILTER(WHERE v.state='known'))::text,
- trim_scale(percentile_disc(0.99) WITHIN GROUP (ORDER BY v.amount_usd) FILTER(WHERE v.state='known'))::text,
- trim_scale(max(v.amount_usd) FILTER(WHERE v.state='known'))::text,
- trim_scale(round(avg(v.amount_usd) FILTER(WHERE v.state='known'),12))::text`+valuationJoin+` WHERE `+whereValuationOf(f), usageArgs(f)...).
+	err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE v.amount_usd IS NOT NULL),count(*) FILTER(WHERE v.amount_usd IS NULL),
+ trim_scale(percentile_disc(0.5) WITHIN GROUP (ORDER BY v.amount_usd) FILTER(WHERE v.amount_usd IS NOT NULL))::text,
+ trim_scale(percentile_disc(0.95) WITHIN GROUP (ORDER BY v.amount_usd) FILTER(WHERE v.amount_usd IS NOT NULL))::text,
+ trim_scale(percentile_disc(0.99) WITHIN GROUP (ORDER BY v.amount_usd) FILTER(WHERE v.amount_usd IS NOT NULL))::text,
+ trim_scale(max(v.amount_usd) FILTER(WHERE v.amount_usd IS NOT NULL))::text,
+ trim_scale(round(avg(v.amount_usd) FILTER(WHERE v.amount_usd IS NOT NULL),12))::text`+valuationJoin+` WHERE `+whereValuationOf(f), usageArgs(f)...).
 		Scan(&p.Priced, &p.Unpriced, &p.P50USD, &p.P95USD, &p.P99USD, &p.MaxUSD, &p.AvgUSD)
 	if err != nil {
 		return err
 	}
 	r.PerRequest = p
-	rows, err := tx.Query(ctx, `SELECT e.request_id,coalesce(e.trace_id,''),e.occurred_at,e.team,e.key_id,e.model,e.provider,e.operation,coalesce(e.origin,'app'),trim_scale(v.amount_usd)::text,e.input_tokens,e.output_tokens`+valuationJoin+` WHERE `+whereValuationOf(f)+` AND v.state='known' ORDER BY v.amount_usd DESC,e.occurred_at DESC,e.id DESC LIMIT $11`, append(usageArgs(f), f.TopRequests)...)
+	rows, err := tx.Query(ctx, `SELECT e.request_id,coalesce(e.trace_id,''),e.occurred_at,e.team,e.key_id,e.model,e.provider,e.operation,coalesce(e.origin,'app'),trim_scale(v.amount_usd)::text,e.input_tokens,e.output_tokens`+valuationJoin+` WHERE `+whereValuationOf(f)+` AND v.amount_usd IS NOT NULL ORDER BY v.amount_usd DESC,e.occurred_at DESC,e.id DESC LIMIT $11`, append(usageArgs(f), f.TopRequests)...)
 	if err != nil {
 		return err
 	}
@@ -352,4 +360,14 @@ func valuationPerRequest(ctx context.Context, tx pgx.Tx, f Filter, r *ValuationR
 		r.MostExpensive = append(r.MostExpensive, t)
 	}
 	return rows.Err()
+}
+
+// ValuationSpend returns a CSV export's spend over the same authorized usage
+// filter. Valuation records and budgets are read from the transactional store.
+func (s *Store) ValuationSpend(ctx context.Context, f Filter) (amount, estimated, share *string, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT sum(v.amount_usd)::text,
+(sum(v.amount_usd) FILTER(WHERE v.state='estimated'))::text,
+(coalesce(sum(v.amount_usd) FILTER(WHERE v.state='estimated'),0)/nullif(sum(v.amount_usd),0))::text`+
+		valuationJoin+` WHERE `+whereValuationOf(f), usageArgs(f)...).Scan(&amount, &estimated, &share)
+	return
 }

@@ -1,5 +1,8 @@
+import { Modal } from "./Modal";
 import { BackgroundField } from "./BackgroundField";
 import { ThemeSwitch } from "./ThemeSwitch";
+import { Help, More } from "./Help";
+import "./modelEditor.css";
 import { readLoginProviders } from "./loginProviders";
 import {
   requestFailed,
@@ -102,7 +105,16 @@ import {
   TargetThinkingModeField,
   TargetResponseModelsField,
 } from "./ModelRequestPolicyFields";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
+import { fetchConnectionModels } from "./externalCatalog";
+import {
+  modelTestAvailable,
+  type ModelTestResult,
+} from "./ModelConnectionTest";
+import { ModelRoutingPresets } from "./ModelRoutingPresets";
+import { ModelRoutingTree } from "./ModelRoutingTree";
+import { PayloadPreview } from "./PayloadPreview";
+import { modelSaveBody } from "./modelSaveBody";
 import { BrandMark } from "./BrandingEditor";
 import type { Branding } from "./branding";
 import {
@@ -116,12 +128,15 @@ import {
 } from "lucide-react";
 import {
   api,
+  can,
   type Config,
   type Event,
   type Model,
+  type ModelWriteResult,
   type StreamTimeouts,
   type Target,
 } from "./api";
+import { useTeamNames } from "./teamNames";
 
 // The per-model stream clocks the model editor offers: field, label and the
 // deployment default it inherits when empty.
@@ -574,12 +589,14 @@ export function Login({
 export function Empty({
   label,
   compact: small = false,
+  records,
 }: {
   label: string;
   compact?: boolean;
+  records?: boolean;
 }) {
   return (
-    <div className={"empty " + (small ? "small" : "")}>
+    <div className={"empty " + (small ? "small" : "")} data-records={records}>
       <Radar size={small ? 21 : 30} />
       <p>{label}</p>
     </div>
@@ -613,10 +630,15 @@ export function Metric({
 export function EventTable({
   events,
   onSelect,
+  testCallIDs,
+  showOrganization = false,
 }: {
   events: Event[];
   onSelect: (e: Event) => void;
+  testCallIDs?: ReadonlySet<string>;
+  showOrganization?: boolean;
 }) {
+  const teamNames = useTeamNames();
   return events.length ? (
     <div className="table-scroll">
       <table>
@@ -625,6 +647,7 @@ export function EventTable({
             <th>STATUS</th>
             <th>TIME</th>
             <th>PRINCIPAL</th>
+            {showOrganization && <th>ORGANIZATION</th>}
             <th>TEAM</th>
             <th>OPERATION</th>
             <th>MODEL</th>
@@ -638,6 +661,7 @@ export function EventTable({
           {events.map((e) => (
             <tr
               key={e.request_id + e.at + e.trace_id}
+              data-test-call={testCallIDs?.has(e.request_id) || undefined}
               onClick={() => onSelect(e)}
             >
               <td>
@@ -652,7 +676,14 @@ export function EventTable({
               </td>
               <td title={e.at}>{new Date(e.at).toLocaleString()}</td>
               <td className="strong-cell">{e.principal}</td>
-              <td>{e.team || "—"}</td>
+              {showOrganization && (
+                <td title={e.organization_id}>
+                  {e.organization_name || e.organization_id || "Not recorded"}
+                </td>
+              )}
+              <td title={e.team || undefined}>
+                {e.team_name || (e.team && teamNames[e.team]) || e.team || "—"}
+              </td>
               <td>{e.operation}</td>
               <td>
                 <span className="model-tag">{e.model || "—"}</span>
@@ -666,6 +697,9 @@ export function EventTable({
               <td>{e.duration_ms} ms</td>
               <td>
                 <code>{e.request_id.slice(0, 14)}…</code>
+                {testCallIDs?.has(e.request_id) && (
+                  <span className="tag test-call-label">Test call</span>
+                )}
               </td>
               <td>
                 <button
@@ -740,6 +774,10 @@ export function ModelEditor({
   promptInventoryAllowed = false,
   modelAuthority = "",
   evaluatorUsageAllowed = false,
+  discoveryAllowed = false,
+  testAllowed = false,
+  initialTest,
+  resilienceRead = false,
 }: {
   catalog?: unknown;
   features: Record<string, boolean>;
@@ -760,6 +798,10 @@ export function ModelEditor({
   // The evaluators judging through this alias are listed
   // (alias_evaluator_usage).
   evaluatorUsageAllowed?: boolean;
+  discoveryAllowed?: boolean;
+  testAllowed?: boolean;
+  initialTest?: ModelTestResult;
+  resilienceRead?: boolean;
   controlVersion?: number;
   onUnpublish?: (m: Model, reviewedVersion: number) => Promise<void>;
   onRollback?: (
@@ -768,6 +810,8 @@ export function ModelEditor({
     reviewedVersion: number,
   ) => Promise<void>;
 }) {
+  const [preview, setPreview] = useState(false);
+  const [targetOrderRevision, setTargetOrderRevision] = useState(0);
   const [draft, setDraft] = useState<Model>(structuredClone(model)),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -799,6 +843,78 @@ export function ModelEditor({
   // A moving alias (model_follows) likewise declares only what it follows.
   const isFollows = Boolean(draft.follows);
   const isAlias = Boolean(draft.alias_of) || isFollows;
+  const savedModelBody = useMemo(
+    () => JSON.stringify(modelSaveBody(model)),
+    [model],
+  );
+  const draftChanged = JSON.stringify(modelSaveBody(draft)) !== savedModelBody;
+  const followChanged =
+    draft.follows &&
+    (draft.follows.family !== model.follows?.family ||
+      draft.follows.provider !== model.follows?.provider);
+  const routingReadOnly = busy || conditionReadonly || healthReadonly;
+  const listingPrefix = useId();
+  const listingProviders = JSON.stringify(
+    discoveryAllowed && !isAlias && !draft.passthrough
+      ? [
+          ...new Set(
+            draft.targets
+              .filter((target) =>
+                providers.some(
+                  (p) => p.id === target.provider && p.model_listing,
+                ),
+              )
+              .map((target) => target.provider),
+          ),
+        ].sort()
+      : [],
+  );
+  const [listings, setListings] = useState<{
+    providers: string;
+    byProvider: Map<string, Set<string>>;
+  }>();
+  useEffect(() => {
+    const abort = new AbortController();
+    const ids: string[] = JSON.parse(listingProviders);
+    setListings({ providers: listingProviders, byProvider: new Map() });
+    for (const providerID of ids) {
+      void fetchConnectionModels(providerID, abort.signal)
+        .then((result) => {
+          if (abort.signal.aborted || result.sources[0]?.state !== "fresh")
+            return;
+          const names = new Set(result.models.map((entry) => entry.id));
+          setListings((current) =>
+            current?.providers === listingProviders
+              ? {
+                  providers: listingProviders,
+                  byProvider: new Map(current.byProvider).set(
+                    providerID,
+                    names,
+                  ),
+                }
+              : current,
+          );
+        })
+        .catch(() => {
+          // The text field stays usable when a connection cannot list models.
+        });
+    }
+    return () => abort.abort();
+  }, [listingProviders, controlVersion]);
+  const currentListings =
+    listings?.providers === listingProviders ? listings.byProvider : undefined;
+  const modelSuggestions = useMemo(
+    () =>
+      currentListings &&
+      Array.from(currentListings, ([provider, names]) => (
+        <datalist id={`${listingPrefix}-${provider}`} key={provider}>
+          {Array.from(names, (name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      )),
+    [currentListings, listingPrefix],
+  );
   const aliasTargets = models.filter(
     (m) =>
       m.id !== draft.id && !m.alias_of && !m.follows && !m.id.endsWith("/*"),
@@ -1024,177 +1140,273 @@ export function ModelEditor({
       setBusy(false);
     }
   }
+
+  // Provider and upstream model of a target: what a person fills first.
+  const renderEssentials = (target: Target, i: number) => {
+    const listing = currentListings?.get(target.provider);
+    const unlisted =
+      listing &&
+      target.model &&
+      target.model !== "*" &&
+      !listing.has(target.model);
+    const warningID = `${listingPrefix}-warning-${i}`;
+    const protocol = providers.find((p) => p.id === target.provider)?.protocol;
+    return (
+      <>
+        <label>
+          <span className="model-label-text">
+            Provider
+            {protocol === "gemini" && (
+              <Help>
+                Gemini uses the <code>generate_content</code> capability, or{" "}
+                <code>chat</code>, <code>messages</code> or{" "}
+                <code>responses</code> translated to it, with a model ID such as{" "}
+                <code>gemini-2.5-flash</code>. A Vertex AI connection also
+                serves <code>embeddings</code>. The upstream path is generated
+                automatically.
+              </Help>
+            )}
+            {protocol === "anthropic" && (
+              <Help>
+                Anthropic serves the native <code>messages</code> capability, or{" "}
+                <code>chat</code>, <code>responses</code> or{" "}
+                <code>generate_content</code> translated to Messages; one
+                capability per alias.
+              </Help>
+            )}
+          </span>
+          <select
+            aria-label="Provider"
+            value={target.provider}
+            onChange={(e) => {
+              const nextProvider = e.target.value;
+              const nextProtocol = providers.find(
+                (p) => p.id === nextProvider,
+              )?.protocol;
+              setDraft((d) => ({
+                ...d,
+                capabilities: d.passthrough
+                  ? d.capabilities
+                  : d.targets.length === 1
+                    ? nextProtocol === "runway"
+                      ? ["video"]
+                      : nextProtocol === "elevenlabs" ||
+                          nextProtocol === "polly" ||
+                          nextProtocol === "azure_speech"
+                        ? ["audio_speech"]
+                        : nextProtocol === "deepgram"
+                          ? ["audio_transcriptions"]
+                          : nextProtocol === "stability" ||
+                              nextProtocol === "replicate" ||
+                              nextProtocol === "fal" ||
+                              nextProtocol === "bfl"
+                            ? ["images"]
+                            : nextProtocol === "anthropic"
+                              ? ["messages"]
+                              : nextProtocol === "gemini"
+                                ? ["generate_content"]
+                                : nextProtocol === "systemone" ||
+                                    nextProtocol === "cloudflare_ai"
+                                  ? ["systemone"]
+                                  : ["chat"]
+                    : d.capabilities,
+                targets: d.targets.map((t, n) =>
+                  n === i ? { ...t, provider: nextProvider, paths: {} } : t,
+                ),
+              }));
+            }}
+          >
+            {providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id} · {p.protocol}
+              </option>
+            ))}
+          </select>
+        </label>
+        {providers.find((p) => p.id === target.provider)?.protocol ===
+          "openai" &&
+          (!draft.passthrough || !!target.api) && (
+            <label>
+              <span className="model-label-text">
+                OpenAI API
+                {target.api === "auto" && (
+                  <Help>
+                    Auto sends a request to Responses only when Chat Completions
+                    would refuse it (for example{" "}
+                    <code>reasoning_effort: max</code>, or function tools with a
+                    reasoning effort) and the translation keeps every field;
+                    everything else uses Chat Completions.
+                  </Help>
+                )}
+              </span>
+              <select
+                aria-label="OpenAI API"
+                value={target.api || ""}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    targets: d.targets.map((t, n) => {
+                      if (n !== i) return t;
+                      const next = { ...t };
+                      if (e.target.value)
+                        next.api = e.target.value as Target["api"];
+                      else delete next.api;
+                      return next;
+                    }),
+                  }))
+                }
+              >
+                <option value="">Default for the alias</option>
+                <option value="chat_completions">Chat Completions</option>
+                <option value="responses">Responses</option>
+                <option value="auto">Auto (per request)</option>
+              </select>
+            </label>
+          )}
+        <label>
+          <span className="model-label-text">
+            {draft.passthrough
+              ? "Upstream model label (never rewrites the body)"
+              : "Upstream model"}
+            {protocol === "systemone" && (
+              <Help>
+                Use the upstream model ID, for example <code>jev</code>. The
+                TypeSafe API base URL ends in <code>/v1</code>.
+              </Help>
+            )}
+            {protocol === "cloudflare_ai" && (
+              <Help>
+                Choose <code>clef</code>, <code>clef-flash</code> or{" "}
+                <code>clef-omni</code>. The Workers AI path is generated
+                automatically.
+              </Help>
+            )}
+          </span>
+          <input
+            list={listing ? `${listingPrefix}-${target.provider}` : undefined}
+            aria-describedby={unlisted ? warningID : undefined}
+            value={target.model}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                targets: d.targets.map((t, n) =>
+                  n === i ? { ...t, model: e.target.value } : t,
+                ),
+              }))
+            }
+            required
+          />
+        </label>
+        {unlisted && (
+          <small id={warningID} className="model-listing-warning">
+            {target.provider} does not list this model
+          </small>
+        )}
+      </>
+    );
+  };
+  function removeTarget(index: number) {
+    setTargetOrderRevision((revision) => revision + 1);
+    setDraft((current) => ({
+      ...current,
+      targets: current.targets.filter((_, position) => position !== index),
+    }));
+  }
+  // Per-target blocks are repeated in the folds below, one per target, titled
+  // only when the alias has fallbacks.
+  const eachTarget = (render: (target: Target, i: number) => React.ReactNode) =>
+    draft.targets.map((target, i) => (
+      <div className="model-target-group" key={`${targetOrderRevision}:${i}`}>
+        {draft.targets.length > 1 && (
+          <div className="model-target-group-title">Target {i + 1}</div>
+        )}
+        {render(target, i)}
+      </div>
+    ));
+  // Folds open by default when the model being edited already sets
+  // something inside them, so nothing set is hidden.
+  const openFold = {
+    fallback: draft.targets.length > 1,
+    routing: Boolean(
+      model.routing_strategy ||
+      model.latency_routing ||
+      model.adaptive_routing ||
+      model.affinity ||
+      model.canary ||
+      model.context_window_fallback ||
+      model.content_policy_fallback ||
+      model.targets.some(
+        (t) =>
+          t.when ||
+          (t.tags && Object.keys(t.tags).length) ||
+          t.health_check ||
+          t.weight != null ||
+          t.admission,
+      ),
+    ),
+    auto: Boolean(model.auto_route),
+    context: Boolean(
+      model.input_modalities?.length ||
+      model.prompt_compression ||
+      model.context_overflow ||
+      model.max_request_body_mib,
+    ),
+    timeouts: Boolean(
+      model.request_timeout ||
+      model.attempt_timeout ||
+      model.stream_timeouts ||
+      model.retry,
+    ),
+    request: Boolean(
+      model.unsupported_parameters ||
+      model.batch ||
+      model.speech ||
+      model.file_defaults ||
+      model.stream_usage ||
+      model.stream_settle_on_disconnect ||
+      model.targets.some(
+        (t) =>
+          t.max_input_tokens ||
+          t.response_models?.length ||
+          t.thinking_mode ||
+          t.prompt_cache ||
+          t.request_defaults ||
+          t.request_overrides ||
+          t.max_output_tokens ||
+          t.drop_parameters?.length ||
+          t.drop_presets?.length ||
+          (t.paths && Object.keys(t.paths).length),
+      ),
+    ),
+    prompt: Boolean(model.passthrough || model.system_prompt || model.codex),
+    cache: Boolean(model.cache || model.semantic_cache),
+    advanced: Boolean(
+      model.alias_of || model.follows || model.disabled || model.hub,
+    ),
+  };
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <form
-        className="editor"
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={save}
-      >
-        <button type="button" className="close-button" onClick={onClose}>
-          <X size={20} />
-        </button>
-        <div className="eyebrow violet">MODEL CONFIGURATION</div>
-        <h2>{model.id ? `Edit ${model.id}` : "Create model"}</h2>
-        <p>
+    <Modal
+      title={model.id ? `Edit ${model.id}` : "Create model"}
+      onClose={onClose}
+      wide
+      help={
+        <Help>
           {modelPolicySource(draft, models)?.passthrough
             ? "A native endpoint alias sends unchanged request bytes to one fixed provider target. No retry, fallback, cache or model rewrite."
-            : "Targets use ordered fallback unless weights are explicitly configured and enabled. Fallback only occurs before a response; Responses never retries."}
-        </p>
+            : "Ordered fallback is the default. Weighted and other strategies apply to eligible requests. Fallback and retries stop when a response starts."}
+        </Help>
+      }
+    >
+      <form className="model-editor" onSubmit={save}>
+        {modelSuggestions}
         {conditionReadonly && (
           <p role="status">
             Conditional target configuration is read only. Existing rules are
             retained.
           </p>
         )}
-        {!isAlias && (
-          <ModelPassthroughFields
-            value={draft.passthrough}
-            definition={passthroughMetadata}
-            write={writeAllowed && passthroughRights.write && !passthroughIssue}
-            usageWrite={passthroughRights.usage_write}
-            busy={busy}
-            enabled={!!features.provider_passthrough}
-            usageEnabled={!!features.provider_passthrough_usage}
-            protocol={
-              providers.find((p) => p.id === draft.targets[0]?.provider)
-                ?.protocol
-            }
-            onChange={(passthrough) =>
-              setDraft((d) => ({
-                ...d,
-                passthrough,
-                capabilities: passthrough
-                  ? ["passthrough"]
-                  : d.capabilities?.includes("passthrough")
-                    ? ["chat"]
-                    : d.capabilities,
-                targets: passthrough ? d.targets.slice(0, 1) : d.targets,
-              }))
-            }
-          />
-        )}
         {passthroughIssue && <p role="status">{passthroughIssue}</p>}
-        {!isAlias && (!draft.passthrough || !!draft.system_prompt) && (
-          <ModelSystemPromptFields
-            value={draft.system_prompt}
-            definition={promptDefinition}
-            writable={systemPromptWrite}
-            inventoryAllowed={promptInventoryAllowed}
-            enabled={!!features.system_prompt}
-            busy={busy}
-            authority={modelAuthority}
-            onChange={(system_prompt) =>
-              setDraft((d) => ({ ...d, system_prompt }))
-            }
-          />
-        )}
-        {!isAlias && (
-          <ModelCodexFields
-            codex={draft.codex}
-            enabled={!!features.codex_model_catalog}
-            busy={busy}
-            onChange={(codex) => setDraft((d) => ({ ...d, codex }))}
-          />
-        )}
-        {!isAlias && (
-          <>
-            <label className="editor-label" htmlFor="model-request-timeout">
-              Upstream request timeout
-            </label>
-            <input
-              id="model-request-timeout"
-              className="editor-input"
-              placeholder="Deployment default (e.g. 120s)"
-              value={draft.request_timeout || ""}
-              onChange={(e) =>
-                setDraft((d) => ({
-                  ...d,
-                  request_timeout: e.target.value || undefined,
-                }))
-              }
-            />
-            <p className="feature-help">
-              {managedRange("models[].request_timeout")}. Covers buffered
-              answers and retries.{" "}
-              {features.stream_timeouts
-                ? "Streams use the clocks below."
-                : "Streams also use this total deadline while independent stream clocks are disabled."}{" "}
-              Empty inherits the deployment policy.
-            </p>
-            {(features.attempt_timeouts || draft.attempt_timeout) && (
-              <>
-                <label className="editor-label" htmlFor="model-attempt-timeout">
-                  Attempt timeout
-                </label>
-                <input
-                  id="model-attempt-timeout"
-                  className="editor-input"
-                  placeholder="Off (e.g. 20s)"
-                  maxLength={16}
-                  disabled={busy}
-                  value={draft.attempt_timeout || ""}
-                  onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      attempt_timeout: e.target.value || undefined,
-                    }))
-                  }
-                />
-                <p className="feature-help">
-                  {managedRange("models[].attempt_timeout")}, below the request
-                  timeout. How long each provider attempt may take to start
-                  answering; after it the next target is tried, inside the total
-                  deadline. It never cuts an answer that has started.{" "}
-                  {features.attempt_timeouts
-                    ? "Empty turns it off."
-                    : "Attempt timeouts are disabled; the stored value is inactive."}
-                </p>
-              </>
-            )}
-            {streamClockFields.map(([field, label, hint]) => (
-              <div key={field}>
-                <label
-                  className="editor-label"
-                  htmlFor={`model-stream-${field}`}
-                >
-                  {label}
-                </label>
-                <input
-                  id={`model-stream-${field}`}
-                  className="editor-input"
-                  disabled={!features.stream_timeouts || busy}
-                  placeholder={`${managedRange(`models[].stream_timeouts.${field}`)}; ${hint}`}
-                  maxLength={16}
-                  value={draft.stream_timeouts?.[field] || ""}
-                  onChange={(e) =>
-                    setDraft((d) => {
-                      const next = {
-                        ...d.stream_timeouts,
-                        [field]: e.target.value || undefined,
-                      };
-                      const empty = Object.values(next).every((v) => !v);
-                      return {
-                        ...d,
-                        stream_timeouts: empty ? undefined : next,
-                      };
-                    })
-                  }
-                />
-              </div>
-            ))}
-            <p className="feature-help">
-              {!features.stream_timeouts &&
-                "Independent stream clocks are disabled. Saved model overrides are retained and inactive. "}
-              Stream clocks: time to the provider&apos;s first byte (before the
-              client gets anything, so the next target can still be tried), the
-              longest silence between bytes (0s turns it off), the whole stream,
-              and the longest a write to a slow client may block. Empty inherits
-              the deployment&apos;s network settings.
-            </p>
-          </>
-        )}
-
         <div className="editor-label">Model alias</div>
         <input
           className="editor-input"
@@ -1204,229 +1416,138 @@ export function ModelEditor({
           required
           placeholder="public-model-alias"
         />
-        {(features.model_aliases || model.alias_of) && !isFollows && (
-          <>
-            <label className="editor-label" htmlFor="model-alias-of">
-              Alias of
-            </label>
-            <select
-              id="model-alias-of"
-              className="editor-input"
-              value={draft.alias_of || ""}
-              disabled={busy}
-              onChange={(e) => {
-                const canonical = e.target.value;
-                setDraft((d) =>
-                  canonical
-                    ? {
-                        id: d.id,
-                        alias_of: canonical,
-                        targets: [],
-                        disabled: d.disabled,
-                      }
-                    : {
-                        ...structuredClone(
-                          model.alias_of
-                            ? {
-                                ...model,
-                                targets: [
-                                  {
-                                    provider: providers[0]?.id || "",
-                                    model: "",
-                                  },
-                                ],
-                                capabilities: ["chat"],
-                              }
-                            : model,
-                        ),
-                        id: d.id,
-                        alias_of: undefined,
-                        disabled: d.disabled,
-                      },
-                );
-              }}
-            >
-              <option value="">None: this model has its own targets</option>
-              {aliasTargets.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id}
-                </option>
-              ))}
-            </select>
-            <p className="feature-help">
-              {!features.model_aliases &&
-                "Model aliases are disabled: this alias is kept and serves nothing. "}
-              An alias is another client name for a canonical model: it uses
-              that model&apos;s targets, capabilities and policies, and declares
-              none of its own. A key, team or organization allowed the canonical
-              model may also call the alias; one allowed only the alias cannot
-              call the canonical model. Guardrails and model budgets name the
-              canonical model.
-            </p>
-          </>
-        )}
-        {(features.model_follows || model.follows) && !draft.alias_of && (
-          <FollowsEditor
+        {!isAlias && !draft.passthrough && !draft.auto_route && (
+          <ModelRoutingPresets
             draft={draft}
-            model={model}
             providers={providers}
-            busy={busy}
-            enabled={Boolean(features.model_aliases && features.model_follows)}
-            onChange={setDraft}
+            features={features}
+            disabled={routingReadOnly}
+            onApply={setDraft}
           />
+        )}
+        {!isAlias && draft.targets[0] && (
+          <div className="model-essentials">
+            {renderEssentials(draft.targets[0], 0)}
+            {draft.targets.length > 1 &&
+              !draft.passthrough &&
+              !draft.auto_route && (
+                <div className="model-target-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => removeTarget(0)}
+                  >
+                    Remove target
+                  </button>
+                </div>
+              )}
+          </div>
         )}
         {!isAlias && (
           <>
-            {draft.targets.map((target, i) => (
-              <div className="target-editor" key={i}>
-                <div className="target-editor-head">
-                  <strong>Target {i + 1}</strong>
-                  <span>{i === 0 ? "PRIMARY" : "FALLBACK"}</span>
+            <label className="capability-label">
+              Capabilities <small>(comma separated)</small>
+              <input
+                value={(draft.capabilities || []).join(", ")}
+                disabled={!!draft.passthrough}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    capabilities: e.target.value
+                      .split(",")
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                    targets: d.targets.map((target) => ({
+                      ...target,
+                      paths: Object.fromEntries(
+                        Object.entries(target.paths || {}).filter(
+                          ([capability]) =>
+                            e.target.value
+                              .split(",")
+                              .map((x) => x.trim())
+                              .includes(capability),
+                        ),
+                      ),
+                    })),
+                  }))
+                }
+                placeholder="chat, responses, embeddings"
+              />
+            </label>
+          </>
+        )}
+        {!isAlias && !draft.passthrough && !draft.auto_route && (
+          <More summary="Fallback targets" defaultOpen={openFold.fallback}>
+            {draft.targets.map((target, i) =>
+              i === 0 ? null : (
+                <div className="target-editor" key={i}>
+                  <div className="target-editor-head">
+                    <strong>Target {i + 1}</strong>
+                  </div>
+                  {renderEssentials(target, i)}
+                  <div className="model-target-actions">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={routingReadOnly || !!draft.canary}
+                      onClick={() => {
+                        setTargetOrderRevision((revision) => revision + 1);
+                        setDraft((d) => {
+                          const targets = [...d.targets];
+                          [targets[i - 1], targets[i]] = [
+                            targets[i],
+                            targets[i - 1],
+                          ];
+                          return { ...d, targets };
+                        });
+                      }}
+                    >
+                      Move target earlier
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => removeTarget(i)}
+                    >
+                      Remove target
+                    </button>
+                  </div>
                 </div>
-                <label>
-                  Provider
-                  <select
-                    value={target.provider}
-                    onChange={(e) => {
-                      const nextProvider = e.target.value;
-                      const nextProtocol = providers.find(
-                        (p) => p.id === nextProvider,
-                      )?.protocol;
-                      setDraft((d) => ({
-                        ...d,
-                        capabilities: d.passthrough
-                          ? d.capabilities
-                          : d.targets.length === 1
-                            ? nextProtocol === "runway"
-                              ? ["video"]
-                              : nextProtocol === "elevenlabs" ||
-                                  nextProtocol === "polly" ||
-                                  nextProtocol === "azure_speech"
-                                ? ["audio_speech"]
-                                : nextProtocol === "deepgram"
-                                  ? ["audio_transcriptions"]
-                                  : nextProtocol === "stability" ||
-                                      nextProtocol === "replicate" ||
-                                      nextProtocol === "fal" ||
-                                      nextProtocol === "bfl"
-                                    ? ["images"]
-                                    : nextProtocol === "anthropic"
-                                      ? ["messages"]
-                                      : nextProtocol === "gemini"
-                                        ? ["generate_content"]
-                                        : nextProtocol === "systemone" ||
-                                            nextProtocol === "cloudflare_ai"
-                                          ? ["systemone"]
-                                          : ["chat"]
-                            : d.capabilities,
-                        targets: d.targets.map((t, n) =>
-                          n === i
-                            ? { ...t, provider: nextProvider, paths: {} }
-                            : t,
-                        ),
-                      }));
-                    }}
-                  >
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.id} · {p.protocol}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {providers.find((p) => p.id === target.provider)?.protocol ===
-                  "gemini" && (
-                  <p>
-                    Gemini uses the <code>generate_content</code> capability, or{" "}
-                    <code>chat</code>, <code>messages</code> or{" "}
-                    <code>responses</code> translated to it, with a model ID
-                    such as <code>gemini-2.5-flash</code>. A Vertex AI
-                    connection also serves <code>embeddings</code>. The upstream
-                    path is generated automatically.
-                  </p>
-                )}
-                {providers.find((p) => p.id === target.provider)?.protocol ===
-                  "anthropic" && (
-                  <p>
-                    Anthropic serves the native <code>messages</code>{" "}
-                    capability, or <code>chat</code>, <code>responses</code> or{" "}
-                    <code>generate_content</code> translated to Messages; one
-                    capability per alias.
-                  </p>
-                )}
-                {providers.find((p) => p.id === target.provider)?.protocol ===
-                  "openai" &&
-                  (!draft.passthrough || !!target.api) && (
-                    <label>
-                      OpenAI API
-                      <select
-                        value={target.api || ""}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            targets: d.targets.map((t, n) => {
-                              if (n !== i) return t;
-                              const next = { ...t };
-                              if (e.target.value)
-                                next.api = e.target.value as Target["api"];
-                              else delete next.api;
-                              return next;
-                            }),
-                          }))
-                        }
-                      >
-                        <option value="">Default for the alias</option>
-                        <option value="chat_completions">
-                          Chat Completions
-                        </option>
-                        <option value="responses">Responses</option>
-                        <option value="auto">Auto (per request)</option>
-                      </select>
-                    </label>
-                  )}
-                {providers.find((p) => p.id === target.provider)?.protocol ===
-                  "openai" &&
-                  target.api === "auto" && (
-                    <p>
-                      Auto sends a request to Responses only when Chat
-                      Completions would refuse it (for example{" "}
-                      <code>reasoning_effort: max</code>, or function tools with
-                      a reasoning effort) and the translation keeps every field;
-                      everything else uses Chat Completions.
-                    </p>
-                  )}
-                {providers.find((p) => p.id === target.provider)?.protocol ===
-                  "systemone" && (
-                  <p>
-                    Use the upstream model ID, for example <code>jev</code>. The
-                    TypeSafe API base URL ends in <code>/v1</code>.
-                  </p>
-                )}
-                {providers.find((p) => p.id === target.provider)?.protocol ===
-                  "cloudflare_ai" && (
-                  <p>
-                    Choose <code>clef</code>, <code>clef-flash</code> or{" "}
-                    <code>clef-omni</code>. The Workers AI path is generated
-                    automatically.
-                  </p>
-                )}
-                <label>
-                  {draft.passthrough
-                    ? "Upstream model label (never rewrites the body)"
-                    : "Upstream model"}
-                  <input
-                    value={target.model}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        targets: d.targets.map((t, n) =>
-                          n === i ? { ...t, model: e.target.value } : t,
-                        ),
-                      }))
-                    }
-                    required
-                  />
-                </label>
+              ),
+            )}
+            {!draft.auto_route && !draft.passthrough && (
+              <button
+                type="button"
+                className="add-target"
+                onClick={() =>
+                  setDraft((d) => ({
+                    ...d,
+                    targets: [
+                      ...d.targets,
+                      { provider: providers[0]?.id || "", model: "" },
+                    ],
+                  }))
+                }
+              >
+                + Add fallback target
+              </button>
+            )}
+          </More>
+        )}
+        <ModelRoutingTree
+          alias={draft}
+          route={followChanged ? undefined : modelPolicySource(draft, models)}
+          features={features}
+          version={controlVersion}
+          resilienceRead={resilienceRead}
+          test={testAllowed ? { csrf } : undefined}
+          initialTest={initialTest}
+          dirty={!model.id || draftChanged}
+        />
+        {!isAlias && (
+          <More summary="Routing and health" defaultOpen={openFold.routing}>
+            {eachTarget((target, i) => (
+              <>
                 <TargetWhenFields
                   value={target.when}
                   definition={whenDefinition}
@@ -1456,21 +1577,6 @@ export function ModelEditor({
                     }
                   />
                 )}
-                {!draft.passthrough &&
-                  providers.find((p) => p.id === target.provider)?.protocol !==
-                    "gemini" &&
-                  providers.find((p) => p.id === target.provider)?.protocol !==
-                    "cloudflare_ai" && (
-                    <>
-                      <div className="editor-label">
-                        Upstream paths by capability
-                      </div>
-                      <p>
-                        Leave a path blank to use the gateway default. Video and
-                        rerank require explicit paths.
-                      </p>
-                    </>
-                  )}
                 <TargetHealthFields
                   value={target.health_check}
                   definition={healthDefinition}
@@ -1501,6 +1607,310 @@ export function ModelEditor({
                     }))
                   }
                 />
+              </>
+            ))}
+            {(features.semantic_fallbacks ||
+              draft.context_window_fallback ||
+              draft.content_policy_fallback) &&
+              !draft.auto_route && (
+                <fieldset
+                  className="target-routing"
+                  aria-label="Semantic fallbacks"
+                >
+                  <legend>
+                    Semantic fallbacks
+                    <Help>
+                      When the provider refuses a chat request because the
+                      prompt is too long or a content policy blocked it, retry
+                      once on another alias the key may use.
+                    </Help>
+                  </legend>
+                  {(
+                    [
+                      ["context_window_fallback", "Context window exceeded"],
+                      ["content_policy_fallback", "Content policy refusal"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <label key={field}>
+                      {label}
+                      <select
+                        value={draft[field] || ""}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            [field]: e.target.value || undefined,
+                          }))
+                        }
+                      >
+                        <option value="">No fallback</option>
+                        {models
+                          .filter(
+                            (m) =>
+                              m.id !== draft.id &&
+                              !m.auto_route &&
+                              !m.id.endsWith("/*"),
+                          )
+                          .map((m) => (
+                            <option key={m.id}>{m.id}</option>
+                          ))}
+                      </select>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            {(features.routing_strategies || draft.routing_strategy) && (
+              <ModelRoutingStrategyFields
+                model={draft}
+                enabled={Boolean(features.routing_strategies)}
+                onChange={setDraft}
+              />
+            )}
+            <ModelLatencyFields
+              model={draft}
+              enabled={Boolean(features.latency_routing)}
+              onChange={setDraft}
+            />
+            {(features.adaptive_routing || draft.adaptive_routing) && (
+              <ModelAdaptiveFields
+                model={draft}
+                enabled={Boolean(features.adaptive_routing)}
+                onChange={setDraft}
+              />
+            )}
+            {(features.routing_affinity || draft.affinity) && (
+              <ModelAffinityFields
+                model={draft}
+                enabled={Boolean(features.routing_affinity)}
+                onChange={setDraft}
+              />
+            )}
+            {(features.canary_routing || draft.canary) && (
+              <ModelCanaryFields
+                model={draft}
+                enabled={Boolean(features.canary_routing)}
+                shadowEnabled={Boolean(features.canary_shadow)}
+                rollbackEnabled={Boolean(features.canary_auto_rollback)}
+                onChange={setDraft}
+              />
+            )}
+          </More>
+        )}
+        {!isAlias && (features.auto_routing || draft.auto_route) && (
+          <More summary="Auto routing" defaultOpen={openFold.auto}>
+            <>
+              <ModelAutoRouteFields
+                model={draft}
+                saved={model.auto_route}
+                toolAware={Boolean(features.tool_aware_routing)}
+                sessionHold={Boolean(features.auto_route_session_hold)}
+                tuning={Boolean(
+                  features.auto_route_tuning && features.content_capture,
+                )}
+                rankings={Boolean(
+                  features.model_rankings && features.external_model_catalog,
+                )}
+                models={models}
+                csrf={csrf}
+                onChange={setDraft}
+              />
+            </>
+          </More>
+        )}
+        {!isAlias && (
+          <More summary="Context and inputs" defaultOpen={openFold.context}>
+            {!draft.auto_route && !draft.passthrough && (
+              <fieldset
+                className="target-routing"
+                aria-label="Input the alias takes"
+              >
+                <legend>
+                  Input the alias takes
+                  <Help>
+                    Read by auto-routed aliases with modality routing, before
+                    the model catalogs. None ticked: not declared.
+                  </Help>
+                </legend>
+                {(["text", "image", "audio", "file"] as const).map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="checkbox"
+                      checked={(draft.input_modalities || []).includes(kind)}
+                      onChange={(e) =>
+                        setDraft((d) => {
+                          const next = (
+                            ["text", "image", "audio", "file"] as const
+                          ).filter((k) =>
+                            k === kind
+                              ? e.target.checked
+                              : (d.input_modalities || []).includes(k),
+                          );
+                          return {
+                            ...d,
+                            input_modalities: next.length ? next : undefined,
+                          };
+                        })
+                      }
+                    />
+                    {kind}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {(features.prompt_compression || draft.prompt_compression) && (
+              <ModelCompressionFields
+                model={draft}
+                enabled={Boolean(features.prompt_compression)}
+                onChange={setDraft}
+              />
+            )}
+            {(features.context_overflow || draft.context_overflow) && (
+              <ModelContextOverflowFields
+                model={draft}
+                models={models}
+                enabled={Boolean(features.context_overflow)}
+                onChange={setDraft}
+              />
+            )}
+            <ModelRequestBodyField model={draft} onChange={setDraft} />
+          </More>
+        )}
+        {!isAlias && (
+          <More summary="Timeouts and retries" defaultOpen={openFold.timeouts}>
+            <label className="editor-label" htmlFor="model-request-timeout">
+              <span className="model-label-text">
+                Upstream request timeout
+                <Help>
+                  {managedRange("models[].request_timeout")}. Covers buffered
+                  answers and retries.{" "}
+                  {features.stream_timeouts
+                    ? "Streams use the clocks below."
+                    : "Streams also use this total deadline while independent stream clocks are disabled."}{" "}
+                  Empty inherits the deployment policy.
+                </Help>
+              </span>
+            </label>
+            <input
+              id="model-request-timeout"
+              aria-label="Upstream request timeout"
+              className="editor-input"
+              placeholder="Deployment default (e.g. 120s)"
+              value={draft.request_timeout || ""}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  request_timeout: e.target.value || undefined,
+                }))
+              }
+            />
+            {(features.attempt_timeouts || draft.attempt_timeout) && (
+              <>
+                <label className="editor-label" htmlFor="model-attempt-timeout">
+                  <span className="model-label-text">
+                    Attempt timeout
+                    <Help>
+                      {managedRange("models[].attempt_timeout")}, below the
+                      request timeout. How long each provider attempt may take
+                      to start answering; after it the next target is tried,
+                      inside the total deadline. It never cuts an answer that
+                      has started.{" "}
+                      {features.attempt_timeouts
+                        ? "Empty turns it off."
+                        : "Attempt timeouts are disabled; the stored value is inactive."}
+                    </Help>
+                  </span>
+                </label>
+                <input
+                  id="model-attempt-timeout"
+                  aria-label="Attempt timeout"
+                  className="editor-input"
+                  placeholder="Off (e.g. 20s)"
+                  maxLength={16}
+                  disabled={busy}
+                  value={draft.attempt_timeout || ""}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      attempt_timeout: e.target.value || undefined,
+                    }))
+                  }
+                />
+              </>
+            )}
+            {streamClockFields.map(([field, label, hint]) => (
+              <div key={field}>
+                <label
+                  className="editor-label"
+                  htmlFor={`model-stream-${field}`}
+                >
+                  <span className="model-label-text">
+                    {label}
+                    {field === "first_byte" && (
+                      <Help>
+                        {!features.stream_timeouts &&
+                          "Independent stream clocks are disabled. Saved model overrides are retained and inactive. "}
+                        Stream clocks: time to the provider&apos;s first byte
+                        (before the client gets anything, so the next target can
+                        still be tried), the longest silence between bytes (0s
+                        turns it off), the whole stream, and the longest a write
+                        to a slow client may block. Empty inherits the
+                        deployment&apos;s network settings.
+                      </Help>
+                    )}
+                  </span>
+                </label>
+                <input
+                  id={`model-stream-${field}`}
+                  aria-label={label}
+                  className="editor-input"
+                  disabled={!features.stream_timeouts || busy}
+                  placeholder={`${managedRange(`models[].stream_timeouts.${field}`)}; ${hint}`}
+                  maxLength={16}
+                  value={draft.stream_timeouts?.[field] || ""}
+                  onChange={(e) =>
+                    setDraft((d) => {
+                      const next = {
+                        ...d.stream_timeouts,
+                        [field]: e.target.value || undefined,
+                      };
+                      const empty = Object.values(next).every((v) => !v);
+                      return {
+                        ...d,
+                        stream_timeouts: empty ? undefined : next,
+                      };
+                    })
+                  }
+                />
+              </div>
+            ))}
+            <ModelRetryFields
+              model={draft}
+              enabled={Boolean(features.inference_retries)}
+              geminiRetries={Boolean(features.gemini_retries)}
+              onChange={setDraft}
+            />
+          </More>
+        )}
+        {!isAlias && (
+          <More summary="Request and streaming" defaultOpen={openFold.request}>
+            {eachTarget((target, i) => (
+              <>
+                {!draft.passthrough &&
+                  providers.find((p) => p.id === target.provider)?.protocol !==
+                    "gemini" &&
+                  providers.find((p) => p.id === target.provider)?.protocol !==
+                    "cloudflare_ai" && (
+                    <>
+                      <div className="editor-label">
+                        <span className="model-label-text">
+                          Upstream paths by capability
+                          <Help>
+                            Leave a path blank to use the gateway default. Video
+                            and rerank require explicit paths.
+                          </Help>
+                        </span>
+                      </div>
+                    </>
+                  )}
                 {!draft.auto_route &&
                   (["anthropic", "bedrock"].includes(
                     providers.find((p) => p.id === target.provider)?.protocol ??
@@ -1610,248 +2020,8 @@ export function ModelEditor({
                       />
                     </label>
                   ))}
-                {draft.targets.length > 1 && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        targets: d.targets.filter((_, n) => n !== i),
-                      }))
-                    }
-                  >
-                    Remove target
-                  </button>
-                )}
-              </div>
+              </>
             ))}
-            {!draft.auto_route && !draft.passthrough && (
-              <button
-                type="button"
-                className="add-target"
-                onClick={() =>
-                  setDraft((d) => ({
-                    ...d,
-                    targets: [
-                      ...d.targets,
-                      { provider: providers[0]?.id || "", model: "" },
-                    ],
-                  }))
-                }
-              >
-                + Add fallback target
-              </button>
-            )}
-            {(features.auto_routing || draft.auto_route) && (
-              <ModelAutoRouteFields
-                model={draft}
-                saved={model.auto_route}
-                toolAware={Boolean(features.tool_aware_routing)}
-                sessionHold={Boolean(features.auto_route_session_hold)}
-                tuning={Boolean(
-                  features.auto_route_tuning && features.content_capture,
-                )}
-                rankings={Boolean(
-                  features.model_rankings && features.external_model_catalog,
-                )}
-                models={models}
-                csrf={csrf}
-                onChange={setDraft}
-              />
-            )}
-            <label className="capability-label">
-              Capabilities <small>(comma separated)</small>
-              <input
-                value={(draft.capabilities || []).join(", ")}
-                disabled={!!draft.passthrough}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    capabilities: e.target.value
-                      .split(",")
-                      .map((x) => x.trim())
-                      .filter(Boolean),
-                    targets: d.targets.map((target) => ({
-                      ...target,
-                      paths: Object.fromEntries(
-                        Object.entries(target.paths || {}).filter(
-                          ([capability]) =>
-                            e.target.value
-                              .split(",")
-                              .map((x) => x.trim())
-                              .includes(capability),
-                        ),
-                      ),
-                    })),
-                  }))
-                }
-                placeholder="chat, responses, embeddings"
-              />
-            </label>
-            {!draft.auto_route && !draft.passthrough && (
-              <fieldset
-                className="target-routing"
-                aria-label="Input the alias takes"
-              >
-                <legend>Input the alias takes</legend>
-                <small>
-                  Read by auto-routed aliases with modality routing, before the
-                  model catalogs. None ticked: not declared.
-                </small>
-                {(["text", "image", "audio", "file"] as const).map((kind) => (
-                  <label key={kind}>
-                    <input
-                      type="checkbox"
-                      checked={(draft.input_modalities || []).includes(kind)}
-                      onChange={(e) =>
-                        setDraft((d) => {
-                          const next = (
-                            ["text", "image", "audio", "file"] as const
-                          ).filter((k) =>
-                            k === kind
-                              ? e.target.checked
-                              : (d.input_modalities || []).includes(k),
-                          );
-                          return {
-                            ...d,
-                            input_modalities: next.length ? next : undefined,
-                          };
-                        })
-                      }
-                    />
-                    {kind}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            {(features.semantic_fallbacks ||
-              draft.context_window_fallback ||
-              draft.content_policy_fallback) &&
-              !draft.auto_route && (
-                <fieldset
-                  className="target-routing"
-                  aria-label="Semantic fallbacks"
-                >
-                  <legend>Semantic fallbacks</legend>
-                  <p>
-                    When the provider refuses a chat request because the prompt
-                    is too long or a content policy blocked it, retry once on
-                    another alias the key may use.
-                  </p>
-                  {(
-                    [
-                      ["context_window_fallback", "Context window exceeded"],
-                      ["content_policy_fallback", "Content policy refusal"],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <label key={field}>
-                      {label}
-                      <select
-                        value={draft[field] || ""}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            [field]: e.target.value || undefined,
-                          }))
-                        }
-                      >
-                        <option value="">No fallback</option>
-                        {models
-                          .filter(
-                            (m) =>
-                              m.id !== draft.id &&
-                              !m.auto_route &&
-                              !m.id.endsWith("/*"),
-                          )
-                          .map((m) => (
-                            <option key={m.id}>{m.id}</option>
-                          ))}
-                      </select>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-            {(features.routing_strategies || draft.routing_strategy) && (
-              <ModelRoutingStrategyFields
-                model={draft}
-                enabled={Boolean(features.routing_strategies)}
-                onChange={setDraft}
-              />
-            )}
-            <ModelLatencyFields
-              model={draft}
-              enabled={Boolean(features.latency_routing)}
-              onChange={setDraft}
-            />
-            {(features.adaptive_routing || draft.adaptive_routing) && (
-              <ModelAdaptiveFields
-                model={draft}
-                enabled={Boolean(features.adaptive_routing)}
-                onChange={setDraft}
-              />
-            )}
-            {(features.routing_affinity || draft.affinity) && (
-              <ModelAffinityFields
-                model={draft}
-                enabled={Boolean(features.routing_affinity)}
-                onChange={setDraft}
-              />
-            )}
-            {(features.canary_routing || draft.canary) && (
-              <ModelCanaryFields
-                model={draft}
-                enabled={Boolean(features.canary_routing)}
-                shadowEnabled={Boolean(features.canary_shadow)}
-                rollbackEnabled={Boolean(features.canary_auto_rollback)}
-                onChange={setDraft}
-              />
-            )}
-            {features.routing_versions &&
-              onRollback &&
-              models.some((m) => m.id === model.id) && (
-                <RoutingVersionsPanel
-                  model={model}
-                  writeAllowed={writeAllowed}
-                  onRollback={(version) =>
-                    onRollback(model, version, reviewedVersion!)
-                  }
-                />
-              )}
-            {evaluatorUsageAllowed && models.some((m) => m.id === model.id) && (
-              <AliasEvaluatorsPanel
-                modelID={model.id}
-                onCount={(n, more, guards) =>
-                  setJudgeUsers({ n, more, guards })
-                }
-              />
-            )}
-            {evaluatorUsageAllowed &&
-              Boolean(features.experiment_traces) &&
-              models.some((m) => m.id === model.id) && (
-                <AliasExperimentsPanel modelID={model.id} />
-              )}
-            {(features.prompt_compression || draft.prompt_compression) && (
-              <ModelCompressionFields
-                model={draft}
-                enabled={Boolean(features.prompt_compression)}
-                onChange={setDraft}
-              />
-            )}
-            {(features.context_overflow || draft.context_overflow) && (
-              <ModelContextOverflowFields
-                model={draft}
-                models={models}
-                enabled={Boolean(features.context_overflow)}
-                onChange={setDraft}
-              />
-            )}
-            <ModelRetryFields
-              model={draft}
-              enabled={Boolean(features.inference_retries)}
-              geminiRetries={Boolean(features.gemini_retries)}
-              onChange={setDraft}
-            />
             {!draft.auto_route && (
               <ModelUnsupportedParametersField
                 model={draft}
@@ -1900,7 +2070,65 @@ export function ModelEditor({
                 onChange={setDraft}
               />
             )}
-            <ModelRequestBodyField model={draft} onChange={setDraft} />
+          </More>
+        )}
+        {!isAlias && (
+          <More summary="Prompt and passthrough" defaultOpen={openFold.prompt}>
+            {!isAlias && (
+              <ModelPassthroughFields
+                value={draft.passthrough}
+                definition={passthroughMetadata}
+                write={
+                  writeAllowed && passthroughRights.write && !passthroughIssue
+                }
+                usageWrite={passthroughRights.usage_write}
+                busy={busy}
+                enabled={!!features.provider_passthrough}
+                usageEnabled={!!features.provider_passthrough_usage}
+                protocol={
+                  providers.find((p) => p.id === draft.targets[0]?.provider)
+                    ?.protocol
+                }
+                onChange={(passthrough) =>
+                  setDraft((d) => ({
+                    ...d,
+                    passthrough,
+                    capabilities: passthrough
+                      ? ["passthrough"]
+                      : d.capabilities?.includes("passthrough")
+                        ? ["chat"]
+                        : d.capabilities,
+                    targets: passthrough ? d.targets.slice(0, 1) : d.targets,
+                  }))
+                }
+              />
+            )}
+            {!isAlias && (!draft.passthrough || !!draft.system_prompt) && (
+              <ModelSystemPromptFields
+                value={draft.system_prompt}
+                definition={promptDefinition}
+                writable={systemPromptWrite}
+                inventoryAllowed={promptInventoryAllowed}
+                enabled={!!features.system_prompt}
+                busy={busy}
+                authority={modelAuthority}
+                onChange={(system_prompt) =>
+                  setDraft((d) => ({ ...d, system_prompt }))
+                }
+              />
+            )}
+            {!isAlias && (
+              <ModelCodexFields
+                codex={draft.codex}
+                enabled={!!features.codex_model_catalog}
+                busy={busy}
+                onChange={(codex) => setDraft((d) => ({ ...d, codex }))}
+              />
+            )}
+          </More>
+        )}
+        {!isAlias && (
+          <More summary="Caching" defaultOpen={openFold.cache}>
             <ModelCacheFields
               model={draft}
               enabled={Boolean(features.exact_cache)}
@@ -1915,128 +2143,257 @@ export function ModelEditor({
                 onChange={setDraft}
               />
             )}
-            <ModelHubFields
-              model={draft}
-              saved={model.hub}
-              enabled={Boolean(features.public_model_hub)}
+          </More>
+        )}
+        <More summary="Advanced" defaultOpen={openFold.advanced}>
+          {(features.model_aliases || model.alias_of) && !isFollows && (
+            <>
+              <label className="editor-label" htmlFor="model-alias-of">
+                <span className="model-label-text">
+                  Alias of
+                  <Help>
+                    {!features.model_aliases &&
+                      "Model aliases are disabled: this alias is kept and serves nothing. "}
+                    An alias is another client name for a canonical model: it
+                    uses that model&apos;s targets, capabilities and policies,
+                    and declares none of its own. A key, team or organization
+                    allowed the canonical model may also call the alias; one
+                    allowed only the alias cannot call the canonical model.
+                    Guardrails and model budgets name the canonical model.
+                  </Help>
+                </span>
+              </label>
+              <select
+                id="model-alias-of"
+                aria-label="Alias of"
+                className="editor-input"
+                value={draft.alias_of || ""}
+                disabled={busy}
+                onChange={(e) => {
+                  const canonical = e.target.value;
+                  setDraft((d) =>
+                    canonical
+                      ? {
+                          id: d.id,
+                          alias_of: canonical,
+                          targets: [],
+                          disabled: d.disabled,
+                        }
+                      : {
+                          ...structuredClone(
+                            model.alias_of
+                              ? {
+                                  ...model,
+                                  targets: [
+                                    {
+                                      provider: providers[0]?.id || "",
+                                      model: "",
+                                    },
+                                  ],
+                                  capabilities: ["chat"],
+                                }
+                              : model,
+                          ),
+                          id: d.id,
+                          alias_of: undefined,
+                          disabled: d.disabled,
+                        },
+                  );
+                }}
+              >
+                <option value="">None: this model has its own targets</option>
+                {aliasTargets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {(features.model_follows || model.follows) && !draft.alias_of && (
+            <FollowsEditor
+              draft={draft}
+              model={model}
+              providers={providers}
               busy={busy}
+              enabled={Boolean(
+                features.model_aliases && features.model_follows,
+              )}
               onChange={setDraft}
             />
-          </>
-        )}
-        <label className="model-status-toggle">
-          <input
-            type="checkbox"
-            checked={Boolean(draft.disabled)}
-            onChange={(e) =>
-              setDraft((d) => ({ ...d, disabled: e.target.checked }))
-            }
-          />
-          Disable this alias in the data plane
-        </label>
-        {model.hub?.published && features.public_model_hub && onUnpublish && (
-          <p className="feature-help">
-            Unpublish uses the version reviewed when this editor opened. On
-            conflict, close and review the model again; this never saves other
-            model changes.
-          </p>
-        )}
+          )}
+          {!isAlias && (
+            <>
+              <ModelHubFields
+                model={draft}
+                saved={model.hub}
+                enabled={Boolean(features.public_model_hub)}
+                busy={busy}
+                onChange={setDraft}
+              />
+              {features.routing_versions &&
+                onRollback &&
+                models.some((m) => m.id === model.id) && (
+                  <RoutingVersionsPanel
+                    model={model}
+                    writeAllowed={writeAllowed}
+                    onRollback={(version) =>
+                      onRollback(model, version, reviewedVersion!)
+                    }
+                  />
+                )}
+              {evaluatorUsageAllowed &&
+                models.some((m) => m.id === model.id) && (
+                  <AliasEvaluatorsPanel
+                    modelID={model.id}
+                    onCount={(n, more, guards) =>
+                      setJudgeUsers({ n, more, guards })
+                    }
+                  />
+                )}
+              {evaluatorUsageAllowed &&
+                Boolean(features.experiment_traces) &&
+                models.some((m) => m.id === model.id) && (
+                  <AliasExperimentsPanel modelID={model.id} />
+                )}
+            </>
+          )}
+          <label className="model-status-toggle">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.disabled)}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, disabled: e.target.checked }))
+              }
+            />
+            Disable this alias in the data plane
+          </label>
+        </More>
         {confirmUnpublish && (
           <p className="feature-help">
             This action removes only the saved publication. Other unsaved model
             edits will not be saved.
           </p>
         )}
-        {error && <div className="form-error">{error}</div>}
-        <div className="editor-actions">
-          {model.hub?.published && features.public_model_hub && onUnpublish && (
+        {preview && (
+          <PayloadPreview build={() => modelSaveBody(draft, reviewedVersion)} />
+        )}
+        <div className="model-editor-footer">
+          {error && <div className="form-error">{error}</div>}
+          <div className="editor-actions">
+            {model.hub?.published &&
+              features.public_model_hub &&
+              onUnpublish && (
+                <Help label="About unpublishing" align="end">
+                  Unpublish uses the version reviewed when this editor opened.
+                  On conflict, close and review the model again; this never
+                  saves other model changes.
+                </Help>
+              )}
+            {model.hub?.published &&
+              features.public_model_hub &&
+              onUnpublish && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={
+                    busy ||
+                    !Number.isSafeInteger(reviewedVersion) ||
+                    (reviewedVersion ?? -1) < 0
+                  }
+                  onClick={async () => {
+                    if (!confirmUnpublish) {
+                      setConfirmUnpublish(true);
+                      return;
+                    }
+                    setBusy(true);
+                    setError("");
+                    try {
+                      await onUnpublish(model, reviewedVersion!);
+                    } catch (err) {
+                      setError((err as Error).message);
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {confirmUnpublish
+                    ? "Confirm unpublish"
+                    : "Unpublish metadata"}
+                </button>
+              )}
+            {model.id &&
+              model.source === "console" &&
+              (confirmDelete ? (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={
+                    busy ||
+                    conditionReadonly ||
+                    !!passthroughIssue ||
+                    healthReadonly
+                  }
+                  onClick={async () => {
+                    if (conditionReadonly) return;
+                    setBusy(true);
+                    setError("");
+                    try {
+                      await onDelete(model, reviewedVersion);
+                    } catch (err) {
+                      setError((err as Error).message);
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Confirm {model.declared ? "revert" : "delete"}
+                  {!model.declared && judgeUsers.n > 0
+                    ? ` (${judgeUsers.n}${judgeUsers.more ? "+" : ""} ${judgeUsers.n === 1 && !judgeUsers.more ? "evaluator you can see judges" : "evaluators you can see judge"} through it)`
+                    : ""}
+                  {!model.declared && judgeUsers.guards > 0
+                    ? ` (${judgeUsers.guards} judge guardrail${judgeUsers.guards === 1 ? "" : "s"} judge through it)`
+                    : ""}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={
+                    busy ||
+                    conditionReadonly ||
+                    !!passthroughIssue ||
+                    healthReadonly
+                  }
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  {model.declared ? "Revert to YAML" : "Delete alias"}
+                </button>
+              ))}
+            <button type="button" className="secondary" onClick={onClose}>
+              Cancel
+            </button>
             <button
               type="button"
               className="secondary"
+              aria-expanded={preview}
+              onClick={() => setPreview(!preview)}
+            >
+              Preview
+            </button>
+            <button
+              className="primary"
               disabled={
                 busy ||
-                !Number.isSafeInteger(reviewedVersion) ||
-                (reviewedVersion ?? -1) < 0
+                conditionReadonly ||
+                !!passthroughIssue ||
+                healthReadonly
               }
-              onClick={async () => {
-                if (!confirmUnpublish) {
-                  setConfirmUnpublish(true);
-                  return;
-                }
-                setBusy(true);
-                setError("");
-                try {
-                  await onUnpublish(model, reviewedVersion!);
-                } catch (err) {
-                  setError((err as Error).message);
-                  setBusy(false);
-                }
-              }}
             >
-              {confirmUnpublish ? "Confirm unpublish" : "Unpublish metadata"}
+              {busy ? "Saving…" : "Save model"} <ArrowRight size={16} />
             </button>
-          )}
-          {model.id &&
-            model.source === "console" &&
-            (confirmDelete ? (
-              <button
-                type="button"
-                className="secondary"
-                disabled={
-                  busy ||
-                  conditionReadonly ||
-                  !!passthroughIssue ||
-                  healthReadonly
-                }
-                onClick={async () => {
-                  if (conditionReadonly) return;
-                  setBusy(true);
-                  setError("");
-                  try {
-                    await onDelete(model, reviewedVersion);
-                  } catch (err) {
-                    setError((err as Error).message);
-                    setBusy(false);
-                  }
-                }}
-              >
-                Confirm {model.declared ? "revert" : "delete"}
-                {!model.declared && judgeUsers.n > 0
-                  ? ` (${judgeUsers.n}${judgeUsers.more ? "+" : ""} ${judgeUsers.n === 1 && !judgeUsers.more ? "evaluator you can see judges" : "evaluators you can see judge"} through it)`
-                  : ""}
-                {!model.declared && judgeUsers.guards > 0
-                  ? ` (${judgeUsers.guards} judge guardrail${judgeUsers.guards === 1 ? "" : "s"} judge through it)`
-                  : ""}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="secondary"
-                disabled={
-                  busy ||
-                  conditionReadonly ||
-                  !!passthroughIssue ||
-                  healthReadonly
-                }
-                onClick={() => setConfirmDelete(true)}
-              >
-                {model.declared ? "Revert to YAML" : "Delete alias"}
-              </button>
-            ))}
-          <button type="button" className="secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={
-              busy || conditionReadonly || !!passthroughIssue || healthReadonly
-            }
-          >
-            {busy ? "Saving…" : "Save model"} <ArrowRight size={16} />
-          </button>
+          </div>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -2055,22 +2412,77 @@ function TargetTagsField({
       .join(", "),
   );
   return (
-    <label>
-      Reserved for tags{" "}
-      <small>(key=value, comma separated; empty = all requests)</small>
-      <input
-        value={text}
-        placeholder="tier=enterprise"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => {
-          const next: Record<string, string> = {};
-          for (const pair of text.split(",")) {
-            const [k, v] = pair.split("=").map((x) => x.trim());
-            if (k && v) next[k] = v;
-          }
-          onChange(Object.keys(next).length ? next : undefined);
-        }}
-      />
-    </label>
+    <div className="field-with-help">
+      <label>
+        Reserved for tags{" "}
+        <input
+          value={text}
+          placeholder="tier=enterprise"
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => {
+            const next: Record<string, string> = {};
+            for (const pair of text.split(",")) {
+              const [k, v] = pair.split("=").map((x) => x.trim());
+              if (k && v) next[k] = v;
+            }
+            onChange(Object.keys(next).length ? next : undefined);
+          }}
+        />
+      </label>
+      <Help>(key=value, comma separated; empty = all requests)</Help>
+    </div>
+  );
+}
+
+export function ModelSaveConfirmation({
+  model,
+  result,
+  config,
+  csrf,
+  onClose,
+}: {
+  model: Model;
+  result: ModelWriteResult;
+  config: Config;
+  csrf: string;
+  onClose: () => void;
+}) {
+  const saved = config.models.find((entry) => entry.id === model.id) ?? model;
+  return (
+    <section className="model-save-confirmation" aria-label="Model saved">
+      <div className="success-banner">
+        <div>
+          <span role="status">
+            Saved {model.id} · version {result.version}
+          </span>
+          {result.warnings?.map((warning) => (
+            <p className="model-listing-warning" key={warning.target_index}>
+              Target {warning.target_index + 1} · {warning.model} ·{" "}
+              {warning.message}
+            </p>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="text-button"
+          aria-label="Dismiss model confirmation"
+          onClick={onClose}
+        >
+          <X size={16} />
+        </button>
+      </div>
+      {modelTestAvailable(config, saved) && (
+        <ModelRoutingTree
+          key={`${saved.id}:${config.version}`}
+          alias={saved}
+          route={modelPolicySource(saved, config.models)}
+          features={config.features}
+          version={config.version}
+          resilienceRead={can(config, "providers:read")}
+          test={{ csrf }}
+          dirty={false}
+        />
+      )}
+    </section>
   );
 }

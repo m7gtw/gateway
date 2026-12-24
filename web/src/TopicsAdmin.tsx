@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { Lock, TriangleAlert } from "lucide-react";
 import { api, can, type Config, type Team } from "./api";
@@ -268,14 +270,6 @@ export function TopicFacets({
 
   return (
     <section className="topics-section" aria-label="Facets">
-      <p className="drawer-intro">
-        A facet is one question asked of every unit: its answer is summarised
-        and the summaries of a facet are grouped into topics. The built-in
-        facets are the gateway's own;{" "}
-        {customOn
-          ? `a team can add up to ${count(maxPerTeam)} of its own.`
-          : "a team's own facets need the topics_custom_facets feature."}
-      </p>
       {error && (
         <div className="journey-error" role="alert">
           {error}
@@ -287,7 +281,7 @@ export function TopicFacets({
         </div>
       )}
       {!facets && !error && <p className="drawer-intro">Loading facets…</p>}
-      <ul className="topics-facet-list" aria-label="Facets">
+      <ul className="topics-facet-list" data-records aria-label="Facets">
         {(facets ?? []).map((f) => (
           <li key={`${f.team_id ?? ""}:${f.key}`}>
             <div className="topics-facet-head">
@@ -356,110 +350,137 @@ export function TopicFacets({
         </button>
       )}
       {canEdit && draft && (
-        <form
-          className="topics-panel topics-facet-form"
-          aria-label="Custom facet"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
+        <Modal
+          title="Custom facet"
+          onClose={() => setDraft(null)}
+          busy={busy}
+          help={
+            <Help>
+              Changing the prompt or the labels starts a new version: summaries
+              of the old version are not mixed with the new one in a fit.
+            </Help>
+          }
         >
-          <h3>Custom facet</h3>
-          {formError && (
-            <p className="journey-error" role="alert">
-              {formError}
+          {error && (
+            <p role="alert" className="identity-message">
+              {error}
             </p>
           )}
-          <div className="topics-form-grid">
-            <label>
-              <span>Team</span>
-              <select
-                name="team_id"
-                value={draft.team_id}
-                onChange={(e) =>
-                  setDraft({ ...draft, team_id: e.target.value })
+          <form
+            className="topics-panel topics-facet-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            {formError && (
+              <p className="journey-error" role="alert">
+                {formError}
+              </p>
+            )}
+            <div className="topics-form-grid">
+              <label>
+                <span>Team</span>
+                <select
+                  name="team_id"
+                  value={draft.team_id}
+                  onChange={(e) =>
+                    setDraft({ ...draft, team_id: e.target.value })
+                  }
+                >
+                  {!teams.some((t) => t.id === draft.team_id) && (
+                    <option value={draft.team_id}>
+                      {draft.team_id || "No team"}
+                    </option>
+                  )}
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name || t.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Key (2 to 32: a-z, 0-9, _)</span>
+                <input
+                  name="key"
+                  type="text"
+                  maxLength={32}
+                  value={draft.key}
+                  onChange={(e) => setDraft({ ...draft, key: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>Name (at most 60 characters)</span>
+                <input
+                  name="name"
+                  type="text"
+                  maxLength={60}
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>Labels (optional, comma separated, at most 16)</span>
+                <input
+                  name="labels"
+                  type="text"
+                  value={draft.labels}
+                  onChange={(e) =>
+                    setDraft({ ...draft, labels: e.target.value })
+                  }
+                />
+              </label>
+              <label className="topics-form-wide">
+                <span>Prompt: what to summarise (at most 4000 characters)</span>
+                <textarea
+                  name="prompt"
+                  rows={5}
+                  maxLength={4000}
+                  value={draft.prompt}
+                  onChange={(e) =>
+                    setDraft({ ...draft, prompt: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+
+            <div className="traces-dialog-foot">
+              <button
+                type="button"
+                className="identity-button"
+                onClick={() => setDraft(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="identity-button primary"
+                disabled={
+                  busy ||
+                  !draft.team_id ||
+                  !/^[a-z][a-z0-9_]{1,31}$/.test(draft.key.trim()) ||
+                  !draft.name.trim() ||
+                  !draft.prompt.trim()
                 }
               >
-                {!teams.some((t) => t.id === draft.team_id) && (
-                  <option value={draft.team_id}>
-                    {draft.team_id || "No team"}
-                  </option>
-                )}
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name || t.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Key (2 to 32: a-z, 0-9, _)</span>
-              <input
-                name="key"
-                type="text"
-                maxLength={32}
-                value={draft.key}
-                onChange={(e) => setDraft({ ...draft, key: e.target.value })}
-              />
-            </label>
-            <label>
-              <span>Name (at most 60 characters)</span>
-              <input
-                name="name"
-                type="text"
-                maxLength={60}
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              <span>Labels (optional, comma separated, at most 16)</span>
-              <input
-                name="labels"
-                type="text"
-                value={draft.labels}
-                onChange={(e) => setDraft({ ...draft, labels: e.target.value })}
-              />
-            </label>
-            <label className="topics-form-wide">
-              <span>Prompt: what to summarise (at most 4000 characters)</span>
-              <textarea
-                name="prompt"
-                rows={5}
-                maxLength={4000}
-                value={draft.prompt}
-                onChange={(e) => setDraft({ ...draft, prompt: e.target.value })}
-              />
-            </label>
-          </div>
-          <p className="drawer-intro">
-            Changing the prompt or the labels starts a new version: summaries of
-            the old version are not mixed with the new one in a fit.
-          </p>
-          <div className="traces-dialog-foot">
-            <button
-              type="button"
-              className="identity-button"
-              onClick={() => setDraft(null)}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="identity-button primary"
-              disabled={
-                busy ||
-                !draft.team_id ||
-                !/^[a-z][a-z0-9_]{1,31}$/.test(draft.key.trim()) ||
-                !draft.name.trim() ||
-                !draft.prompt.trim()
-              }
-            >
-              Save facet
-            </button>
-          </div>
-        </form>
+                Save facet
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
+      <details className="feature-group">
+        <summary>About facets</summary>
+        <p className="drawer-intro">
+          A facet is one question asked of every unit: its answer is summarised
+          and the summaries of a facet are grouped into topics. The built-in
+          facets are the gateway's own;{" "}
+          {customOn
+            ? `a team can add up to ${count(maxPerTeam)} of its own.`
+            : "a team's own facets need the topics_custom_facets feature."}
+        </p>
+      </details>
     </section>
   );
 }
@@ -487,12 +508,6 @@ export function TopicFindings({
   const flagOn = !!config.features.topics_findings;
   return (
     <section className="topics-section" aria-label="Findings">
-      <p className="drawer-intro">
-        Findings are what the gateway notices by itself in topics and in stored
-        spans, with no model call and no content read. Each one is raised as an
-        alert, reopened when it returns and resolved when a pass no longer finds
-        it.
-      </p>
       {error && (
         <div className="journey-error" role="alert">
           {error}
@@ -529,7 +544,7 @@ export function TopicFindings({
               </span>
             )}
           </div>
-          <div className="topics-table-wrap">
+          <div className="topics-table-wrap" data-records>
             <div
               className="topics-table topics-findings"
               role="table"
@@ -561,7 +576,13 @@ export function TopicFindings({
               ))}
             </div>
           </div>
-          <h3>Thresholds</h3>
+          <h3 aria-label="Thresholds">
+            Thresholds
+            <Help>
+              The thresholds are part of the Topics settings (the{" "}
+              <code>findings</code> group).
+            </Help>
+          </h3>
           <dl className="topic-facts" aria-label="Finding thresholds">
             {Object.entries(data.thresholds).map(([name, value]) => (
               <div key={name}>
@@ -578,12 +599,17 @@ export function TopicFindings({
               </div>
             ))}
           </dl>
-          <p className="drawer-intro">
-            The thresholds are part of the Topics settings (the{" "}
-            <code>findings</code> group).
-          </p>
         </>
       )}
+      <details className="feature-group">
+        <summary>About findings</summary>
+        <p className="drawer-intro">
+          Findings are what the gateway notices by itself in topics and in
+          stored spans, with no model call and no content read. Each one is
+          raised as an alert, reopened when it returns and resolved when a pass
+          no longer finds it.
+        </p>
+      </details>
     </section>
   );
 }

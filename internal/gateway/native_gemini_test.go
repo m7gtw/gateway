@@ -61,6 +61,9 @@ func TestGeminiContentManagementWithPostgres(t *testing.T) {
 	}
 	csrf := strings.Split(cookie, ".")[1]
 	providerID := "gemini_" + corekit.RandomHex(4)
+	// The alias needs a usable price before traffic (model_price_required).
+	addTestTextPrices(s.base, providerID, "gemini-2.5-flash")
+	addTestTextPrices(s.config.Load(), providerID, "gemini-2.5-flash")
 	providerBody, _ := json.Marshal(map[string]any{"version": s.version.Load(), "provider": map[string]string{"id": providerID, "protocol": "gemini", "base_url": upstream.URL + "/v1beta"}, "secret": "gemini-provider-secret"})
 	if got := adminProviderRequest(s, "PUT", "/api/admin/providers/"+providerID, cookie, csrf, string(providerBody)); got.Code != 201 {
 		t.Fatalf("provider = %d %s", got.Code, got.Body.String())
@@ -139,8 +142,10 @@ func TestGeminiFallbackBeforeResponse(t *testing.T) {
 	for i := range s.config.Load().Providers {
 		editLiveConfig(s, func(cfg *liveConfig) { cfg.Providers[i].Protocol = "gemini" })
 	}
-	for i := range s.config.Load().Models[0].Targets {
-		s.config.Load().Models[0].Targets[i].Model = "gemini-test"
+	c := s.config.Load()
+	for i := range c.Models[0].Targets {
+		c.Models[0].Targets[i].Model = "gemini-test"
+		c.PriceBook[i].ModelID = c.Models[0].Targets[i].Model
 	}
 	r := httptest.NewRequest("POST", "/v1beta/models/public:generateContent", strings.NewReader(`{"contents":[{"parts":[{"text":"hi"}]}]}`))
 	r.Header.Set("Authorization", "Bearer "+testToken)

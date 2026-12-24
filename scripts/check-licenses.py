@@ -11,6 +11,7 @@ a third-party component without a declared license, fails. A report of every
 component and its license is written next to the SBOM.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -79,8 +80,35 @@ def origin(component):
     return ""
 
 
+# A workflow step reused through a YAML anchor reaches syft without its
+# "# vX.Y.Z" comment, so its purl carries the pinned SHA instead of the tag.
+# The tag is read back from the workflows' own pins (the same source the pin
+# check reads), so VERIFIED stays keyed by tag and a SHA no workflow pins
+# still fails.
+PIN = re.compile(r"uses:\s*([\w.-]+)/([\w.-]+)((?:/[\w.-]+)*)@([0-9a-f]{40})\s*#\s*(v\S+)")
+
+
+def pinned_tags(root=Path(".")):
+    tags = {}
+    for workflow in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        for match in PIN.finditer(workflow.read_text(encoding="utf-8")):
+            owner, repo, sub, sha, tag = match.groups()
+            tags[(owner, repo, sub.strip("/"), sha)] = tag
+    return tags
+
+
+def by_tag(purl, tags):
+    match = re.fullmatch(r"pkg:github/([\w.-]+)/([\w.-]+)@([0-9a-f]{40})(?:#(.+))?", purl)
+    if not match:
+        return purl
+    owner, repo, sha, sub = match.groups()
+    tag = tags.get((owner, repo, sub or "", sha))
+    return f"pkg:github/{owner}/{repo}@{tag}" + (f"#{sub}" if sub else "") if tag else purl
+
+
 def main(path):
     sbom = json.loads(Path(path).read_text())
+    tags = pinned_tags()
     rows, failures = [], []
     for component in sbom.get("components", []):
         name = component.get("name", "")
@@ -90,7 +118,7 @@ def main(path):
         where = origin(component)
         build_only = where.startswith(BUILD_ONLY_ROOTS)
         allowed = BUILD_ONLY_OK if build_only else SHIPPED_OK
-        found = licenses(component) or VERIFIED.get(component["purl"], [])
+        found = licenses(component) or VERIFIED.get(by_tag(component["purl"], tags), [])
         scope = "build" if build_only else "shipped"
         rows.append(f"{scope}\t{component['purl']}\t{' AND '.join(found) or '-'}")
         if not found:

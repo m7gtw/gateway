@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { endpoints, endpointState } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState } from "../src/endpointReference.ts";
 import { quotaExampleFor } from "../src/quotaExamples.ts";
 import {
   quotaAmount,

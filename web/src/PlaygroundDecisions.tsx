@@ -1,3 +1,7 @@
+import { Paperclip } from "lucide-react";
+import { createPortal } from "react-dom";
+import type { PlaygroundToolbar } from "./Playground";
+import type { TraceSelection } from "./PlaygroundTrace";
 import { useEffect, useRef, useState } from "react";
 import { CircleStop, ListChecks, Plus, Scale, X } from "lucide-react";
 import type { Config } from "./api";
@@ -15,45 +19,13 @@ import {
   type DecisionResult,
 } from "./playgroundDecisionClient";
 import { resolvePlaygroundCost, type PlaygroundCost } from "./playgroundCost";
-import {
-  costLookupContext,
-  PlaygroundCostLabel,
-  valuationModel,
-} from "./PlaygroundCostLabel";
+import { costLookupContext, valuationModel } from "./PlaygroundCostLabel";
 import { PlaygroundCode } from "./PlaygroundCode";
 
 // Decisions tab (playground_decisions): pick an alias with a
 // decision capability, write the shared input and named questions, and read
 // each answer's probabilities and confidence. The request goes to the alias's
 // own decision route with the session key; nothing is translated here.
-
-type DecisionAlias = { id: string; format: DecisionFormat };
-
-export function decisionAliases(config: Config): DecisionAlias[] {
-  if (!config.features.playground || !config.features.playground_decisions)
-    return [];
-  const out: DecisionAlias[] = [];
-  for (const m of config.models) {
-    if (m.disabled || m.auto_route) continue;
-    const format = decisionFormats.find(
-      (f) =>
-        m.capabilities?.includes(f.id) &&
-        config.features[config.inference_capability_flags[f.id]],
-    );
-    if (format) out.push({ id: m.id, format: format.id });
-  }
-  return out;
-}
-
-export function decisionsAvailable(config: Config) {
-  return Boolean(
-    config.features.playground &&
-    config.features.playground_decisions &&
-    decisionFormats.some(
-      (f) => config.features[config.inference_capability_flags[f.id]],
-    ),
-  );
-}
 
 const kinds: [DecisionKind, string][] = [
   ["yesno", "Yes / no"],
@@ -73,35 +45,26 @@ function percent(n?: number) {
 
 export function PlaygroundDecisions({
   config,
+  model,
+  format,
   gatewayKey,
-  showCode,
+  codeHost,
+  toolbar,
+  onTrace,
   session,
   onBusy,
 }: {
   config: Config;
+  model: string;
+  format: DecisionFormat;
   gatewayKey: string;
-  showCode: boolean;
+  codeHost: HTMLElement | null;
+  toolbar: PlaygroundToolbar;
+  onTrace: (trace: TraceSelection | null) => void;
   // Incremented by every session clear of the Playground page.
   session: number;
   onBusy: (busy: boolean) => void;
 }) {
-  const aliases = decisionAliases(config);
-  const [model, setModel] = useState(aliases[0]?.id ?? "");
-  const aliasIDs = aliases.map((a) => a.id).join("\n");
-  useEffect(() => {
-    if (!aliases.some((a) => a.id === model)) {
-      generation.current++;
-      controller.current?.abort();
-      costController.current?.abort();
-      setModel(aliases[0]?.id ?? "");
-      setResult(null);
-      setCost(null);
-      setMedia([]);
-    }
-    // aliasIDs is the inventory's identity; model is checked against it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aliasIDs]);
-  const format = aliases.find((a) => a.id === model)?.format;
   const spec = decisionFormats.find((f) => f.id === format);
   // More media, more files and box.
   const extended = Boolean(
@@ -116,10 +79,28 @@ export function PlaygroundDecisions({
   const [result, setResult] = useState<DecisionResult | null>(null);
   const [latency, setLatency] = useState<number | null>(null);
   const [cost, setCost] = useState<PlaygroundCost | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const fieldsScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (result && fieldsScroll.current)
+      fieldsScroll.current.scrollTop = fieldsScroll.current.scrollHeight;
+  }, [result]);
   const controller = useRef<AbortController | null>(null);
   const costController = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const costing = costLookupContext(config);
+  useEffect(() => {
+    if (result)
+      onTrace({
+        requestID: result.requestID,
+        traceID: result.traceID,
+        model: result.model,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        elapsed: latency,
+        cost,
+      });
+  }, [result, latency, cost, onTrace]);
   useEffect(
     () => () => {
       generation.current++;
@@ -225,6 +206,8 @@ export function PlaygroundDecisions({
     setLatency(null);
     const started = performance.now();
     const startedAt = Date.now();
+    const requestID = `playground-${crypto.randomUUID()}`;
+    onTrace({ requestID });
     try {
       const out = await sendPlaygroundDecision({
         key: gatewayKey.trim(),
@@ -234,7 +217,7 @@ export function PlaygroundDecisions({
         questions,
         image: media,
         extended,
-        requestID: `playground-${crypto.randomUUID()}`,
+        requestID,
         signal: ctl.signal,
       });
       if (generation.current !== current) return;
@@ -255,6 +238,7 @@ export function PlaygroundDecisions({
           startedAt,
           streamed: false,
           header: out.costHeader,
+          costState: out.costState,
           signal: lookup.signal,
         })
           .then((c) => {
@@ -286,7 +270,7 @@ export function PlaygroundDecisions({
     questions.every((q) => q.name && q.instructions.trim());
   return (
     <div
-      className="panel playground-conversation"
+      className="panel playground-conversation playground-decisions"
       aria-label="Decisions playground"
     >
       <>
@@ -296,347 +280,324 @@ export function PlaygroundDecisions({
           {spec && <span className="muted">{spec.label} format</span>}
         </div>
         <form className="playground-decisions-form" onSubmit={run}>
-          <label htmlFor="decision-model">Decision alias</label>
-          <select
-            id="decision-model"
-            value={model}
-            disabled={pending}
-            onChange={(e) => {
-              generation.current++;
-              setModel(e.target.value);
-              setMedia([]);
-              setResult(null);
-              setCost(null);
-            }}
+          <div
+            className="playground-mode-results playground-decision-fields"
+            ref={fieldsScroll}
           >
-            {!aliases.length && (
-              <option value="">No alias with a decision capability</option>
-            )}
-            {aliases.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.id}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="decision-input">Shared input</label>
-          <textarea
-            id="decision-input"
-            rows={4}
-            value={input}
-            maxLength={decisionLimits.inputCharacters}
-            disabled={pending}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="The text every question is about…"
-          />
-          {spec && profile && profile.max > 0 && (
-            <div className="playground-attach">
-              {media.map((m, i) => (
-                <div key={i} className="playground-attachment">
-                  {m.mime.startsWith("image/") ? (
-                    <img
-                      className="playground-image"
-                      src={`data:${m.mime};base64,${m.data}`}
-                      alt={
-                        media.length === 1
-                          ? "Image to decide about"
-                          : `Attachment ${i + 1}`
-                      }
-                    />
-                  ) : (
-                    <span className="muted">
-                      {m.name || "File"} ({m.mime},{" "}
-                      {Math.ceil(mediaBytes(m) / 1024)} KiB)
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className="identity-link danger"
-                    disabled={pending}
-                    onClick={() =>
-                      setMedia((all) => all.filter((_, n) => n !== i))
-                    }
-                  >
-                    {media.length === 1 && !extended
-                      ? "Remove image"
-                      : `Remove attachment ${i + 1}`}
-                  </button>
-                </div>
-              ))}
-              {media.length < profile.max && (
-                <label className="playground-attach-label">
-                  {extended
-                    ? `Attach files (${profile.types
-                        .map((t) => t.split("/")[1].toUpperCase())
-                        .join(
-                          ", ",
-                        )}; up to ${profile.max}, 4 MiB each, 5 MiB in all)`
-                    : `Attach image (${spec.images
-                        .map((t) => t.slice(6).toUpperCase())
-                        .join(", ")}, up to 512 KiB)`}
-                  <input
-                    type="file"
-                    multiple={extended}
-                    accept={profile.types.join(",")}
-                    disabled={pending}
-                    onChange={(e) => {
-                      void attach(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              )}
-              {format === "systemone" && (
-                <p className="muted">
-                  System One images reach only TypeSafe targets; other targets
-                  refuse them with 422 before any call.
-                </p>
-              )}
-            </div>
-          )}
-          <div className="playground-section-title">
-            <ListChecks size={17} />
-            <h3>Questions</h3>
-            <span className="muted">
-              {questions.length} / {decisionLimits.questions}
-            </span>
-          </div>
-          {questions.map((q, index) => (
-            <fieldset
-              key={index}
-              className="playground-decision-question"
-              aria-label={`Question ${index + 1}`}
+            <label htmlFor="decision-input">Shared input</label>
+            <textarea
+              id="decision-input"
+              rows={4}
+              value={input}
+              maxLength={decisionLimits.inputCharacters}
               disabled={pending}
-            >
-              <div className="playground-decision-row">
-                <label>
-                  Name
-                  <input
-                    aria-label={`Question ${index + 1} name`}
-                    value={q.name}
-                    maxLength={64}
-                    onChange={(e) => update(index, { name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Type
-                  <select
-                    aria-label={`Question ${index + 1} type`}
-                    value={q.kind}
-                    onChange={(e) =>
-                      update(index, { kind: e.target.value as DecisionKind })
-                    }
-                  >
-                    {[
-                      ...kinds,
-                      ...(extended && format === "systemone" ? [boxKind] : []),
-                    ].map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {questions.length > 1 && (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`Remove question ${index + 1}`}
-                    onClick={() =>
-                      setQuestions((all) => all.filter((_, i) => i !== index))
-                    }
-                  >
-                    <X size={14} />
-                  </button>
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="The text every question is about…"
+            />
+            {spec && profile && profile.max > 0 && (
+              <div className="playground-attach">
+                {media.map((m, i) => (
+                  <div key={i} className="playground-attachment">
+                    {m.mime.startsWith("image/") ? (
+                      <img
+                        className="playground-image"
+                        src={`data:${m.mime};base64,${m.data}`}
+                        alt={
+                          media.length === 1
+                            ? "Image to decide about"
+                            : `Attachment ${i + 1}`
+                        }
+                      />
+                    ) : (
+                      <span className="muted">
+                        {m.name || "File"} ({m.mime},{" "}
+                        {Math.ceil(mediaBytes(m) / 1024)} KiB)
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="identity-link danger"
+                      disabled={pending}
+                      onClick={() =>
+                        setMedia((all) => all.filter((_, n) => n !== i))
+                      }
+                    >
+                      {media.length === 1 && !extended
+                        ? "Remove image"
+                        : `Remove attachment ${i + 1}`}
+                    </button>
+                  </div>
+                ))}
+                {format === "systemone" && (
+                  <p className="muted">
+                    System One images reach only TypeSafe targets; other targets
+                    refuse them with 422 before any call.
+                  </p>
                 )}
               </div>
-              <label>
-                Instructions
-                <input
-                  aria-label={`Question ${index + 1} instructions`}
-                  value={q.instructions}
-                  maxLength={decisionLimits.instructionCharacters}
-                  onChange={(e) =>
-                    update(index, { instructions: e.target.value })
+            )}
+            <div className="playground-section-title">
+              <ListChecks size={17} />
+              <h3>Questions</h3>
+              <span className="muted">
+                {questions.length} / {decisionLimits.questions}
+              </span>
+              {questions.length < decisionLimits.questions && (
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={pending}
+                  onClick={() =>
+                    setQuestions((all) => [
+                      ...all,
+                      {
+                        name: `q${all.length + 1}`,
+                        kind: "yesno",
+                        instructions: "",
+                        options: "",
+                      },
+                    ])
                   }
-                  placeholder="Is the customer asking for a refund?"
-                />
-              </label>
-              {q.kind !== "yesno" && q.kind !== "box" && (
+                >
+                  <Plus size={14} /> Add question
+                </button>
+              )}
+            </div>
+            {questions.map((q, index) => (
+              <fieldset
+                key={index}
+                className="playground-decision-question"
+                aria-label={`Question ${index + 1}`}
+                disabled={pending}
+              >
+                <div className="playground-decision-row">
+                  <label>
+                    Name
+                    <input
+                      aria-label={`Question ${index + 1} name`}
+                      value={q.name}
+                      maxLength={64}
+                      onChange={(e) => update(index, { name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Type
+                    <select
+                      aria-label={`Question ${index + 1} type`}
+                      value={q.kind}
+                      onChange={(e) =>
+                        update(index, { kind: e.target.value as DecisionKind })
+                      }
+                    >
+                      {[
+                        ...kinds,
+                        ...(extended && format === "systemone"
+                          ? [boxKind]
+                          : []),
+                      ].map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {questions.length > 1 && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove question ${index + 1}`}
+                      onClick={() =>
+                        setQuestions((all) => all.filter((_, i) => i !== index))
+                      }
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
                 <label>
-                  {q.kind === "choice"
-                    ? "Options, one per line"
-                    : "Levels from lowest to highest, one per line"}
-                  <textarea
-                    aria-label={`Question ${index + 1} ${q.kind === "choice" ? "options" : "levels"}`}
-                    rows={3}
-                    value={q.options}
-                    onChange={(e) => update(index, { options: e.target.value })}
-                    placeholder={
-                      q.kind === "choice" ? "calm\nangry" : "low\nmedium\nhigh"
+                  Instructions
+                  <input
+                    aria-label={`Question ${index + 1} instructions`}
+                    value={q.instructions}
+                    maxLength={decisionLimits.instructionCharacters}
+                    onChange={(e) =>
+                      update(index, { instructions: e.target.value })
                     }
+                    placeholder="Is the customer asking for a refund?"
                   />
                 </label>
-              )}
-            </fieldset>
-          ))}
-          {error && (
-            <div className="form-error playground-error" role="alert">
-              {error}
-            </div>
-          )}
-          <div className="playground-composer-actions">
-            {questions.length < decisionLimits.questions && (
-              <button
-                type="button"
-                className="identity-button"
-                disabled={pending}
-                onClick={() =>
-                  setQuestions((all) => [
-                    ...all,
-                    {
-                      name: `q${all.length + 1}`,
-                      kind: "yesno",
-                      instructions: "",
-                      options: "",
-                    },
-                  ])
-                }
+                {q.kind !== "yesno" && q.kind !== "box" && (
+                  <label>
+                    {q.kind === "choice"
+                      ? "Options, one per line"
+                      : "Levels from lowest to highest, one per line"}
+                    <textarea
+                      aria-label={`Question ${index + 1} ${q.kind === "choice" ? "options" : "levels"}`}
+                      rows={3}
+                      value={q.options}
+                      onChange={(e) =>
+                        update(index, { options: e.target.value })
+                      }
+                      placeholder={
+                        q.kind === "choice"
+                          ? "calm\nangry"
+                          : "low\nmedium\nhigh"
+                      }
+                    />
+                  </label>
+                )}
+              </fieldset>
+            ))}
+            {error && (
+              <div
+                className="form-error playground-error"
+                role="alert"
+                title={error}
               >
-                <Plus size={14} /> Add question
-              </button>
+                {error}
+              </div>
             )}
-            {pending ? (
-              <button
-                type="button"
-                className="identity-button"
-                onClick={cancel}
-              >
-                <CircleStop size={15} /> Cancel request
-              </button>
-            ) : (
-              <button className="primary" type="submit" disabled={!ready}>
-                <Scale size={15} /> Decide
-              </button>
+            {pending && (
+              <p className="playground-waiting" role="status">
+                Waiting for the provider…
+              </p>
+            )}
+            {result && (
+              <>
+                <div
+                  className="playground-decision-answers"
+                  role="list"
+                  aria-label="Decision answers"
+                >
+                  {result.answers.map((a) => (
+                    <article
+                      key={a.name}
+                      role="listitem"
+                      className="playground-decision-answer"
+                      aria-label={`Answer ${a.name}`}
+                    >
+                      <header>
+                        <strong>{a.name}</strong>
+                        <span>
+                          {a.answer ?? "not reported"}
+                          {a.kind === "score" && a.score !== undefined
+                            ? ` (score ${a.score.toFixed(2)})`
+                            : ""}
+                        </span>
+                      </header>
+                      <p className="muted">
+                        Confidence {percent(a.confidence)}
+                      </p>
+                      {a.box && media[0]?.mime.startsWith("image/") && (
+                        <div
+                          className="playground-box"
+                          aria-label={`Box of ${a.name} on attachment 1`}
+                        >
+                          <img
+                            src={`data:${media[0].mime};base64,${media[0].data}`}
+                            alt=""
+                          />
+                          <span
+                            className="playground-box-frame"
+                            style={{
+                              top: `${a.box.top * 100}%`,
+                              left: `${a.box.left * 100}%`,
+                              width: `${(a.box.right - a.box.left) * 100}%`,
+                              height: `${(a.box.bottom - a.box.top) * 100}%`,
+                            }}
+                          />
+                        </div>
+                      )}
+                      {a.probabilities.length > 0 && (
+                        <ul className="playground-probabilities">
+                          {a.probabilities.map((p, i) => (
+                            <li key={`${i}:${p.label}`}>
+                              <span>{p.label}</span>
+                              <span
+                                className="playground-probability-bar"
+                                aria-hidden="true"
+                              >
+                                <span
+                                  style={{ width: `${p.probability * 100}%` }}
+                                />
+                              </span>
+                              <span>{percent(p.probability)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
           </div>
-        </form>
-        {pending && (
-          <p className="playground-waiting" role="status">
-            Waiting for the provider…
-          </p>
-        )}
-        {result && (
-          <>
-            <div
-              className="playground-decision-answers"
-              role="list"
-              aria-label="Decision answers"
-            >
-              {result.answers.map((a) => (
-                <article
-                  key={a.name}
-                  role="listitem"
-                  className="playground-decision-answer"
-                  aria-label={`Answer ${a.name}`}
-                >
-                  <header>
-                    <strong>{a.name}</strong>
-                    <span>
-                      {a.answer ?? "not reported"}
-                      {a.kind === "score" && a.score !== undefined
-                        ? ` (score ${a.score.toFixed(2)})`
-                        : ""}
-                    </span>
-                  </header>
-                  <p className="muted">Confidence {percent(a.confidence)}</p>
-                  {a.box && media[0]?.mime.startsWith("image/") && (
-                    <div
-                      className="playground-box"
-                      aria-label={`Box of ${a.name} on attachment 1`}
+          {toolbar({
+            actions: (
+              <>
+                {profile && media.length < profile.max && (
+                  <>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      aria-label={extended ? "Attach files" : "Attach image"}
+                      hidden
+                      multiple={extended}
+                      accept={profile.types.join(",")}
+                      onChange={(event) => {
+                        void attach(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="identity-button playground-icon-button"
+                      aria-label={extended ? "Attach files" : "Attach image"}
+                      title={
+                        extended
+                          ? "Attach files (4 MiB each, 5 MiB total)"
+                          : "Attach image (up to 512 KiB)"
+                      }
+                      disabled={pending}
+                      onClick={() => fileInput.current?.click()}
                     >
-                      <img
-                        src={`data:${media[0].mime};base64,${media[0].data}`}
-                        alt=""
-                      />
-                      <span
-                        className="playground-box-frame"
-                        style={{
-                          top: `${a.box.top * 100}%`,
-                          left: `${a.box.left * 100}%`,
-                          width: `${(a.box.right - a.box.left) * 100}%`,
-                          height: `${(a.box.bottom - a.box.top) * 100}%`,
-                        }}
-                      />
-                    </div>
-                  )}
-                  {a.probabilities.length > 0 && (
-                    <ul className="playground-probabilities">
-                      {a.probabilities.map((p, i) => (
-                        <li key={`${i}:${p.label}`}>
-                          <span>{p.label}</span>
-                          <span
-                            className="playground-probability-bar"
-                            aria-hidden="true"
-                          >
-                            <span
-                              style={{ width: `${p.probability * 100}%` }}
-                            />
-                          </span>
-                          <span>{percent(p.probability)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </article>
-              ))}
-            </div>
-            <footer
-              className="playground-metadata"
-              aria-label="Last request metadata"
-            >
-              <div>
-                <span>Request ID</span>
-                <code>{result.requestID}</code>
-              </div>
-              {result.traceID && (
-                <div>
-                  <span>Trace ID</span>
-                  <code>{result.traceID}</code>
-                </div>
-              )}
-              <div>
-                <span>Reported tokens</span>
-                <strong>
-                  Input {result.inputTokens ?? "unavailable"} · Output{" "}
-                  {result.outputTokens ?? "unavailable"}
-                </strong>
-              </div>
-              <div>
-                <span>Elapsed in browser</span>
-                <strong>{latency} ms</strong>
-              </div>
-              {costing.enabled && (
-                <div>
-                  <span>Cost</span>
-                  <PlaygroundCostLabel cost={cost} bare />
-                </div>
-              )}
-            </footer>
-          </>
-        )}
+                      <Paperclip size={15} />
+                    </button>
+                  </>
+                )}
+                {pending ? (
+                  <button
+                    type="button"
+                    className="identity-button"
+                    onClick={cancel}
+                  >
+                    <CircleStop size={15} /> Cancel request
+                  </button>
+                ) : (
+                  <button className="primary" type="submit" disabled={!ready}>
+                    <Scale size={15} /> Decide
+                  </button>
+                )}
+              </>
+            ),
+          })}
+        </form>
       </>
-      {showCode && format && (
-        <PlaygroundCode
-          decision={{
-            origin: window.location.origin,
-            format,
-            model,
-            input,
-            questions,
-            image: media,
-          }}
-        />
-      )}
+      {codeHost &&
+        format &&
+        createPortal(
+          <PlaygroundCode
+            decision={{
+              origin: window.location.origin,
+              format,
+              model,
+              input,
+              questions,
+              image: media,
+            }}
+          />,
+          codeHost,
+        )}
     </div>
   );
 }

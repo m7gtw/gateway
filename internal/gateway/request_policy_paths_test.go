@@ -159,6 +159,7 @@ func TestRequestPolicyReasoningSummaryOnChatCompletions(t *testing.T) {
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: srv.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 	c.Models[0].Capabilities = []string{"chat"}
 	c.Models[0].Targets = []config.Target{{Provider: "claude", Model: "claude-test", RequestDefaults: map[string]any{"reasoning_summary": "auto"}}}
+	addTestTextPrices(c, "claude", "claude-test")
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

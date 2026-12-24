@@ -16,7 +16,7 @@ The execution trail keeps one durable PostgreSQL record for every authorized MCP
 | --- | --- |
 | What it does | Keeps one PostgreSQL record per authorized tool listing and call, with IDs, outcome and sizes, never arguments, results or credentials |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | records are written as described below; a call whose record cannot be written is refused unsent (with `require_record: true`); an `Idempotency-Key` refuses a second send; `GET /api/v1/admin/mcp/executions` serves the trail. An operator control under plan entitlements |
 | When off | no record is written, `GET /api/v1/admin/mcp/executions` answers `404 feature_disabled`, and the `Idempotency-Key` header is ignored and not validated |
 | Requires | `mcp_execution` and PostgreSQL |
@@ -33,7 +33,7 @@ features:
 | --- | --- |
 | What it does | Seals every closed execution record into the SHA-256 [tamper-evident chain](#tamper-evidence), verified with the audit chain; an operator control |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | closed records are sealed about a minute after they close, and retention deletes only a verified, attested prefix |
 | When off | nothing new is sealed; an existing chain is still verified, and the plain prune never deletes a sealed record |
 | Requires | `mcp_execution_audit` and `audit_tamper_evidence` |

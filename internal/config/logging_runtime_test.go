@@ -48,7 +48,7 @@ func TestLoggingRuntimeSelectorKeepsBootAndRawPolicy(t *testing.T) {
 }
 
 func TestLoggingManagementFlagDependenciesAndStorage(t *testing.T) {
-	if !KnownFeature("logging_management") || !RuntimeMutableFeature("logging_management") || (&Config{}).FeatureOn("logging_management") {
+	if !KnownFeature("logging_management") || !RuntimeMutableFeature("logging_management") || !(&Config{}).FeatureOn("logging_management") {
 		t.Fatal("management flag contract")
 	}
 	c := Config{Features: map[string]bool{"logging_management": true}}

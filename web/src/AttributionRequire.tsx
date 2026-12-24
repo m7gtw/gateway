@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import type { AttributionRequirement, Config } from "./api.ts";
 
@@ -60,25 +61,27 @@ export function RequireFields({
         Require X-Gateway-End-User
         {!tracking && <small> (needs end_user_tracking)</small>}
       </label>
-      <label>
-        Required usage tags
-        <input
-          aria-label="Required usage tags"
-          placeholder={tagging ? "project, cost_center" : "needs usage_tags"}
-          disabled={!tagging && !value.tags.length}
-          value={text}
-          maxLength={600}
-          onChange={(e) => {
-            setText(e.target.value);
-            onChange({ ...value, tags: parseTags(e.target.value) });
-          }}
-        />
-      </label>
-      <small>
-        Requests that do not declare these are refused with 400
-        missing_attribution before any provider call. Tags may come from
-        X-Gateway-Tags or the team&apos;s defaults.
-      </small>
+      <div className="field-with-help">
+        <label>
+          Required usage tags
+          <input
+            aria-label="Required usage tags"
+            placeholder={tagging ? "project, cost_center" : "needs usage_tags"}
+            disabled={!tagging && !value.tags.length}
+            value={text}
+            maxLength={600}
+            onChange={(e) => {
+              setText(e.target.value);
+              onChange({ ...value, tags: parseTags(e.target.value) });
+            }}
+          />
+        </label>
+        <Help>
+          Requests that do not declare these are refused with 400
+          missing_attribution before any provider call. Tags may come from
+          X-Gateway-Tags or the team&apos;s defaults.
+        </Help>
+      </div>
     </fieldset>
   );
 }

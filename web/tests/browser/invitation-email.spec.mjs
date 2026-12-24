@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 
@@ -143,14 +144,17 @@ test("an e-mailed invitation never shows its link to the administrator", async (
   page,
 }) => {
   const { writes } = await mockAdmin(page, stored);
+  await page.locator("summary").filter({ hasText: "Invitations" }).click();
   const panel = page.getByLabel("Invitations", { exact: true });
-  await panel.getByLabel("Name").fill("Mail Example");
-  await panel.getByLabel("Role").selectOption("team_viewer");
-  await panel
+  await panel.getByRole("button", { name: "New invitation" }).click();
+  const form = formDialog(page, "New invitation");
+  await form.getByLabel("Name").fill("Mail Example");
+  await form.getByLabel("Role").selectOption("team_viewer");
+  await form
     .getByRole("combobox", { name: "Team", exact: true })
     .selectOption(team.id);
-  await panel.getByLabel("E-mail (optional)").fill("mail@example.com");
-  await panel.getByRole("button", { name: "Send invitation" }).click();
+  await form.getByLabel("E-mail (optional)").fill("mail@example.com");
+  await form.getByRole("button", { name: "Send invitation" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body).toEqual({
     name: "Mail Example",
@@ -169,6 +173,10 @@ test("SMTP settings keep the password write-only and send a test", async ({
   page,
 }) => {
   const { writes } = await mockAdmin(page, stored);
+  await page
+    .locator("summary")
+    .filter({ hasText: "Invitation e-mail settings" })
+    .click();
   const settings = page.getByLabel("Invitation e-mail settings");
   await expect(settings).toContainText("From the console");
   await expect(settings).toContainText("only pre-provisions the user");
@@ -227,6 +235,10 @@ for (const [width, height] of [
   test(`invitation e-mail settings fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await mockAdmin(page, stored);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Invitation e-mail settings" })
+      .click();
     await expect(page.getByLabel("Invitation e-mail settings")).toBeVisible();
     expect(
       await page.evaluate(

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import type { MCPExecutionView } from "./api.ts";
 import { validInferenceCredential } from "./inferenceCredential.ts";
@@ -124,17 +125,29 @@ export function MCPToolSearchPanel({
       <div className="mcp-execution-heading">
         <div>
           <div className="eyebrow violet">TOOLS / AUTHORIZED SEARCH</div>
-          <h2>Search tools</h2>
-          <p>
-            Ranks only the tools your inference key may run.{" "}
-            {tool_search?.mode === "embedding"
-              ? `Embeddings alias ${tool_search.embedding_model}, charged to this key; at most ${tool_search.max_embedding_inputs} texts per search.`
-              : "Lexical ranking; no provider call."}{" "}
-            Up to {tool_search?.max_results || 10} results (boot setting). Query
-            up to {max} characters; vector cache of{" "}
-            {tool_search?.cache_entries ?? 4096} entries
-            (mcp_execution.tool_search, restart required to change).
-          </p>
+          <h2 aria-label="Search tools">
+            Search tools
+            <Help>
+              <span className="help-paragraph">
+                Ranks only the tools your inference key may run. Up to{" "}
+                {tool_search?.max_results || 10} results (boot setting). Query
+                up to {max} characters; vector cache of{" "}
+                {tool_search?.cache_entries ?? 4096} entries
+                (mcp_execution.tool_search, restart required to change).
+              </span>
+              <span className="help-paragraph">
+                Key kept only in this page’s memory. A result grants nothing:
+                run a tool through the explicit execution panel, which checks
+                its grants again.
+              </span>
+            </Help>
+          </h2>
+          {tool_search?.mode === "embedding" && (
+            <p>
+              Embeddings alias {tool_search.embedding_model}, charged to this
+              key; at most {tool_search.max_embedding_inputs} texts per search.
+            </p>
+          )}
         </div>
       </div>
       <div className="mcp-execution-grid">
@@ -223,10 +236,6 @@ export function MCPToolSearchPanel({
           </table>
         </div>
       )}
-      <p className="mcp-execution-note">
-        Key kept only in this page’s memory. A result grants nothing: run a tool
-        through the explicit execution panel, which checks its grants again.
-      </p>
     </section>
   );
 }

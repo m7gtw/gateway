@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { fixtures } from "./fixtures.mjs";
 import { quotaCatalog, quotaLedger } from "./quota-fixture.mjs";
@@ -108,7 +109,7 @@ async function open(
   });
   await page.goto("/ui/#/quotas");
   await page
-    .getByRole("button", { name: "Edit quota provider_limit", exact: true })
+    .getByRole("button", { name: "Manage provider_limit", exact: true })
     .waitFor();
   return { writes, errors, providerID };
 }
@@ -118,9 +119,12 @@ for (const width of [1440, 390])
   }, testInfo) => {
     const state = await open(page, { width });
     await page
+      .getByRole("button", { name: "Manage global_limit", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota global_limit", exact: true })
       .click();
-    let editor = page.getByRole("form", { name: "Quota policy editor" });
+    let editor = formDialog(page, /^((New|Edit) quota policy)$/);
     await expect(
       editor.getByRole("textbox", { name: "Subject ID", exact: true }),
     ).toHaveValue("gateway");
@@ -138,9 +142,12 @@ for (const width of [1440, 390])
     });
     await editor.getByRole("button", { name: "Cancel", exact: true }).click();
     await page
+      .getByRole("button", { name: "Manage provider_limit", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "Edit quota provider_limit", exact: true })
       .click();
-    editor = page.getByRole("form", { name: "Quota policy editor" });
+    editor = formDialog(page, /^((New|Edit) quota policy)$/);
     await expect(
       editor.getByRole("combobox", { name: "Subject ID", exact: true }),
     ).toHaveValue(state.providerID);
@@ -178,18 +185,24 @@ test("global scope unavailable capability cannot block free provider and scopeOF
 }) => {
   await open(page, { globalWrite: false, globalFlag: false });
   await page
+    .getByRole("button", { name: "Manage global_limit", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota global_limit", exact: true })
     .click();
-  let editor = page.getByRole("form", { name: "Quota policy editor" });
+  let editor = formDialog(page, /^((New|Edit) quota policy)$/);
   await expect(editor).toContainText("read only");
   await expect(
     editor.getByRole("button", { name: "Save quota policy", exact: true }),
   ).toBeDisabled();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
+    .getByRole("button", { name: "Manage provider_limit", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Edit quota provider_limit", exact: true })
     .click();
-  editor = page.getByRole("form", { name: "Quota policy editor" });
+  editor = formDialog(page, /^((New|Edit) quota policy)$/);
   await expect(
     editor.getByRole("button", { name: "Save quota policy", exact: true }),
   ).toBeEnabled();

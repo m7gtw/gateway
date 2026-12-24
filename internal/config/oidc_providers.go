@@ -139,8 +139,11 @@ func (c *Config) ValidateNamedOIDCProviders() error {
 		}
 		seen[p.ID] = true
 		o := p.OIDC
-		if len(o.IssuerURL) > 2048 || len(o.ClientID) > 512 || strings.TrimSpace(o.ClientID) == "" || !envName.MatchString(o.ClientSecretEnv) || len(Secret(o.ClientSecretEnv)) < 8 {
+		if len(o.IssuerURL) > 2048 || len(o.ClientID) > 512 || strings.TrimSpace(o.ClientID) == "" || !envName.MatchString(o.ClientSecretEnv) {
 			return errors.New("invalid named OIDC trust")
+		}
+		if secret := Secret(o.ClientSecretEnv); secret != "" && len(secret) < 8 {
+			return errors.New("named OIDC client secret is too short")
 		}
 		if _, e := OIDCURL(o.IssuerURL, o.AllowLoopbackHTTP); e != nil {
 			return e

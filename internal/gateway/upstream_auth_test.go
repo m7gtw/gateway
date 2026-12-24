@@ -17,6 +17,7 @@ import (
 
 	"github.com/m7gtw/gateway/internal/cloudauth"
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 )
 
 // cloudAuthFixture returns a gateway whose single provider points at an
@@ -161,7 +162,7 @@ func TestUpstreamGoogleADCServiceAccount(t *testing.T) {
 
 func TestProviderAuthNeverLeavesItsCloud(t *testing.T) {
 	base := func(url string, auth *config.ProviderAuth) *config.Config {
-		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: []config.Key{{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}}, Providers: []config.Provider{{ID: "p", Protocol: "openai", BaseURL: url, Auth: auth}}, Models: []config.Model{{ID: "m", Targets: []config.Target{{Provider: "p", Model: "x"}}}}}
+		return &config.Config{Version: 1, Features: map[string]bool{}, Keys: gatewaytest.BootstrapKeys(config.Key{ID: "k", Principal: "app", Kind: "service_account", SHA256: strings.Repeat("ab", 32), AllowedModels: []string{"m"}, Scopes: []string{"route:*"}}), Providers: []config.Provider{{ID: "p", Protocol: "openai", BaseURL: url, Auth: auth}}, Models: []config.Model{{ID: "m", Targets: []config.Target{{Provider: "p", Model: "x"}}}}}
 	}
 	for name, c := range map[string]*config.Config{
 		"entra to a lookalike":     base("https://res.openai.azure.com.evil.example/openai/v1", &config.ProviderAuth{Type: "azure_entra"}),

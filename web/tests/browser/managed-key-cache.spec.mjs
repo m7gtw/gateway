@@ -1,5 +1,10 @@
+import {
+  featureRow,
+  openSettingsGroup,
+  fixtures,
+  controlHeight,
+} from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
 
 async function open(
   page,
@@ -178,6 +183,7 @@ async function open(
     });
   });
   await page.goto("/ui/#/configuration");
+  if (role !== "operator") await openSettingsGroup(page, "Gateway");
   await page.locator(".app-shell").waitFor();
   return {
     panel: page.getByRole("region", {
@@ -280,7 +286,7 @@ for (const width of [1440, 390]) {
         height: element.getBoundingClientRect().height,
       }));
     expect(style.background).not.toBe("rgb(255, 255, 255)");
-    expect(style.height).toBeGreaterThanOrEqual(40);
+    expect(style.height).toBeGreaterThanOrEqual(await controlHeight(page));
     await panel
       .getByRole("button", {
         name: "Revert managed key cache to YAML",
@@ -457,9 +463,7 @@ test("managed key cache flag change aborts pending writes and clears the private
     .getByRole("button", { name: "Save managed key cache policy", exact: true })
     .click();
   await expect.poll(() => !!held()).toBe(true);
-  const row = page
-    .locator(".setting-row")
-    .filter({ has: page.getByText("managed key cache", { exact: true }) });
+  const row = await featureRow(page, "managed key cache");
   await row.getByRole("button", { name: "Disable", exact: true }).click();
   await expect(panel.getByLabel("Fresh TTL", { exact: true })).toHaveValue(
     "10s",

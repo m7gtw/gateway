@@ -1,9 +1,10 @@
+import { Help } from "./Help";
+import { PageTitle } from "./PageTitle";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { moneySubjectDefinition } from "./QuotaScopes";
-import { useEffect, useRef, useState } from "react";
-import { Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Plus, RefreshCw } from "lucide-react";
 import { api, can, type Config } from "./api";
-import { Empty } from "./components";
 import { QuotaPolicyEditor, QuotaRateEditor } from "./QuotaEditor";
 import { QuotaSettingsPanel } from "./QuotaSettingsPanel";
 import { QuotaChildrenPanel } from "./QuotaChildrenPanel";
@@ -40,7 +41,17 @@ import "./QuotaPage.css";
 
 const deniedQuotaConfigs = new WeakSet<Config>();
 
-export function QuotaPage({ config, csrf }: { config: Config; csrf: string }) {
+export function QuotaPage({
+  config,
+  csrf,
+  policyID,
+  tabs,
+}: {
+  config: Config;
+  csrf: string;
+  policyID?: string;
+  tabs: ReactNode;
+}) {
   const scoped = ["user", "team_viewer", "team_admin"].includes(
     config.admin_role,
   );
@@ -87,6 +98,7 @@ export function QuotaPage({ config, csrf }: { config: Config; csrf: string }) {
   const [policy, setPolicy] = useState<QuotaDraft<QuotaPolicy> | null>(null);
   const [rates, setRates] = useState<QuotaDraft<QuotaRate[]> | null>(null);
   const [query, setQuery] = useState("");
+  const openedPolicy = useRef("");
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false);
@@ -289,6 +301,16 @@ export function QuotaPage({ config, csrf }: { config: Config; csrf: string }) {
       existing: !!value,
     });
   }
+  useEffect(() => {
+    if (!catalog || !policyID || openedPolicy.current === policyID) return;
+    openedPolicy.current = policyID;
+    const linked = catalog.policies.find((p) => p.id === policyID);
+    if (!linked || !manage || !quotaCalendarWritable(config, linked)) {
+      setError("This quota policy is unavailable for editing.");
+      return;
+    }
+    editPolicy(linked);
+  }, [catalog, policyID, context, manage]);
   function remove(value: QuotaPolicy) {
     if (
       !catalog ||
@@ -305,294 +327,345 @@ export function QuotaPage({ config, csrf }: { config: Config; csrf: string }) {
       "DELETE",
     );
   }
-  if (!enabled)
-    return (
-      <Empty label="Budget and TPM controls are disabled or unavailable for this role" />
-    );
+  const refreshQuotas = manage && (
+    <button
+      type="button"
+      className="identity-button"
+      disabled={busy || loading}
+      onClick={() => void load()}
+    >
+      <RefreshCw size={16} /> Refresh quotas
+    </button>
+  );
   return (
     <div className="quota-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">GOVERNANCE / RESERVATIONS</div>
-          <h1>Budget &amp; TPM</h1>
-          <p>
-            Cumulative key, team, model, user, project and organization
-            ceilings, with durable reservations and observed usage settlement.
-          </p>
-        </div>
-        <button
-          className="identity-button"
-          disabled={busy || loading}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={16} />
-          Refresh quotas
-        </button>
-      </div>
-      <div className="quota-enforcement" aria-label="Quota enforcement state">
-        <span
-          className={`feature-status${config.features.budget_limits ? " enabled" : ""}`}
-        >
-          Budgets {config.features.budget_limits ? "Enabled" : "Disabled"}
-        </span>
-        <span
-          className={`feature-status${config.features.tpm_limits ? " enabled" : ""}`}
-        >
-          TPM {config.features.tpm_limits ? "Enabled" : "Disabled"}
-        </span>
-        <span
-          className={`feature-status${config.features.quota_management ? " enabled" : ""}`}
-        >
-          Management {config.features.quota_management ? "Enabled" : "Disabled"}
-        </span>
-      </div>
-      <p className="quota-calendar-state">
-        Calendar week/quarter/year budgets{" "}
-        {config.features.calendar_budget_periods ? "Enabled" : "Disabled"}. When
-        USD budgets are enabled, applicable extended budgets fail closed while
-        this flag is off; configured limits and historical reservations remain
-        visible.
-      </p>
-      <p className="quota-lifetime-state">
-        Lifetime budgets{" "}
-        {config.features.lifetime_budget_limits ? "Enabled" : "Disabled"}. They
-        never reset automatically. With USD protection enabled, an applicable
-        lifetime budget fails closed if its own flag is off. Existing protected
-        balances and unknown holds are preserved.
-      </p>
-      <div className="quota-explanation">
-        <ShieldCheck size={20} />
-        <p>
-          Reservations require a supported profile, exact approved billing unit
-          and a single destination. Text, native protocols, SSE and physical
-          media units have separate opt-in flags; an available route alone does
-          not establish coverage. Unsupported payloads, cache and retries are
-          rejected before sending. Unknown usage and interrupted responses keep
-          their hold. Hard limits deny admission; soft USD budgets generate
-          configured alerts. Neither is a guaranteed provider invoice ceiling.
-          Turning enforcement off preserves history.
-        </p>
-      </div>
-      {error && (
-        <div role="alert" className="error-banner">
-          {error}
-        </div>
-      )}
-      {statusError && (
-        <div role="alert" className="error-banner">
-          {statusError}
-        </div>
-      )}
-      {loading && <p role="status">Loading quota observations…</p>}
-      {catalog && (
-        <>
-          {catalog.base_mismatch && (
-            <section
-              className="quota-base-warning"
-              aria-label="Quota base mismatch"
-            >
-              <h2>YAML base requires review</h2>
-              <p>
-                This process has a different YAML base from the persisted quota
-                state. Applicable requests fail closed until an administrator
-                explicitly approves the new base. Existing consumption is
-                preserved.
-              </p>
-              <code>Local: {catalog.base_fingerprint}</code>
-              <code>
-                Stored: {catalog.stored_base_fingerprint || "Unavailable"}
-              </code>
-              {manage && (
-                <button
-                  className="identity-button"
-                  disabled={busy || !quotaBaseWritable(catalog, config)}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Approve this process's reviewed YAML quota base? Current reservations and consumption are preserved; stale replicas remain denied.",
-                      )
-                    )
-                      void mutate(
-                        "/quota-policies/adopt-base",
-                        {
-                          version: catalog.version,
-                          base_fingerprint: catalog.base_fingerprint,
-                        },
-                        "POST",
-                      );
-                  }}
-                >
-                  Approve reviewed YAML base
-                </button>
-              )}
-            </section>
+        <PageTitle title="Budget &amp; TPM">
+          Cumulative key, team, model, user, project and organization ceilings,
+          with durable reservations and observed usage settlement.
+          {money && (
+            <p>
+              Installation-global USD ceilings:{" "}
+              {config.features.global_budget_limits ? "Enabled" : "Disabled"}.
+              Selected-provider USD ceilings:{" "}
+              {config.features.provider_budget_limits ? "Enabled" : "Disabled"}.
+              Applicable USD policies fail closed while their scope is disabled.
+              These views compose and cover only part of the provider invoice.
+            </p>
           )}
-          {manage && (
-            <div className="quota-actions">
-              <button
-                className="identity-button primary"
-                disabled={busy}
-                onClick={() => editPolicy()}
-              >
-                <Plus size={16} />
-                Add quota policy
-              </button>
-              <button
-                className="identity-button"
-                disabled={busy}
-                onClick={() => {
-                  setPolicy(null);
-                  setRates({
-                    value: catalog.rates.map((rate) => ({ ...rate })),
-                    version: catalog.version,
-                    fingerprint: catalog.base_fingerprint,
-                    existing: true,
-                  });
-                }}
-              >
-                Edit approved rates
-              </button>
-              {catalog.rates_source === "console" && (
-                <button
-                  className="identity-button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Revert approved rates to YAML? Existing reservations, consumption and immutable rate approvals are preserved. Review every affected provider connection and upstream model.",
-                      )
-                    )
+        </PageTitle>
+        {enabled &&
+          (manage ? (
+            <button
+              className="identity-button primary"
+              disabled={busy || !catalog}
+              onClick={() => editPolicy()}
+            >
+              <Plus size={16} /> Add quota policy
+            </button>
+          ) : (
+            <button
+              className="identity-button primary"
+              disabled={busy || loading}
+              onClick={() => void load()}
+            >
+              <RefreshCw size={16} /> Refresh quotas
+            </button>
+          ))}
+      </div>
+      {tabs}
+      <div
+        role="tabpanel"
+        aria-label="Limits & reservations"
+        className="quota-page"
+      >
+        {!enabled ? (
+          <div className="panel list-empty">
+            Budget and TPM controls are unavailable for this role or
+            configuration.
+          </div>
+        ) : (
+          <>
+            {error && !policy && !rates && (
+              <div role="alert" className="error-banner">
+                {error}
+              </div>
+            )}
+            {statusError && (
+              <div role="alert" className="error-banner">
+                {statusError}
+              </div>
+            )}
+            {loading && <p role="status">Loading quota observations…</p>}
+            {catalog && (
+              <>
+                {catalog.base_mismatch && (
+                  <section
+                    className="quota-base-warning"
+                    role="alert"
+                    aria-label="Quota base mismatch"
+                  >
+                    <h2>YAML base requires review</h2>
+                    <p>
+                      This process has a different YAML base from the persisted
+                      quota state. Applicable requests fail closed until an
+                      administrator explicitly approves the new base. Existing
+                      consumption is preserved.
+                    </p>
+                    <code>Local: {catalog.base_fingerprint}</code>
+                    <code>
+                      Stored: {catalog.stored_base_fingerprint || "Unavailable"}
+                    </code>
+                    {manage && (
+                      <button
+                        className="identity-button"
+                        disabled={busy || !quotaBaseWritable(catalog, config)}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Approve this process's reviewed YAML quota base? Current reservations and consumption are preserved; stale replicas remain denied.",
+                            )
+                          )
+                            void mutate(
+                              "/quota-policies/adopt-base",
+                              {
+                                version: catalog.version,
+                                base_fingerprint: catalog.base_fingerprint,
+                              },
+                              "POST",
+                            );
+                        }}
+                      >
+                        Approve reviewed YAML base
+                      </button>
+                    )}
+                  </section>
+                )}
+                {manage && policy && (
+                  <QuotaPolicyEditor
+                    refresh={refreshQuotas}
+                    writeError={error}
+                    key={`policy-${policy.value.id}-${policy.version}`}
+                    draft={policy}
+                    calendarDefinition={definition}
+                    calendarWrite={calendarWrite}
+                    lifetimeDefinition={lifetime}
+                    lifetimeWrite={lifetimeWrite}
+                    temporaryDefinition={temporary}
+                    temporaryWrite={temporaryWrite}
+                    moneyDefinition={money}
+                    moneyAccess={moneyAccess}
+                    providers={config.providers.map((p) => p.id)}
+                    childAllowed={!!config.features.hierarchical_quotas}
+                    fallbacksAllowed={!!config.features.budget_fallbacks}
+                    listAllowed={!!config.features.quota_subject_lists}
+                    clientsAllowed={!!config.features.ai_tool_budgets}
+                    membershipAllowed={!!config.features.membership_budgets}
+                    busy={busy}
+                    onCancel={() => setPolicy(null)}
+                    onSave={(value) =>
                       void mutate(
-                        "/quota-rates",
+                        `/quota-policies/${encodeURIComponent(value.id)}`,
+                        {
+                          version: policy.version,
+                          base_fingerprint: policy.fingerprint,
+                          policy: value,
+                        },
+                      )
+                    }
+                  />
+                )}
+                {manage && rates && (
+                  <QuotaRateEditor
+                    refresh={refreshQuotas}
+                    writeError={error}
+                    key={`rates-${rates.version}`}
+                    draft={rates}
+                    busy={busy}
+                    onCancel={() => setRates(null)}
+                    onSave={(value) =>
+                      void mutate("/quota-rates", {
+                        version: rates.version,
+                        base_fingerprint: rates.fingerprint,
+                        rates: value,
+                      })
+                    }
+                  />
+                )}
+                <QuotaPoliciesTable
+                  catalog={catalog}
+                  query={query}
+                  onQuery={setQuery}
+                  viewer={config.admin_user_id || config.admin_role}
+                  tools={policy || rates ? undefined : refreshQuotas}
+                  keyNames={Object.fromEntries(
+                    config.keys.map((key) => [key.id, key.principal]),
+                  )}
+                  canManage={manage}
+                  busy={busy}
+                  onEdit={editPolicy}
+                  onRemove={remove}
+                  writable={(p) => quotaCalendarWritable(config, p)}
+                />
+                <QuotaStatusTable status={status} />
+                {config.features.hierarchical_quotas && catalog && (
+                  <QuotaChildrenPanel
+                    policies={catalog.policies}
+                    context={`${context}:${catalog.version}`}
+                  />
+                )}
+                <QuotaLedgerTable
+                  ledger={ledger}
+                  offset={offset}
+                  loading={loading || busy}
+                  onPage={setOffset}
+                />
+                <details className="feature-group">
+                  <summary>Approved rates</summary>
+                  {manage && (
+                    <div className="quota-actions">
+                      <button
+                        className="identity-button"
+                        disabled={busy}
+                        onClick={() => {
+                          setPolicy(null);
+                          setRates({
+                            value: catalog.rates.map((rate) => ({ ...rate })),
+                            version: catalog.version,
+                            fingerprint: catalog.base_fingerprint,
+                            existing: true,
+                          });
+                        }}
+                      >
+                        Edit approved rates
+                      </button>
+                      {catalog.rates_source === "console" && (
+                        <button
+                          className="identity-button"
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Revert approved rates to YAML? Existing reservations, consumption and immutable rate approvals are preserved. Review every affected provider connection and upstream model.",
+                              )
+                            )
+                              void mutate(
+                                "/quota-rates",
+                                {
+                                  version: catalog.version,
+                                  base_fingerprint: catalog.base_fingerprint,
+                                },
+                                "DELETE",
+                              );
+                          }}
+                        >
+                          Revert rates to YAML
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <QuotaRatesTable catalog={catalog} />
+                </details>
+                <details className="feature-group">
+                  <summary>Quota configuration</summary>
+                  <QuotaSettingsPanel
+                    refresh={refreshQuotas}
+                    writeError={error}
+                    catalog={catalog}
+                    manage={manage}
+                    busy={busy}
+                    schema={configParameterCatalog(config)}
+                    onSave={(settings, version, fingerprint) =>
+                      mutate("/quota-settings", {
+                        version,
+                        base_fingerprint: fingerprint,
+                        settings,
+                      })
+                    }
+                    onRevert={() =>
+                      void mutate(
+                        "/quota-settings",
                         {
                           version: catalog.version,
                           base_fingerprint: catalog.base_fingerprint,
                         },
                         "DELETE",
-                      );
-                  }}
+                      )
+                    }
+                  />
+                </details>
+              </>
+            )}
+            {temporary && (
+              <QuotaTemporaryHistoryPanel config={config} csrf={csrf} />
+            )}
+            <details className="feature-group">
+              <summary>Enforcement status</summary>
+              <div
+                className="quota-enforcement"
+                aria-label="Quota enforcement state"
+              >
+                <span
+                  className={`feature-status${config.features.budget_limits ? " enabled" : ""}`}
                 >
-                  Revert rates to YAML
-                </button>
-              )}
-            </div>
-          )}
-          {manage && policy && (
-            <QuotaPolicyEditor
-              key={`policy-${policy.value.id}-${policy.version}`}
-              draft={policy}
-              calendarDefinition={definition}
-              calendarWrite={calendarWrite}
-              lifetimeDefinition={lifetime}
-              lifetimeWrite={lifetimeWrite}
-              temporaryDefinition={temporary}
-              temporaryWrite={temporaryWrite}
-              moneyDefinition={money}
-              moneyAccess={moneyAccess}
-              providers={config.providers.map((p) => p.id)}
-              childAllowed={!!config.features.hierarchical_quotas}
-              fallbacksAllowed={!!config.features.budget_fallbacks}
-              listAllowed={!!config.features.quota_subject_lists}
-              clientsAllowed={!!config.features.ai_tool_budgets}
-              membershipAllowed={!!config.features.membership_budgets}
-              busy={busy}
-              onCancel={() => setPolicy(null)}
-              onSave={(value) =>
-                void mutate(`/quota-policies/${encodeURIComponent(value.id)}`, {
-                  version: policy.version,
-                  base_fingerprint: policy.fingerprint,
-                  policy: value,
-                })
-              }
-            />
-          )}
-          {manage && rates && (
-            <QuotaRateEditor
-              key={`rates-${rates.version}`}
-              draft={rates}
-              busy={busy}
-              onCancel={() => setRates(null)}
-              onSave={(value) =>
-                void mutate("/quota-rates", {
-                  version: rates.version,
-                  base_fingerprint: rates.fingerprint,
-                  rates: value,
-                })
-              }
-            />
-          )}
-          <QuotaStatusTable status={status} />
-          {config.features.hierarchical_quotas && catalog && (
-            <QuotaChildrenPanel
-              policies={catalog.policies}
-              context={`${context}:${catalog.version}`}
-            />
-          )}
-          <div className="quota-search">
-            <label>
-              Filter policies
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Policy ID, subject type or subject ID"
-              />
-            </label>
-            <span>Local filter on this authorized catalog</span>
-          </div>
-          <QuotaPoliciesTable
-            catalog={catalog}
-            query={query}
-            canManage={manage}
-            busy={busy}
-            onEdit={editPolicy}
-            onRemove={remove}
-            writable={(p) => quotaCalendarWritable(config, p)}
-          />
-          <QuotaRatesTable catalog={catalog} />
-          {money && (
-            <p className="quota-timestamp">
-              Installation-global USD ceilings:{" "}
-              {config.features.global_budget_limits ? "Enabled" : "Disabled"}.
-              Selected-provider USD ceilings:{" "}
-              {config.features.provider_budget_limits ? "Enabled" : "Disabled"}.
-              With USD budgets enabled, applicable policies fail closed while
-              their scope is disabled. These views compose; they are not
-              separate bills or a complete provider invoice.
-            </p>
-          )}
-          <QuotaSettingsPanel
-            catalog={catalog}
-            manage={manage}
-            busy={busy}
-            schema={configParameterCatalog(config)}
-            onSave={(settings, version, fingerprint) =>
-              mutate("/quota-settings", {
-                version,
-                base_fingerprint: fingerprint,
-                settings,
-              })
-            }
-            onRevert={() =>
-              void mutate(
-                "/quota-settings",
-                {
-                  version: catalog.version,
-                  base_fingerprint: catalog.base_fingerprint,
-                },
-                "DELETE",
-              )
-            }
-          />
-          <QuotaLedgerTable
-            ledger={ledger}
-            offset={offset}
-            loading={loading || busy}
-            onPage={setOffset}
-          />
-        </>
-      )}
-      {temporary && <QuotaTemporaryHistoryPanel config={config} csrf={csrf} />}
+                  Budgets{" "}
+                  {config.features.budget_limits ? "Enabled" : "Disabled"}
+                </span>
+                <span
+                  className={`feature-status${config.features.tpm_limits ? " enabled" : ""}`}
+                >
+                  TPM {config.features.tpm_limits ? "Enabled" : "Disabled"}
+                </span>
+                <span
+                  className={`feature-status${config.features.quota_management ? " enabled" : ""}`}
+                >
+                  Management{" "}
+                  {config.features.quota_management ? "Enabled" : "Disabled"}
+                </span>
+                <span
+                  className={`feature-status${config.features.calendar_budget_periods ? " enabled" : ""}`}
+                >
+                  Calendar periods{" "}
+                  {config.features.calendar_budget_periods
+                    ? "Enabled"
+                    : "Disabled"}
+                </span>
+                <span
+                  className={`feature-status${config.features.lifetime_budget_limits ? " enabled" : ""}`}
+                >
+                  Lifetime{" "}
+                  {config.features.lifetime_budget_limits
+                    ? "Enabled"
+                    : "Disabled"}
+                </span>
+                <Help label="How budgets and TPM are enforced">
+                  <p>
+                    Reservations require a supported profile, an exact approved
+                    billing unit and a single destination. Text, native
+                    protocols, SSE and physical media units have separate opt-in
+                    flags; an available route alone does not establish coverage.
+                    Unsupported payloads, cache and retries are rejected before
+                    sending. Unknown usage and interrupted responses keep their
+                    hold.
+                  </p>
+                  <p>
+                    Hard limits deny admission; soft USD budgets generate
+                    configured alerts. Neither is a guaranteed provider invoice
+                    ceiling. Turning enforcement off preserves history.
+                  </p>
+                  <p>
+                    Calendar week/quarter/year and lifetime budgets each have a
+                    flag: with USD budgets on, an applicable budget of that kind
+                    fails closed while its flag is off. Lifetime budgets never
+                    reset; configured limits, historical reservations and
+                    unknown holds stay visible.
+                  </p>
+                </Help>
+              </div>
+            </details>
+          </>
+        )}
+      </div>
     </div>
   );
 }

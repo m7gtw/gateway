@@ -144,9 +144,10 @@ def asset_list(record):
         raise Refused(f"{record}: a release file's name, digest or size is missing or malformed")
     if signed != any(name.endswith(SIGNATURE) for name in names) or signed != (SUMS + SIGNATURE in names):
         raise Refused(f"{record}: the record and the files disagree on whether the release is signed")
+    # Accept historical tag identities when rendering old release records.
     if signed and not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/"
-                                   r"release\.yml@refs/tags/v[0-9A-Za-z.-]+", str(identity)):
-        raise Refused(f"{record}: the signing identity is not the release workflow at a tag")
+                                   r"(?:release\.yml@refs/tags/v[0-9A-Za-z.-]+|deliver\.yml@refs/heads/main)", str(identity)):
+        raise Refused(f"{record}: the signing identity is neither a tag release nor delivery on main")
     return {"files": sorted(files), "signed": signed, "identity": identity}
 
 
@@ -167,9 +168,11 @@ def downloads(assets, repo):
                   f"  --certificate-identity {assets['identity']} \\",
                   f"  --certificate-oidc-issuer {ISSUER} {SUMS}"]
         if repo:
-            lines.append(f"gh attestation verify {example} --repo {repo}")
+            workflow, source_ref = assets["identity"].removeprefix("https://github.com/").split("@")
+            lines.append(f"gh attestation verify {example} --repo {repo}"
+                         f" --signer-workflow {workflow} --source-ref {source_ref}")
         lines += ["```", "",
-                  f"`{SUMS}` and each archive are signed keyless by the release workflow at this tag "
+                  f"`{SUMS}` and each archive are signed keyless by the workflow identity above "
                   f"(`<file>{SIGNATURE}`, cosign 3 or later), and every listed file has a build provenance "
                   "attestation."]
     else:
@@ -201,8 +204,54 @@ def check_assets(assets, directory):
     return [str(directory / name) for name in sorted(wanted)]
 
 
-def body(root, tag, record=None, repo=None):
-    text = notes(root, tag)
+def new_entries(section, previous):
+    """The entries of section (an [Unreleased] body) that previous (the same
+    section at the last release) does not hold, under their ### headings.
+    A merge releases at once, so [Unreleased] keeps what earlier releases
+    published; each release states only what it added."""
+    seen = set()
+    for item in _items(previous or ""):
+        seen.add(item)
+    out, heading = [], None
+    for line in _items(section or "", headings=True):
+        if line.startswith("### "):
+            heading = line
+        elif line not in seen:
+            if heading:
+                out += ["", heading, ""] if out else [heading, ""]
+                heading = None
+            out.append(line)
+    return "\n".join(out).strip()
+
+
+def _items(text, headings=False):
+    """The bullet items of a change log body (each with its continuation
+    lines), and with headings its ### headings, in order."""
+    items, current = [], None
+    for line in text.splitlines():
+        if line.startswith("- ") or line.startswith("#") or not line.strip():
+            if current is not None:
+                items.append("\n".join(current))
+                current = None
+            if line.startswith("### ") and headings:
+                items.append(line)
+            elif line.startswith("- "):
+                current = [line]
+        elif current is not None:
+            current.append(line)
+    if current is not None:
+        items.append("\n".join(current))
+    return items
+
+
+def body(root, tag, record=None, repo=None, unreleased=False, previous=None):
+    if unreleased:
+        section = changelog_section((Path(root) / "CHANGELOG.md").read_text(encoding="utf-8"), "## [Unreleased]")
+        if previous is not None:
+            section = new_entries(section, changelog_section(previous, "## [Unreleased]"))
+        text = (section or "No change is recorded in CHANGELOG.md for this release.") + "\n"
+    else:
+        text = notes(root, tag)
     if record is None:
         return text
     text = text + ("" if text.endswith("\n") else "\n") + digests(record)
@@ -212,10 +261,15 @@ def body(root, tag, record=None, repo=None):
 
 def gh(args, env):
     # Long enough for the upload of the release's files (about 135 MB).
-    return subprocess.run(["gh", *args], capture_output=True, text=True, env=env, timeout=900)
+    # Leave time for verification and GitHub API calls in the 10-minute delivery job.
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True, env=env, timeout=450)
+    except subprocess.TimeoutExpired:
+        raise Refused(f"gh {args[0]} timed out") from None
 
 
-def create(root, tag, record=None, final_only=False, repo=None, assets_dir=None, record_sha256=None):
+def create(root, tag, record=None, final_only=False, repo=None, assets_dir=None, record_sha256=None, target=None,
+           previous=None):
     version = check(root, tag, final_only)
     if record_sha256 is not None:
         if record is None:
@@ -229,7 +283,17 @@ def create(root, tag, record=None, final_only=False, repo=None, assets_dir=None,
     repo = repo or os.environ.get("GITHUB_REPOSITORY", "")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise Refused("no repository: pass --repo OWNER/NAME or set GITHUB_REPOSITORY")
-    text = body(root, tag, record, repo)
+    if target is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", target):
+            raise Refused("--target must be a full commit SHA")
+        existing = gh(["api", f"repos/{repo}/git/ref/tags/{tag}", "--jq", ".object.sha"], dict(os.environ))
+        if existing.returncode == 0:
+            resolved = gh(["api", f"repos/{repo}/commits/{tag}", "--jq", ".sha"], dict(os.environ))
+            if resolved.returncode or resolved.stdout.strip() != target:
+                raise Refused(f"{tag} already names a different commit or cannot be resolved")
+        elif "HTTP 404" not in existing.stderr:
+            raise Refused(f"cannot tell whether {tag} already exists")
+    text = body(root, tag, record, repo, unreleased=target is not None, previous=previous)
     assets = asset_list(record) if record is not None else None
     if (assets is None) != (assets_dir is None):
         raise Refused("the record's release files and --assets go together: a release is published with "
@@ -245,7 +309,8 @@ def create(root, tag, record=None, final_only=False, repo=None, assets_dir=None,
     with tempfile.TemporaryDirectory(prefix="m7gtw-release-") as work:
         notes = Path(work) / "body.md"
         notes.write_text(text, encoding="utf-8")
-        made = gh(["release", "create", tag, "--repo", repo, "--verify-tag", "--title", f"m7gtw {version}",
+        target_flags = ["--target", target] if target is not None else ["--verify-tag"]
+        made = gh(["release", "create", tag, "--repo", repo, *target_flags, "--title", f"m7gtw {version}",
                    "--notes-file", str(notes), *flags, *files], env)
     if made.returncode != 0:
         raise Refused(f"gh release create failed: {(made.stderr or made.stdout).strip()[:500]}")
@@ -268,6 +333,9 @@ def main(argv=None):
         if name == "create":
             p.add_argument("--assets", type=Path)
             p.add_argument("--record-sha256")
+            p.add_argument("--target", help="create the tag at this commit and use the Unreleased changelog section")
+            p.add_argument("--since-changelog", type=Path,
+                           help="CHANGELOG.md at the previous release: with --target, only the entries added since")
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
@@ -276,7 +344,9 @@ def main(argv=None):
             check(args.root, args.tag)
             sys.stdout.write(body(args.root, args.tag, args.record, args.repo or os.environ.get("GITHUB_REPOSITORY")))
         else:
-            print(create(args.root, args.tag, args.record, args.final_only, args.repo, args.assets, args.record_sha256))
+            previous = args.since_changelog.read_text(encoding="utf-8") if args.since_changelog else None
+            print(create(args.root, args.tag, args.record, args.final_only, args.repo, args.assets, args.record_sha256,
+                         target=args.target, previous=previous))
     except Refused as error:
         print(f"github-release: {error}", file=sys.stderr)
         return 1

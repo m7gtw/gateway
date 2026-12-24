@@ -50,6 +50,7 @@ func TestDeepgramTranscription(t *testing.T) {
 	c.Providers[0].Protocol, c.Providers[0].APIKeyEnv, c.Providers[0].Auth = "deepgram", "TEST_DEEPGRAM_KEY", nil
 	c.Models[0].Capabilities = []string{"audio_transcriptions"}
 	c.Models[0].Targets[0].Model = "nova-3"
+	addTestMediaPrices(c, "a", "per_audio_second", "nova-3", "whisper-large")
 	transcribe := func(fields map[string]string, audio []byte) *httptest.ResponseRecorder {
 		fields["model"] = "public"
 		body, ct := transcriptionForm(t, fields, audio)

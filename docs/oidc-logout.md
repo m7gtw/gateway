@@ -17,7 +17,7 @@ Both affect only federated sessions. Local login, the bootstrap token and infere
 | --- | --- |
 | What it does | Revoke federated console sessions from signed IdP logout tokens |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the gateway serves the backchannel logout endpoint registered in the IdP ([step 4](#how-to-turn-it-on), and the [named-provider path](#named-providers-and-the-tested-keycloak-profile)); a valid signed logout token ends the matching sessions on the next request, on any replica; every federated session read queries the primary PostgreSQL |
 | When off | the logout endpoints answer `404 feature_disabled` ("Backchannel logout disabled"); a logout at the IdP leaves the console session open until it expires or the user signs out |
 | Requires | [`oidc_login`](oidc.md#oidc_login-flag), `ui`, `console_users`, an OIDC profile and PostgreSQL; with the legacy `admin.oidc` profile, a new nonempty `session_epoch` |
@@ -153,7 +153,7 @@ Never delete the revocation tables to work around an outage: revoked sessions co
 | --- | --- |
 | What it does | Keeps the legacy OIDC `admin.oidc.session_epoch` monotonic: startup records each new epoch in PostgreSQL and refuses an earlier one or a removed one, which would make retired session cookies valid again |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | startup checks the epoch against `gateway_oidc_session_epochs` and stops with `oidc session epoch check failed` on an earlier epoch, or an empty one after any was recorded; a never-used epoch is recorded and logged as `oidc_session_epoch_advanced` |
 | When off | the check is skipped and nothing is recorded; the recorded history stays and applies again when the flag is back on |
 | Requires | [`oidc_login`](oidc.md#oidc_login-flag) and PostgreSQL (startup error `oidc_epoch_guard requires oidc_login and PostgreSQL`); it acts only on the legacy `admin.oidc` profile |
@@ -193,7 +193,7 @@ admin:
 | --- | --- |
 | What it does | End the identity provider session too when a federated console user signs out (RP-initiated logout) |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | signing out of a federated session clears the local cookie first, then returns an `end_session_url` that the console navigates to |
 | When off | signing out ends only the local console session; the IdP session stays open. The same happens when the IdP's discovery publishes no end-session endpoint |
 | Requires | [`oidc_login`](oidc.md#oidc_login-flag) (startup error `oidc_rp_logout requires oidc_login`); optionally `post_logout_redirect_url` in the OIDC profile |

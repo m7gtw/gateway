@@ -344,8 +344,14 @@ func (s *Store) resumeDurableCharge(ctx context.Context, id string, grace time.D
 		switch {
 		case refused:
 			resolution = ChargeDecidedElsewhere
-		case proven:
-			resolution = ChargeRecoveredMeasurement
+		default:
+			var state string
+			if err := tx.QueryRow(ctx, `SELECT state FROM gateway_quota_reservations WHERE id=$1`, reservation).Scan(&state); err != nil {
+				return false, err
+			}
+			if state == "settled" {
+				resolution = ChargeRecoveredMeasurement
+			}
 		}
 	}
 	if _, err = tx.Exec(ctx, `UPDATE gateway_durable_usage SET charge_resolution=$2 WHERE internal_event_id=$1`, id, resolution); err != nil {
@@ -367,6 +373,11 @@ func chargeMeasurementTx(ctx context.Context, tx pgx.Tx, id string) (QuotaMeasur
 	if err != nil {
 		return m, false, err
 	}
+	return checkedChargeMeasurement(raw, fp, id)
+}
+
+func checkedChargeMeasurement(raw []byte, fp, id string) (QuotaMeasurement, bool, error) {
+	var m QuotaMeasurement
 	if json.Unmarshal(raw, &m) != nil {
 		return m, false, nil
 	}

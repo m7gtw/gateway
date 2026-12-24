@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Modal } from "./Modal";
+import { Help } from "./Help";
+import { useEffect, useState } from "react";
 import { LayoutDashboard } from "lucide-react";
 import { api } from "./api";
 import {
@@ -32,7 +34,6 @@ export function AddToDashboard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Dashboard | null>(null);
-  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     setDone(null);
@@ -44,19 +45,6 @@ export function AddToDashboard({
         setTarget(p.items.find((d) => d.can_edit)?.id ?? "");
       })
       .catch((e) => setError((e as Error).message));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onDown);
-    };
     // The chart as it is when the form opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -109,6 +97,7 @@ export function AddToDashboard({
         );
       }
       setDone(saved);
+      setOpen(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -116,7 +105,7 @@ export function AddToDashboard({
     }
   };
   return (
-    <div className="dash-add" ref={box}>
+    <div className="dash-add">
       <button
         type="button"
         className="secondary dash-add-button"
@@ -125,49 +114,53 @@ export function AddToDashboard({
       >
         <LayoutDashboard size={16} /> Add to dashboard
       </button>
+      {done && (
+        <p role="status">
+          Added to {done.name} as version {done.version}.{" "}
+          <a href={routeHash({ id: done.id })}>Open the dashboard</a>
+        </p>
+      )}
       {open && (
-        <form
-          className="dash-add-form"
-          aria-label="Add this chart to a dashboard"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (title.trim() && (target || name.trim())) void add();
-          }}
+        <Modal
+          title="Add this chart to a dashboard"
+          onClose={() => setOpen(false)}
+          busy={busy}
         >
-          {done ? (
-            <p role="status">
-              Added to {done.name} as version {done.version}.{" "}
-              <a href={routeHash({ id: done.id })}>Open the dashboard</a>
-            </p>
-          ) : (
-            <>
+          <form
+            className="dash-add-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (title.trim() && (target || name.trim())) void add();
+            }}
+          >
+            <label>
+              <span>Dashboard</span>
+              <select
+                aria-label="Dashboard"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+              >
+                {editable.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+                <option value="">A new dashboard…</option>
+              </select>
+            </label>
+            {!target && (
               <label>
-                <span>Dashboard</span>
-                <select
-                  aria-label="Dashboard"
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  {editable.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                  <option value="">A new dashboard…</option>
-                </select>
+                <span>Name of the new dashboard</span>
+                <input
+                  type="text"
+                  aria-label="Name of the new dashboard"
+                  maxLength={120}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
               </label>
-              {!target && (
-                <label>
-                  <span>Name of the new dashboard</span>
-                  <input
-                    type="text"
-                    aria-label="Name of the new dashboard"
-                    maxLength={120}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </label>
-              )}
+            )}
+            <div className="field-with-help">
               <label>
                 <span>Widget title</span>
                 <input
@@ -178,25 +171,26 @@ export function AddToDashboard({
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </label>
-              <p className="dash-widget-note">
+              <Help>
                 The widget keeps this screen's query. A shared dashboard narrows
                 it to its team or organization.
+              </Help>
+            </div>
+
+            {error && (
+              <p className="dash-inline-error" role="alert">
+                {error}
               </p>
-              {error && (
-                <p className="dash-inline-error" role="alert">
-                  {error}
-                </p>
-              )}
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !title.trim() || !(target || name.trim())}
-              >
-                Add widget
-              </button>
-            </>
-          )}
-        </form>
+            )}
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !title.trim() || !(target || name.trim())}
+            >
+              Add widget
+            </button>
+          </form>
+        </Modal>
       )}
     </div>
   );

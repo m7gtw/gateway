@@ -13,7 +13,7 @@ Open `/registry/compare` to select up to six original public model/service group
 | --- | --- |
 | What it does | Publishes a comparison of one to six selected public models at `/registry/compare`, with optional attributed general ECI |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Any visitor reads `GET /v1/registry/compare`; with `include_general_eci=true` the gateway also fetches the Epoch ECI profile under the `model_rankings` fetch and cache policy. No model is invoked |
 | When off | `GET /v1/registry/compare` answers `404 feature_disabled` (`Public model comparison disabled`), and `compare_enabled` hides the navigation |
 | Requires | `model_registry` (otherwise the configuration is refused with `model_registry_compare requires model_registry`); not `model_rankings` |

@@ -116,10 +116,7 @@ BOOLEAN_SQLI = ("40018", "The page results were successfully manipulated using t
 # an attack at full speed on a busy host can cause. More than this share of
 # the scan's requests means the target was down for part of it.
 MAX_UNAVAILABLE_SHARE = 0.01
-# The all-flags profile: settings added to the shipped file so the flags that
-# need only configuration can be turned on, and the share of the shipped-off
-# flags that must end up on for the profile to mean anything.
-ALL_FLAGS_SETTINGS = "\nmcp_execution:\n  protocol_version: auto\n"
+# The share of shipped-off flags required in the all-flags profile.
 MIN_FLAGS_ON_SHARE = 0.85
 PROFILES = ("shipped", "all-flags")
 # The two passes (passes() below), each a CI job of its own with --pass: the
@@ -710,7 +707,8 @@ class Gateway:
         if profile == "all-flags":
             # What a flag family needs and a file alone can give: the MCP
             # execution protocol and a provisioning token of its own.
-            text += ALL_FLAGS_SETTINGS
+            text = text.replace('mcp_execution:\n  protocol_version: "2025-11-25"\n',
+                                "mcp_execution:\n  protocol_version: auto\n", 1)
             self.env["GATEWAY_SCIM_SHA256"] = digest(secrets.token_hex(24))
         if not valid(text):
             raise ScanError(f"{CONFIG}: the scan's base configuration ({profile}) is not valid; update scripts/dast-scan.py")

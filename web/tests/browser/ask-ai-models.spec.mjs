@@ -1,5 +1,5 @@
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openSettingsGroup } from "./fixtures.mjs";
 
 // Ask_ai.model and ask_ai.models. The m7 ai panel lists only the
 // allowed models, preselects the default, and a remembered choice that is no
@@ -152,6 +152,7 @@ test("Settings & sources saves the default and the allowed models", async ({
     .locator(".sidebar nav")
     .getByRole("button", { name: "Settings & sources", exact: true })
     .click();
+  await openSettingsGroup(page, "Settings");
   const control = page.getByRole("region", { name: "m7 ai models" });
   await expect(control).toContainText("chat-default, chat-b");
   await expect(control).toContainText("YAML");

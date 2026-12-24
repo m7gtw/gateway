@@ -96,6 +96,10 @@ for (const width of [1440, 390])
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const requests = await open(page, { width });
+    await page
+      .locator("details.feature-group > summary")
+      .filter({ hasText: /^Execution audit$/ })
+      .click();
     const panel = page.getByRole("region", { name: "MCP execution trail" });
     await panel.getByLabel("Server ID").fill("weather");
     await panel.getByLabel("State").selectOption("succeeded");
@@ -128,10 +132,16 @@ test("MCP execution trail is hidden with the flag off or without the permission"
 }) => {
   await open(page, { enabled: false });
   await expect(
-    page.getByRole("region", { name: "MCP execution trail" }),
+    page.getByRole("region", {
+      name: "MCP execution trail",
+      includeHidden: true,
+    }),
   ).toHaveCount(0);
   await open(page, { permitted: false });
   await expect(
-    page.getByRole("region", { name: "MCP execution trail" }),
+    page.getByRole("region", {
+      name: "MCP execution trail",
+      includeHidden: true,
+    }),
   ).toHaveCount(0);
 });

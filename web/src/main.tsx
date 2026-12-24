@@ -4,6 +4,7 @@ import App from "./App";
 import { initTheme } from "./themeMode";
 import "./style.css";
 import "./tokens.css";
+import "./density.css";
 import "./theme.css";
 
 // The theme is applied before the first render, so no screen flashes the

@@ -222,6 +222,10 @@ test("save the applied filters as a shared dashboard, reopen and delete it", asy
 }) => {
   const { requests } = await mock(page);
   await openUsage(page);
+  await page
+    .locator("summary")
+    .getByText("Saved views", { exact: true })
+    .click();
   const panel = page.getByRole("region", { name: "Saved views", exact: true });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Save as new view" }).click();
@@ -294,6 +298,10 @@ test("a team reader opens a share read-only and its filters drive the reader's o
     seed: [sharedView],
   });
   await openUsage(page);
+  await page
+    .locator("summary")
+    .getByText("Saved views", { exact: true })
+    .click();
   const panel = page.getByRole("region", { name: "Saved views", exact: true });
   await panel.getByLabel("Saved view").selectOption(sharedView.id);
   await panel.getByRole("button", { name: "Open view" }).click();
@@ -340,6 +348,10 @@ test("a stale save shows the conflict and reloads the current version", async ({
   };
   const { state, requests } = await mock(page, { seed: [own] });
   await openUsage(page);
+  await page
+    .locator("summary")
+    .getByText("Saved views", { exact: true })
+    .click();
   const panel = page.getByRole("region", { name: "Saved views", exact: true });
   await panel.getByLabel("Saved view").selectOption(own.id);
   await panel.getByRole("button", { name: "Open view" }).click();
@@ -397,6 +409,10 @@ for (const width of [1440, 390])
       ],
     });
     await openUsage(page);
+    await page
+      .locator("summary")
+      .getByText("Saved views", { exact: true })
+      .click();
     const panel = page.getByRole("region", {
       name: "Saved views",
       exact: true,
@@ -404,9 +420,9 @@ for (const width of [1440, 390])
     await panel.getByLabel("Saved view").selectOption(sharedView.id);
     await panel.getByRole("button", { name: "Open view" }).click();
     await expect(panel.getByText(/not visible to team/)).toBeVisible();
+    await expect(page.getByLabel("Platform weekly dashboard")).toBeVisible();
     await panel.getByRole("button", { name: "Edit view" }).click();
     await expect(page.getByRole("form", { name: "Edit view" })).toBeVisible();
-    await expect(page.getByLabel("Platform weekly dashboard")).toBeVisible();
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -

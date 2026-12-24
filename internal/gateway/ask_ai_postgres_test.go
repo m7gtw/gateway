@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/store"
 )
@@ -127,7 +128,7 @@ func askFixture(t *testing.T, script *askScript) (*Server, *store.Store, string,
 	hour := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour)
 	in, out := int64(100), int64(20)
 	seed := func(team, model, key string, status int, at time.Time, mutate func(*store.UsageEvent)) {
-		e := store.UsageEvent{At: at, RequestID: "ask-" + corekit.RandomHex(6), TraceID: "trace", Principal: "app", KeyID: key, Team: team, Operation: "chat", Model: model, Provider: "openai-main", Status: status, DurationMS: 120, InputTokens: &in, OutputTokens: &out}
+		e := store.UsageEvent{At: at, RequestID: "ask-" + corekit.RandomHex(6), TraceID: "trace", Principal: "app", KeyID: key, Team: team, Organization: config.DefaultOrganizationID, Operation: "chat", Model: model, Provider: "openai-main", Status: status, DurationMS: 120, InputTokens: &in, OutputTokens: &out}
 		if mutate != nil {
 			mutate(&e)
 		}
@@ -192,7 +193,7 @@ func TestAskAIUsageQueryAndScopePostgres(t *testing.T) {
 		Rows    [][]any  `json:"rows"`
 	}
 	json.Unmarshal([]byte(lastToolMessages(t, script)[0]), &table)
-	want := []string{"bucket", "team", "model", "cost_usd", "requests", "priced_requests", "unpriced_requests"}
+	want := []string{"bucket", "team", "model", "cost_usd", "requests", "priced_requests", "unpriced_requests", "estimated_requests", "estimated_cost_usd", "estimated_share"}
 	if strings.Join(table.Columns, ",") != strings.Join(want, ",") || len(table.Rows) != 4 {
 		t.Fatalf("table %v", table)
 	}
@@ -205,7 +206,7 @@ func TestAskAIUsageQueryAndScopePostgres(t *testing.T) {
 	found := false
 	for _, row := range table.Rows {
 		if row[1] == alpha && row[2] == "mini" && row[0] == table.Rows[0][0] {
-			found = row[3] == "0.000525" && row[4] == float64(3) && row[5] == float64(3) && row[6] == float64(0)
+			found = row[3] == "0.000525" && row[4] == float64(3) && row[5] == float64(3) && row[6] == float64(0) && row[7] == float64(0) && row[8] == nil && row[9] == "0"
 		}
 	}
 	if !found {
@@ -282,12 +283,15 @@ func TestAnalyticsQueryEndpointPostgres(t *testing.T) {
 	if r := out["rows"].([]any)[0].([]any); r[0] != beta || r[2] != float64(1) || r[4] != float64(1) {
 		t.Fatal(out)
 	}
-	// Ordering by cost is numeric, not textual: Alpha (4 of 5 priced,
-	// 0.0007) before Beta (1 of 3 priced: an error answer has no known
-	// cost, 0.000175); "0.000175" sorts after "0.0007" only as text.
+	// Alpha has four measured charges and one refusal priced at zero.
+	// Beta has one measured charge, one estimated charge and one refusal
+	// priced at zero. The estimate enters the total and has separate coverage.
 	_, out = get("group_by=team&metrics=cost_usd&order_by=cost_usd&order=desc")
 	rows := out["rows"].([]any)
-	if rows[0].([]any)[0] != alpha || rows[0].([]any)[1] != "0.0007" || rows[1].([]any)[1] != "0.000175" || rows[0].([]any)[3] != float64(1) || rows[1].([]any)[3] != float64(2) || out["currency"] != "USD" {
+	alphaRow, betaRow := rows[0].([]any), rows[1].([]any)
+	if alphaRow[0] != alpha || alphaRow[1] != "0.0007" || alphaRow[2] != float64(5) || alphaRow[3] != float64(0) || alphaRow[4] != float64(0) ||
+		betaRow[0] != beta || betaRow[1] != "0.00035" || betaRow[2] != float64(3) || betaRow[3] != float64(0) || betaRow[4] != float64(1) ||
+		betaRow[5] != "0.000175" || betaRow[6] != "0.5" || out["currency"] != "USD" {
 		t.Fatal(out)
 	}
 	// Buckets follow the wall clock of the zone and carry its offset: the

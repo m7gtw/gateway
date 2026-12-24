@@ -3,7 +3,7 @@ package config
 import "testing"
 
 func TestAdvisoryCostCalculatorFeatureContract(t *testing.T) {
-	if (&Config{}).FeatureOn("advisory_cost_calculator") || !KnownFeature("advisory_cost_calculator") || !RuntimeMutableFeature("advisory_cost_calculator") {
+	if !(&Config{}).FeatureOn("advisory_cost_calculator") || !KnownFeature("advisory_cost_calculator") || !RuntimeMutableFeature("advisory_cost_calculator") {
 		t.Fatal("calculator flag contract")
 	}
 	if TenantPlanFeature("advisory_cost_calculator") || ValidateFeaturePlanCatalog() != nil {

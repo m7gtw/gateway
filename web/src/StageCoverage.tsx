@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, number, type Config } from "./api";
 
@@ -62,11 +63,13 @@ export function StageCoverage({ config }: { config: Config }) {
   return (
     <section className="panel stage-coverage" aria-label="Stage coverage">
       <div className="panel-head">
-        <h3>Coverage per stage · last 24 hours</h3>
-        <small>
-          Every gateway replica, counted in memory and flushed every{" "}
-          {report.flush_seconds} s; the latest minute is still filling.
-        </small>
+        <h3 aria-label="Coverage per stage · last 24 hours">
+          Coverage per stage · last 24 hours
+          <Help>
+            Every gateway replica, counted in memory and flushed every{" "}
+            {report.flush_seconds} s; the latest minute is still filling.
+          </Help>
+        </h3>
       </div>
       {!received?.count ? (
         <p className="identity-hint">

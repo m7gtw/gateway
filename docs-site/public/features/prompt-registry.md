@@ -16,17 +16,17 @@ Each flag has its own block further down the page; the name links to it.
 | [`prompt_registry`](#prompt_registry-flag) | Inventory and reading; requires `ui` and PostgreSQL |
 | [`prompt_management`](#prompt_management-flag) | Save, publish, revert and delete |
 | [`prompt_render`](#prompt_render-flag) | Administrative preview of the published revision, without calling a provider |
-| [`prompt_json_schema`](#prompt_json_schema-flag) | Default off; typed `json_schema_v1` creation, publication, reads and local rendering; requires `prompt_registry` |
-| [`prompt_api`](#prompt_api-flag) | Default off; bearer-key read of the owning team's current publication; requires `prompt_registry` |
-| [`prompt_api_render`](#prompt_api_render-flag) | Default off; bearer-key local render; requires `prompt_api` |
+| [`prompt_json_schema`](#prompt_json_schema-flag) | Default on; typed `json_schema_v1` creation, publication, reads and local rendering; requires `prompt_registry` |
+| [`prompt_api`](#prompt_api-flag) | Default on; bearer-key read of the owning team's current publication; requires `prompt_registry` |
+| [`prompt_api_render`](#prompt_api_render-flag) | Default on; bearer-key local render; requires `prompt_api` |
 | [`prompt_scoped_read`](#prompt_scoped_read-flag) | Reading by members of the owning team |
 | [`prompt_scoped_write`](/docs/features/prompt-delegation/#prompt_scoped_write-flag) | Default-off explicit team-delegated draft/destructive actions; never implicitly publishes |
 | [`prompt_scoped_publish`](/docs/features/prompt-delegation/#prompt_scoped_publish-flag) | Default-off additional publication boundary, requiring scoped write |
 | [`prompt_delegation_management`](/docs/features/prompt-delegation/#prompt_delegation_management-flag) | Default-off admin policy staging, version/base CAS, adoption and revert |
 | [`prompt_entitlements`](#prompt_entitlements-flag) | Also requires the `prompt_scoped_read` right in the team's [plan](/docs/features/entitlements/) |
-| [`prompt_tracking`](#prompt_tracking-flag) | Default off (tenant action, plan right `prompt_tracking`); the [prompt revision on traffic](#prompt-revision-on-traffic): render tokens, the prompt headers, traffic per revision, the query fields and the prompt variables of evaluators; requires `prompt_registry` |
+| [`prompt_tracking`](#prompt_tracking-flag) | Default on (tenant action, plan right `prompt_tracking`); the [prompt revision on traffic](#prompt-revision-on-traffic): render tokens, the prompt headers, traffic per revision, the query fields and the prompt variables of evaluators; requires `prompt_registry` |
 | [`prompt_events`](#prompt_events-flag) | Default off (operator control); the [prompt events](#prompt-events) on alert channels and alert rules; requires `prompt_registry` |
-| [`prompt_labels`](#prompt_labels-flag) | Default off (tenant action, plan right `prompt_labels`); [labels and Deploy to](#labels-and-deploy-to): labels such as `production` pointing at one revision each, read and rendered by label, recorded on traffic; requires `prompt_registry` and `prompt_management` |
+| [`prompt_labels`](#prompt_labels-flag) | Default on in Enterprise (tenant action, plan right `prompt_labels`); [labels and Deploy to](#labels-and-deploy-to): labels such as `production` pointing at one revision each, read and rendered by label, recorded on traffic; requires `prompt_registry` and `prompt_management` |
 | [`prompt_improve`](#prompt_improve-flag) | Default off (tenant action, plan right `prompt_improve`); [Improve](#improve): a suggestion for a draft through the chat alias the team chose, accepted into a new draft; requires `prompt_registry` and `prompt_management` |
 
 The shipped profile turns on the registry, management and the preview:
@@ -45,7 +45,7 @@ features:
 | --- | --- |
 | What it does | Turns on the inventory and reading of versioned prompts: the console's **Prompt registry** and the read routes of `/api/v1/admin/prompts` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Global administrators read prompts, revisions and history. The registry stores the text you configure, never prompts from inference traffic, and never injects content by itself |
 | When off | Every prompt route answers `404 feature_disabled`. The `prompts` YAML is still validated |
 | Requires | `ui` and PostgreSQL |
@@ -57,7 +57,7 @@ features:
 | --- | --- |
 | What it does | Turns on the writes: save, publish, revert and delete |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A global administrator saves drafts, publishes a revision, reverts and deletes; the audit records the action, actor, request ID and version, never the text |
 | When off | The write routes answer `404 feature_disabled`; reading keeps working |
 | Requires | `prompt_registry` |
@@ -69,7 +69,7 @@ features:
 | --- | --- |
 | What it does | Turns on the administrative [preview](#preview) of the published revision, without calling a provider |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A global administrator with `prompts:render` renders the published revision with typed values. Values and result are not stored. Up to four simultaneous previews per process |
 | When off | `POST /api/v1/admin/prompts/{id}/render` answers `404 feature_disabled` |
 | Requires | `prompt_registry` |
@@ -81,7 +81,7 @@ features:
 | --- | --- |
 | What it does | Lets members of the owning team read their team's prompts |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `user`, `team_viewer` and `team_admin` read the prompts of active teams they belong to. It grants no render and no write |
 | When off | Prompt routes answer a session that is not a global administrator with `404 feature_disabled`; global administrators are not affected |
 | Requires | `prompt_registry`, `team_scoped_console` and `console_users` |
@@ -101,7 +101,7 @@ features:
 | --- | --- |
 | What it does | Adds a plan ceiling on scoped reads: the team's [plan](/docs/features/entitlements/) must also include the `prompt_scoped_read` right |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A team member reads a prompt only when the plan grants the right. The flag does not grant access by itself |
 | When off | Scoped reads are not checked against the plan, unless `feature_plan_entitlements` is on |
 | Requires | `plan_entitlements` and `prompt_scoped_read` |
@@ -173,7 +173,7 @@ Prompts are also created and edited in the console (**Prompt registry**) and in 
 
 ## Typed JSON variables
 
-Choose `schema_profile: json_schema_v1` explicitly and enable `features.prompt_json_schema: true` (default `false`, requiring `prompt_registry`). The console keeps the existing flat-string preset as its first choice.
+Choose `schema_profile: json_schema_v1` explicitly. The shipped profile enables `features.prompt_json_schema` with `prompt_registry`. The console keeps the existing flat-string preset as its first choice.
 
 The new profile accepts structured values with a closed, bounded subset of JSON Schema2020-12. It validates locally; there is no schema fetching, provider call or executable template language.
 
@@ -183,7 +183,7 @@ The new profile accepts structured values with a closed, bounded subset of JSON 
 | --- | --- |
 | What it does | Turns on typed `json_schema_v1` prompts: creation, publication, reads and local rendering |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A prompt may declare an `input_schema` and receive structured values, validated locally against the hard limits below. The flag does not grant permission |
 | When off | Typed creation, save, publication and render, and scoped or bearer typed content, are refused (a typed save answers `404 feature_disabled`). Stored definitions, history and global administrative inspection are kept; delete and revert stay available. Flat-string publications continue to work |
 | Requires | `prompt_registry`. With feature plans, typed scoped or bearer access also needs the `prompt_json_schema` right of the team and applicable organization |
@@ -373,8 +373,8 @@ features:
   ui: true
   prompt_registry: true
   prompt_management: true
-  prompt_api: true          # default false: GET /v1/prompts/{id}
-  prompt_api_render: true   # default false: POST /v1/prompts/{id}/render
+  prompt_api: true          # GET /v1/prompts/{id}
+  prompt_api_render: true   # POST /v1/prompts/{id}/render
 ```
 
 ### `prompt_api` flag
@@ -383,7 +383,7 @@ features:
 | --- | --- |
 | What it does | Lets an authenticated key of the owning team read the current publication with `GET /v1/prompts/{id}` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The read returns the template messages, variable definitions, schema profile, revision and content hash. No provider is called. Answers are `private, no-store`; telemetry holds metadata and IDs, never template text |
 | When off | `GET /v1/prompts/{id}` and the render answer `404 feature_disabled` |
 | Requires | `prompt_registry`; the key scope `prompts:read` (a flag never grants the key scope); with feature-plan entitlements, the `prompt_registry` and `prompt_api` rights of the team and organization |
@@ -395,7 +395,7 @@ features:
 | --- | --- |
 | What it does | Lets an authenticated key of the owning team render the publication with `POST /v1/prompts/{id}/render` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The render returns the rendered messages with the exact revision and content hash, built locally. No provider is called; variables and rendered content never reach telemetry |
 | When off | `POST /v1/prompts/{id}/render` answers `404 feature_disabled`; the read keeps working |
 | Requires | `prompt_api`; the key scope `prompts:render`; with feature-plan entitlements, the `prompt_api_render` right as well |
@@ -648,7 +648,7 @@ features:
   prompt_management: true
   prompt_api: true
   prompt_api_render: true
-  prompt_tracking: true        # default false
+  prompt_tracking: true
 prompt_tracking:
   render_token_ttl: 1h         # default 1h, from 1m to 24h
   declared_headers: true       # default true
@@ -662,7 +662,7 @@ The flag is read on every request (no restart); the `prompt_tracking` block is r
 | --- | --- |
 | What it does | Records on each request the registry prompt and revision it was built from, and shows traffic per revision |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The published-prompt render answers a render token; the request log row and the request span record `prompt_id`, `prompt_revision` and `prompt_source`, never the text, the variables or the answer. Saving a definition identical to the current draft creates no revision. The gateway builds two partial indexes on the request log |
 | When off | The headers are ignored and the render answers no token. Rows written with the flag off carry no prompt fields. `{{prompt.…}}` in an evaluator is refused when saved |
 | Requires | `prompt_registry`; PostgreSQL; with feature plans, the `prompt_tracking` right in the team's plan. Render tokens need the console session key (`admin.session_key_env`) |
@@ -817,7 +817,7 @@ alerting:
 | --- | --- |
 | What it does | Records `prompt_created`, `prompt_version_published` and `prompt_deleted` for every path that changes the registry, for alert channels and alert rules |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each event is written in the same transaction as the change and is also a `prompt_event` log line. The detail holds identifiers, never the text. The first run takes the inventory of the YAML prompts without reporting them |
 | When off | No prompt event is recorded or delivered |
 | Requires | `prompt_registry`; delivery needs `alert_channels`. An operator control |
@@ -870,7 +870,7 @@ An application reads or renders the prompt by label, so moving a label changes w
 | --- | --- |
 | What it does | Turns on prompt labels and **Deploy to**: a label points at one stored revision, and the prompt API reads and renders by label |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The prompt page gains the **Labels** panel; every move and removal is audited, and a move is the `prompt_label_deployed` event. With `prompt_tracking`, a request rendered by label records `prompt_label` |
 | When off | The label routes, `?label=` on the read and `"label"` on the render answer `404 feature_disabled` |
 | Requires | `prompt_registry` and `prompt_management`; under plan entitlements, the `prompt_labels` right in the team's plan |
@@ -937,7 +937,7 @@ With `prompt_improve`, the prompt page gains an **Improve** panel: a suggestion 
 | --- | --- |
 | What it does | Adds the **Improve** panel: a model's suggestion for a draft, accepted into a new draft and never published by itself |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each suggestion is a call of the prompt's team through the chat alias it chose: the team's policy, budget and model rules apply, and the call is recorded as a helper call (kind `prompt_improve`) and priced from the price book. The prompt's text goes to the provider behind that alias |
 | When off | The Improve routes answer `404 feature_disabled` |
 | Requires | `prompt_registry` and `prompt_management`; an Improve alias chosen for the team (no default); `prompts:manage` and the right to save the prompt; under plan entitlements, the `prompt_improve` right in the team's plan |

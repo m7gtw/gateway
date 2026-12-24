@@ -53,6 +53,8 @@ func TestMessageBatchesPostgres(t *testing.T) {
 		c.Features[f] = true
 	}
 	c.Models = append(c.Models, config.Model{ID: "claude-alias", Capabilities: []string{"chat", "messages"}, Targets: []config.Target{{Provider: "a", Model: "good-model"}}}, config.Model{ID: "other-alias", Capabilities: []string{"chat", "messages"}, Targets: []config.Target{{Provider: "a", Model: "x"}}})
+	addTestTextPrices(c, "a", "good-model", "x")
+	c.Features["message_batches"] = false
 	var team, other store.Team
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Msg"}`).Body.Bytes(), &team)
 	json.Unmarshal(write("POST", "/api/admin/teams", `{"name":"Other"}`).Body.Bytes(), &other)

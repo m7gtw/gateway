@@ -6,13 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/m7gtw/gateway/internal/corekit"
 	"math/big"
 	"net/http"
 	"sort"
+
+	"github.com/m7gtw/gateway/internal/corekit"
+	"github.com/m7gtw/gateway/internal/store"
 )
 
-const registryWorkloadMethod = "Same workload per original public offer; exact native USD base-rate arithmetic per request, day and thirty days; complete compatible rows rank cheapest per request, partial or uncertain profiles never rank; excludes cache, context/service tiers, tools, discounts, minimums, rounding, taxes and fees"
+const registryWorkloadMethod = "Same workload per original public offer with published context tiers; exact native USD per request, day and thirty days; complete compatible rows rank cheapest per request, partial or uncertain profiles never rank; excludes cache, nonstandard service tiers, tools, discounts, minimums, rounding, taxes and fees"
 const registryWorkloadProfileVersion = "public-base-workload-v1"
 
 type registryWorkloadScope struct {
@@ -120,6 +122,14 @@ func registryWorkloadQuote(offer registryOffer, rate registryWorkloadRate, sourc
 		Rate                                               registryWorkloadRate
 		Limits                                             map[string]int64
 	}{registryWorkloadProfileVersion, source.DataSHA256, workload.Unit, offer.ID, offer.Provider, offer.Mode, rate, offer.Limits})
+	if workload.Unit == "per_million_text_tokens" {
+		snapshot := store.RateSnapshot{LongContext: offer.longContext}
+		reason := ""
+		if offer.contextUnresolved {
+			reason = "tiered_rate_unresolved"
+		}
+		quoteContextTier(&q, input.InputTokens, &snapshot, reason)
+	}
 	calculateAdvisoryQuote(&q, input)
 	if q.Stale {
 		q.Warnings = append(q.Warnings, "stale_reference_rate")

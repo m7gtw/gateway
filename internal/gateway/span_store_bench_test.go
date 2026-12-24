@@ -32,9 +32,10 @@ func BenchmarkChatRequest(b *testing.B) {
 			b.Setenv("TEST_PROVIDER_KEY", "upstream-secret")
 			hash := sha256.Sum256([]byte(testToken))
 			c := &config.Config{Version: 1, Features: map[string]bool{"chat_completions": true, "span_store": on},
-				Keys:      []config.Key{{ID: "test", Principal: "app", Kind: "service_account", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}},
+				Keys:      []config.Key{{ID: "test", Principal: "app", Kind: "service_account", Team: "platform", SHA256: hex.EncodeToString(hash[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}}},
 				Models:    []config.Model{{ID: "public", Targets: []config.Target{{Provider: "a", Model: "upstream-model"}}}},
 				Providers: []config.Provider{{ID: "a", Protocol: "openai", BaseURL: upstream.URL, APIKeyEnv: "TEST_PROVIDER_KEY"}}}
+			addTestTextPrices(c, "a", "upstream-model")
 			s := New(c, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if on {
 				attachBenchSpanStore(b, s)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/m7gtw/gateway/internal/corekit"
 	"github.com/m7gtw/gateway/internal/lazyregexp"
+	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
 	"io"
 	"maps"
@@ -60,6 +61,8 @@ type registryOffer struct {
 	Name               string           `json:"name,omitempty"`
 	ReleaseDate        string           `json:"release_date,omitempty"`
 	MetadataSource     string           `json:"metadata_source,omitempty"`
+	longContext        *store.RateSnapshotLongTier
+	contextUnresolved  bool
 }
 type registryModel struct {
 	MatchingOfferIDs []string         `json:"matching_offer_ids,omitempty"`
@@ -111,6 +114,10 @@ func cloneRegistryModels(models []registryModel) []registryModel {
 			o.Limits = maps.Clone(o.Limits)
 			o.Features = maps.Clone(o.Features)
 			o.Prices = slices.Clone(o.Prices)
+			if o.longContext != nil {
+				tier := *o.longContext
+				o.longContext = &tier
+			}
 			o.SupportedEndpoints = slices.Clone(o.SupportedEndpoints)
 			o.InputModalities = slices.Clone(o.InputModalities)
 			o.OutputModalities = slices.Clone(o.OutputModalities)
@@ -260,6 +267,20 @@ func parseRegistryCostMap(raw []byte) ([]registryModel, error) {
 			groups[id] = m
 		}
 		o := registryOffer{SupportedEndpoints: registryPublishedEndpoints(row["supported_endpoints"]), ID: key, Provider: provider, ModelID: modelID, Mode: mode, Limits: map[string]int64{}, InputModalities: registryModalities(row["supported_modalities"]), OutputModalities: registryModalities(row["supported_output_modalities"]), Features: map[string]bool{}, Prices: []registryPrice{}, SourceURL: registryURL(row["source"]), DeprecationDate: registryDate(row["deprecation_date"]), DeprecationURL: registryURL(row["deprecation_source"]), SuccessorModel: registryString(row["successor_model"])}
+		var contextPrices map[string]json.RawMessage
+		for field, value := range row {
+			if strings.Contains(field, "k_tokens") && catalogTierKey.MatchString(field) && string(value) != "null" {
+				if contextPrices == nil {
+					contextPrices = make(map[string]json.RawMessage)
+				}
+				contextPrices[field] = value
+			}
+		}
+		if len(contextPrices) != 0 {
+			var rate store.RateSnapshot
+			o.contextUnresolved = !costMapLongContext(contextPrices, &rate)
+			o.longContext = rate.LongContext
+		}
 		for _, field := range []string{"max_input_tokens", "max_output_tokens", "max_tokens"} {
 			if r, ok := row[field]; ok {
 				var n int64

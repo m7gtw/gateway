@@ -1,3 +1,4 @@
+import { RowMenu } from "./RowMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Columns3, Filter, MessageSquare, RefreshCw } from "lucide-react";
 import { api, can, type Config } from "./api";
@@ -386,6 +387,24 @@ export function TracesPage({
   const tagsAsked = useRef("");
   const [rows, setRows] = useState<Row[]>([]);
   const [page, setPage] = useState<ListPage | null>(null);
+  // Team facets show team names, not IDs (the rows record the ID).
+  const [, setTeamNamesLoaded] = useState(false);
+  useEffect(() => {
+    if (!can(config, "teams:read")) return;
+    let live = true;
+    void api<{ data: { id: string; name: string }[] }>("/teams")
+      .then((r) => {
+        if (!live) return;
+        facetValueLabels.team = Object.fromEntries(
+          r.data.map((t) => [t.id, t.name]),
+        );
+        setTeamNamesLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [config]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [facets, setFacets] = useState<FacetsView | null>(null);
@@ -396,7 +415,7 @@ export function TracesPage({
     stored("traces.columns", defaultColumns),
   );
   const [compact, setCompact] = useState<boolean>(() =>
-    stored("traces.compact", false),
+    stored("traces.compact", true),
   );
   const [chart, setChart] = useState<boolean>(() =>
     stored("traces.chart", true),
@@ -900,7 +919,7 @@ export function TracesPage({
       }}
     >
       <TracesHeading />
-      <div className="traces-head">
+      <div className="traces-head" data-records-filter>
         <ScopeTabs
           config={config}
           scope={address.scope}
@@ -1151,18 +1170,20 @@ export function TracesPage({
           badges count the newest 1,000. Open a trace for all of its results.
         </p>
       )}
-      {!!config.features.evaluation_monitors &&
-        can(config, "monitors:read") && (
-          <MonitorsStrip version={config.version} />
-        )}
       <div className="traces-body">
-        <aside className="traces-rail" aria-label="Facets">
+        <aside
+          className="traces-rail"
+          aria-label="Facets"
+          data-layout-panel
+          data-records-filter
+        >
           {facetRail}
         </aside>
-        <div className="traces-main">
+        <div className="traces-main" data-layout-panel>
           {address.lens !== "overview" && (
             <div
               className="traces-cards"
+              data-records-filter
               aria-label={
                 address.lens === "feedback" ? "Feedback labels" : "Evaluators"
               }
@@ -1228,7 +1249,7 @@ export function TracesPage({
               )}
             </div>
           )}
-          <div className="traces-toolbar">
+          <div className="traces-toolbar" data-records-filter>
             <span className="traces-count" aria-live="polite">
               {facets ? (
                 <>
@@ -1243,56 +1264,6 @@ export function TracesPage({
                 ? ` · ${page.engine === "analytics_store" ? "analytics store" : "database"}`
                 : ""}
             </span>
-            <label className="trace-check">
-              <input
-                type="checkbox"
-                checked={chart}
-                onChange={(e) => {
-                  setChart(e.target.checked);
-                  store("traces.chart", e.target.checked);
-                }}
-              />
-              Chart
-            </label>
-            {chart && (
-              <ChartControls
-                choice={
-                  chartMetrics.includes(chartChoice.metric)
-                    ? chartChoice
-                    : { ...chartChoice, metric: "count" }
-                }
-                metrics={chartMetrics}
-                onChange={(next) => {
-                  setChartChoice(next);
-                  store("traces.chart.choice", next);
-                }}
-              />
-            )}
-            {chart &&
-              (address.scope === "traces" || address.scope === "spans") &&
-              featureAvailable(config, "custom_dashboards") &&
-              can(config, "dashboards:save") && (
-                <AddToDashboard
-                  csrf={csrf}
-                  widget={() => {
-                    const metric = chartMetrics.includes(chartChoice.metric)
-                      ? chartChoice.metric
-                      : "count";
-                    const by = chartChoice.by === "none" ? "" : chartChoice.by;
-                    return {
-                      type: "time_series",
-                      title: `${metric === "count" ? (address.scope === "spans" ? "Spans" : "Traces") : metric[0].toUpperCase() + metric.slice(1)}${by ? ` by ${by}` : ""}`,
-                      size: "medium",
-                      source: "traces",
-                      metric,
-                      scope: address.scope as "traces" | "spans",
-                      query: address.q,
-                      chart: "bar",
-                      ...(by ? { group_by: by } : {}),
-                    };
-                  }}
-                />
-              )}
             {!!config.features.content_capture &&
               can(config, "content_sent:read") && (
                 <label
@@ -1390,101 +1361,45 @@ export function TracesPage({
                 </div>
               )}
             </span>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={!rows.length}
-              onClick={() => exportRows("csv")}
+            {/* One Export menu instead of three buttons. */}
+            <RowMenu
+              label="Export traces"
+              buttonText={exporting ? "Exporting…" : "Export"}
             >
-              Export CSV
-            </button>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={!rows.length || exporting}
-              onClick={() => exportRows("json")}
-            >
-              Export JSON
-            </button>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={!rows.length || exporting}
-              title="One JSON object per line"
-              onClick={() => exportRows("jsonl")}
-            >
-              {exporting ? "Exporting…" : "Export JSONL"}
-            </button>
+              <button
+                type="button"
+                className="identity-link"
+                disabled={!rows.length}
+                onClick={() => exportRows("csv")}
+              >
+                CSV
+              </button>
+              <button
+                type="button"
+                className="identity-link"
+                disabled={!rows.length || exporting}
+                onClick={() => exportRows("json")}
+              >
+                JSON
+              </button>
+              <button
+                type="button"
+                className="identity-link"
+                disabled={!rows.length || exporting}
+                title="One JSON object per line"
+                onClick={() => exportRows("jsonl")}
+              >
+                JSONL
+              </button>
+            </RowMenu>
           </div>
-          {facets?.stats && facets.stats.rows > 0 && (
-            <dl className="traces-stats" aria-label="Figures of this query">
-              <div>
-                <dt>p50</dt>
-                <dd>{formatMicros(facets.stats.duration_p50_us)}</dd>
-              </div>
-              <div>
-                <dt>p95</dt>
-                <dd>{formatMicros(facets.stats.duration_p95_us)}</dd>
-              </div>
-              <div>
-                <dt>Errors</dt>
-                <dd>{facets.stats.errors.toLocaleString()}</dd>
-              </div>
-              <div>
-                <dt>Tokens in / out</dt>
-                <dd>
-                  {formatTokens(facets.stats.input_tokens)} /{" "}
-                  {formatTokens(facets.stats.output_tokens)}
-                </dd>
-              </div>
-              {facets.stats.cost_usd !== undefined && (
-                <div>
-                  <dt>Cost</dt>
-                  <dd>{formatUSD(facets.stats.cost_usd)}</dd>
-                </div>
-              )}
-            </dl>
-          )}
-          {chart && !plainChart(chartChoice) && question && (
-            <TraceChart
-              choice={
-                chartMetrics.includes(chartChoice.metric)
-                  ? chartChoice
-                  : { ...chartChoice, metric: "count" }
-              }
-              question={question}
-              tick={tick}
-              onTerm={(field, value) =>
-                setQuery(toggleTerm(address.q, field, value))
-              }
-            />
-          )}
-          {chart && plainChart(chartChoice) && bars.length > 0 && (
-            <div
-              className="traces-histogram"
-              role="img"
-              aria-label={`Count over time: ${facets?.total ?? 0} ${address.scope}, ${bars.reduce((n, b) => n + b.errors, 0)} in error`}
-            >
-              {bars.map((b) => (
-                <span
-                  key={b.at}
-                  className="traces-histogram-bar"
-                  title={`${localTime(b.at)}: ${b.ok} ok, ${b.errors} error`}
-                >
-                  <span
-                    className="is-error"
-                    style={{ height: `${(b.errors / peak) * 100}%` }}
-                  />
-                  <span
-                    className="is-ok"
-                    style={{ height: `${(b.ok / peak) * 100}%` }}
-                  />
-                </span>
-              ))}
-            </div>
-          )}
           {chosen.length > 0 && (
-            <div className="traces-bulk" role="toolbar" aria-label="Selection">
+            <div
+              className="traces-bulk"
+              data-records-filter
+              role="toolbar"
+              aria-label="Selection"
+            >
               <strong>{chosen.length} selected</strong>
               {featureAvailable(config, "evals") &&
                 can(config, "evals:manage") && (
@@ -1542,7 +1457,7 @@ export function TracesPage({
               {notice}
             </p>
           )}
-          <div className="traces-table-wrap">
+          <div className="traces-table-wrap" data-records>
             <div
               className={`traces-table${compact ? " is-compact" : ""}`}
               role="table"
@@ -1707,6 +1622,9 @@ export function TracesPage({
                           : r.cost_state === "unknown"
                             ? "unknown"
                             : "—"}
+                        {r.cost_state === "estimated" && (
+                          <small>Estimated</small>
+                        )}
                         {r.cost_state === "partial" && (
                           <span
                             className="trace-partial"
@@ -1938,6 +1856,132 @@ export function TracesPage({
           )}
         </div>
       </div>
+      <details className="feature-group">
+        <summary>Query figures and chart</summary>
+        <div className="traces-toolbar">
+          <label className="trace-check">
+            <input
+              type="checkbox"
+              checked={chart}
+              onChange={(e) => {
+                setChart(e.target.checked);
+                store("traces.chart", e.target.checked);
+              }}
+            />
+            Chart
+          </label>
+          {chart && (
+            <ChartControls
+              choice={
+                chartMetrics.includes(chartChoice.metric)
+                  ? chartChoice
+                  : { ...chartChoice, metric: "count" }
+              }
+              metrics={chartMetrics}
+              onChange={(next) => {
+                setChartChoice(next);
+                store("traces.chart.choice", next);
+              }}
+            />
+          )}
+          {chart &&
+            (address.scope === "traces" || address.scope === "spans") &&
+            featureAvailable(config, "custom_dashboards") &&
+            can(config, "dashboards:save") && (
+              <AddToDashboard
+                csrf={csrf}
+                widget={() => {
+                  const metric = chartMetrics.includes(chartChoice.metric)
+                    ? chartChoice.metric
+                    : "count";
+                  const by = chartChoice.by === "none" ? "" : chartChoice.by;
+                  return {
+                    type: "time_series",
+                    title: `${metric === "count" ? (address.scope === "spans" ? "Spans" : "Traces") : metric[0].toUpperCase() + metric.slice(1)}${by ? ` by ${by}` : ""}`,
+                    size: "medium",
+                    source: "traces",
+                    metric,
+                    scope: address.scope as "traces" | "spans",
+                    query: address.q,
+                    chart: "bar",
+                    ...(by ? { group_by: by } : {}),
+                  };
+                }}
+              />
+            )}
+        </div>
+        {facets?.stats && facets.stats.rows > 0 && (
+          <dl className="traces-stats" aria-label="Figures of this query">
+            <div>
+              <dt>p50</dt>
+              <dd>{formatMicros(facets.stats.duration_p50_us)}</dd>
+            </div>
+            <div>
+              <dt>p95</dt>
+              <dd>{formatMicros(facets.stats.duration_p95_us)}</dd>
+            </div>
+            <div>
+              <dt>Errors</dt>
+              <dd>{facets.stats.errors.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>Tokens in / out</dt>
+              <dd>
+                {formatTokens(facets.stats.input_tokens)} /{" "}
+                {formatTokens(facets.stats.output_tokens)}
+              </dd>
+            </div>
+            {facets.stats.cost_usd !== undefined && (
+              <div>
+                <dt>Cost</dt>
+                <dd>{formatUSD(facets.stats.cost_usd)}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {chart && !plainChart(chartChoice) && question && (
+          <TraceChart
+            choice={
+              chartMetrics.includes(chartChoice.metric)
+                ? chartChoice
+                : { ...chartChoice, metric: "count" }
+            }
+            question={question}
+            tick={tick}
+            onTerm={(field, value) =>
+              setQuery(toggleTerm(address.q, field, value))
+            }
+          />
+        )}
+        {chart && plainChart(chartChoice) && bars.length > 0 && (
+          <div
+            className="traces-histogram"
+            role="img"
+            aria-label={`Count over time: ${facets?.total ?? 0} ${address.scope}, ${bars.reduce((n, b) => n + b.errors, 0)} in error`}
+          >
+            {bars.map((b) => (
+              <span
+                key={b.at}
+                className="traces-histogram-bar"
+                title={`${localTime(b.at)}: ${b.ok} ok, ${b.errors} error`}
+              >
+                <span
+                  className="is-error"
+                  style={{ height: `${(b.errors / peak) * 100}%` }}
+                />
+                <span
+                  className="is-ok"
+                  style={{ height: `${(b.ok / peak) * 100}%` }}
+                />
+              </span>
+            ))}
+          </div>
+        )}
+      </details>
+      {!!config.features.evaluation_monitors &&
+        can(config, "monitors:read") && (
+          <MonitorsStrip version={config.version} />
+        )}
       {filtersOpen && (
         <div
           className="modal-backdrop traces-sheet-backdrop"

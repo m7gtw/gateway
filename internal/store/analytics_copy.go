@@ -130,7 +130,7 @@ type AnalyticsCopyStatus struct {
 	OrganizationBackfillPending bool `json:"organization_backfill_pending,omitempty"`
 }
 
-const analyticsRowColumns = `id,occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(organization_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,'')`
+const analyticsRowColumns = `id,occurred_at,request_id,trace_id,principal,key_id,team,operation,model,provider,status,duration_ms,input_tokens,output_tokens,tags,coalesce(owner_kind,''),coalesce(owner_id,''),coalesce(project_id,''),coalesce(key_created_by,''),coalesce(end_user,''),ttfb_ms,coalesce(session_id,''),attempts,coalesce(timeout_kind,''),coalesce(requested_model,''),coalesce(service_tier,''),coalesce(error_code,''),coalesce(guardrail_blocked,''),coalesce(origin,''),coalesce(helper_kind,''),coalesce(parent_request_id,''),coalesce(batch_id,''),coalesce(organization_id,''),coalesce(prompt_id,''),coalesce(prompt_revision,0),coalesce(prompt_source,''),coalesce(prompt_label,''),coalesce(stream_settle,'')`
 
 // analyticsGapRowsSQL reads the committed rows of the open gap ranges with
 // one index range scan per range, over every open range (a bound here
@@ -648,7 +648,7 @@ func queryCopyRows[R any](ctx context.Context, q interface {
 func scanAnalyticsRow(rows pgx.Rows) (AnalyticsRow, error) {
 	var r AnalyticsRow
 	e := &r.UsageEvent
-	err := rows.Scan(&r.ID, &e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.Organization, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle)
+	err := rows.Scan(&r.ID, &e.At, &e.RequestID, &e.TraceID, &e.Principal, &e.KeyID, &e.Team, &e.Operation, &e.Model, &e.Provider, &e.Status, &e.DurationMS, &e.InputTokens, &e.OutputTokens, &e.Tags, &e.OwnerKind, &e.OwnerID, &e.ProjectID, &e.KeyCreatedBy, &e.EndUser, &e.TTFBMS, &e.SessionID, &e.Attempts, &e.TimeoutKind, &e.RequestedModel, &e.ServiceTier, &e.ErrorCode, &e.GuardrailBlocked, &e.Origin, &e.HelperKind, &e.ParentRequestID, &e.BatchID, &e.Organization, &e.PromptID, &e.PromptRevision, &e.PromptSource, &e.PromptLabel, &e.StreamSettle)
 	return r, err
 }
 

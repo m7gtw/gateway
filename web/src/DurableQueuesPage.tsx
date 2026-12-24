@@ -1,9 +1,12 @@
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Eye, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { api, can, time, type Config, type QueueProfileSettings } from "./api";
-import { Empty } from "./components";
 import "./mcpServers.css";
 import "./mcpExecution.css";
+import "./durableQueues.css";
 
 // Durable queues and dead letters. Counts and dead-letter metadata
 // need queues:read; inspecting a payload, reprocessing and purging need
@@ -190,21 +193,19 @@ export function DurableQueuesPage({
     : [];
 
   return (
-    <div className="mcp-servers-page">
-      <div className="page-heading">
+    <div className="mcp-servers-page durable-queues-page">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">SETTINGS / QUEUES</div>
-          <h1>Durable queues</h1>
-          <p>
+          <PageTitle title="Durable queues">
             Background work that must survive a restart waits here in
             PostgreSQL. A job that keeps failing becomes a dead letter after its
             last attempt; inspect it, send it back to the queue or purge it.
             Every inspection, reprocess and purge is audited.
-          </p>
+          </PageTitle>
         </div>
         <button
           type="button"
-          className="identity-button"
+          className="identity-button primary"
           disabled={busy}
           onClick={() => void refresh()}
         >
@@ -219,10 +220,9 @@ export function DurableQueuesPage({
           {message.text}
         </div>
       )}
-      <section className="panel mcp-execution" aria-label="Queues">
-        <h2>Queues</h2>
+      <section className="panel mcp-execution" aria-label="Queues" data-records>
         {queues.length === 0 ? (
-          <Empty label="No queues" />
+          <p>No queues.</p>
         ) : (
           <div className="mcp-search-results">
             <table className="data-table" aria-label="Queue counts">
@@ -232,25 +232,20 @@ export function DurableQueuesPage({
                   <th>Waiting</th>
                   <th>In flight</th>
                   <th>Dead letters</th>
-                  <th>Profile</th>
+                  <th>Status</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {queues.map((q) => (
                   <tr key={q.name}>
                     <td>
-                      <button
-                        type="button"
-                        className="identity-link"
-                        aria-pressed={q.name === selected}
-                        onClick={() => setSelected(q.name)}
-                      >
-                        {q.name}
-                      </button>
+                      <strong>{q.name}</strong>
                       <div>{q.description}</div>
-                      {!q.workload_ready && (
-                        <div>Workload off: jobs wait without attempts.</div>
-                      )}
+                      <div>
+                        depth {q.profile.max_depth} · {q.profile.max_attempts}{" "}
+                        attempts
+                      </div>
                     </td>
                     <td>
                       {q.stats.ready} ready · {q.stats.delayed} retrying
@@ -264,14 +259,29 @@ export function DurableQueuesPage({
                       <div>{q.stats.done} done (retained)</div>
                     </td>
                     <td>
-                      depth {q.profile.max_depth} · {q.profile.max_attempts}{" "}
-                      attempts
-                      <div>
-                        lease {q.profile.visibility_timeout_seconds}s · backoff{" "}
-                        {q.profile.backoff_base_seconds}–
-                        {q.profile.backoff_max_seconds}s · dead letters kept{" "}
-                        {q.profile.dead_letter_retention_hours}h
-                      </div>
+                      <span
+                        className={
+                          q.workload_ready ? "status-on" : "status-off"
+                        }
+                        title={
+                          q.workload_ready
+                            ? undefined
+                            : "Jobs wait without attempts."
+                        }
+                      >
+                        {q.workload_ready ? "Ready" : "Workload off"}
+                      </span>
+                    </td>
+                    <td className="queue-actions">
+                      <RowMenu label={`Manage ${q.name}`}>
+                        <button
+                          type="button"
+                          aria-pressed={q.name === selected}
+                          onClick={() => setSelected(q.name)}
+                        >
+                          View dead letters
+                        </button>
+                      </RowMenu>
                     </td>
                   </tr>
                 ))}
@@ -280,60 +290,38 @@ export function DurableQueuesPage({
           </div>
         )}
       </section>
-      {profiles.length > 0 && (
-        <section className="panel mcp-execution" aria-label="Queue profiles">
-          <h2>Queue profiles</h2>
-          <p>
-            The bounds each queue runs with, defaults applied. Read at startup
-            from durable_queues; restart required to change.
-          </p>
-          <div className="mcp-search-results">
-            <table className="data-table" aria-label="Queue profile bounds">
-              <thead>
-                <tr>
-                  <th>Bound</th>
-                  {profiles.map(([name]) => (
-                    <th key={name}>{name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {profileRows.map(([label, value]) => (
-                  <tr key={label}>
-                    <th scope="row">{label}</th>
-                    {profiles.map(([name, profile]) => (
-                      <td key={name}>{value(profile)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
       {current && (
         <section className="panel mcp-execution" aria-label="Dead letters">
           <div className="mcp-execution-heading">
             <div>
-              <h2>Dead letters of {current.name}</h2>
-              <p>
-                Metadata only; the payload is shown on inspection. Error classes
-                are short identifiers, never error text.
-              </p>
+              <div className="heading-with-help">
+                <h2>Dead letters of {current.name}</h2>
+                <Help>
+                  Metadata only; the payload is shown on inspection. Error
+                  classes are short identifiers, never error text. Lease{" "}
+                  {current.profile.visibility_timeout_seconds}s · backoff{" "}
+                  {current.profile.backoff_base_seconds}–
+                  {current.profile.backoff_max_seconds}s · dead letters kept{" "}
+                  {current.profile.dead_letter_retention_hours}h.
+                </Help>
+              </div>
             </div>
           </div>
-          <div className="mcp-execution-grid">
-            <label>
-              Error class
+          <div
+            className="list-toolbar queue-filters"
+            role="search"
+            aria-label="Dead letter filters"
+          >
+            <label className="list-search">
               <input
+                type="search"
+                aria-label="Error class"
                 value={errorClass}
                 maxLength={64}
                 onChange={(e) => setErrorClass(e.target.value)}
                 placeholder="Any class, e.g. timeout"
               />
             </label>
-          </div>
-          <div className="identity-actions">
             <button
               type="button"
               className="identity-button"
@@ -343,7 +331,7 @@ export function DurableQueuesPage({
               Filter
             </button>
             {canManage && (
-              <>
+              <RowMenu label="Dead letter actions" buttonText="Actions">
                 <button
                   type="button"
                   className="identity-button"
@@ -389,11 +377,11 @@ export function DurableQueuesPage({
                 >
                   <Trash2 size={15} /> Purge all
                 </button>
-              </>
+              </RowMenu>
             )}
           </div>
           {letters.length === 0 ? (
-            <Empty label="No dead letters" />
+            <p>No dead letters.</p>
           ) : (
             <div className="mcp-search-results">
               <table className="data-table" aria-label="Dead letters">
@@ -416,7 +404,9 @@ export function DurableQueuesPage({
                         </div>
                       </td>
                       <td>
-                        {j.last_error_class || "failed"}
+                        <span className="status-off">
+                          {j.last_error_class || "Failed"}
+                        </span>
                         <div>
                           {j.attempts}/{j.max_attempts} attempts
                           {j.dead_at ? ` · dead ${time(j.dead_at)}` : ""}
@@ -426,9 +416,9 @@ export function DurableQueuesPage({
                         </div>
                       </td>
                       <td>{j.payload_bytes} bytes</td>
-                      <td>
+                      <td className="queue-actions">
                         {canManage && (
-                          <>
+                          <RowMenu label={`Manage ${j.id}`}>
                             <button
                               className="identity-link"
                               disabled={busy}
@@ -478,7 +468,7 @@ export function DurableQueuesPage({
                             >
                               <Trash2 size={14} /> Purge
                             </button>
-                          </>
+                          </RowMenu>
                         )}
                       </td>
                     </tr>
@@ -516,6 +506,43 @@ export function DurableQueuesPage({
             </details>
           )}
         </section>
+      )}
+      {profiles.length > 0 && (
+        <details className="feature-group">
+          <summary>Queue profiles</summary>
+          <section className="panel mcp-execution" aria-label="Queue profiles">
+            <h2 aria-label="Queue profiles">
+              Queue profiles
+              <Help>
+                The bounds each queue runs with, defaults applied. Read at
+                startup from durable_queues; restart required to change.
+              </Help>
+            </h2>
+
+            <div className="mcp-search-results">
+              <table className="data-table" aria-label="Queue profile bounds">
+                <thead>
+                  <tr>
+                    <th>Bound</th>
+                    {profiles.map(([name]) => (
+                      <th key={name}>{name}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {profileRows.map(([label, value]) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      {profiles.map(([name, profile]) => (
+                        <td key={name}>{value(profile)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </details>
       )}
     </div>
   );

@@ -64,6 +64,9 @@ func TestIdentityDetailHTTPFlagsPermissionsAndStoragePostgres(t *testing.T) {
 	// configuration that names its PostgreSQL URL.
 	t.Setenv("IDENTITY_DETAIL_DATABASE_URL", databaseURL)
 	s.base.Storage.DatabaseURLEnv = "IDENTITY_DETAIL_DATABASE_URL"
+	if err := db.EnsureDeclaredTeams(t.Context(), s.base.Keys); err != nil {
+		t.Fatal(err)
+	}
 	s.SetStore(db, 0)
 	for _, flag := range []string{"identity_inventory", "identity_details", "identity_management", "team_management", "console_users", "team_scoped_console", "granular_rbac", "usage_analytics", "request_logs", "audit_explorer"} {
 		editLiveConfig(s, func(cfg *liveConfig) { cfg.Features[flag] = true })
@@ -82,7 +85,39 @@ func TestIdentityDetailHTTPFlagsPermissionsAndStoragePostgres(t *testing.T) {
 	var key struct {
 		Key store.ManagedKey `json:"key"`
 	}
-	json.Unmarshal(keyResp.Body.Bytes(), &key)
+	if err := json.Unmarshal(keyResp.Body.Bytes(), &key); err != nil || key.Key.UpdatedAt == nil || !key.Key.UpdatedAt.Equal(key.Key.CreatedAt) {
+		t.Fatalf("created key timestamps: created=%v updated=%v (%v)", key.Key.CreatedAt, key.Key.UpdatedAt, err)
+	}
+	list := adminGet(s, "/api/v1/admin/keys", admin)
+	var listed struct {
+		Data []struct {
+			ID        string          `json:"id"`
+			Source    string          `json:"source"`
+			UpdatedAt json.RawMessage `json:"updated_at"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &listed); list.Code != 200 || err != nil {
+		t.Fatalf("key list: status %d (%v)", list.Code, err)
+	}
+	var managed, yaml bool
+	for _, row := range listed.Data {
+		if row.ID == key.Key.ID {
+			var updated time.Time
+			if err := json.Unmarshal(row.UpdatedAt, &updated); err != nil || !updated.Equal(*key.Key.UpdatedAt) {
+				t.Fatalf("listed managed timestamp: %s (%v)", row.UpdatedAt, err)
+			}
+			managed = true
+		}
+		if row.Source == "yaml" {
+			if string(row.UpdatedAt) != "null" {
+				t.Fatalf("listed YAML timestamp: %s, want null", row.UpdatedAt)
+			}
+			yaml = true
+		}
+	}
+	if !managed || !yaml {
+		t.Fatalf("missing list entries: managed=%v YAML=%v", managed, yaml)
+	}
 	for _, path := range []string{"/api/v1/admin/keys/" + key.Key.ID + "/detail", "/api/admin/keys/" + key.Key.ID + "/detail", "/api/v1/admin/teams/" + team.ID + "/detail"} {
 		got := adminGet(s, path, admin)
 		var detail IdentityDetail
@@ -91,6 +126,9 @@ func TestIdentityDetailHTTPFlagsPermissionsAndStoragePostgres(t *testing.T) {
 		}
 		if strings.Contains(got.Body.String(), "secret_sha256") {
 			t.Fatal("secret")
+		}
+		if strings.Contains(path, "/keys/") && (detail.Key == nil || detail.Key.UpdatedAt == nil || !detail.Key.UpdatedAt.Equal(*key.Key.UpdatedAt)) {
+			t.Fatalf("%s: key detail did not return the recorded update time", path)
 		}
 	}
 	for _, kind := range []string{"keys", "teams", "users"} {

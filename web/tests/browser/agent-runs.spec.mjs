@@ -407,18 +407,20 @@ test.describe("agent runs: menu and gating", () => {
     expect(calls.list).toHaveLength(0);
   });
 
-  test("the flag on shows the entry next to Traces and opens the list", async ({
+  test("the flag on shows the entry in Agents and opens the list", async ({
     page,
   }) => {
     const calls = await setup(page, { width: 1440 });
     await page.goto("/ui/#/analytics");
     await expect(menuEntry(page)).toBeVisible();
-    const labels = await page
-      .locator(".sidebar nav")
-      .getByRole("button")
-      .allInnerTexts();
-    const names = labels.map((l) => l.trim());
-    expect(names.indexOf("Agent runs")).toBe(names.indexOf("Traces") + 1);
+    const group = await menuEntry(page).evaluate((entry) => {
+      let sibling = entry.previousElementSibling;
+      while (sibling && !sibling.classList.contains("nav-section")) {
+        sibling = sibling.previousElementSibling;
+      }
+      return sibling?.textContent;
+    });
+    expect(group).toBe("AGENTS");
     await menuEntry(page).click();
     await expect(page).toHaveURL(/#\/agent_runs$/);
     await expect(page.getByRole("table", { name: "Agent runs" })).toBeVisible();
@@ -515,7 +517,7 @@ test.describe("agent runs: list", () => {
       expectNoOverflow(
         await overflow(page, [
           ".agent-runs-page",
-          ".agent-runs-head",
+          ".agent-runs-page .page-heading",
           ".agent-runs-filters",
           ".agent-runs-table-wrap",
         ]),
@@ -611,7 +613,7 @@ test.describe("agent runs: list", () => {
     // Nothing matches: the filters are named as the reason.
     await page.getByRole("textbox", { name: "Run ID prefix" }).fill("zzz");
     await page.getByRole("textbox", { name: "Run ID prefix" }).press("Enter");
-    await expect(page.getByText("No run matches these filters")).toBeVisible();
+    await expect(page.getByText("No runs match these filters.")).toBeVisible();
     await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(rows).toHaveCount(6);
     const cleared = calls.list.at(-1);

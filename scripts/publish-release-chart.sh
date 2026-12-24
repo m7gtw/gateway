@@ -15,6 +15,10 @@ owner=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
 version=$2
 out=$3
 dry=${4:-}
+# Delivery supplies the OCI namespace and the image the chart installs.
+target=${RELEASE_CHART_TARGET-oci://ghcr.io/$owner/charts}
+image_repository=${RELEASE_CHART_IMAGE-ghcr.io/$owner/gateway}
+: "${target:?missing chart target}" "${image_repository:?missing image repository}"
 case "$version" in
   [0-9]*.[0-9]*.[0-9]*) ;;
   *) echo "publish-release-chart: '$version' is not a release version" >&2; exit 2 ;;
@@ -26,7 +30,7 @@ cp -R deploy/helm/gateway "$work/gateway"
 values="$work/gateway/values.yaml"
 # Exactly the two lines of the image block; anything else stops the run, so a
 # changed values.yaml cannot publish a chart that still points at a local tag.
-OWNER="$owner" python3 -I - "$values" <<'PY'
+IMAGE_REPOSITORY="$image_repository" python3 -I - "$values" <<'PY'
 import os, sys
 path = sys.argv[1]
 s = open(path).read()
@@ -40,7 +44,7 @@ old = """image:
 new = f"""image:
   # The release image this chart was published with (its appVersion). Set
   # digest to pin it, or repository and tag for your own registry.
-  repository: ghcr.io/{os.environ['OWNER']}/gateway
+  repository: {os.environ['IMAGE_REPOSITORY']}
   tag: ""
 """
 if s.count(old) != 1:
@@ -52,11 +56,43 @@ mkdir -p "$out"
 helm package "$work/gateway" --version "$version" --app-version "$version" --destination "$out" >/dev/null
 chart="$out/gateway-$version.tgz"
 [ -f "$chart" ] || { echo "publish-release-chart: $chart was not written" >&2; exit 1; }
-image=$(helm template probe "$chart" --set database.bundled.enabled=true 2>/dev/null | grep -m1 -oE "image: \"?ghcr.io/$owner/gateway:$version\"?" || true)
-[ -n "$image" ] || { echo "publish-release-chart: the packaged chart does not render ghcr.io/$owner/gateway:$version" >&2; exit 1; }
+image="$image_repository:$version"
+rendered=$(helm template probe "$chart" --set database.bundled.enabled=true)
+if ! printf '%s\n' "$rendered" | sed -n 's/^ *image: //p' | grep -Fx -e "$image" -e "\"$image\"" >/dev/null; then
+  echo "publish-release-chart: the packaged chart does not render $image" >&2
+  exit 1
+fi
 if [ "$dry" = "--dry-run" ]; then
   echo "$chart"
   exit 0
 fi
-helm push "$chart" "oci://ghcr.io/$owner/charts"
-echo "pushed oci://ghcr.io/$owner/charts/gateway:$version"
+# Delivery may resume after the chart push. Compare the member contents
+# because Helm's tar timestamps can change between packaging runs.
+if [ "${RELEASE_CHART_IMMUTABLE:-0}" = 1 ]; then
+  ref="${target#oci://}/gateway:$version"
+  if crane digest "$ref" >/dev/null 2>"$work/chart.err"; then
+    mkdir "$work/remote"
+    helm pull "$target/gateway" --version "$version" --destination "$work/remote"
+    python3 -I - "$chart" "$work/remote/gateway-$version.tgz" <<'PY'
+import hashlib
+import sys
+import tarfile
+
+def contents(path):
+    with tarfile.open(path) as archive:
+        return sorted((item.name, hashlib.sha256(archive.extractfile(item).read()).hexdigest())
+                      for item in archive if item.isfile())
+
+if contents(sys.argv[1]) != contents(sys.argv[2]):
+    sys.exit("the published chart has different contents; versions are immutable")
+PY
+    echo "$ref already holds this chart; nothing to push"
+    exit 0
+  fi
+  if ! grep -Eq '^Error: GET [^ ]+: (MANIFEST_UNKNOWN|NAME_UNKNOWN): ' "$work/chart.err"; then
+    echo "cannot tell whether $ref exists; refusing to push" >&2
+    exit 1
+  fi
+fi
+helm push "$chart" "$target"
+echo "pushed $target/gateway:$version"

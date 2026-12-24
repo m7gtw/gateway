@@ -3,6 +3,7 @@ import { api, type SystemPromptPolicy } from "./api";
 import type { SystemPromptDefinition } from "./parameterCatalog";
 import { isPromptInventory } from "./promptReadGuards";
 import type { PromptInventory } from "./promptRegistry";
+import { Help } from "./Help";
 export function ModelSystemPromptFields({
   value,
   definition,
@@ -75,8 +76,18 @@ export function ModelSystemPromptFields({
         Number(p.published_revision) > 0,
     ) || [];
   return (
-    <fieldset className="model-system-prompt-fields" disabled={blocked}>
-      <legend>Mandatory system prompt</legend>
+    <fieldset
+      className="model-system-prompt-fields"
+      aria-label="Mandatory system prompt"
+      disabled={blocked}
+    >
+      <legend>
+        Mandatory system prompt
+        <Help>
+          Only Chat aliases are supported. Semantic answer caching is bypassed.
+          The authenticated caller must belong to the owner team.
+        </Help>
+      </legend>
       <label className="checkbox-label">
         <input
           type="checkbox"
@@ -95,19 +106,13 @@ export function ModelSystemPromptFields({
         />
         Bind this alias to a registry publication
       </label>
-      <p>
-        {enabled
-          ? "System prompt enforcement is enabled."
-          : "System prompt enforcement is disabled; a configured policy fails closed before provider and cache."}{" "}
-        Only Chat aliases are supported. Semantic answer caching is bypassed.
-        The authenticated caller must belong to the owner team.
-      </p>
-      {!writable && value && (
-        <p>
-          This binding is read only. Model operators may preserve it on
-          unrelated edits when the license allows those edits.
-        </p>
+      {!enabled && (
+        <small>
+          System prompt enforcement is disabled; a configured policy fails
+          closed before provider and cache.
+        </small>
       )}
+      {!writable && value && <p role="status">This binding is read only.</p>}
       {value && (
         <>
           <div className="model-system-prompt-grid">
@@ -147,8 +152,19 @@ export function ModelSystemPromptFields({
               />
             </label>
             <label>
-              Instruction position
+              <span className="model-label-text">
+                Instruction position
+                <Help>
+                  Replace removes client system/developer instructions. Prepend
+                  retains them after the mandatory messages and offers weaker
+                  conflict handling. Neither mode guarantees model obedience or
+                  secrecy. Publication, revision, owner activity and static
+                  system-only content are checked on every inference; staging
+                  this reference does not certify availability.
+                </Help>
+              </span>
               <select
+                aria-label="Instruction position"
                 value={value.position ?? definition?.position.default ?? ""}
                 onChange={(e) =>
                   onChange({
@@ -165,14 +181,6 @@ export function ModelSystemPromptFields({
               </select>
             </label>
           </div>
-          <p>
-            Replace removes client system/developer instructions. Prepend
-            retains them after the mandatory messages and offers weaker conflict
-            handling. Neither mode guarantees model obedience or secrecy.
-            Publication, revision, owner activity and static system-only content
-            are checked on every inference; staging this reference does not
-            certify availability.
-          </p>
           {allowed && (
             <section>
               <label>
@@ -198,11 +206,11 @@ export function ModelSystemPromptFields({
                   ))}
                 </select>
               </label>
-              <small>
+              <Help>
                 Publication metadata only. Content is not fetched here; a
                 published prompt may still be unsuitable for the static
                 system-only profile.
-              </small>
+              </Help>
               <div className="model-system-prompt-actions">
                 <button
                   type="button"
@@ -232,8 +240,7 @@ export function ModelSystemPromptFields({
           )}
           {!inventoryAllowed && writable && (
             <p>
-              Registry inventory is unavailable. A reference can be staged
-              manually; runtime checks remain authoritative.
+              Registry inventory is unavailable; enter the reference by hand.
             </p>
           )}
           {error && <p role="status">{error}</p>}

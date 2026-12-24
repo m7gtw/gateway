@@ -40,8 +40,10 @@ func TestGeminiChatStreamErrorIsNotCompletedNorCached(t *testing.T) {
 	c.Providers[0].Protocol = "gemini"
 	c.Models[0].Targets = c.Models[0].Targets[:1]
 	c.Models[0].Targets[0].Model = "gemini-3.5-flash-lite"
+	addTestTextPrices(c, "a", "gemini-3.5-flash-lite")
 	c.Features["semantic_cache"] = true
 	c.Models = append(c.Models, config.Model{ID: "embed", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "b", Model: "embedder"}}})
+	addTestTextPrices(c, "b", "embedder")
 	c.Models[0].SemanticCache = &config.SemanticCachePolicy{Enabled: true, TTL: "1h", EmbeddingModel: "embed", Threshold: 0.9}
 	c.Keys[0].AllowedModels = []string{"public", "embed"}
 	if err := c.Validate(); err != nil {

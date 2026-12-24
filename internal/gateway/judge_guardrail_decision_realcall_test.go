@@ -30,6 +30,7 @@ func TestRealDecisionModelAnswersTheJudgeQuestion(t *testing.T) {
 	c.Providers[0].Preset, c.Providers[0].Protocol, c.Providers[0].APIKeyEnv = "typesafe", preset.Protocol, "TYPESAFE_API_KEY"
 	c.Models[0].Capabilities = []string{"systemone"}
 	c.Models[0].Targets[0].Model = "jev-latest"
+	addTestTextPrices(c, "a", "jev-latest")
 	c.Features["systemone_decisions"] = true
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)

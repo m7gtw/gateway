@@ -14,17 +14,17 @@ import (
 	"github.com/m7gtw/gateway/internal/config"
 )
 
-func lifecycleBootFixture(t *testing.T, lifecycle string) string {
+func lifecycleBootFixture(t *testing.T, settings string, features ...string) string {
 	t.Helper()
 	t.Setenv("LIFECYCLE_FIXTURE_PROVIDER", "synthetic")
 	raw := fmt.Sprintf(`version: 1
 listen: "127.0.0.1:0"
-features: {chat_completions: true}
-%s
-keys: [{id: test, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
+features:
+%s%s
+keys: [{id: test, team: platform, principal: synthetic, kind: virtual, sha256: %q, allowed_models: [public], scopes: [route:chat]}]
 providers: [{id: provider, protocol: openai, base_url: "http://127.0.0.1:1/v1", api_key_env: LIFECYCLE_FIXTURE_PROVIDER}]
 models: [{id: public, capabilities: [chat], targets: [{provider: provider, model: exact-model}]}]
-`, lifecycle, strings.Repeat("c", 64))
+`, bootFixtureFlags(append([]string{"chat_completions"}, features...)...), settings, strings.Repeat("c", 64))
 	path := filepath.Join(t.TempDir(), "gateway.yaml")
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,8 @@ func TestLifecycleOptionsConsumeExactPair(t *testing.T) {
 		t.Fatal("override re-read")
 	}
 	rows := options.lifecycle.Settings()
-	if *rows[0].Value != "0s" || *rows[1].Value != "2m10s" || *rows[0].Source != "environment" || *rows[1].Source != "environment" {
+	if len(rows) != 2 || rows[0].Value == nil || rows[1].Value == nil || rows[0].Source == nil || rows[1].Source == nil ||
+		*rows[0].Value != "0s" || *rows[1].Value != "2m10s" || *rows[0].Source != "environment" || *rows[1].Source != "environment" {
 		t.Fatal("selected source not retained")
 	}
 }
@@ -130,7 +131,8 @@ func TestLifecycleBootLogCapturedOnce(t *testing.T) {
 			continue
 		}
 		count++
-		if len(event.Life) != 2 || len(event.HTTP) != 4 || event.Life[0].Value == nil || *event.Life[0].Value != "0s" || event.Life[1].Value == nil || *event.Life[1].Value != "9s" || *event.Life[0].Source != "environment" || *event.Life[1].Source != "environment" {
+		if len(event.Life) != 2 || len(event.HTTP) != 4 || event.Life[0].Value == nil || *event.Life[0].Value != "0s" || event.Life[1].Value == nil || *event.Life[1].Value != "9s" ||
+			event.Life[0].Source == nil || event.Life[1].Source == nil || *event.Life[0].Source != "environment" || *event.Life[1].Source != "environment" {
 			t.Fatal("boot log did not reflect captured values")
 		}
 		for _, private := range []string{"GATEWAY_", "LIFECYCLE_FIXTURE_PROVIDER", "127.0.0.1", "private-second-read-canary"} {

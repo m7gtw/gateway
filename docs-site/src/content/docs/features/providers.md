@@ -12,10 +12,11 @@ A **provider** is a connection to an AI service: OpenAI, Anthropic, Bedrock in y
 
 **From the console** (needs the [`provider_management` flag](#provider_management-flag)):
 
-1. In **Providers → Add provider**, choose the preset.
-2. Enter the credential and save. The credential is stored encrypted in PostgreSQL and never comes back in listings.
-3. Create a model (alias) that points to it: a connection with no alias offers **Add a model from <id>** on its card, which opens the model catalog on that connection's live models (with `provider_model_discovery`).
-4. Use **Test** to make a real call before releasing it.
+1. In **Providers → Add provider**, choose a preset or enter the connection details.
+2. Continue to **Models** and select **Test connection** to list the account's upstream model IDs before saving. This needs `external_model_catalog`, `provider_model_discovery` and `catalog:read`. You can continue with just the provider when discovery is unavailable or the connection has no listing.
+3. With `admin_model_editor` and `models:manage`, select any models to add. Each alias starts with its upstream model ID. On the **Models** step, check **Enable the aliases right away** to activate those aliases on save. The checkbox starts unchecked and **Review** shows the state of each alias. With `wildcard_aliases`, **Expose all models** creates an enabled `<provider>/*` alias.
+4. Open **Review** to see the provider and every selected alias. **Preview** shows each item's API body and YAML with credentials masked. **Save** writes the provider first, then each alias. Unavailable discovery and wildcard actions are hidden. If both are unavailable the connection form can save the provider directly.
+5. Read the result on each item. **Retry failed** leaves successful items alone and skips alias names already in use. The provider credential is stored encrypted in PostgreSQL. In **Model catalog**, use **Test** on an enabled alias to send an inference request.
 
 **You should see:** the test's status, latency, the provider that answered and the tokens used. **Test** is `POST /api/v1/admin/models/{id}/test` ([admin API routes](#admin-api-routes)): one minimal request through the gateway to the alias, bypassing the cache.
 
@@ -47,13 +48,29 @@ models:
 
 `GET /api/v1/admin/provider-presets` lists every preset.
 
+### Add the provider and aliases through the API
+
+1. Read the global `version` from `GET /api/v1/admin/config`. Prepare the body for `PUT /api/v1/admin/providers/{id}`. For the YAML example above, a Groq draft uses `{"version":4,"provider":{"id":"groq","preset":"groq"},"secret":"<provider credential>"}`. Replace the version and placeholder with your own values. Omit `secret` for keyless or cloud-identity auth.
+2. Send that body to `POST /api/v1/admin/catalog/models?source=connection&provider_id=groq` to test and list models. The draft check requires `providers:manage` and the discovery access described above. It reads a fresh listing with the draft credential and leaves the configuration and saved-provider listing cache untouched.
+3. Send the reviewed body to `PUT /api/v1/admin/providers/groq`. Then send one `PUT /api/v1/admin/models/{id}` per alias. Use the version returned by the last successful write in each next request. Include your session cookie and `X-CSRF-Token` header on these calls. Encode each alias ID as a single URL path segment.
+
+For an exact alias, send `{"version":5,"model":{"id":"chat-rapido","targets":[{"provider":"groq","model":"llama-3.3-70b-versatile"}],"capabilities":["chat"],"disabled":true}}`. For the wildcard, use `id: "groq/*"`, `model: "*"` in the target, and `disabled: false`. The corresponding YAML uses the same model fields under `models` and names the credential's environment variable under `providers`.
+
+### Review model changes
+
+Open **Providers → Manage → Review model changes**, or select **Review model changes** in **Model catalog** and choose a connection. The diff uses the most recent usable listing from the connection cache. A stale or unavailable listing pauses the review. A successful empty listing shows configured targets as missing.
+
+Select listed models to add aliases. For an enabled alias with a missing target, keep it, disable the whole alias, or append a listed backup target from this or another provider. The backup inherits the missing target's routing conditions. Choose which target to back up when the missing targets have different conditions. The configured policy controls target order and fallback eligibility.
+
+To reproduce the diff through the API, compare `GET /api/v1/admin/catalog/models?source=connection&provider_id=groq` with `GET /api/v1/admin/config`. Use `PUT /api/v1/admin/models/{id}` to add each alias or submit its full existing model with `disabled: true` or the additional entry in `targets`. Apply the same edits to the YAML `models` block when GitOps owns an alias. If the configuration changes during review, reload the diff before submitting edits.
+
 ### `provider_catalog` flag
 
 | Field | Value |
 | --- | --- |
 | What it does | Shows the provider inventory in the console: the **Providers** page |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A role with `providers:read` sees the **Providers** page |
 | When off | **Providers** shows "Provider catalog is disabled by configuration", unless the [stream-timeout editor](/docs/features/stream-timeouts/) is available there; provider connections keep serving traffic |
 | Requires | `ui` (otherwise `console catalogs require ui`) |
@@ -70,7 +87,7 @@ features:
 | --- | --- |
 | What it does | Offers the provider form presets and the integrations directory: **Providers → Integrations**, the presets of **Add provider** and `GET /api/v1/admin/provider-presets` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The console lists the [shipped presets](#what-the-presets-include) by group and fills the provider form from the chosen one |
 | When off | `GET /api/v1/admin/provider-presets` answers `404 feature_disabled` and the console hides the preset controls; `providers[].preset` in the YAML still expands |
 | Requires | Nothing else |
@@ -87,7 +104,7 @@ features:
 | --- | --- |
 | What it does | Allows the explicit minimal provider test of an alias: **Test** in the catalog and `POST /api/v1/admin/models/{id}/test` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each test is one real request through the gateway to the alias (a five-token chat or one embedding), bypassing the cache, and spends provider credit |
 | When off | `POST /api/v1/admin/models/{id}/test` answers `404 feature_disabled` ("Model connection test is disabled"); turning the flag on never starts a paid call by itself |
 | Requires | Nothing else; the test needs a console session that may write |
@@ -98,6 +115,16 @@ features:
   model_test: true
 ```
 
+### Test targets in bulk
+
+In **Model catalog**, choose **All aliases**, **Selected aliases** or **Previously failed aliases**, then click **Test targets**. For a selection, mark each alias in the catalog. A previously failed alias is checked again across all its targets. The table shows each provider, upstream model, status, latency and error, with search and a status filter. Completed results stay available in the browser tab for your sign-in.
+
+Each check makes a minimal chat or embedding request to one configured target and can spend provider credit. Routing and admission policies can refuse a probe before it reaches the provider. Wildcard declarations and auto-routers have no concrete targets of their own. The ordinary **Test** action still checks the alias through normal routing.
+
+In **Providers**, choose all, selected or previously failed connections. The action checks their configured model targets when `model_test` and `models:manage` allow it. It also runs the existing model-listing check on supported connections when provider discovery is enabled and you have `catalog:read`. The listing result measures access to the model list.
+
+For a single target through the API, send `POST /api/v1/admin/models/{id}/test?target_index=0` with your admin session and CSRF token. The index is zero-based in the resolved model's `targets` array, including for fixed and moving aliases. Omit it to use normal routing. An indexed response identifies the configured target on success or failure. A malformed or repeated index returns 400, and a missing index in the target array returns 422.
+
 ## Editing a connection
 
 ### `provider_management` flag
@@ -106,7 +133,7 @@ features:
 | --- | --- |
 | What it does | Lets the console and the admin API create, edit and remove provider connections |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Providers → Add provider** and **Providers → Edit** write versioned overrides through `PUT /api/v1/admin/providers/{id}` and `DELETE /api/v1/admin/providers/{id}`; static credentials are stored encrypted in PostgreSQL |
 | When off | Those writes answer `404 feature_disabled` (`Provider management is disabled`); the connections declared in the YAML keep serving, and overrides already stored stay |
 | Requires | `ui` (otherwise the configuration is refused with `control plane editing requires ui`), PostgreSQL, and a 32-byte provider encryption key, as 64 hexadecimal characters or as base64 (otherwise `provider_management requires a 32-byte encryption key in hex or base64`) |
@@ -272,7 +299,7 @@ Without help, the Codex CLI's model picker (`/model`) lists only the models bund
 | --- | --- |
 | What it does | Answers `GET /v1/models` in the Codex CLI's own catalog shape when the request carries its `client_version`, so its model picker lists the Responses aliases the key may call |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request with `client_version` gets the catalog described below, built from the vendored copy of the CLI's catalog; nothing is fetched at run time |
 | When off | Every `GET /v1/models` gets the standard OpenAI list, byte for byte as before |
 | Requires | `openai_responses` and aliases with the `responses` capability for the catalog to list anything |
@@ -511,7 +538,7 @@ The gateway owns these two header names on the connection: a fixed header of the
 | --- | --- |
 | What it does | Sends Google's Priority PayGo request headers on the generateContent calls of every Gemini on Vertex AI connection that sets `providers[].priority_paygo` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each call of such a connection asks for Priority PayGo. Answers served at priority cost more and are valued at the priority price; downgraded answers are valued at the standard price |
 | When off | No priority header is sent; `priority_paygo` is still validated when the configuration loads |
 | Requires | A Gemini on Vertex AI connection at `global`, `us` or `eu`. For a budget to settle priority answers, its approved rate needs a `priority` tier (`quotas.rates[].service_tiers.priority`); otherwise such an answer stays held as unknown. Operator control |
@@ -851,7 +878,7 @@ With this, `local/Qwen/Qwen2.5-7B-Instruct` goes to the provider with the model 
 | --- | --- |
 | What it does | Resolves wildcard aliases (an ID ending in `/*`) at run time |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A request for `local/<model>` resolves through the `local/*` alias with the precedence above, and `/v1/models` and `/v1/model/info` list wildcard aliases |
 | When off | Wildcard declarations stay valid, but no request resolves through them, including the literal wildcard ID, and they are not listed; ordinary aliases keep working |
 | Requires | Nothing else |
@@ -879,8 +906,8 @@ The `/v1/models` of a key with a wildcard also lists the concrete models.
 | --- | --- |
 | What it does | Lists the models each configured connection serves, with its own authentication, and expands `provider/*` aliases in `/v1/models` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
-| When on | The console catalog asks the connection for its models (`GET /api/v1/admin/catalog/models?source=connection`), which calls the provider with the connection's credential. A key's `/v1/models` lists the concrete models behind its wildcard aliases; a failing listing keeps the plain wildcard and is retried after a minute |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | The console lists saved connections with `GET /api/v1/admin/catalog/models?source=connection` and tests new drafts with `POST` on the same endpoint. A key's `/v1/models` lists concrete models behind its wildcard aliases. A failing listing keeps the plain wildcard and is retried after a minute |
 | When off | The connection listing answers `404 feature_disabled` (`Provider model discovery is disabled`), and `/v1/models` shows a wildcard alias as its own pattern only |
 | Requires | `external_model_catalog` for the console listing, whose route it shares; nothing else for the wildcard expansion |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/provider_model_discovery` when `feature_management` is on |

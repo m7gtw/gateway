@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { validManagedInteger } from "./managedPolicy.ts";
 export type LatencyAliasStatus = {
   alias: string;
@@ -70,12 +71,15 @@ export function LatencyRoutingStatus({
       aria-label="Passive latency observations"
       className="latency-status"
     >
-      <h3>Passive latency observations</h3>
-      <p className="feature-help">
-        EWMA of time to response headers; excludes gateway queues, body duration
-        and TTFT. Unknown or expired samples are not zero. Failed sends include
-        a 30s penalty. Each replica learns independently.
-      </p>
+      <h3 aria-label="Passive latency observations">
+        Passive latency observations
+        <Help>
+          EWMA of time to response headers; excludes gateway queues, body
+          duration and TTFT. Unknown or expired samples are not zero. Failed
+          sends include a 30s penalty. Each replica learns independently.
+        </Help>
+      </h3>
+
       {!items.length ? (
         <p className="list-empty">
           No latency policy configured for an eligible alias.

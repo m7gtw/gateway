@@ -17,7 +17,7 @@ A key needs `mcp:read` and `mcp:execute`, like a direct [MCP call](/docs/feature
 | --- | --- |
 | What it does | Serves `POST /v1/mcp/code/search`, `/schema` and `/execute`: a short JavaScript program loops over authorized tools in the sandbox, each step re-checked live |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | runs are bounded by the [step, time, output and concurrency quotas](#bounds) below, can be cancelled, and write an audit record per run. A plan right under entitlements, next to `mcp_execution` |
 | When off | the three routes answer `404 feature_disabled`; a run in progress stops at its next step (`key_refused`) |
 | Requires | `extension_javascript`, `extensions`, `mcp_execution` and `mcp_registry` |

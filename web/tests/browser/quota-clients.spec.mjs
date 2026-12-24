@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { setupQuotas, quotaFingerprint } from "./quota-fixture.mjs";
 import { fixtures } from "./fixtures.mjs";
@@ -48,7 +49,7 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Add quota policy", exact: true })
       .click();
-    const form = page.getByRole("form", { name: "Quota policy editor" });
+    const form = formDialog(page, /^((New|Edit) quota policy)$/);
     await form.getByLabel("Policy ID", { exact: true }).fill("alex_copilot");
     await form.getByLabel("Subject", { exact: true }).selectOption("user");
     await form.getByLabel("Subject ID", { exact: true }).fill("usr_alex");
@@ -103,7 +104,7 @@ test("clients field follows the ai_tool_budgets flag", async ({ page }) => {
   await page
     .getByRole("button", { name: "Add quota policy", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   await expect(form.getByLabel("Clients", { exact: true })).toHaveCount(0);
 });
 
@@ -113,10 +114,11 @@ test("a stored clients policy stays visible with the flag off", async ({
   const { requests } = await setupQuotas(page, { policies: [toolPolicy] });
   await page
     .getByRole("region", { name: "Quota policies" })
-    .getByRole("button", { name: /Edit/ })
+    .getByRole("button", { name: /^Manage / })
     .first()
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  await page.getByRole("button", { name: /^Edit quota / }).click();
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   const clients = form.getByLabel("Clients", { exact: true });
   await expect(clients).toHaveValue("claude-code");
   await expect(clients).toBeDisabled();

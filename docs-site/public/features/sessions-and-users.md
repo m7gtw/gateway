@@ -9,6 +9,8 @@ Both read what the [span store](/docs/features/traces/) already keeps. A session
 
 ## Turn it on
 
+The shipped profile records session IDs for **Request logs**. Enable `session_explorer` to open the session page in **Traces → Sessions**.
+
 ```yaml
 features:
   span_store: true          # the gateway stores its own spans
@@ -27,7 +29,7 @@ features:
 | --- | --- |
 | What it does | Records `X-Gateway-Session-Id` to group and filter the requests of one conversation or agent run |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The header must be one value of 1–128 printable characters, or the request answers `400 invalid_session_id` before any provider call. The session becomes a Request logs filter and column, a summary (`GET /api/v1/admin/sessions/{id}`), a field of spans and exports, and `gen_ai.conversation.id` on OTLP spans |
 | When off | The header is ignored and the session summary answers `404 feature_disabled` |
 | Requires | `request_logs`; otherwise the configuration is refused with `session_tracking requires request_logs`. An operator control |
@@ -39,7 +41,7 @@ features:
 | --- | --- |
 | What it does | Records a client-declared end user, from `X-Gateway-End-User` or the OpenAI `user` field, for filters and rankings |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The header must be one value of 1–128 printable characters, or the request answers `400 invalid_end_user`. The end user becomes a filter, a column, the `by_end_user` ranking and a field of spans; end-user budgets and rate limits build on it |
 | When off | The header and the `user` field are not recorded |
 | Requires | `usage_analytics`; otherwise the configuration is refused with `end_user_tracking and request_timing require usage_analytics`. An operator control |
@@ -51,7 +53,7 @@ features:
 | --- | --- |
 | What it does | The Sessions scope of the Traces screen, the session page and `POST /v1/sessions/{id}/close` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Traces → Sessions**, `GET /api/v1/admin/sessions` and the session overview and transcript routes answer ([API](#api)) |
 | When off | Those routes answer `404 feature_disabled`; the session summaries stay, kept by the span store |
 | Requires | `trace_explorer` and `session_tracking` (the routes answer `404 feature_disabled` without the latter); the close route also needs `evaluators`. A tenant read: with `feature_plan_entitlements` a team's plan must include it |
@@ -63,7 +65,7 @@ features:
 | --- | --- |
 | What it does | The Users scope of the Traces screen, the end user page and `end_user` on `GET /evaluations` |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Traces → Users**, `GET /api/v1/admin/end-users` and `GET /api/v1/admin/end-users/{end_user}` answer ([API](#api)) |
 | When off | Those routes answer `404 feature_disabled`; the hourly end user rollup stays |
 | Requires | `trace_explorer` and `end_user_tracking` (the routes answer `404 feature_disabled` without the latter). A tenant read: with `feature_plan_entitlements` a team's plan must include it |

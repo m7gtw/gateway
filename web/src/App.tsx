@@ -1,4 +1,5 @@
 import { BackgroundField } from "./BackgroundField";
+import { TeamNamesConfig } from "./teamNames";
 import { scrollPageToTop, scrollPageWithKeys } from "./shellScroll";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { promptDelegationActions } from "./promptDelegations";
@@ -63,45 +64,7 @@ import {
   setPlaygroundHandoffOwner,
   revokePlaygroundHandoffOwner,
 } from "./playgroundHandoff";
-import {
-  Activity,
-  Blocks,
-  Bot,
-  BellRing,
-  Siren,
-  ShieldAlert,
-  Trash2,
-  Boxes,
-  Check,
-  CircleHelp,
-  Gauge,
-  History,
-  Gavel,
-  FileLock2,
-  KeyRound,
-  Users,
-  Terminal,
-  LogOut,
-  Menu,
-  ScrollText,
-  Waypoints,
-  ListTree,
-  Cpu,
-  Server,
-  Settings2,
-  ShieldCheck,
-  X,
-  Building2,
-  Link2,
-  ServerCog,
-  Database,
-  FlaskConical,
-  Layers,
-  GraduationCap,
-  Box,
-  Globe,
-  LayoutDashboard,
-} from "lucide-react";
+import { Check, CircleHelp, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import {
   api,
   getConfig,
@@ -111,23 +74,41 @@ import {
   type Config,
   type Event,
   type Model,
+  type ModelWriteResult,
   type Page,
 } from "./api";
-import { Detail, Empty, Login, ModelEditor } from "./components";
+import {
+  Detail,
+  Empty,
+  Login,
+  ModelEditor,
+  ModelSaveConfirmation,
+} from "./components";
 import { ModelsPage, ConfigurationPage } from "./pages";
+import { setTargetProbeSession } from "./TargetProbes";
+import {
+  modelTestAvailable,
+  type ModelTestResult,
+} from "./ModelConnectionTest";
+import { modelSaveBody } from "./modelSaveBody";
 import { AnalyticsPage } from "./AnalyticsPage";
+import { HomePage } from "./HomePage";
 import { DashboardsPage } from "./DashboardsPage";
 import { mayLeave } from "./unsavedGuard";
+import { PageTitleTabs } from "./PageTitle";
 import { PageTabs, type PageTab } from "./PageTabs";
 import { GatewayMenu } from "./GatewayMenu";
 import type { LogFilters } from "./logQuery";
 import { LogsPage } from "./logs";
+import { clearTestCalls } from "./testCallHint";
 import {
   RequestJourneyPanel,
   fetchJourney,
   journeyIDFromHash,
 } from "./RequestJourneyPanel";
 import { RequestTrace, TraceDrawer } from "./TraceDrawer";
+import { RequestCost, RequestIdentityFields } from "./RequestLogDetails";
+import { RequestInspection } from "./RequestInspection";
 import { TraceDetail } from "./TraceDetail";
 import { RequestReplay, isMCPOperation, replayAllowed } from "./ReplayRequest";
 import { TracesPage } from "./TracesPage";
@@ -149,7 +130,8 @@ import { MyOrganizationPage } from "./MyOrganizationPage";
 import { MCPServersPage } from "./MCPServersPage";
 import { VectorStoresPage } from "./VectorStoresPage";
 import { AgentsPage } from "./AgentsPage";
-import { agentsAvailable } from "./agents.ts";
+import { agentProtocols, agentsAvailable } from "./agents.ts";
+import { HiddenPages, type HiddenPage, type MenuGate } from "./HiddenPages";
 import { AIHubPage } from "./AIHubPage";
 import { PanicControl } from "./PanicControl";
 import { EvalsPage } from "./EvalsPage";
@@ -166,23 +148,30 @@ import { DurableQueuesPage } from "./DurableQueuesPage";
 import { LocalInferencePage } from "./LocalInferencePage";
 import { ExtensionsPage } from "./ExtensionsPage";
 import { AlertChannelsPage } from "./AlertChannelsPage";
+import { EventWebhooksPage } from "./EventWebhooksPage";
 import { AlertsPage } from "./AlertsPage";
 import { GuardrailsPage } from "./GuardrailsPage";
 import { RecycleBinPage } from "./RecycleBinPage";
 import { CapturedContent, ContentCapturePage } from "./ContentCapture";
 import { PageBoundary } from "./PageBoundary";
+import { PageFlags } from "./PageFlags";
 import { EndpointsPage } from "./endpointsPage";
 import { RatePoliciesPage } from "./ratePoliciesPage";
 import { ConsoleUsersPage } from "./consoleUsersPage";
 import { BrandMark } from "./BrandingEditor";
 import { AskAI } from "./AskAI";
-import { PendingAgentChanges } from "./ManagementMCPPanel";
+import { PendingAgentChanges, proposalIDFromHash } from "./ManagementMCPPanel";
 import { useGatewayStatus } from "./gatewayStatus";
 import { applyBranding, productName, type Branding } from "./branding";
 import { NativeMFALogin } from "./NativeMFALogin";
 import { AccountSecurityPage } from "./AccountSecurityPage";
 import { readPendingView, type PendingView } from "./nativeMFA.ts";
 import { CustomerViewPage } from "./CustomerViewPage";
+import {
+  CommandPalette,
+  PaletteButton,
+  type PaletteItem,
+} from "./CommandPalette";
 import { readSession } from "./mfaClient.ts";
 
 const menuPermissions: Record<Page, string> = {
@@ -205,6 +194,8 @@ const menuPermissions: Record<Page, string> = {
   entitlements: "entitlements:manage",
   durability: "analytics:read",
   playground: "playground:use",
+  // Home reads the same totals as Usage.
+  home: "analytics:read",
   analytics: "analytics:read",
   // Dashboards shared with the session, and its own.
   dashboards: "dashboards:read",
@@ -242,6 +233,7 @@ const menuPermissions: Record<Page, string> = {
   // Every console role manages its own factors.
   account_security: "session:read",
   alerts: "alerts:read",
+  webhooks: "event_webhooks:manage",
   // The Alerts screen; the server scopes what each role sees.
   alert_inbox: "alert_rules:read",
   guardrails: "guardrails:read",
@@ -262,6 +254,7 @@ function streamTimeoutEditorAvailable(config: Config | null): boolean {
 }
 const pageFeatures: Partial<Record<Page, string>> = {
   alert_inbox: "alert_rules",
+  webhooks: "event_webhooks",
   queues: "durable_queues",
   local_inference: "local_inference",
   extensions: "extensions",
@@ -290,13 +283,57 @@ const pageFeatures: Partial<Record<Page, string>> = {
   access: "endpoint_catalog",
   ai_hub: "public_model_hub",
 };
+// Keep the rail's feature rules and its hidden-page explanations together.
+function menuGate(config: Config | null, ...flags: string[]): MenuGate {
+  return flags.map((id) => ({ id, available: featureAvailable(config, id) }));
+}
+
+function gateOpen(gate: MenuGate): boolean {
+  return gate.every((flag) => flag.available);
+}
+
+function connectionsFeature(config: Config | null): string {
+  return config?.features.mcp_user_static_credentials &&
+    !config.features.mcp_user_oauth
+    ? "mcp_user_static_credentials"
+    : "mcp_user_oauth";
+}
+
+function pageGate(
+  config: Config | null,
+  page: Page,
+  ...requires: string[]
+): MenuGate {
+  const flag =
+    page === "mcp_connections"
+      ? connectionsFeature(config)
+      : pageFeatures[page];
+  return menuGate(config, ...(flag ? [flag, ...requires] : requires));
+}
+
+function scopedPageGate(config: Config | null, page: Page): MenuGate {
+  if (page === "home") return [];
+  return scopedFeatureMode(config)
+    ? menuGate(
+        config,
+        (page === "mcp_connections"
+          ? connectionsFeature(config)
+          : pageFeatures[page]) ?? "ui",
+      )
+    : [];
+}
+
 function pageAvailable(config: Config | null, page: Page): boolean {
   // The agent registry is served by any agent protocol's flag.
   const featureOn =
     page === "agents"
-      ? agentsAvailable(config)
-      : featureAvailable(config, pageFeatures[page] ?? "ui");
-  if (scopedFeatureMode(config) && !featureOn) return false;
+      ? !scopedFeatureMode(config) || agentsAvailable(config)
+      : gateOpen(scopedPageGate(config, page));
+  return featureOn && pagePermitted(config, page);
+}
+
+function pagePermitted(config: Config | null, page: Page): boolean {
+  if (page === "home") return config !== null;
   return (
     can(config, menuPermissions[page]) ||
     (page === "prompts" &&
@@ -313,9 +350,31 @@ function pageAvailable(config: Config | null, page: Page): boolean {
 // Each page has a hash (#/logs) so that reloading or sharing the link comes
 // back to the same place. The MCP OAuth fragments (#mcp-...) do not match
 // this format and are still read by readMCPNotice.
+// The journey order of the rail's groups; a group not listed goes last.
+const MENU_GROUPS = [
+  "GATEWAY",
+  "ACCESS CONTROL",
+  "POLICIES",
+  "OBSERVABILITY",
+  "AGENTS",
+  "MCP",
+  "PROMPTS",
+  "SKILLS",
+  "DATA",
+  "COST ATTRIBUTION",
+  "DEVELOPER",
+  "SETTINGS",
+  "ACCOUNT",
+];
+function menuGroupRank(group: string) {
+  const rank = MENU_GROUPS.indexOf(group);
+  return rank < 0 ? MENU_GROUPS.length : rank;
+}
 // "ACCESS CONTROL" in the menu becomes "Access control" in the breadcrumb.
+// Acronyms (MCP) keep their case.
 function sectionLabel(group?: string) {
-  return group ? group[0] + group.slice(1).toLowerCase() : "Gateway";
+  if (!group) return "Gateway";
+  return group.length <= 3 ? group : group[0] + group.slice(1).toLowerCase();
 }
 
 // #/evals/compare?… (a comparison) and #/evals/review?… (a queue's
@@ -335,6 +394,7 @@ const dashboardsHash = /^#\/dashboards[/?]/;
 const tracesHash = /^#\/traces(?:[/?]|$)/;
 // A link to a saved view of the request log.
 const logsViewHash = /^#\/logs\?view=sv_[0-9a-f]{24}$/;
+const policyEditorHash = /^#\/(quotas|rate_policies|my_organization)\?policy=/;
 
 function pageFromHash(): Page | null {
   // A request journey permalink (#/logs/request/<id>) opens the logs page.
@@ -355,6 +415,16 @@ function pageFromHash(): Page | null {
   // #/playground?prompt=…&revision=…&request=… reopens a request in the
   // Playground's prompt variants (a trace's chip).
   if (window.location.hash.startsWith("#/playground?")) return "playground";
+  // #/keys?key=<id>[&tab=…] opens one key, #/keys?new=1 the create form.
+  if (window.location.hash.startsWith("#/keys?")) return "keys";
+  if (window.location.hash.startsWith("#/teams?")) return "teams";
+  const policyPage = policyEditorHash.exec(window.location.hash)?.[1];
+  if (
+    policyPage === "quotas" ||
+    policyPage === "rate_policies" ||
+    policyPage === "my_organization"
+  )
+    return policyPage;
   const match = /^#\/([a-z_]+)$/.exec(window.location.hash);
   return match && match[1] in menuPermissions ? (match[1] as Page) : null;
 }
@@ -425,6 +495,7 @@ const mfaRefusedText =
 
 function ConsoleApp() {
   const [csrf, setCsrf] = useState("");
+  useEffect(() => setTargetProbeSession(csrf), [csrf]);
   // A pending native MFA sign-in: only its own step is shown, never the
   // console, until the server issues the session.
   const [pending, setPending] = useState<PendingView | null>(null);
@@ -446,7 +517,15 @@ function ConsoleApp() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutNotice, setLogoutNotice] = useState("");
   const authRequest = useRef(0);
-  const [page, setPage] = useState<Page>(() => pageFromHash() ?? "analytics");
+  const [page, setPage] = useState<Page>(() => pageFromHash() ?? "home");
+  const [policyLink, setPolicyLink] = useState(() =>
+    policyEditorHash.test(window.location.hash) ? window.location.hash : "",
+  );
+  const policyID = policyLink.startsWith(`#/${page}?policy=`)
+    ? new URLSearchParams(policyLink.slice(policyLink.indexOf("?") + 1)).get(
+        "policy",
+      ) || ""
+    : "";
   // Read at load and on hash changes; consumed once the session and its
   // permissions are known.
   const [journeyLink, setJourneyLink] = useState<string | null>(() =>
@@ -485,6 +564,9 @@ function ConsoleApp() {
       }
       const fromHash = pageFromHash();
       if (fromHash) setPage(fromHash);
+      setPolicyLink(
+        policyEditorHash.test(window.location.hash) ? window.location.hash : "",
+      );
       setJourneyLink(journeyIDFromHash());
     };
     window.addEventListener("hashchange", onHash);
@@ -508,6 +590,8 @@ function ConsoleApp() {
       return;
     // A newer navigation owns the address (above).
     if (window.location.hash !== renderedHash) return;
+    // A direct proposal link lands on Home and opens the pending changes fold.
+    if (page === "home" && proposalIDFromHash()) return;
     // Keep a journey permalink in the address bar while it is being opened.
     if (page === "logs" && journeyIDFromHash()) return;
     // Keep a comparison link: Evals reads and updates it.
@@ -537,6 +621,11 @@ function ConsoleApp() {
       window.location.hash.startsWith("#/playground?")
     )
       return;
+    // Keep an open key or the create form: the keys page reads and updates it.
+    if (page === "keys" && window.location.hash.startsWith("#/keys?")) return;
+    if (page === "teams" && window.location.hash.startsWith("#/teams?")) return;
+    if (policyEditorHash.test(renderedHash) && pageFromHash() === page) return;
+    if (policyLink) setPolicyLink("");
     // Switching pages goes into history (Back works); the first marking of
     // a URL without a hash only replaces it.
     if (pageFromHash()) window.history.pushState(null, "", "#/" + page);
@@ -641,28 +730,29 @@ function ConsoleApp() {
   useEffect(() => setOpenTrace(null), [selectedContext]);
   // Sessions and Users are scopes of the Traces screen.
   const explorerScope = useExplorerScope();
-  const tracesOn =
-    featureAvailable(config, "span_store") &&
-    featureAvailable(config, "request_logs");
-  // The trace explorer: the Traces screen, and the detail with
-  // its waterfall, graph and tabs wherever a trace opens.
-  const explorerOn =
-    tracesOn &&
-    featureAvailable(config, "trace_explorer") &&
-    can(config, "logs:read");
-  // Agent runs: the screen needs what the server's routes need.
-  // The agents page.
-  const agentUsageOn = explorerOn && featureAvailable(config, "agent_insights");
+  const tracePrerequisites = pageGate(config, "logs", "span_store");
+  const traceGate = [...pageGate(config, "traces"), ...tracePrerequisites];
+  const tracesOn = gateOpen(tracePrerequisites);
+  const requestDrawerKey = JSON.stringify([
+    selectedContext,
+    selected?.request_id,
+    selected?.at,
+    selected?.trace_id,
+    tracesOn,
+  ]);
+  const explorerOn = gateOpen(traceGate) && pagePermitted(config, "traces");
+  const agentUsageGate = [...pageGate(config, "agent_usage"), ...traceGate];
+  const agentUsageOn =
+    gateOpen(agentUsageGate) && pagePermitted(config, "agent_usage");
+  const agentRunsGate = [
+    ...pageGate(config, "agent_runs", "agent_sessions", "session_tracking"),
+    ...pageGate(config, "logs"),
+    ...pageGate(config, "analytics"),
+  ];
   const agentRunsOn =
-    featureAvailable(config, "agent_recognition") &&
-    featureAvailable(config, "agent_sessions") &&
-    featureAvailable(config, "session_tracking") &&
-    featureAvailable(config, "request_logs") &&
-    featureAvailable(config, "usage_analytics") &&
-    can(config, "logs:read");
-  // Topics: the flag and its own read permission.
-  const topicsOn =
-    featureAvailable(config, "topics") && can(config, "topics:read");
+    gateOpen(agentRunsGate) && pagePermitted(config, "agent_runs");
+  const topicsGate = pageGate(config, "topics");
+  const topicsOn = gateOpen(topicsGate) && pagePermitted(config, "topics");
   const journeyOn =
     featureAvailable(config, "request_journey") &&
     featureAvailable(config, "request_logs") &&
@@ -725,16 +815,55 @@ function ConsoleApp() {
   }, [drawerOpen]);
 
   const [editing, setEditing] = useState<Model | null>(null);
+  const [editingTest, setEditingTest] = useState<{
+    result: ModelTestResult;
+    authority: string;
+    csrf: string;
+  }>();
+  const [savedModel, setSavedModel] = useState<{
+    model: Model;
+    result: ModelWriteResult;
+    csrf: string;
+  } | null>(null);
   const modelOperation = useRef(0),
     modelAbort = useRef<AbortController | null>(null);
   const closeModelEditor = () => {
     modelOperation.current++;
     modelAbort.current?.abort();
+    setEditingTest(undefined);
     setEditing(null);
   };
+  // A page change by any route (menu, link, back/forward) closes the editor.
+  const editorPage = React.useRef(page);
+  useEffect(() => {
+    if (editorPage.current !== page && editing) closeModelEditor();
+    editorPage.current = page;
+  });
+  // Likewise a page change closes the request details drawer: left open, it
+  // covered the next page and took its clicks.
+  const drawerPage = React.useRef(page);
+  useEffect(() => {
+    if (drawerPage.current !== page && selected) {
+      cancelOpenRequest();
+      setSelected(null);
+      setLinkError("");
+    }
+    drawerPage.current = page;
+  });
+  // Esc closes the model editor like any drawer (unsaved work still asks).
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && mayLeave())
+        closeModelEditor();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   useEffect(() => {
     modelOperation.current++;
     modelAbort.current?.abort();
+    setEditingTest(undefined);
     setEditing(null);
     return () => {
       modelOperation.current++;
@@ -783,18 +912,9 @@ function ConsoleApp() {
       .then((next) => {
         if (request !== authRequest.current) return;
         setConfig(next);
-        // A link (#/analytics) opened by someone without the permission lands
-        // on the first page the role can see, instead of an empty screen.
-        setPage((current) =>
-          pageAvailable(next, current)
-            ? current
-            : ((["analytics", "models", "keys", "providers"] as Page[]).find(
-                (p) => pageAvailable(next, p),
-              ) ?? current),
-        );
         if (
           mcpNotice &&
-          next.features.mcp_user_oauth &&
+          next.features[connectionsFeature(next)] &&
           next.admin_user_id &&
           can(next, "mcp_oauth:self")
         )
@@ -821,12 +941,20 @@ function ConsoleApp() {
       : undefined;
   function navigate(next: Page) {
     // A screen with unsaved work asks before it is left.
-    if (next !== page && !mayLeave()) return;
+    if (next !== page) {
+      if (!mayLeave()) return false;
+      setSavedModel(null);
+      // The model editor belongs to the page it was opened from.
+      if (editing) closeModelEditor();
+    }
     if (next === "logs") setLogSeed({});
+    if (proposalIDFromHash()) window.history.pushState(null, "", "#/" + next);
     setPage(next);
+    return true;
   }
   async function logout() {
     if (!mayLeave()) return;
+    clearTestCalls();
     // Revoke immediately; a capture/config request may finish while POST waits.
     setPlaygroundHandoffOwner(null);
     authRequest.current++;
@@ -848,7 +976,7 @@ function ConsoleApp() {
     } finally {
       setCsrf("");
       setConfig(null);
-      setPage("analytics");
+      setPage("home");
       setSelected(null);
       setLoggingOut(false);
     }
@@ -860,7 +988,6 @@ function ConsoleApp() {
     method: "PUT" | "DELETE",
     value: Model,
     reviewedVersion: number | undefined,
-    payload?: unknown,
   ) {
     if (
       !config ||
@@ -927,14 +1054,15 @@ function ConsoleApp() {
       modelAuthorityRef.current === authority &&
       modelOperation.current === turn;
     try {
-      const result = await api<{ version: number }>(
+      const result = await api<ModelWriteResult>(
         "/models/" + encodeURIComponent(value.id),
         {
           method,
-          body: JSON.stringify({
-            version: reviewedVersion,
-            ...(method === "PUT" ? { model: payload } : {}),
-          }),
+          body: JSON.stringify(
+            method === "PUT"
+              ? modelSaveBody(value, reviewedVersion)
+              : { version: reviewedVersion },
+          ),
           signal: abort.signal,
         },
         csrf,
@@ -967,71 +1095,8 @@ function ConsoleApp() {
   }
   async function saveModel(value: Model, reviewedVersion?: number) {
     if (!config) return;
-    // A model alias carries only its ID, canonical model (or, for a moving
-    // alias, what it follows) and disabled state.
-    const modelPayload = value.follows
-      ? {
-          id: value.id,
-          follows: {
-            family: value.follows.family,
-            provider: value.follows.provider,
-          },
-          targets: [],
-          passthrough: null,
-          disabled: value.disabled,
-        }
-      : value.alias_of
-        ? {
-            id: value.id,
-            alias_of: value.alias_of,
-            targets: [],
-            passthrough: null,
-            disabled: value.disabled,
-          }
-        : {
-            hub: value.hub,
-            system_prompt: value.system_prompt,
-            passthrough: value.passthrough ?? null,
-            request_timeout: value.request_timeout,
-            attempt_timeout: value.attempt_timeout,
-            stream_timeouts: value.stream_timeouts,
-            id: value.id,
-            targets: value.targets,
-            capabilities: value.capabilities,
-            input_modalities: value.input_modalities,
-            cache: value.cache,
-            semantic_cache: value.semantic_cache,
-            retry: value.retry,
-            latency_routing: value.latency_routing,
-            adaptive_routing: value.adaptive_routing,
-            affinity: value.affinity,
-            canary: value.canary,
-            prompt_compression: value.prompt_compression,
-            context_overflow: value.context_overflow,
-            auto_route: value.auto_route,
-            routing_strategy: value.routing_strategy,
-            context_window_fallback: value.context_window_fallback,
-            content_policy_fallback: value.content_policy_fallback,
-            unsupported_parameters: value.unsupported_parameters,
-            stream_usage: value.stream_usage,
-            stream_settle_on_disconnect: value.stream_settle_on_disconnect,
-            batch: value.batch,
-            speech: value.speech,
-            file_defaults: value.file_defaults,
-            max_request_body_mib: value.max_request_body_mib,
-            // models[].codex: edited in ModelCodexFields; passed on
-            // as it stands so a save of another field does not erase it.
-            codex: value.codex,
-            disabled: value.disabled,
-          };
-    const result = await modelWrite(
-      "PUT",
-      value,
-      reviewedVersion,
-      modelPayload,
-    );
-    setNotice(`Model ${value.id} updated · version ${result.version}`);
-    setTimeout(() => setNotice(""), 5000);
+    const result = await modelWrite("PUT", value, reviewedVersion);
+    setSavedModel({ model: value, result, csrf });
   }
   // Routing version rollback: a new audited save of a stored
   // version; the console reloads the configuration like after a save.
@@ -1175,412 +1240,506 @@ function ConsoleApp() {
         notice={logoutNotice || (mfaRefused ? mfaRefusedText : "")}
       />
     );
-  const f = config?.features;
-  // The Logs tabs depend on flag and permission; the menu item points at the
-  // first one the role can open.
-  const logTabs: PageTab[] = [
-    ...(pageAvailable(config, "logs")
-      ? [{ id: "logs" as Page, label: "Requests" }]
-      : []),
-    ...(featureAvailable(config, "durable_usage") &&
-    can(config, "analytics:read")
-      ? [{ id: "durability" as Page, label: "Delivery receipts" }]
-      : []),
-    ...(featureAvailable(config, "audit_explorer") && can(config, "audit:read")
-      ? [{ id: "audit" as Page, label: "Admin audit" }]
-      : []),
+  const logsGate = scopedPageGate(config, "logs");
+  const receiptsGate = pageGate(config, "durability");
+  const auditGate = pageGate(config, "audit");
+  const evalsGate = pageGate(config, "evals");
+  type MenuTab = PageTab & { gate: MenuGate; show: boolean; purpose: string };
+  // The rail points to the first available tab. Keep the others for And more….
+  const logPages: MenuTab[] = [
+    {
+      id: "logs",
+      label: "Requests",
+      gate: logsGate,
+      show: pageAvailable(config, "logs"),
+      purpose: "Inspect request metadata",
+    },
+    {
+      id: "durability",
+      label: "Delivery receipts",
+      gate: receiptsGate,
+      show: gateOpen(receiptsGate) && pagePermitted(config, "durability"),
+      purpose: "Inspect usage delivery receipts",
+    },
+    {
+      id: "audit",
+      label: "Admin audit",
+      gate: auditGate,
+      show: gateOpen(auditGate) && pagePermitted(config, "audit"),
+      purpose: "Review administrative changes",
+    },
   ];
-  // Topics sits under the Evals menu item, as a tab next to Evaluations.
-  const evalTabs: PageTab[] = [
-    ...(featureAvailable(config, "evals") && pageAvailable(config, "evals")
-      ? [{ id: "evals" as Page, label: "Evaluations" }]
-      : []),
-    ...(topicsOn ? [{ id: "topics" as Page, label: "Topics" }] : []),
+  const evalPages: MenuTab[] = [
+    {
+      id: "evals",
+      label: "Evaluations",
+      gate: evalsGate,
+      show: gateOpen(evalsGate) && pageAvailable(config, "evals"),
+      purpose: "Evaluate model and agent output",
+    },
+    {
+      id: "topics",
+      label: "Topics",
+      gate: topicsGate,
+      show: topicsOn,
+      purpose: "Explore conversation topics",
+    },
   ];
+  const logTabs: PageTab[] = logPages.filter((tab) => tab.show);
+  const evalTabs: PageTab[] = evalPages.filter((tab) => tab.show);
   const teamScopedRole = ["user", "team_viewer", "team_admin"].includes(
     config?.admin_role ?? "",
   );
-  // Sections: what is observed, what the gateway routes, what is built, who
-  // has access and how the product is configured. `show` combines flag and
-  // role; the permission comes from menuPermissions.
+  const rawGate = (id: string): MenuGate => [
+    { id, available: config?.features[id] === true },
+  ];
+  const mcpTeamOptions = [
+    {
+      gate: menuGate(config, "mcp_submissions"),
+      permission: "mcp_submissions:submit",
+    },
+    {
+      gate: menuGate(config, "mcp_session_management"),
+      permission: "mcp_sessions:read",
+    },
+  ];
+  // Sections, in the order of a first setup: what the gateway serves (create
+  // a key and try it, then connect providers and models), what is observed,
+  // who has access, what developers build and how the product is configured.
   const allNav: {
     id: Page;
     label: string;
-    icon: React.ReactNode;
     group: string;
+    purpose: string;
+    gates?: MenuGate[];
+    permitted?: boolean;
+    structural?: string;
+    tabs?: typeof logPages;
     show?: boolean;
   }[] = [
     {
-      id: "analytics",
-      label: "Usage",
-      icon: <Activity size={18} />,
-      group: "OBSERVABILITY",
+      id: "home",
+      label: "Home",
+      group: "GATEWAY",
+      purpose: "See gateway activity at a glance",
     },
     {
-      id: "dashboards",
-      label: "Dashboards",
-      icon: <LayoutDashboard size={18} />,
+      id: "keys",
+      label: "Virtual keys",
+      group: "GATEWAY",
+      purpose: "Manage virtual keys",
+    },
+    {
+      id: "playground",
+      label: "Playground",
+      group: "GATEWAY",
+      purpose: "Try models and compare responses",
+      gates: [pageGate(config, "playground")],
+    },
+    {
+      id: "providers",
+      label: "Providers",
+      group: "GATEWAY",
+      purpose: "Connect and manage upstream providers",
+    },
+    {
+      id: "models",
+      label: "Model catalog",
+      group: "GATEWAY",
+      purpose: "Browse and configure model aliases",
+    },
+    {
+      id: "local_inference",
+      label: "Local inference",
+      group: "GATEWAY",
+      purpose: "Manage local model servers",
+      gates: [pageGate(config, "local_inference")],
+    },
+    {
+      id: "ai_hub",
+      label: "AI hub",
+      group: "GATEWAY",
+      purpose: "Publish model aliases for discovery",
+      gates: [pageGate(config, "ai_hub")],
+      permitted: ["admin", "viewer", "operator"].includes(
+        config?.admin_role || "",
+      ),
+    },
+    {
+      id: "rate_policies",
+      label: "Rate policies",
+      group: "POLICIES",
+      purpose: "Manage request rate policies",
+    },
+    {
+      id: "quotas",
+      label: "Budget & TPM",
+      group: "POLICIES",
+      purpose: "Manage budgets and token limits",
+      gates: ["budget_limits", "tpm_limits", "quota_management"].map(rawGate),
+      permitted: !teamScopedRole,
+    },
+    {
+      id: "guardrails",
+      label: "Guardrails",
+      group: "POLICIES",
+      purpose: "Protect requests and responses with policies",
+      gates: [menuGate(config, "guardrails")],
+    },
+    {
+      id: "analytics",
+      label: "Usage",
       group: "OBSERVABILITY",
-      show:
-        featureAvailable(config, "custom_dashboards") &&
-        featureAvailable(config, "usage_analytics"),
+      purpose: "Track requests, tokens and costs",
     },
     {
       id: logTabs[0]?.id ?? "logs",
       label: "Logs",
-      icon: <ScrollText size={18} />,
       group: "OBSERVABILITY",
+      purpose: "Inspect request and audit records",
+      tabs: logPages,
       show: logTabs.length > 0,
     },
     {
       id: "traces",
       label: "Traces",
-      icon: <Waypoints size={18} />,
       group: "OBSERVABILITY",
-      show: explorerOn,
+      purpose: "Follow requests across services",
+      gates: [traceGate],
     },
     {
-      id: "agent_usage",
-      label: "Agent usage",
-      icon: <ListTree size={18} />,
+      id: "dashboards",
+      label: "Dashboards",
       group: "OBSERVABILITY",
-      show: agentUsageOn,
-    },
-    {
-      id: "agent_runs",
-      label: "Agent runs",
-      icon: <ListTree size={18} />,
-      group: "OBSERVABILITY",
-      show: agentRunsOn,
-    },
-    {
-      id: evalTabs[0]?.id ?? "evals",
-      label: "Evals",
-      icon: <FlaskConical size={18} />,
-      group: "OBSERVABILITY",
-      show: featureAvailable(config, "evals") || evalTabs.length > 0,
+      purpose: "Build and share usage dashboards",
+      gates: [
+        [...pageGate(config, "dashboards"), ...pageGate(config, "analytics")],
+      ],
     },
     // What the alert rules found; the channels stay under Settings.
     {
       id: "alert_inbox",
       label: "Alerts",
-      icon: <Siren size={18} />,
       group: "OBSERVABILITY",
-      show: featureAvailable(config, "alert_rules"),
-    },
-    // First in Gateway: creating the key is the first step for any client,
-    // and at the end of the menu nobody found it.
-    {
-      id: "keys",
-      label: "Virtual keys",
-      icon: <KeyRound size={18} />,
-      group: "GATEWAY",
-    },
-    {
-      id: "models",
-      label: "Model catalog",
-      icon: <Blocks size={18} />,
-      group: "GATEWAY",
-    },
-    {
-      id: "ai_hub",
-      label: "AI hub",
-      icon: <Globe size={18} />,
-      group: "GATEWAY",
-      show:
-        featureAvailable(config, "public_model_hub") &&
-        ["admin", "viewer", "operator"].includes(config?.admin_role || ""),
-    },
-    {
-      id: "providers",
-      label: "Providers",
-      icon: <Server size={18} />,
-      group: "GATEWAY",
-    },
-    {
-      id: "local_inference",
-      label: "Local inference",
-      icon: <Cpu size={18} />,
-      group: "GATEWAY",
-      show: featureAvailable(config, "local_inference"),
-    },
-    {
-      id: "guardrails",
-      label: "Guardrails",
-      icon: <ShieldAlert size={18} />,
-      group: "GATEWAY",
-      show: featureAvailable(config, "guardrails"),
-    },
-    {
-      id: "rate_policies",
-      label: "Rate policies",
-      icon: <Gauge size={18} />,
-      group: "GATEWAY",
-    },
-    {
-      id: "prompts",
-      label: "Prompt registry",
-      icon: <Boxes size={18} />,
-      group: "GATEWAY",
-      show:
-        featureAvailable(config, "prompt_registry") &&
-        (config?.admin_role === "admin" ||
-          featureAvailable(config, "prompt_scoped_read")),
-    },
-    {
-      id: "skills",
-      label: "Skill registry",
-      icon: <Blocks size={18} />,
-      group: "GATEWAY",
-      show: featureAvailable(config, "skill_registry"),
-    },
-    {
-      id: "mcp",
-      label: "MCP registry",
-      icon: <Boxes size={18} />,
-      group: "GATEWAY",
-    },
-    {
-      id: "mcp_servers",
-      label: "MCP servers",
-      icon: <ServerCog size={18} />,
-      group: "GATEWAY",
-      show: featureAvailable(config, "mcp_connect"),
-    },
-    {
-      id: "artifacts",
-      label: "Artifacts",
-      icon: <Boxes size={18} />,
-      group: "GATEWAY",
-      show: featureAvailable(config, "artifacts"),
+      purpose: "Review alerts raised by rules",
+      gates: [pageGate(config, "alert_inbox")],
     },
     {
       id: "agents",
       label: "Agents",
-      icon: <Link2 size={18} />,
-      group: "GATEWAY",
-      show: agentsAvailable(config),
+      group: "AGENTS",
+      purpose: "Register and test agents",
+      gates: agentProtocols.map(({ flag }) => menuGate(config, flag)),
     },
     {
-      id: "vector_stores",
-      label: "Vector stores",
-      icon: <Database size={18} />,
-      group: "GATEWAY",
-      show: featureAvailable(config, "vector_stores"),
+      id: "agent_runs",
+      label: "Agent runs",
+      group: "AGENTS",
+      purpose: "Inspect recognized agent runs",
+      gates: [agentRunsGate],
     },
     {
-      id: "playground",
-      label: "Playground",
-      icon: <Terminal size={18} />,
-      group: "DEVELOPER",
-      show: featureAvailable(config, "playground"),
+      id: "agent_usage",
+      label: "Agent usage",
+      group: "AGENTS",
+      purpose: "Track agent activity and usage",
+      gates: [agentUsageGate],
     },
     {
-      id: "access",
-      label: "API reference",
-      icon: <Terminal size={18} />,
-      group: "DEVELOPER",
+      id: "mcp",
+      label: "MCP registry",
+      group: "MCP",
+      purpose: "Discover MCP servers and tools",
     },
     {
-      id: "mcp_team",
-      label: "Team MCP",
-      icon: <Link2 size={18} />,
-      group: "DEVELOPER",
-      show:
-        (featureAvailable(config, "mcp_submissions") &&
-          can(config, "mcp_submissions:submit")) ||
-        (featureAvailable(config, "mcp_session_management") &&
-          can(config, "mcp_sessions:read")),
+      id: "mcp_servers",
+      label: "MCP servers",
+      group: "MCP",
+      purpose: "Connect and manage MCP servers",
+      gates: [pageGate(config, "mcp_servers")],
     },
     {
       id: "mcp_connections",
       label: "MCP connections",
-      icon: <Link2 size={18} />,
-      group: "DEVELOPER",
-      show:
-        featureAvailable(config, "mcp_user_oauth") && !!config?.admin_user_id,
+      group: "MCP",
+      purpose: "Connect your account to MCP servers",
+      gates: [pageGate(config, "mcp_connections")],
+      structural: !config?.admin_user_id
+        ? "Sign in as a named user to connect an MCP account."
+        : undefined,
+    },
+    {
+      id: "mcp_team",
+      label: "Team MCP",
+      group: "MCP",
+      purpose: "Review team MCP tools and sessions",
+      gates: mcpTeamOptions.map(({ gate }) => gate),
+      permitted: mcpTeamOptions.some(
+        ({ gate, permission }) => gateOpen(gate) && can(config, permission),
+      ),
+    },
+    {
+      id: "artifacts",
+      label: "Artifacts",
+      group: "MCP",
+      purpose: "Browse saved artifacts",
+      gates: [pageGate(config, "artifacts")],
+    },
+    {
+      id: "prompts",
+      label: "Prompt registry",
+      group: "PROMPTS",
+      purpose: "Version, preview and share prompts",
+      gates: [
+        pageGate(
+          config,
+          "prompts",
+          ...(config?.admin_role === "admin" ? [] : ["prompt_scoped_read"]),
+        ),
+      ],
+    },
+    {
+      id: evalTabs[0]?.id ?? "evals",
+      label: "Evals",
+      group: "PROMPTS",
+      purpose: "Evaluate model and agent output",
+      tabs: evalPages,
+      show: gateOpen(evalsGate) || evalTabs.length > 0,
+    },
+    {
+      id: "skills",
+      label: "Skill registry",
+      group: "SKILLS",
+      purpose: "Publish and share skills",
+      gates: [pageGate(config, "skills")],
+    },
+    {
+      id: "vector_stores",
+      label: "Vector stores",
+      group: "DATA",
+      purpose: "Manage document stores",
+      gates: [pageGate(config, "vector_stores")],
     },
     {
       id: "batches",
       label: "Batches",
-      icon: <Layers size={18} />,
-      group: "DEVELOPER",
-      show: featureAvailable(config, "batches"),
+      group: "DATA",
+      purpose: "Run asynchronous batch jobs",
+      gates: [pageGate(config, "batches")],
     },
     {
       id: "fine_tuning",
       label: "Fine-tuning",
-      icon: <GraduationCap size={18} />,
-      group: "DEVELOPER",
-      show: featureAvailable(config, "fine_tuning"),
+      group: "DATA",
+      purpose: "Manage model fine-tuning jobs",
+      gates: [pageGate(config, "fine_tuning")],
     },
     {
       id: "containers",
       label: "Containers",
-      icon: <Box size={18} />,
-      group: "DEVELOPER",
-      show: featureAvailable(config, "containers"),
+      group: "DATA",
+      purpose: "Manage containers for tool execution",
+      gates: [pageGate(config, "containers")],
     },
     {
       id: "teams",
       label: "Teams",
-      icon: <Users size={18} />,
       group: "ACCESS CONTROL",
-    },
-    {
-      id: "workloads",
-      label: "Workloads",
-      icon: <Bot size={18} />,
-      group: "ACCESS CONTROL",
-      show:
-        featureAvailable(config, "identity_ownership") &&
-        featureAvailable(config, "identity_management"),
+      purpose: "Manage teams and model access",
     },
     {
       id: "users",
       label: "Console users",
-      icon: <ShieldCheck size={18} />,
       group: "ACCESS CONTROL",
-      show: featureAvailable(config, "console_users"),
+      purpose: "Manage console users and roles",
+      gates: [menuGate(config, "console_users")],
     },
     {
       id: "organizations",
       label: "Organizations",
-      icon: <Building2 size={18} />,
       group: "ACCESS CONTROL",
-      show:
-        featureAvailable(config, "organizations") &&
-        !config?.admin_organization_id,
+      purpose: "Manage organizations and their policies",
+      gates: [menuGate(config, "organizations")],
+      structural: config?.admin_organization_id
+        ? "This page is for sessions outside an organization."
+        : undefined,
     },
     {
       id: "my_organization",
       label: "My organization",
-      icon: <Building2 size={18} />,
       group: "ACCESS CONTROL",
-      show: !!config?.admin_organization_id && !!config?.features.organizations,
+      purpose: "View your organization's teams and policies",
+      gates: [rawGate("organizations")],
+      structural: !config?.admin_organization_id
+        ? "This session has no organization."
+        : undefined,
     },
     {
       id: "access_groups",
       label: "Access groups",
-      icon: <Boxes size={18} />,
       group: "ACCESS CONTROL",
-      show: featureAvailable(config, "access_groups"),
-    },
-    {
-      id: "quotas",
-      label: "Budget & TPM",
-      icon: <ShieldCheck size={18} />,
-      group: "ACCESS CONTROL",
-      show:
-        !!(f?.budget_limits || f?.tpm_limits || f?.quota_management) &&
-        !teamScopedRole,
+      purpose: "Manage reusable sets of models",
+      gates: [menuGate(config, "access_groups")],
     },
     {
       id: "entitlements",
       label: "Plans & entitlements",
-      icon: <ShieldCheck size={18} />,
       group: "ACCESS CONTROL",
-      show:
-        featureAvailable(config, "entitlement_management") &&
-        featureAvailable(config, "plan_entitlements"),
+      purpose: "Manage plans and tenant feature access",
+      gates: [menuGate(config, "entitlement_management", "plan_entitlements")],
     },
     {
       id: "usage_tags",
       label: "Usage tags",
-      icon: <Boxes size={18} />,
-      group: "ACCESS CONTROL",
-      show: featureAvailable(config, "usage_tags"),
+      group: "COST ATTRIBUTION",
+      purpose: "Manage tags for usage attribution",
+      gates: [menuGate(config, "usage_tags")],
     },
     {
       id: "attribution_groups",
       label: "Attribution groups",
-      icon: <Boxes size={18} />,
-      group: "ACCESS CONTROL",
-      show: featureAvailable(config, "attribution_groups") && !teamScopedRole,
+      group: "COST ATTRIBUTION",
+      purpose: "Group usage for cost reporting",
+      gates: [menuGate(config, "attribution_groups")],
+      permitted: !teamScopedRole,
+    },
+    {
+      id: "workloads",
+      label: "Workloads",
+      group: "COST ATTRIBUTION",
+      purpose: "Manage services and jobs that own keys",
+      gates: [menuGate(config, "identity_ownership", "identity_management")],
     },
     {
       id: "customer_portal",
       label: "Customer portal",
-      icon: <Boxes size={18} />,
-      group: "ACCESS CONTROL",
+      group: "COST ATTRIBUTION",
       // Team administrators manage their own teams' customers.
-      show:
-        featureAvailable(config, "customer_portal") &&
-        (!teamScopedRole || config?.admin_role === "team_admin"),
+      purpose: "Manage customer usage and access",
+      gates: [menuGate(config, "customer_portal")],
+      permitted: !teamScopedRole || config?.admin_role === "team_admin",
+    },
+    {
+      id: "access",
+      label: "API reference",
+      group: "DEVELOPER",
+      purpose: "Browse API operations and examples",
     },
     {
       id: "configuration",
       label: "Settings & sources",
-      icon: <Settings2 size={18} />,
       group: "SETTINGS",
+      purpose: "See gateway settings and their sources",
+    },
+    {
+      id: "webhooks",
+      label: "Webhooks",
+      group: "SETTINGS",
+      purpose: "Manage signed event endpoints and deliveries",
+      gates: [pageGate(config, "webhooks")],
     },
     {
       id: "alerts",
       label: "Alert channels",
-      icon: <BellRing size={18} />,
       group: "SETTINGS",
-      show: featureAvailable(config, "alert_channels"),
+      purpose: "Configure alert delivery channels",
+      gates: [menuGate(config, "alert_channels")],
     },
     {
       id: "extensions",
       label: "Extensions",
-      icon: <Blocks size={18} />,
       group: "SETTINGS",
-      show: featureAvailable(config, "extensions"),
+      purpose: "Inspect sandboxed extensions",
+      gates: [pageGate(config, "extensions")],
     },
     {
       id: "queues",
       label: "Durable queues",
-      icon: <Layers size={18} />,
       group: "SETTINGS",
-      show: featureAvailable(config, "durable_queues"),
+      purpose: "Inspect durable queues and failed deliveries",
+      gates: [pageGate(config, "queues")],
     },
     {
       id: "retention",
       label: "Metadata retention",
-      icon: <History size={18} />,
       group: "SETTINGS",
-      show: featureAvailable(config, "metadata_retention"),
+      purpose: "Manage metadata retention",
+      gates: [menuGate(config, "metadata_retention")],
     },
     {
       id: "data_governance",
       label: "Data governance",
-      icon: <Gavel size={18} />,
       group: "SETTINGS",
-      show:
-        config?.admin_role === "admin" &&
-        (featureAvailable(config, "legal_holds") ||
-          featureAvailable(config, "audit_retention") ||
-          featureAvailable(config, "audit_tamper_evidence") ||
-          featureAvailable(config, "end_user_deletion")),
+      purpose: "Manage holds, audit retention and deletion",
+      gates: [
+        "legal_holds",
+        "audit_retention",
+        "audit_tamper_evidence",
+        "end_user_deletion",
+      ].map((id) => menuGate(config, id)),
+      permitted: config?.admin_role === "admin",
     },
     {
       id: "content_capture",
       label: "Content capture",
-      icon: <FileLock2 size={18} />,
       group: "SETTINGS",
-      show: featureAvailable(config, "content_capture"),
+      purpose: "Manage request and response capture",
+      gates: [pageGate(config, "content_capture")],
     },
     {
       id: "recycle_bin",
       label: "Recycle bin",
-      icon: <Trash2 size={18} />,
       group: "SETTINGS",
-      show: featureAvailable(config, "recycle_bin"),
+      purpose: "Review deleted records",
+      gates: [menuGate(config, "recycle_bin")],
     },
     {
       id: "account_security",
       label: "Account security",
-      icon: <KeyRound size={18} />,
       group: "ACCOUNT",
       // An operator control, not a tenant entitlement: every role keeps
       // access to its own factors while native console MFA is on.
-      show: config?.features.local_mfa === true,
+      purpose: "Manage your sign-in factors",
+      gates: [rawGate("local_mfa")],
     },
   ];
-  const nav = allNav.filter(
-    (item) => item.show !== false && pageAvailable(config, item.id),
-  );
+  // The rail's groups follow one order (web/AGENTS.md rule 8), whatever the
+  // order of the entries above; within a group the entries keep theirs.
+  allNav.sort((a, b) => menuGroupRank(a.group) - menuGroupRank(b.group));
+  const evaluatedNav = allNav.map((item) => {
+    const gates = item.gates ?? [scopedPageGate(config, item.id)];
+    const show =
+      (item.show ?? (!item.gates || gates.some(gateOpen))) &&
+      !item.structural &&
+      item.permitted !== false &&
+      pageAvailable(config, item.id);
+    return {
+      ...item,
+      gates,
+      show,
+      permissionDenied:
+        item.permitted === false || !pagePermitted(config, item.id),
+    };
+  });
+  const nav = evaluatedNav.filter((item) => item.show);
+  const hidden = evaluatedNav.flatMap<HiddenPage>((item) => {
+    if (item.tabs) {
+      return item.tabs.flatMap((tab, index) =>
+        item.show && tab.show
+          ? []
+          : [
+              {
+                group: item.group,
+                label: !item.show && index === 0 ? item.label : tab.label,
+                purpose: tab.purpose,
+                gates: [tab.gate],
+                permissionDenied: !pagePermitted(config, tab.id),
+              },
+            ],
+      );
+    }
+    return item.show ? [] : [item];
+  });
   const inLogs = logTabs.some((tab) => tab.id === page);
   const inEvals = evalTabs.some((tab) => tab.id === page);
   const current = inLogs
@@ -1589,7 +1748,7 @@ function ConsoleApp() {
       ? nav.find((item) => item.label === "Evals")
       : nav.find((item) => item.id === page);
   const allowed = Boolean(current);
-  return (
+  const shell = (
     <div className="app-shell">
       <BackgroundField variant="shell" />
       <aside className={"sidebar " + (mobileOpen ? "open" : "")}>
@@ -1604,6 +1763,7 @@ function ConsoleApp() {
         {/* A menu scrolled from its top fades at its top edge too
             (style.css); the attribute is set here, not by React, so a
             scroll does not render the console again. */}
+        {config && <PaletteButton />}
         <nav
           onScroll={(e) =>
             e.currentTarget.toggleAttribute(
@@ -1625,12 +1785,81 @@ function ConsoleApp() {
                   setMobileOpen(false);
                 }}
               >
-                {item.icon}
                 <span>{item.label}</span>
-                {current === item && <span className="nav-active-dot" />}
               </button>
             </React.Fragment>
           ))}
+          {config && (
+            <CommandPalette
+              items={[
+                ...nav.map<PaletteItem>((item) => ({
+                  id: "page:" + item.id,
+                  label: item.label,
+                  group: sectionLabel(item.group),
+                  run: () => navigate(item.id),
+                })),
+                ...(nav.some((item) => item.id === "keys")
+                  ? [
+                      {
+                        id: "create:key",
+                        label: "Create virtual key",
+                        group: "Create",
+                        run: () => {
+                          window.location.hash = "#/keys?new=1";
+                          navigate("keys");
+                        },
+                      },
+                    ]
+                  : []),
+                ...(nav.some((item) => item.id === "providers")
+                  ? [
+                      {
+                        id: "create:provider",
+                        label: "Add provider",
+                        group: "Create",
+                        run: () => navigate("providers"),
+                      },
+                    ]
+                  : []),
+                ...(nav.some((item) => item.id === "models")
+                  ? [
+                      {
+                        id: "create:model",
+                        label: "Add model",
+                        group: "Create",
+                        run: () => navigate("models"),
+                      },
+                    ]
+                  : []),
+                ...(nav.some((item) => item.id === "playground")
+                  ? [
+                      {
+                        id: "create:chat",
+                        label: "New Playground chat",
+                        group: "Create",
+                        run: () => navigate("playground"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
+          {config && hidden.length > 0 && (
+            <HiddenPages
+              config={config}
+              pages={hidden}
+              settingsAvailable={
+                ["admin", "viewer"].includes(config.admin_role) &&
+                can(config, "config:read") &&
+                nav.some((item) => item.id === "configuration")
+              }
+              openSettings={() => {
+                if (!navigate("configuration")) return false;
+                setMobileOpen(false);
+                return true;
+              }}
+            />
+          )}
         </nav>
         <div className="sidebar-bottom">
           <div
@@ -1745,492 +1974,602 @@ function ConsoleApp() {
         </header>
         <div className="page-scroll">
           <main className="content">
-            <SharedTokenBanner config={config} />
-            <SourceOfTruthBanner config={config} />
-            {mfaRefused && (
-              <div className="error-banner" role="alert">
-                <CircleHelp size={18} />
-                {mfaRefusedText} Current session unchanged.
-                <button
-                  aria-label="Dismiss MFA sign-in notice"
-                  onClick={() => setMFARefused(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            )}
-            {signInFailed && (
-              <div className="error-banner" role="alert">
-                <CircleHelp size={18} />
-                Sign-in failed; current session unchanged.
-                <button
-                  aria-label="Dismiss sign-in failure notice"
-                  onClick={() => setSignInFailed(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            )}
-            {config?.features.management_mcp && csrf && (
-              <PendingAgentChanges csrf={csrf} />
-            )}
-            <PageBoundary page={page}>
-              {allowed ? (
-                <>
-                  {config && !config.can_manage && (
-                    <div className="success-banner">
-                      <ShieldCheck size={17} />{" "}
-                      {config.admin_role === "user" ||
-                      config.admin_role === "team_viewer" ||
-                      config.admin_role === "team_admin"
-                        ? `${config.admin_role === "team_admin" ? "Team administrator · team access" : "Team viewer · read-only access"} for ${config.viewer_team_ids.join(", ")}`
-                        : config.admin_role === "operator"
-                          ? "Operator · providers, models, MCP and rate policies; identity and governance changes require an administrator"
-                          : "Read-only viewer · changes require an administrator session"}
-                    </div>
-                  )}
-                  {error && (
-                    <div className="error-banner">
-                      <CircleHelp size={18} />
-                      {error}
-                      <button onClick={() => setError("")}>
-                        <X size={16} />
-                      </button>
-                    </div>
-                  )}
-                  {notice && (
-                    <div className="success-banner">
-                      <Check size={17} />
-                      {notice}
-                    </div>
-                  )}
-                  {inLogs && (
-                    <PageTabs
-                      label="Logs views"
-                      tabs={logTabs}
-                      page={page}
-                      onSelect={navigate}
-                    />
-                  )}
-                  {inEvals && (
-                    <PageTabs
-                      label="Evals views"
-                      tabs={evalTabs}
-                      page={page}
-                      onSelect={navigate}
-                    />
-                  )}
-                  {page === "topics" && config && (
-                    <TopicsPage
-                      config={config}
-                      csrf={csrf}
-                      onOpenTraces={
-                        explorerOn
-                          ? (query) => {
-                              setTraceSeed(query);
-                              window.history.pushState(
-                                null,
-                                "",
-                                `#/traces?q=${encodeURIComponent(query)}`,
-                              );
-                              setPage("traces");
-                            }
-                          : undefined
-                      }
-                      onOpenAlerts={
-                        pageAvailable(config, "alert_inbox") &&
-                        featureAvailable(config, "alert_rules")
-                          ? () => setPage("alert_inbox")
-                          : undefined
-                      }
-                      onEvaluatorDraft={
-                        featureAvailable(config, "evals") &&
-                        can(config, "evals:manage") &&
-                        pageAvailable(config, "evals")
-                          ? (draft) => {
-                              setEvaluatorSeed({
-                                ...draft.evaluator,
-                                filter: draft.rule_filter?.query,
-                              });
-                              window.history.pushState(null, "", "#/evals");
-                              setPage("evals");
-                            }
-                          : undefined
-                      }
-                    />
-                  )}
-                  {page === "analytics" && config && (
-                    <AnalyticsPage
-                      config={config}
-                      csrf={csrf}
-                      onInspectLogs={(filters) => {
-                        setLogSeed(filters);
-                        setPage("logs");
-                      }}
-                      onInspectTraces={
-                        explorerOn
-                          ? (a) => {
-                              const p = new URLSearchParams();
-                              if (a.scope !== "traces") p.set("scope", a.scope);
-                              if (a.q) p.set("q", a.q);
-                              p.set("from", a.from);
-                              p.set("to", a.to);
-                              setTraceSeed(undefined);
-                              window.history.pushState(
-                                null,
-                                "",
-                                `#/traces?${p}`,
-                              );
-                              setPage("traces");
-                            }
-                          : undefined
-                      }
-                    />
-                  )}
-                  {page === "dashboards" && config && (
-                    <DashboardsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "logs" &&
-                    config &&
-                    (featureAvailable(config, "request_logs") &&
-                    featureAvailable(config, "usage_analytics") ? (
-                      <LogsPage
+            <PageTitleTabs.Provider
+              value={
+                inLogs ? (
+                  <PageTabs
+                    label="Logs views"
+                    tabs={logTabs}
+                    page={page}
+                    onSelect={navigate}
+                  />
+                ) : inEvals && page !== "topics" ? (
+                  <PageTabs
+                    label="Evals views"
+                    tabs={evalTabs}
+                    page={page}
+                    onSelect={navigate}
+                  />
+                ) : null
+              }
+            >
+              <SharedTokenBanner config={config} />
+              <SourceOfTruthBanner config={config} />
+              {mfaRefused && (
+                <div className="error-banner" role="alert">
+                  <CircleHelp size={18} />
+                  {mfaRefusedText} Current session unchanged.
+                  <button
+                    aria-label="Dismiss MFA sign-in notice"
+                    onClick={() => setMFARefused(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
+              {signInFailed && (
+                <div className="error-banner" role="alert">
+                  <CircleHelp size={18} />
+                  Sign-in failed; current session unchanged.
+                  <button
+                    aria-label="Dismiss sign-in failure notice"
+                    onClick={() => setSignInFailed(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
+              <PageBoundary page={page}>
+                {allowed ? (
+                  <>
+                    {config && !config.can_manage && (
+                      <div
+                        className="success-banner"
+                        role="note"
+                        aria-label="Session access"
+                      >
+                        <ShieldCheck size={17} aria-hidden="true" />
+                        <span>
+                          {config.admin_role === "user" ||
+                          config.admin_role === "team_viewer" ||
+                          config.admin_role === "team_admin"
+                            ? `${config.admin_role === "team_admin" ? "Team administrator · team access" : "Team viewer · read-only access"} for ${config.viewer_team_ids.join(", ")}`
+                            : config.admin_role === "operator"
+                              ? "Operator · providers, models, MCP and rate policies; identity and governance changes require an administrator"
+                              : "Read-only viewer · changes require an administrator session"}
+                        </span>
+                      </div>
+                    )}
+                    {error && (
+                      <div className="error-banner">
+                        <CircleHelp size={18} />
+                        {error}
+                        <button onClick={() => setError("")}>
+                          <X size={16} />
+                        </button>
+                      </div>
+                    )}
+                    {notice && (
+                      <div className="success-banner">
+                        <Check size={17} />
+                        {notice}
+                      </div>
+                    )}
+                    {/* Pages with a PageTitle show these tabs on their title row. */}
+                    {inEvals && page === "topics" && (
+                      <PageTabs
+                        label="Evals views"
+                        tabs={evalTabs}
+                        page={page}
+                        onSelect={navigate}
+                      />
+                    )}
+                    {page === "topics" && config && (
+                      <TopicsPage
                         config={config}
                         csrf={csrf}
-                        onSelect={setSelected}
-                        onOpenRequest={journeyOn ? openRequest : undefined}
-                        onOpenTrace={
-                          tracesOn
-                            ? (traceID) => setOpenTrace({ traceID })
+                        onOpenTraces={
+                          explorerOn
+                            ? (query) => {
+                                setTraceSeed(query);
+                                window.history.pushState(
+                                  null,
+                                  "",
+                                  `#/traces?q=${encodeURIComponent(query)}`,
+                                );
+                                setPage("traces");
+                              }
                             : undefined
                         }
-                        seed={logSeed}
-                        onCreateAlert={createAlert}
+                        onOpenAlerts={
+                          pageAvailable(config, "alert_inbox") &&
+                          featureAvailable(config, "alert_rules")
+                            ? () => setPage("alert_inbox")
+                            : undefined
+                        }
+                        onEvaluatorDraft={
+                          featureAvailable(config, "evals") &&
+                          can(config, "evals:manage") &&
+                          pageAvailable(config, "evals")
+                            ? (draft) => {
+                                setEvaluatorSeed({
+                                  ...draft.evaluator,
+                                  filter: draft.rule_filter?.query,
+                                });
+                                window.history.pushState(null, "", "#/evals");
+                                setPage("evals");
+                              }
+                            : undefined
+                        }
                       />
-                    ) : (
-                      <Empty label="Request logs is disabled by configuration" />
-                    ))}
-                  {page === "traces" &&
-                    config &&
-                    (explorerOn ? (
-                      (explorerScope === "sessions" &&
-                        featureAvailable(config, "session_explorer")) ||
-                      (explorerScope === "users" &&
-                        featureAvailable(config, "end_user_pages")) ? (
-                        <SessionsPage config={config} csrf={csrf} />
-                      ) : (
-                        <TracesPage
+                    )}
+                    {page === "home" && config && (
+                      <HomePage
+                        config={config}
+                        csrf={csrf}
+                        onNavigate={navigate}
+                      />
+                    )}
+                    {page === "analytics" && config && (
+                      <AnalyticsPage
+                        config={config}
+                        csrf={csrf}
+                        onInspectLogs={(filters) => {
+                          setLogSeed(filters);
+                          setPage("logs");
+                        }}
+                        onInspectTraces={
+                          explorerOn
+                            ? (a) => {
+                                const p = new URLSearchParams();
+                                if (a.scope !== "traces")
+                                  p.set("scope", a.scope);
+                                if (a.q) p.set("q", a.q);
+                                p.set("from", a.from);
+                                p.set("to", a.to);
+                                setTraceSeed(undefined);
+                                window.history.pushState(
+                                  null,
+                                  "",
+                                  `#/traces?${p}`,
+                                );
+                                setPage("traces");
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {page === "dashboards" && config && (
+                      <DashboardsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "logs" &&
+                      config &&
+                      (featureAvailable(config, "request_logs") &&
+                      featureAvailable(config, "usage_analytics") ? (
+                        <LogsPage
                           config={config}
                           csrf={csrf}
-                          seedQuery={traceSeed}
-                          onCreateAlert={createAlert}
+                          onSelect={setSelected}
                           onOpenRequest={journeyOn ? openRequest : undefined}
-                          onOpenEvaluators={
-                            featureAvailable(config, "evals") &&
-                            can(config, "evals:read")
-                              ? () => setPage("evals")
+                          onOpenTrace={
+                            tracesOn
+                              ? (traceID) => setOpenTrace({ traceID })
                               : undefined
                           }
-                          onOpenPage={(next) => {
-                            if (pageAvailable(config, next)) setPage(next);
+                          seed={logSeed}
+                          onCreateAlert={createAlert}
+                        />
+                      ) : (
+                        <Empty label="Request logs is disabled by configuration" />
+                      ))}
+                    {page === "traces" &&
+                      config &&
+                      (explorerOn ? (
+                        (explorerScope === "sessions" &&
+                          featureAvailable(config, "session_explorer")) ||
+                        (explorerScope === "users" &&
+                          featureAvailable(config, "end_user_pages")) ? (
+                          <SessionsPage config={config} csrf={csrf} />
+                        ) : (
+                          <TracesPage
+                            config={config}
+                            csrf={csrf}
+                            seedQuery={traceSeed}
+                            onCreateAlert={createAlert}
+                            onOpenRequest={journeyOn ? openRequest : undefined}
+                            onOpenEvaluators={
+                              featureAvailable(config, "evals") &&
+                              can(config, "evals:read")
+                                ? () => setPage("evals")
+                                : undefined
+                            }
+                            onOpenPage={(next) => {
+                              if (pageAvailable(config, next)) setPage(next);
+                            }}
+                          />
+                        )
+                      ) : (
+                        <Empty label="The trace explorer is disabled by configuration" />
+                      ))}
+                    {page === "agent_usage" &&
+                      config &&
+                      (agentUsageOn ? (
+                        <AgentUsagePage config={config} />
+                      ) : (
+                        <Empty label="The agents page is turned off. An administrator can turn on the agent_insights feature (it needs trace_explorer) under Settings, Features." />
+                      ))}
+                    {page === "agent_runs" &&
+                      config &&
+                      (agentRunsOn ? (
+                        <AgentRunsPage config={config} tracesOn={explorerOn} />
+                      ) : (
+                        <Empty label="Agent runs are disabled by configuration" />
+                      ))}
+                    {page === "audit" &&
+                      (config?.features.audit_explorer ? (
+                        <AuditExplorerPage
+                          canExport={Boolean(config.features.audit_export)}
+                        />
+                      ) : (
+                        <Empty label="Administrative audit is disabled by configuration" />
+                      ))}
+                    {page === "models" && (
+                      <ModelsPage
+                        config={config}
+                        csrf={csrf}
+                        confirmation={
+                          !editing &&
+                          config &&
+                          can(config, "models:manage") &&
+                          savedModel &&
+                          savedModel.csrf === csrf ? (
+                            <ModelSaveConfirmation
+                              model={savedModel.model}
+                              result={savedModel.result}
+                              config={config}
+                              csrf={csrf}
+                              onClose={() => setSavedModel(null)}
+                            />
+                          ) : undefined
+                        }
+                        setDisabled={
+                          config &&
+                          policyCatalogValid &&
+                          !deniedModelConfigs.has(config)
+                            ? async (model, version) => {
+                                await modelWrite("PUT", model, version);
+                              }
+                            : undefined
+                        }
+                        setEditing={(model, result) => {
+                          setSavedModel(null);
+                          setEditingTest(
+                            result
+                              ? { result, authority: modelAuthority, csrf }
+                              : undefined,
+                          );
+                          setEditing(model);
+                        }}
+                        openProviders={() => setPage("providers")}
+                        catalogSource={catalogSource}
+                        setCatalogSource={setCatalogSource}
+                        onChanged={setConfig}
+                        openSettings={() => setPage("configuration")}
+                      />
+                    )}
+                    {page === "providers" &&
+                      ((config?.features.provider_catalog &&
+                        can(config, "providers:read")) ||
+                      streamTimeoutEditorAvailable(config) ? (
+                        <ProvidersPage
+                          config={config}
+                          csrf={csrf}
+                          onChanged={async (signal) => {
+                            const request = authRequest.current;
+                            const next = await getConfig(signal);
+                            if (
+                              authRequest.current === request &&
+                              !signal?.aborted
+                            )
+                              setConfig(next);
+                          }}
+                          onAddModel={(id) => {
+                            setCatalogSource("connection:" + id);
+                            setPage("models");
                           }}
                         />
-                      )
-                    ) : (
-                      <Empty label="The trace explorer is disabled by configuration" />
-                    ))}
-                  {page === "agent_usage" &&
-                    config &&
-                    (agentUsageOn ? (
-                      <AgentUsagePage config={config} />
-                    ) : (
-                      <Empty label="The agents page is turned off. An administrator can turn on the agent_insights feature (it needs trace_explorer) under Settings, Features." />
-                    ))}
-                  {page === "agent_runs" &&
-                    config &&
-                    (agentRunsOn ? (
-                      <AgentRunsPage config={config} tracesOn={explorerOn} />
-                    ) : (
-                      <Empty label="Agent runs are disabled by configuration" />
-                    ))}
-                  {page === "audit" &&
-                    (config?.features.audit_explorer ? (
-                      <AuditExplorerPage
-                        canExport={Boolean(config.features.audit_export)}
-                      />
-                    ) : (
-                      <Empty label="Administrative audit is disabled by configuration" />
-                    ))}
-                  {page === "models" && (
-                    <ModelsPage
-                      config={config}
-                      csrf={csrf}
-                      setEditing={setEditing}
-                      openProviders={() => setPage("providers")}
-                      catalogSource={catalogSource}
-                      setCatalogSource={setCatalogSource}
-                    />
-                  )}
-                  {page === "providers" &&
-                    ((config?.features.provider_catalog &&
-                      can(config, "providers:read")) ||
-                    streamTimeoutEditorAvailable(config) ? (
-                      <ProvidersPage
+                      ) : (
+                        <Empty label="Provider catalog is disabled by configuration" />
+                      ))}
+                    {page === "keys" &&
+                      (config?.features.api_access_catalog ||
+                      config?.features.identity_management ? (
+                        <KeysPage
+                          config={config}
+                          csrf={csrf}
+                          onNavigate={setPage}
+                        />
+                      ) : (
+                        <Empty label="API access catalog is disabled by configuration" />
+                      ))}
+                    {page === "mcp" && (
+                      <MCPPage
                         config={config}
                         csrf={csrf}
                         onChanged={async () => setConfig(await getConfig())}
-                        onAddModel={(id) => {
-                          setCatalogSource("connection:" + id);
-                          setPage("models");
-                        }}
                       />
-                    ) : (
-                      <Empty label="Provider catalog is disabled by configuration" />
-                    ))}
-                  {page === "keys" &&
-                    (config?.features.api_access_catalog ||
-                    config?.features.identity_management ? (
-                      <KeysPage
+                    )}
+                    {page === "usage_tags" && config && (
+                      <UsageTagsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "attribution_groups" && config && (
+                      <AttributionGroupsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "customer_portal" && config && (
+                      <CustomerPortalPage config={config} csrf={csrf} />
+                    )}
+                    {page === "skills" && config && (
+                      <SkillRegistryPage config={config} csrf={csrf} />
+                    )}
+                    {page === "prompts" && config && (
+                      <PromptRegistryPage config={config} csrf={csrf} />
+                    )}
+                    {page === "extensions" && config && (
+                      <ExtensionsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "local_inference" && config && (
+                      <LocalInferencePage
                         config={config}
                         csrf={csrf}
-                        onNavigate={setPage}
+                        onChanged={async () => setConfig(await getConfig())}
                       />
-                    ) : (
-                      <Empty label="API access catalog is disabled by configuration" />
-                    ))}
-                  {page === "mcp" && (
-                    <MCPPage
-                      config={config}
-                      csrf={csrf}
-                      onChanged={async () => setConfig(await getConfig())}
-                    />
-                  )}
-                  {page === "usage_tags" && config && (
-                    <UsageTagsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "attribution_groups" && config && (
-                    <AttributionGroupsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "customer_portal" && config && (
-                    <CustomerPortalPage config={config} csrf={csrf} />
-                  )}
-                  {page === "skills" && config && (
-                    <SkillRegistryPage config={config} csrf={csrf} />
-                  )}
-                  {page === "prompts" && config && (
-                    <PromptRegistryPage config={config} csrf={csrf} />
-                  )}
-                  {page === "extensions" && config && (
-                    <ExtensionsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "local_inference" && config && (
-                    <LocalInferencePage
-                      config={config}
-                      csrf={csrf}
-                      onChanged={async () => setConfig(await getConfig())}
-                    />
-                  )}
-                  {page === "queues" && config && (
-                    <DurableQueuesPage config={config} csrf={csrf} />
-                  )}
-                  {page === "retention" && config && (
-                    <RetentionPage config={config} csrf={csrf} />
-                  )}
-                  {page === "data_governance" && config && (
-                    <DataGovernancePage config={config} csrf={csrf} />
-                  )}
-                  {page === "durability" && <DurabilityPage config={config} />}
-                  {page === "quotas" && config && (
-                    <BudgetWorkspace config={config} csrf={csrf} />
-                  )}
-                  {page === "entitlements" && config && (
-                    <EntitlementsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "teams" && (
-                    <TeamsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "content_capture" && config && (
-                    <ContentCapturePage config={config} csrf={csrf} />
-                  )}
-                  {page === "recycle_bin" && config && (
-                    <RecycleBinPage config={config} csrf={csrf} />
-                  )}
-                  {page === "guardrails" && config && (
-                    <GuardrailsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "alerts" && config && (
-                    <AlertChannelsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "alert_inbox" && config && (
-                    <AlertsPage
-                      config={config}
-                      csrf={csrf}
-                      seedRule={alertSeed}
-                      onSeedTaken={() => setAlertSeed(undefined)}
-                      onOpenRequest={journeyOn ? openRequest : undefined}
-                      onOpenTrace={
-                        tracesOn
-                          ? (traceID, spanID) =>
-                              setOpenTrace({ traceID, spanID })
-                          : undefined
-                      }
-                      onInspectLogs={
-                        featureAvailable(config, "request_logs") &&
-                        featureAvailable(config, "usage_analytics") &&
-                        can(config, "logs:read")
-                          ? (filters) => {
-                              setLogSeed(filters);
-                              setPage("logs");
-                            }
-                          : undefined
-                      }
-                    />
-                  )}
-                  {page === "mcp_connections" && config && (
-                    <MCPConnectionsPage
-                      key={JSON.stringify(mcpNotice)}
-                      config={config}
-                      csrf={csrf}
-                      notice={mcpNotice}
-                    />
-                  )}
-                  {page === "mcp_team" && config && (
-                    <MCPTeamPage config={config} csrf={csrf} />
-                  )}
-                  {page === "mcp_servers" && config && (
-                    <MCPServersPage config={config} csrf={csrf} />
-                  )}
-                  {page === "artifacts" && config && (
-                    <ArtifactsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "ai_hub" && config && (
-                    <AIHubPage config={config} csrf={csrf} />
-                  )}
-                  {page === "agents" && config && (
-                    <AgentsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "vector_stores" && config && (
-                    <VectorStoresPage config={config} csrf={csrf} />
-                  )}
-                  {page === "evals" && config && (
-                    <EvalsPage
-                      key={handoffScope + evalsLink}
-                      config={config}
-                      csrf={csrf}
-                      handoffOwner={handoffOwner}
-                      evaluatorSeed={evaluatorSeed}
-                      onEvaluatorSeedTaken={() => setEvaluatorSeed(undefined)}
-                      onOpenTrace={
-                        featureAvailable(config, "trace_explorer") &&
-                        featureAvailable(config, "span_store") &&
-                        can(config, "logs:read")
-                          ? (traceID, spanID) =>
-                              setOpenTrace({ traceID, spanID })
-                          : undefined
-                      }
-                    />
-                  )}
-                  {page === "batches" && config && (
-                    <BatchesPage config={config} csrf={csrf} />
-                  )}
-                  {page === "fine_tuning" && config && (
-                    <FineTuningPage config={config} csrf={csrf} />
-                  )}
-                  {page === "containers" && config && (
-                    <ContainersPage config={config} csrf={csrf} />
-                  )}
-                  {page === "organizations" && config && (
-                    <OrganizationsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "my_organization" && config && (
-                    <MyOrganizationPage config={config} csrf={csrf} />
-                  )}
-                  {page === "access_groups" && config && (
-                    <AccessGroupsPage
-                      config={config}
-                      csrf={csrf}
-                      onChanged={setConfig}
-                    />
-                  )}
-                  {page === "workloads" && config && (
-                    <WorkloadsPage config={config} csrf={csrf} />
-                  )}
-                  {page === "account_security" && config && (
-                    <AccountSecurityPage
-                      config={config}
-                      csrf={csrf}
-                      product={productName(branding)}
-                      onSignedOut={() => {
-                        setPlaygroundHandoffOwner(null);
-                        authRequest.current++;
-                        setCsrf("");
-                        setConfig(null);
-                        setPage("analytics");
-                        setSelected(null);
-                        setLogoutNotice(
-                          "Your factors changed and this session ended. Sign in again.",
-                        );
-                      }}
-                    />
-                  )}
-                  {page === "users" && config?.can_manage && (
-                    <ConsoleUsersPage config={config} csrf={csrf} />
-                  )}
-                  {page === "rate_policies" && (
-                    <RatePoliciesPage
-                      config={config}
-                      csrf={csrf}
-                      onChanged={setConfig}
-                    />
-                  )}
-                  {page === "access" &&
-                    (config?.features.endpoint_catalog ? (
-                      <EndpointsPage config={config} onNavigate={setPage} />
-                    ) : (
-                      <Empty label="API endpoint catalog is disabled by configuration" />
-                    ))}
-                  {page === "playground" &&
-                    config?.features.playground &&
-                    can(config, "playground:use") && (
-                      <PlaygroundPage
-                        key={handoffScope}
+                    )}
+                    {page === "queues" && config && (
+                      <DurableQueuesPage config={config} csrf={csrf} />
+                    )}
+                    {page === "retention" && config && (
+                      <RetentionPage config={config} csrf={csrf} />
+                    )}
+                    {page === "data_governance" && config && (
+                      <DataGovernancePage config={config} csrf={csrf} />
+                    )}
+                    {page === "durability" && (
+                      <DurabilityPage config={config} />
+                    )}
+                    {page === "quotas" && config && (
+                      <BudgetWorkspace
+                        key={policyID}
+                        config={config}
+                        csrf={csrf}
+                        policyID={policyID}
+                      />
+                    )}
+                    {page === "entitlements" && config && (
+                      <EntitlementsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "teams" && (
+                      <TeamsPage
+                        key={renderedHash}
+                        config={config}
+                        csrf={csrf}
+                      />
+                    )}
+                    {page === "content_capture" && config && (
+                      <ContentCapturePage config={config} csrf={csrf} />
+                    )}
+                    {page === "recycle_bin" && config && (
+                      <RecycleBinPage config={config} csrf={csrf} />
+                    )}
+                    {page === "guardrails" && config && (
+                      <GuardrailsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "webhooks" &&
+                      config?.features.event_webhooks &&
+                      can(config, "event_webhooks:manage") && (
+                        <EventWebhooksPage
+                          key={`${config.admin_user_id}:${csrf}`}
+                          csrf={csrf}
+                          viewer={config.admin_user_id ?? ""}
+                        />
+                      )}
+                    {page === "alerts" && config && (
+                      <AlertChannelsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "alert_inbox" && config && (
+                      <AlertsPage
+                        config={config}
+                        csrf={csrf}
+                        seedRule={alertSeed}
+                        onSeedTaken={() => setAlertSeed(undefined)}
+                        onOpenRequest={journeyOn ? openRequest : undefined}
+                        onOpenTrace={
+                          tracesOn
+                            ? (traceID, spanID) =>
+                                setOpenTrace({ traceID, spanID })
+                            : undefined
+                        }
+                        onInspectLogs={
+                          featureAvailable(config, "request_logs") &&
+                          featureAvailable(config, "usage_analytics") &&
+                          can(config, "logs:read")
+                            ? (filters) => {
+                                setLogSeed(filters);
+                                setPage("logs");
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {page === "mcp_connections" && config && (
+                      <MCPConnectionsPage
+                        key={JSON.stringify(mcpNotice)}
+                        config={config}
+                        csrf={csrf}
+                        notice={mcpNotice}
+                      />
+                    )}
+                    {page === "mcp_team" && config && (
+                      <MCPTeamPage config={config} csrf={csrf} />
+                    )}
+                    {page === "mcp_servers" && config && (
+                      <MCPServersPage config={config} csrf={csrf} />
+                    )}
+                    {page === "artifacts" && config && (
+                      <ArtifactsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "ai_hub" && config && (
+                      <AIHubPage config={config} csrf={csrf} />
+                    )}
+                    {page === "agents" && config && (
+                      <AgentsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "vector_stores" && config && (
+                      <VectorStoresPage
+                        key={JSON.stringify([csrf, featureAccessKey(config)])}
+                        config={config}
+                        csrf={csrf}
+                      />
+                    )}
+                    {page === "evals" && config && (
+                      <EvalsPage
+                        key={handoffScope + evalsLink}
                         config={config}
                         csrf={csrf}
                         handoffOwner={handoffOwner}
+                        evaluatorSeed={evaluatorSeed}
+                        onEvaluatorSeedTaken={() => setEvaluatorSeed(undefined)}
+                        onOpenTrace={
+                          featureAvailable(config, "trace_explorer") &&
+                          featureAvailable(config, "span_store") &&
+                          can(config, "logs:read")
+                            ? (traceID, spanID) =>
+                                setOpenTrace({ traceID, spanID })
+                            : undefined
+                        }
                       />
                     )}
-                  {page === "configuration" && (
-                    <ConfigurationPage
-                      config={config}
-                      csrf={csrf}
-                      onChanged={setConfig}
-                      onBrandingSaved={setBranding}
-                    />
-                  )}
-                </>
-              ) : (
-                <Empty
-                  label={
-                    !config
-                      ? "Loading permissions"
-                      : page === "traces" &&
-                          can(config, "logs:read") &&
-                          !explorerOn
-                        ? // A flag-gated screen names its flag.
-                          "The trace explorer is turned off. An administrator can turn on the trace_explorer feature (it needs span_store) under Settings, Features."
-                        : page === "agent_runs" &&
+                    {page === "batches" && config && (
+                      <BatchesPage config={config} csrf={csrf} />
+                    )}
+                    {page === "fine_tuning" && config && (
+                      <FineTuningPage config={config} csrf={csrf} />
+                    )}
+                    {page === "containers" && config && (
+                      <ContainersPage config={config} csrf={csrf} />
+                    )}
+                    {page === "organizations" && config && (
+                      <OrganizationsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "my_organization" && config && (
+                      <MyOrganizationPage
+                        key={policyID}
+                        config={config}
+                        csrf={csrf}
+                        policyID={policyID}
+                      />
+                    )}
+                    {page === "access_groups" && config && (
+                      <AccessGroupsPage
+                        config={config}
+                        csrf={csrf}
+                        onChanged={setConfig}
+                      />
+                    )}
+                    {page === "workloads" && config && (
+                      <WorkloadsPage config={config} csrf={csrf} />
+                    )}
+                    {page === "account_security" && config && (
+                      <AccountSecurityPage
+                        config={config}
+                        csrf={csrf}
+                        product={productName(branding)}
+                        onSignedOut={() => {
+                          clearTestCalls();
+                          setPlaygroundHandoffOwner(null);
+                          authRequest.current++;
+                          setCsrf("");
+                          setConfig(null);
+                          setPage("home");
+                          setSelected(null);
+                          setLogoutNotice(
+                            "Your factors changed and this session ended. Sign in again.",
+                          );
+                        }}
+                      />
+                    )}
+                    {page === "users" && config?.can_manage && (
+                      <ConsoleUsersPage config={config} csrf={csrf} />
+                    )}
+                    {page === "rate_policies" && (
+                      <RatePoliciesPage
+                        key={policyID}
+                        config={config}
+                        csrf={csrf}
+                        policyID={policyID}
+                        onChanged={setConfig}
+                      />
+                    )}
+                    {page === "access" &&
+                      (config?.features.endpoint_catalog ? (
+                        <EndpointsPage config={config} onNavigate={setPage} />
+                      ) : (
+                        <Empty label="API endpoint catalog is disabled by configuration" />
+                      ))}
+                    {page === "playground" &&
+                      config?.features.playground &&
+                      can(config, "playground:use") && (
+                        <PlaygroundPage
+                          key={handoffScope}
+                          config={config}
+                          csrf={csrf}
+                          handoffOwner={handoffOwner}
+                        />
+                      )}
+                    {page === "configuration" && (
+                      <ConfigurationPage
+                        config={config}
+                        csrf={csrf}
+                        onChanged={setConfig}
+                        onBrandingSaved={setBranding}
+                      />
+                    )}
+                    {config && csrf && (
+                      <PageFlags
+                        page={page}
+                        config={config}
+                        csrf={csrf}
+                        onNavigate={navigate}
+                        onChanged={setConfig}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <Empty
+                    label={
+                      !config
+                        ? "Loading permissions"
+                        : page === "traces" &&
                             can(config, "logs:read") &&
-                            !agentRunsOn
-                          ? "Agent runs are turned off. An administrator can turn on the agent_recognition feature (it needs agent_sessions and span_store) under Settings, Features."
-                          : page === "topics" &&
-                              can(config, "topics:read") &&
-                              !topicsOn
-                            ? topicsOffText
-                            : "This page is outside your console permissions"
-                  }
-                />
-              )}
-            </PageBoundary>
+                            !explorerOn
+                          ? // A flag-gated screen names its flag.
+                            "The trace explorer is turned off. An administrator can turn on the trace_explorer feature (it needs span_store) under Settings, Features."
+                          : page === "agent_runs" &&
+                              can(config, "logs:read") &&
+                              !agentRunsOn
+                            ? "Agent runs are turned off. An administrator can turn on the agent_recognition feature (it needs agent_sessions and span_store) under Settings, Features."
+                            : page === "topics" &&
+                                can(config, "topics:read") &&
+                                !topicsOn
+                              ? topicsOffText
+                              : "This page is outside your console permissions"
+                    }
+                  />
+                )}
+              </PageBoundary>
+              {config?.features.management_mcp &&
+                config.admin_user_id &&
+                csrf && <PendingAgentChanges csrf={csrf} />}
+            </PageTitleTabs.Provider>
           </main>
         </div>
       </div>
@@ -2262,7 +2601,12 @@ function ConsoleApp() {
         (!scopedFeatureMode(config) ||
           featureAvailable(config, "request_logs")) && (
           <div className="modal-backdrop" onClick={closeSelected}>
-            <div className="drawer" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="drawer"
+              role="dialog"
+              aria-label="Request details"
+              onClick={(e) => e.stopPropagation()}
+            >
               <button
                 className="close-button"
                 aria-label="Close"
@@ -2282,8 +2626,9 @@ function ConsoleApp() {
               )}
               {journeyOn ? (
                 <RequestJourneyPanel
-                  key={selected.request_id}
+                  key={requestDrawerKey}
                   requestID={selected.request_id}
+                  event={selected}
                   onOpenRequest={openRequest}
                   onOpenTrace={
                     tracesOn
@@ -2330,11 +2675,19 @@ function ConsoleApp() {
                   </div>
                 </div>
               )}
+              {!journeyOn && (
+                <RequestInspection
+                  key={requestDrawerKey}
+                  event={selected}
+                  tracesOn={tracesOn}
+                />
+              )}
               <Detail label="Request ID" value={selected.request_id} copy />
               <Detail label="Trace ID" value={selected.trace_id} copy />
               {tracesOn && selected.trace_id && (
                 <RequestTrace
                   requestID={selected.request_id}
+                  traceID={selected.trace_id}
                   onOpen={(traceID, spanID) =>
                     setOpenTrace({ traceID, spanID })
                   }
@@ -2351,8 +2704,11 @@ function ConsoleApp() {
                     onOpenTrace={(traceID) => setOpenTrace({ traceID })}
                   />
                 )}
-              <Detail label="Key ID" value={selected.key_id} />
-              <Detail label="Team" value={selected.team || "Unassigned"} />
+              <RequestIdentityFields identity={selected} />
+              {featureAvailable(config, "usage_valuation") &&
+                can(config, "analytics:read") && (
+                  <RequestCost valuation={selected.valuation} />
+                )}
               {config?.features.usage_tags &&
                 selected.tags &&
                 Object.keys(selected.tags).length > 0 && (
@@ -2375,6 +2731,7 @@ function ConsoleApp() {
                 stored in analytics.
               </div>
               <CapturedContent
+                key={requestDrawerKey}
                 config={config}
                 csrf={csrf}
                 requestId={selected.request_id}
@@ -2476,10 +2833,23 @@ function ConsoleApp() {
               !!config.features.prompt_registry
             }
             modelAuthority={modelAuthority}
+            testAllowed={modelTestAvailable(config, editing)}
+            initialTest={
+              editingTest?.authority === modelAuthority &&
+              editingTest.csrf === csrf
+                ? editingTest.result
+                : undefined
+            }
+            resilienceRead={can(config, "providers:read")}
             evaluatorUsageAllowed={
               featureAvailable(config, "alias_evaluator_usage") &&
               featureAvailable(config, "evaluators") &&
               can(config, "evals:read")
+            }
+            discoveryAllowed={
+              !!config.features.external_model_catalog &&
+              !!config.features.provider_model_discovery &&
+              can(config, "catalog:read")
             }
             onClose={closeModelEditor}
             onSave={saveModel}
@@ -2490,5 +2860,8 @@ function ConsoleApp() {
           />
         )}
     </div>
+  );
+  return (
+    <TeamNamesConfig.Provider value={config}>{shell}</TeamNamesConfig.Provider>
   );
 }

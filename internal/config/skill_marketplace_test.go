@@ -18,7 +18,7 @@ func TestSkillMarketplaceBaseURL(t *testing.T) {
 	}
 	c := extensionConfig(t)
 	c.Features["ui"], c.Features["skill_registry"], c.Features["skill_marketplace"] = true, true, true
-	if c.Validate() == nil {
-		t.Fatal("marketplace without a base URL accepted")
+	if err := c.Validate(); err != nil || c.FeatureOn("skill_marketplace") || c.FeatureRequirements()["skill_marketplace"].Detail == "" {
+		t.Fatalf("marketplace without a base URL must be inactive with a requirement: %v", err)
 	}
 }

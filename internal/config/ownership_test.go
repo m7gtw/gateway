@@ -1,20 +1,20 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
 
-func TestIdentityOwnershipOptInAndDependencies(t *testing.T) {
+func TestIdentityOwnershipFallbackAndDependencies(t *testing.T) {
 	c := extensionConfig(t)
-	if c.Features["identity_ownership"] || !KnownFeature("identity_ownership") || !RuntimeMutableFeature("identity_ownership") {
-		t.Fatal("ownership must be registered, runtime mutable and disabled by default")
+	if !editionDefault("identity_ownership") || !KnownFeature("identity_ownership") || !RuntimeMutableFeature("identity_ownership") {
+		t.Fatal("ownership must be registered, runtime mutable and disabled when omitted")
 	}
-	c.Features["identity_ownership"] = true
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, dep := range []string{"identity_management", "console_users"} {
+	for _, dep := range []string{"identity_management", "team_management", "console_users"} {
 		d := extensionConfig(t)
 		d.Features["identity_ownership"] = true
 		d.Features[dep] = false
@@ -104,5 +104,43 @@ func TestEntityOptionalOwnerBlockNeverInventsARequiredKind(t *testing.T) {
 		if (ValidateOwnerShape(&KeyOwner{Kind: kind, ID: id}) == nil) != (kind == "user" || kind == "workload") {
 			t.Fatal("owner kind", kind)
 		}
+	}
+}
+
+func TestTeamProjectsAndRetiredQuotaDeclarations(t *testing.T) {
+	for _, legacy := range []struct{ key, replacement string }{
+		{"projects", "projects"},
+		{"organizations", "organizations"},
+	} {
+		_, err := LoadRaw([]byte("quotas:\n  " + legacy.key + ": []\n"))
+		if err == nil || !strings.Contains(err.Error(), "quotas."+legacy.key+" was renamed to "+legacy.replacement) {
+			t.Fatalf("legacy quota %s returned %v", legacy.key, err)
+		}
+	}
+	c := extensionConfig(t)
+	c.Projects = []Project{
+		{ID: "research", TeamID: "team_a", Name: "Research A"},
+		{ID: "research", TeamID: "team_b", Name: "Research B"},
+	}
+	if err := c.ValidateOwnership(); err != nil {
+		t.Fatal(err)
+	}
+	c.Projects[1].TeamID = "team_a"
+	if err := c.ValidateOwnership(); err == nil {
+		t.Fatal("duplicate project within one team was accepted")
+	}
+}
+
+func TestProjectCapacityCountsOnlyActiveDeclarations(t *testing.T) {
+	c := extensionConfig(t)
+	for i := range MaxProjects + 1 {
+		c.Projects = append(c.Projects, Project{ID: fmt.Sprintf("project-%d", i), TeamID: "platform", Name: "Project", Disabled: i == MaxProjects})
+	}
+	if err := c.ValidateOwnership(); err != nil {
+		t.Fatal(err)
+	}
+	c.Projects[MaxProjects].Disabled = false
+	if err := c.ValidateOwnership(); err == nil {
+		t.Fatal("accepted a 501st active project")
 	}
 }

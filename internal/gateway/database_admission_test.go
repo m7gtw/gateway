@@ -128,7 +128,7 @@ type slowReceiptStore struct {
 	slow *slowAdmissionStore
 }
 
-func (u *slowReceiptStore) BeginDurableUsage(ctx context.Context, _ string, _ ur.UsageEvent) error {
+func (u *slowReceiptStore) BeginDurableUsage(ctx context.Context, _ string, _ ur.UsageEvent, _ *ur.UsageValuation) error {
 	u.begin++
 	return u.slow.wait(ctx)
 }
@@ -141,6 +141,7 @@ func TestDatabaseAdmissionTimeoutBoundsTheDurableReceipt(t *testing.T) {
 	s := fixture(t, "http://localhost:12345/v1")
 	editLiveConfig(s, func(cfg *liveConfig) { cfg.Features["usage_analytics"], cfg.Features["durable_usage"] = true, true })
 	s.store = &store.Store{} // Poisonous: only the selected writer may be used.
+	s.SetIdentityRepository(&identityReaderFixture{}, 0)
 	w := &slowReceiptStore{slow: &slowAdmissionStore{delay: 600 * time.Millisecond}}
 	s.SetUsageRepository(w)
 	requests := 0

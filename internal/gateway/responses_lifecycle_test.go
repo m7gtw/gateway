@@ -57,7 +57,7 @@ func responsesServer(t *testing.T, urls ...string) *Server {
 	c.Features["openai_responses"], c.Features["responses_lifecycle"] = true, true
 	c.Models[0].Capabilities = []string{"responses"}
 	h := sha256.Sum256([]byte(otherToken))
-	c.Keys = append(c.Keys, config.Key{ID: "other", Principal: "other", Kind: "service_account", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}})
+	c.Keys = append(c.Keys, config.Key{ID: "other", Team: "other-team", Principal: "other", Kind: "service_account", SHA256: hex.EncodeToString(h[:]), AllowedModels: []string{"public"}, Scopes: []string{"route:*"}})
 	return s
 }
 

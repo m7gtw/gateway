@@ -120,7 +120,7 @@ func (s *Store) FinanceReconciliation(ctx context.Context, providerID string, fr
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = tx.Query(ctx, `SELECT date_trunc('day',e.occurred_at AT TIME ZONE 'UTC'),count(*),coalesce(sum(v.amount_usd) FILTER (WHERE v.state='known'),0)::text,count(*) FILTER (WHERE v.state='known'),count(*) FILTER (WHERE v.state IS DISTINCT FROM 'known') FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE e.provider=$1 AND e.occurred_at>=$2 AND e.occurred_at<$3 GROUP BY 1`, providerID, from, to)
+	rows, err = tx.Query(ctx, `SELECT date_trunc('day',e.occurred_at AT TIME ZONE 'UTC'),count(*),coalesce(sum(v.amount_usd) FILTER (WHERE v.state IN ('known','estimated')),0)::text,count(*) FILTER (WHERE v.state IN ('known','estimated')),count(*) FILTER (WHERE (v.state NOT IN ('known','estimated') OR v.state IS NULL)) FROM gateway_usage_events e LEFT JOIN gateway_usage_valuations v ON v.usage_id=e.id WHERE e.provider=$1 AND e.occurred_at>=$2 AND e.occurred_at<$3 GROUP BY 1`, providerID, from, to)
 	if err != nil {
 		return nil, err
 	}

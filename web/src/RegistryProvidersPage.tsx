@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { docsHref } from "./docsSite.ts";
 import {
   useEffect,
@@ -65,24 +66,29 @@ function ProviderMethod() {
       className="registry-provider-method"
       aria-label="Provider price comparison methodology"
     >
-      <h2>What “lowest” counts.</h2>
-      <p>
-        Counts cover the full source snapshot, independently of this search or
-        page. Each comparison uses an exact model label and nonempty mode, at
-        least two distinct providers, and one known USD base text-token rate.
-        Each provider contributes its lowest matching offer once per model and
-        price column. Lowest counts include ties; tied counts are a subset.
-      </p>
-      <p>
-        Input, output and cache columns are independent. Native media, batch,
-        context-tier, service, DBU and conditional rates remain in original
-        offer details; they are excluded from these counts. No combined
-        cheapest-call, invoice, latency or adapter-support claim is made. When
-        no comparison is eligible, the share is unknown; it is not a
-        zero-percent result. Lowest-count sorting uses raw lowest-model counts.
-        Eligible denominators are shown for context; missing eligibility sorts
-        last in both directions.
-      </p>
+      <h2 aria-label="What “lowest” counts.">
+        What “lowest” counts.
+        <Help>
+          <span className="help-paragraph">
+            Counts cover the full source snapshot, independently of this search
+            or page. Each comparison uses an exact model label and nonempty
+            mode, at least two distinct providers, and one known USD base
+            text-token rate. Each provider contributes its lowest matching offer
+            once per model and price column. Lowest counts include ties; tied
+            counts are a subset.
+          </span>
+          <span className="help-paragraph">
+            Input, output and cache columns are independent. Native media,
+            batch, context-tier, service, DBU and conditional rates remain in
+            original offer details; they are excluded from these counts. No
+            combined cheapest-call, invoice, latency or adapter-support claim is
+            made. When no comparison is eligible, the share is unknown; it is
+            not a zero-percent result. Lowest-count sorting uses raw
+            lowest-model counts. Eligible denominators are shown for context;
+            missing eligibility sorts last in both directions.
+          </span>
+        </Help>
+      </h2>
     </aside>
   );
 }
@@ -423,11 +429,14 @@ export function RegistryProvidersPage() {
                     published. Exact original provider identifier retained.
                   </p>
                 )}
-                <h3>Published model endpoints</h3>
-                <p>
-                  Source-declared paths only. They do not establish gateway
-                  routes or provider-adapter support.
-                </p>
+                <h3 aria-label="Published model endpoints">
+                  Published model endpoints
+                  <Help>
+                    Source-declared paths only. They do not establish gateway
+                    routes or provider-adapter support.
+                  </Help>
+                </h3>
+
                 {detail.provider.supported_endpoints.length ? (
                   <ul>
                     {detail.provider.supported_endpoints.map((path) => (

@@ -20,7 +20,7 @@ func TestPersistenceContractReceiptLastWriteRollbackPostgres(t *testing.T) {
 	if valuation.State != "known" {
 		t.Fatalf("positive valuation prerequisite: %+v", valuation)
 	}
-	if err := s.BeginDurableUsage(ctx, id, event); err != nil {
+	if err := s.BeginDurableUsage(ctx, id, event, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, `

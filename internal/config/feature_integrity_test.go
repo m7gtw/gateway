@@ -78,34 +78,13 @@ func TestFeatureIntegritySafeDefaults(t *testing.T) {
 				t.Errorf("%s must ship %s: %s", file, id+": "+want, "it keeps data correct")
 			}
 		}
-		if integrityFlags[id].NeedsDatabase {
-			continue
-		}
 		if got := (&Config{}).FeatureOn(id); got != safe {
 			t.Errorf("compiled default of %s is %v, want its safe value %v", id, got, safe)
 		}
 	}
-	// With a database and the flags omitted, the database-bound ones are on;
-	// without one they stay off, and the configuration still loads.
-	c := &Config{Features: map[string]bool{}}
-	applyIntegrityDatabaseDefaults(c, map[string]bool{}, true)
-	off := &Config{Features: map[string]bool{}}
-	applyIntegrityDatabaseDefaults(off, map[string]bool{}, false)
-	declared := &Config{Features: map[string]bool{"usage_valuation": false}}
-	applyIntegrityDatabaseDefaults(declared, map[string]bool{"usage_valuation": true}, true)
-	for _, id := range IntegrityFlags() {
-		if !integrityFlags[id].NeedsDatabase {
-			continue
-		}
-		if !c.Features[id] {
-			t.Errorf("%s must default on with a database", id)
-		}
-		if off.Features[id] {
-			t.Errorf("%s must stay off without a database", id)
-		}
-	}
-	if declared.Features["usage_valuation"] {
-		t.Error("an explicit value must win over the integrity default")
+	declared, err := decodeConfig([]byte("features: {usage_valuation: false}"), true)
+	if err != nil || declared.FeatureOn("usage_valuation") {
+		t.Fatalf("an explicit value must win over the default: %v", err)
 	}
 	if w := IntegrityWarnings(&Config{Features: map[string]bool{"stream_usage": false}}); len(w) == 0 || !strings.Contains(strings.Join(w, "\n"), "stream_usage") {
 		t.Errorf("stream_usage off must be announced: %v", w)

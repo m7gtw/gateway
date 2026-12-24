@@ -638,7 +638,7 @@ func (s *Server) applyAutoRoute(e *store.UsageEvent, c *config.Config, u *usageS
 	}
 	actual, baseline, priced := 0.0, 0.0, false
 	if items := s.routePriceItems(c); items != nil && e.InputTokens != nil && e.OutputTokens != nil {
-		served, base := s.rateOf(c, f.target, items), s.rateOf(c, f.baseline, items)
+		served, base := s.rateOf(c, f.target, items, e.InputTokens), s.rateOf(c, f.baseline, items, e.InputTokens)
 		if served.Known && base.Known {
 			actual = cost(*e.InputTokens, served.Input) + cost(*e.OutputTokens, served.Output)
 			baseline = cost(*e.InputTokens, base.Input) + cost(*e.OutputTokens, base.Output)

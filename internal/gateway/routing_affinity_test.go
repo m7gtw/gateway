@@ -59,6 +59,7 @@ func affinityServer(t *testing.T, policy *config.RoutingAffinityPolicy, upstream
 		id := string(rune('a' + i))
 		c.Providers = append(c.Providers, config.Provider{ID: "p" + id, Protocol: "openai", BaseURL: u.server.URL + "/v1", APIKeyEnv: "TEST_PROVIDER_KEY"})
 		model.Targets = append(model.Targets, config.Target{Provider: "p" + id, Model: "upstream-model", Weight: &one})
+		addTestTextPrices(c, "p"+id, "upstream-model")
 	}
 	c.Models = []config.Model{model}
 	if err := c.ValidateRoutingAffinity(); err != nil {
@@ -273,7 +274,7 @@ func TestRoutingAffinityEligibility(t *testing.T) {
 	next.Features["destination_limits"] = true
 	next.Models[0].Targets[0].Admission = &config.TargetAdmission{MaxConcurrency: 1}
 	s.config.Store(next)
-	release, err := s.acquireDestinationLimit(context.Background(), next, next.Models[0].Targets[0], &next.Providers[0])
+	release, _, err := s.acquireDestinationLimit(context.Background(), next, next.Models[0].Targets[0], &next.Providers[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +443,7 @@ func TestRoutingAffinitySaturatedIsReadOnly(t *testing.T) {
 	}
 	current.Models[0].Targets[0].Admission = &config.TargetAdmission{MaxConcurrency: 3}
 	s.config.Store(current)
-	release, err := s.acquireDestinationLimit(context.Background(), current, current.Models[0].Targets[0], &current.Providers[0])
+	release, _, err := s.acquireDestinationLimit(context.Background(), current, current.Models[0].Targets[0], &current.Providers[0])
 	if err != nil {
 		t.Fatal(err)
 	}

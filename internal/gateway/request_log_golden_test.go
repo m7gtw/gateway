@@ -38,8 +38,8 @@ func TestRequestAndAttemptLogRecordsUnchanged(t *testing.T) {
 		return m[:strings.Index(m, ":")+1] + "*"
 	})
 	want := strings.Join([]string{
-		`{"time":*,"level":"INFO","msg":"upstream_attempt","request_id":"req-golden-1","correlation_id":"req-golden-1","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":*,"parent_span_id":*,"provider":"a","model":"public","status":200,"result":"response","duration_ms":*,"key_id":"test","principal":"app","team":"","organization_id":""}`,
-		`{"time":*,"level":"INFO","msg":"request","request_id":"req-golden-1","correlation_id":"req-golden-1","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":*,"method":"POST","route":"POST /v1/chat/completions","status":200,"duration_ms":*,"principal":"app","key_id":"test","team":"","operation":"chat","model":"public","organization_id":""}`,
+		`{"time":*,"level":"INFO","msg":"upstream_attempt","request_id":"req-golden-1","correlation_id":"req-golden-1","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":*,"parent_span_id":*,"provider":"a","model":"public","status":200,"result":"response","duration_ms":*,"key_id":"test","principal":"app","team":"platform","organization_id":"","created_by":"yaml"}`,
+		`{"time":*,"level":"INFO","msg":"request","request_id":"req-golden-1","correlation_id":"req-golden-1","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":*,"method":"POST","route":"POST /v1/chat/completions","status":200,"duration_ms":*,"principal":"app","key_id":"test","team":"platform","operation":"chat","model":"public","organization_id":"","created_by":"yaml"}`,
 	}, "\n")
 	if got != want {
 		t.Fatalf("log records changed\n got:\n%s\nwant:\n%s", got, want)

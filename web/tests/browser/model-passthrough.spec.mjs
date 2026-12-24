@@ -1,5 +1,6 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { controlHeight, fixtures, editModel, openFold } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 async function open(
   page,
@@ -87,10 +88,11 @@ async function open(
   });
   await page.goto("/ui/#/models");
   await page.locator(".app-shell").waitFor();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page, "native-action");
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Prompt and passthrough",
+  );
   return {
     config,
     writes,
@@ -115,12 +117,12 @@ for (const width of [1440, 390])
     await expect(group).toContainText(
       "complete configured endpoint and opaque request body action",
     );
-    await expect(page.locator(".editor")).toContainText(
+    await expect(formDialog(page, /^(Create model|Edit .+)$/)).toContainText(
       "No retry, fallback, cache or model rewrite.",
     );
-    await expect(page.locator(".editor")).not.toContainText(
-      "Targets use ordered fallback",
-    );
+    await expect(
+      formDialog(page, /^(Create model|Edit .+)$/),
+    ).not.toContainText("Targets use ordered fallback");
     await expect(
       page.getByRole("group", { name: "Mandatory system prompt", exact: true }),
     ).toHaveCount(0);
@@ -150,7 +152,7 @@ for (const width of [1440, 390])
         };
       });
     expect(style.background).not.toBe("rgb(255, 255, 255)");
-    expect(style.height).toBeGreaterThanOrEqual(40);
+    expect(style.height).toBeGreaterThanOrEqual(await controlHeight(page));
     expect(style.box).toBe("border-box");
     await group
       .getByRole("textbox", { name: "Upstream path", exact: true })
@@ -197,18 +199,18 @@ test("usage license loss keeps inherited policy read-only and never fetches prom
   ).toBeDisabled();
   expect(state.writes).toEqual([]);
   expect(state.reads.filter((p) => p.startsWith("/prompts"))).toEqual([]);
-  await page
-    .getByRole("button", { name: "Cancel", exact: true })
-    .last()
-    .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .nth(1)
-    .click();
-  await expect(page.locator(".editor")).toContainText(
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await editModel(page, "public-action");
+  await expect(
+    formDialog(page, "Edit public-action").getByRole("group", {
+      name: "Native provider passthrough",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(formDialog(page, /^(Create model|Edit .+)$/)).toContainText(
     "No retry, fallback, cache or model rewrite.",
   );
-  await expect(page.locator(".editor")).not.toContainText(
+  await expect(formDialog(page, /^(Create model|Edit .+)$/)).not.toContainText(
     "Targets use ordered fallback",
   );
   await expect(
@@ -229,14 +231,12 @@ test("cancelled native-action save cannot overwrite a newly reviewed draft", asy
     .fill("/old-draft");
   await page.getByRole("button", { name: "Save model", exact: true }).click();
   await expect.poll(state.held).toBe(true);
-  await page
-    .getByRole("button", { name: "Cancel", exact: true })
-    .last()
-    .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await editModel(page, "native-action");
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Prompt and passthrough",
+  );
   await group
     .getByRole("textbox", { name: "Upstream path", exact: true })
     .fill("/new-draft");

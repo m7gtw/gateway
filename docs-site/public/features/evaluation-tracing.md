@@ -29,7 +29,7 @@ features:
 | --- | --- |
 | What it does | Labels every request log row with its origin and traces every judge run, linked to what it judged |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Everything on this page: the origin on new request log rows, a background pass over older rows, one trace per judge run, the judge fields and judge cost on results, evaluator health and 7-day cost, spend and volume by origin |
 | When off | A judgement writes its result without the judge fields, no judge span exists, request log rows carry no origin, and the `origin` filter is refused (400 `invalid_origin`) |
 | Requires | `evaluation_results` (the gateway refuses to start otherwise). A tenant action: with `feature_plan_entitlements` a team's plan must include it for its judge runs to be traced and for its readers to see the judge links, health and cost |
@@ -128,10 +128,7 @@ Rows written with the flag off have neither field, so they count as client reque
 
 ### The session Playground
 
-With `playground` and `evaluation_tracing` on, the console Playground offers **Send with: My console session** (the default) or **Typed key**:
-
-- **My console session** sends the request to `POST /api/v1/admin/playground/<v1|v1beta>/<route>` with your session cookie, the CSRF token and the team you chose (`X-Gateway-Playground-Team`). Its requests are `playground`.
-- **Typed key** sends with the key you paste, to the bearer routes; its requests are `app`.
+The Community [Playground](/docs/features/playground/#send-with-your-console-session) sends with your console session by default. With `evaluation_tracing` on, the gateway labels these requests `playground` and links them in tracing and analytics. With the flag off, it keeps their ordinary request and cost records. **More → Test with a specific key** sends bearer traffic with origin `app`.
 
 #### What a session request runs as
 
@@ -142,7 +139,7 @@ The gateway checks the session as for any console write, then runs the request a
 - **Team and organization:** the chosen team's.
 - **Models and routes:** what the team's policy and its organization's ceiling allow.
 
-It then goes through the ordinary inference route: team policy, plan, attribution requirements, concurrency, rate limits, budgets, guardrails, capture, logs, metrics, ledger and cost apply as for any request, and the row is `playground`.
+It then goes through the ordinary inference route: team policy, plan, attribution requirements, concurrency, rate limits, budgets, guardrails, capture, logs, metrics, ledger and cost apply as for any request. The row gets origin `playground` with evaluation tracing enabled.
 
 Playground traffic is real traffic: it has its log, its request count, its latency, TTFT and tokens like any other request. The models and providers are the ones configured in the gateway, called with the gateway's own provider credentials.
 
@@ -160,7 +157,7 @@ Playground traffic is real traffic: it has its log, its request count, its laten
 
 #### Routes the session serves
 
-The session route serves one request, one answer: `chat/completions`, `responses`, `messages`, `embeddings`, `images/generations`, `audio/speech`, `audio/transcriptions`, `decisions`, `systemone`, `moderations` and `rerank` (and `v1beta/decisions`).
+The session route serves these inference routes: `chat/completions`, `responses`, `messages`, `embeddings`, `images/generations`, `audio/speech`, `audio/transcriptions`, `decisions`, `systemone`, `moderations` `rerank`, `videos/generations` and `video-jobs/{id}/refresh` (and `v1beta/decisions`).
 
 Features bound to a key's stored objects (realtime, published prompts, MCP tools and code, vector store context, files and batches) still need a typed key; with the session the Playground says so.
 

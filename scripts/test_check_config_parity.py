@@ -89,7 +89,7 @@ class CheckConfigParity(unittest.TestCase):
             "a comment": {"web/src/Pool.tsx": fx.append("// cache_backend.pool_size is set in YAML\nexport const x = 1;\n")},
             "a string literal": {"web/src/Pool.tsx": fx.append("export const help = 'cache_backend: {pool_size: 4}';\n")},
             "the API types": {"web/src/api.ts": fx.append("export const read = (c: any) => c.cache_backend.pool_size;\n")},
-            "the endpoint explorer's examples": {"web/src/endpointCatalog.ts": fx.append("export const ex = (c: any) => c.cache_backend.pool_size;\n")},
+            "the endpoint explorer's examples": {"web/src/endpointReference.ts": fx.append("export const ex = (c: any) => c.cache_backend.pool_size;\n")},
             "a *Types.ts module": {"web/src/CacheTypes.ts": fx.append("export const ex = (c: any) => c.cache_backend.pool_size;\n")},
         }
         for label, changes in cases.items():

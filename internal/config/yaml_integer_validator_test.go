@@ -14,6 +14,7 @@ keys:
  - id: local
    kind: virtual
    principal: application
+   team: platform
    sha256_env: INTEGER_VALIDATOR_HASH
    allowed_models: [model]
 providers:
@@ -32,6 +33,7 @@ func integerValidatorEnvironment(t *testing.T) {
 	t.Helper()
 	t.Setenv("INTEGER_VALIDATOR_HASH", strings.Repeat("cd", 32))
 	t.Setenv("INTEGER_VALIDATOR_PROVIDER", "synthetic-only")
+	t.Setenv(config.DefaultDatabaseURLEnv, "postgres://127.0.0.1:1/gateway")
 }
 
 func loadIntegerValidatorYAML(t *testing.T, extra string) (*config.Config, error) {

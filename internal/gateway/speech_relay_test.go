@@ -305,8 +305,11 @@ func TestSpeechBufferDeliversOnlyWholeClips(t *testing.T) {
 	}
 	settle()
 	e := oneEvent(t, drain())
-	// An error answer is not valued: the cost is unknown, never zero.
-	if e["status"] != float64(502) || e["error_code"] != "stream_interrupted" || e["result"] != "server_error" || e["cost"].(map[string]any)["state"] != "unknown" {
+	// The provider may bill the submitted characters even when delivery fails.
+	cost := e["cost"].(map[string]any)
+	amount, _ := cost["amount"].(string)
+	if e["status"] != float64(502) || e["error_code"] != "stream_interrupted" || e["result"] != "server_error" ||
+		cost["state"] != "estimated" || strings.TrimRight(amount, "0") != speechFullCharge {
 		t.Fatalf("cut clip event: %v", e)
 	}
 	var metrics strings.Builder

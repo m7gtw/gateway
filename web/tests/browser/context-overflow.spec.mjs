@@ -1,6 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
 import catalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, editModel, openFold } from "./fixtures.mjs";
 
 async function open(page, { enabled = true, window = 128000 } = {}) {
   const config = structuredClone(fixtures.config);
@@ -56,10 +57,11 @@ async function open(page, { enabled = true, window = 128000 } = {}) {
   await page
     .getByRole("button", { name: "Model catalog", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Edit routing", exact: true })
-    .first()
-    .click();
+  await editModel(page);
+  await openFold(
+    formDialog(page, /^(Create model|Edit .+)$/),
+    "Context and inputs",
+  );
   return requests;
 }
 
@@ -73,7 +75,11 @@ for (const width of [1440, 390])
       name: "Context overflow policy",
       exact: true,
     });
-    await expect(fields).toContainText("Context overflow enabled");
+    await expect(
+      fields.getByRole("checkbox", {
+        name: "Decide oversized requests for this alias",
+      }),
+    ).toBeEnabled();
     await fields
       .getByLabel("Decide oversized requests for this alias", { exact: true })
       .check();

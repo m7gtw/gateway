@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { configParameterCatalog } from "./parameterCatalog.ts";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
@@ -246,7 +248,7 @@ export function ActiveResiliencePolicyEditor({
       }}
     >
       <div className="resiliency-policy">
-        {error && <p role="alert">{error}</p>}
+        {!(draft && current && defs) && error && <p role="alert">{error}</p>}
         {deniedSnapshots.has(config) && (
           <p role="status">
             Access changed. Recheck permissions and reload the console to
@@ -324,259 +326,276 @@ export function ActiveResiliencePolicyEditor({
           </>
         )}
         {draft && current && defs && (
-          <form
-            className="resiliency-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(false);
-            }}
+          <Modal
+            title="Edit active resilience policy"
+            onClose={() => setDraft(null)}
+            busy={busy}
+            wide
           >
-            <label>
-              Consecutive failures
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={draft.threshold}
-                required
-                disabled={busy}
-                onChange={(e) =>
-                  setDraft({ ...draft, threshold: Number(e.target.value) })
-                }
-              />
-            </label>
-            <label>
-              Open duration
-              <input
-                value={draft.duration}
-                required
-                disabled={busy}
-                onChange={(e) =>
-                  setDraft({ ...draft, duration: e.target.value })
-                }
-              />
-            </label>
-            {(["health_checks", "shared_circuit"] as const).map((scope) => {
-              const health = scope === "health_checks",
-                profile = health ? draft.health : draft.shared,
-                write = health
-                  ? current.access.health_write
-                  : current.access.shared_write;
-              return (
-                <fieldset className="resiliency-profile" key={scope}>
-                  <legend>
-                    {health
-                      ? "Active probe settings"
-                      : "Shared circuit settings"}
-                  </legend>
-                  <div className="resiliency-actions">
-                    <button
-                      type="button"
-                      className="identity-button"
-                      disabled={busy || !write}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          ...(health
-                            ? {
-                                health: structuredClone(
-                                  current.defaults.health_checks,
-                                ),
-                              }
-                            : {
-                                shared: structuredClone(
-                                  current.defaults.shared_circuit,
-                                ),
-                              }),
+            {error && <p role="alert">{error}</p>}
+            <form
+              className="resiliency-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save(false);
+              }}
+            >
+              <label>
+                Consecutive failures
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.threshold}
+                  required
+                  disabled={busy}
+                  onChange={(e) =>
+                    setDraft({ ...draft, threshold: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Open duration
+                <input
+                  value={draft.duration}
+                  required
+                  disabled={busy}
+                  onChange={(e) =>
+                    setDraft({ ...draft, duration: e.target.value })
+                  }
+                />
+              </label>
+              {(["health_checks", "shared_circuit"] as const).map((scope) => {
+                const health = scope === "health_checks",
+                  profile = health ? draft.health : draft.shared,
+                  write = health
+                    ? current.access.health_write
+                    : current.access.shared_write;
+                return (
+                  <fieldset className="resiliency-profile" key={scope}>
+                    <legend>
+                      {health
+                        ? "Active probe settings"
+                        : "Shared circuit settings"}
+                    </legend>
+                    <div className="resiliency-actions">
+                      <button
+                        type="button"
+                        className="identity-button"
+                        disabled={busy || !write}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            ...(health
+                              ? {
+                                  health: structuredClone(
+                                    current.defaults.health_checks,
+                                  ),
+                                }
+                              : {
+                                  shared: structuredClone(
+                                    current.defaults.shared_circuit,
+                                  ),
+                                }),
+                          })
+                        }
+                      >
+                        Set {health ? "probe" : "shared circuit"} defaults
+                      </button>
+                      <button
+                        type="button"
+                        className="identity-button"
+                        disabled={busy || !write || profile === null}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            ...(health ? { health: null } : { shared: null }),
+                          })
+                        }
+                      >
+                        Use default {health ? "probe" : "shared circuit"} policy
+                      </button>
+                    </div>
+                    {profile === null ? (
+                      <p className="feature-help">
+                        No explicit profile. Effective defaults apply.
+                      </p>
+                    ) : (
+                      defs.global.fields
+                        .filter((f) => f.key.startsWith(scope + "."))
+                        .map((f) => {
+                          const key = f.key.split(".")[1],
+                            value =
+                              (profile as Record<string, unknown>)[key] ??
+                              (
+                                current.defaults[scope] as unknown as Record<
+                                  string,
+                                  unknown
+                                >
+                              )[key];
+                          return (
+                            <div key={f.key} className="field-with-help">
+                              <label>
+                                {f.key}
+                                {f.kind === "enum" ? (
+                                  <select
+                                    aria-label={f.key}
+                                    value={String(value)}
+                                    disabled={busy || !write}
+                                    onChange={(e) =>
+                                      setDraft({
+                                        ...draft,
+                                        ...(health
+                                          ? {
+                                              health: {
+                                                ...draft.health,
+                                                [key]: e.target.value,
+                                              },
+                                            }
+                                          : {
+                                              shared: {
+                                                ...draft.shared,
+                                                [key]: e.target.value,
+                                              },
+                                            }),
+                                      })
+                                    }
+                                  >
+                                    {f.values?.map((v) => (
+                                      <option key={v}>{v}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    aria-label={f.key}
+                                    value={String(value)}
+                                    type={
+                                      f.kind === "integer" ? "number" : "text"
+                                    }
+                                    min={
+                                      f.kind === "integer"
+                                        ? Number(f.minimum)
+                                        : undefined
+                                    }
+                                    max={
+                                      f.kind === "integer"
+                                        ? Number(f.maximum)
+                                        : undefined
+                                    }
+                                    required
+                                    disabled={busy || !write}
+                                    onChange={(e) =>
+                                      setDraft({
+                                        ...draft,
+                                        ...(health
+                                          ? {
+                                              health: {
+                                                ...draft.health,
+                                                [key]:
+                                                  f.kind === "integer"
+                                                    ? Number(e.target.value)
+                                                    : e.target.value,
+                                              },
+                                            }
+                                          : {
+                                              shared: {
+                                                ...draft.shared,
+                                                [key]: e.target.value,
+                                              },
+                                            }),
+                                      })
+                                    }
+                                  />
+                                )}
+                              </label>
+                              <Help>
+                                Default {f.default};{" "}
+                                {f.minimum
+                                  ? `${f.minimum}…${f.maximum}`
+                                  : f.values?.join(" / ")}
+                              </Help>
+                            </div>
+                          );
                         })
-                      }
-                    >
-                      Set {health ? "probe" : "shared circuit"} defaults
-                    </button>
-                    <button
-                      type="button"
-                      className="identity-button"
-                      disabled={busy || !write || profile === null}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          ...(health ? { health: null } : { shared: null }),
-                        })
-                      }
-                    >
-                      Use default {health ? "probe" : "shared circuit"} policy
-                    </button>
-                  </div>
-                  {profile === null ? (
-                    <p className="feature-help">
-                      No explicit profile. Effective defaults apply.
-                    </p>
-                  ) : (
-                    defs.global.fields
-                      .filter((f) => f.key.startsWith(scope + "."))
-                      .map((f) => {
-                        const key = f.key.split(".")[1],
-                          value =
-                            (profile as Record<string, unknown>)[key] ??
-                            (
-                              current.defaults[scope] as unknown as Record<
-                                string,
-                                unknown
-                              >
-                            )[key];
-                        return (
-                          <label key={f.key}>
-                            {f.key}
-                            {f.kind === "enum" ? (
-                              <select
-                                aria-label={f.key}
-                                value={String(value)}
-                                disabled={busy || !write}
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    ...(health
-                                      ? {
-                                          health: {
-                                            ...draft.health,
-                                            [key]: e.target.value,
-                                          },
-                                        }
-                                      : {
-                                          shared: {
-                                            ...draft.shared,
-                                            [key]: e.target.value,
-                                          },
-                                        }),
-                                  })
-                                }
-                              >
-                                {f.values?.map((v) => (
-                                  <option key={v}>{v}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                aria-label={f.key}
-                                value={String(value)}
-                                type={f.kind === "integer" ? "number" : "text"}
-                                min={
-                                  f.kind === "integer"
-                                    ? Number(f.minimum)
-                                    : undefined
-                                }
-                                max={
-                                  f.kind === "integer"
-                                    ? Number(f.maximum)
-                                    : undefined
-                                }
-                                required
-                                disabled={busy || !write}
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    ...(health
-                                      ? {
-                                          health: {
-                                            ...draft.health,
-                                            [key]:
-                                              f.kind === "integer"
-                                                ? Number(e.target.value)
-                                                : e.target.value,
-                                          },
-                                        }
-                                      : {
-                                          shared: {
-                                            ...draft.shared,
-                                            [key]: e.target.value,
-                                          },
-                                        }),
-                                  })
-                                }
-                              />
-                            )}
-                            <small>
-                              Default {f.default};{" "}
-                              {f.minimum
-                                ? `${f.minimum}…${f.maximum}`
-                                : f.values?.join(" / ")}
-                            </small>
-                          </label>
-                        );
-                      })
-                  )}
-                </fieldset>
-              );
-            })}
-            <label className="identity-wide">
-              State retention
-              <input
-                aria-label="State retention"
-                value={draft.retention}
-                disabled={
-                  busy ||
-                  !current.access.health_write ||
-                  !current.access.shared_write
-                }
-                placeholder={String(current.defaults.state_retention)}
-                onChange={(e) =>
-                  setDraft({ ...draft, retention: e.target.value })
-                }
-              />
-              <small>
-                Empty uses the default. Retention must cover stale health,
-                half-open lease and circuit cooldown; active leases are
-                retained.
-              </small>
-            </label>
-            <label className="identity-wide">
-              State operation timeout
-              <input
-                aria-label="State operation timeout"
-                value={draft.stateTimeout}
-                disabled={
-                  busy ||
-                  !current.access.health_write ||
-                  !current.access.shared_write
-                }
-                placeholder={String(current.defaults.state_timeout)}
-                onChange={(e) =>
-                  setDraft({ ...draft, stateTimeout: e.target.value })
-                }
-              />
-              <small>
-                Empty uses the default. This bounds each shared-state database
-                operation independently of probe network timeout.
-              </small>
-            </label>
-            <p className="feature-help">
-              This draft retains reviewed configuration version {draft.version}.
-              A conflict never silently advances it. Unknown or stale configured
-              targets follow unknown_policy; unmonitored targets keep existing
-              eligibility. Disabled flags stage profiles.
-            </p>
-            <div className="resiliency-actions">
-              <button
-                type="submit"
-                className="identity-button"
-                disabled={busy || readonly}
-              >
-                Save resilience policy
-              </button>
-              <button
-                type="button"
-                className="identity-button"
-                onClick={() => {
-                  operation.current++;
-                  request.current?.abort();
-                  setBusy(false);
-                  setDraft(null);
-                }}
-              >
-                Cancel resilience policy
-              </button>
-            </div>
-          </form>
+                    )}
+                  </fieldset>
+                );
+              })}
+              <div className="field-with-help identity-wide">
+                <label className="identity-wide">
+                  State retention
+                  <input
+                    aria-label="State retention"
+                    value={draft.retention}
+                    disabled={
+                      busy ||
+                      !current.access.health_write ||
+                      !current.access.shared_write
+                    }
+                    placeholder={String(current.defaults.state_retention)}
+                    onChange={(e) =>
+                      setDraft({ ...draft, retention: e.target.value })
+                    }
+                  />
+                </label>
+                <Help>
+                  Empty uses the default. Retention must cover stale health,
+                  half-open lease and circuit cooldown; active leases are
+                  retained.
+                </Help>
+              </div>
+              <div className="field-with-help identity-wide">
+                <label className="identity-wide">
+                  State operation timeout
+                  <input
+                    aria-label="State operation timeout"
+                    value={draft.stateTimeout}
+                    disabled={
+                      busy ||
+                      !current.access.health_write ||
+                      !current.access.shared_write
+                    }
+                    placeholder={String(current.defaults.state_timeout)}
+                    onChange={(e) =>
+                      setDraft({ ...draft, stateTimeout: e.target.value })
+                    }
+                  />
+                </label>
+                <Help>
+                  Empty uses the default. This bounds each shared-state database
+                  operation independently of probe network timeout.
+                </Help>
+              </div>
+              <p className="feature-help">
+                This draft retains reviewed configuration version{" "}
+                {draft.version}. A conflict never silently advances it. Unknown
+                or stale configured targets follow unknown_policy; unmonitored
+                targets keep existing eligibility. Disabled flags stage
+                profiles.
+              </p>
+              <div className="resiliency-actions">
+                <button
+                  type="submit"
+                  className="identity-button"
+                  disabled={busy || readonly}
+                >
+                  Save resilience policy
+                </button>
+                <button
+                  type="button"
+                  className="identity-button"
+                  onClick={() => {
+                    operation.current++;
+                    request.current?.abort();
+                    setBusy(false);
+                    setDraft(null);
+                  }}
+                >
+                  Cancel resilience policy
+                </button>
+              </div>
+            </form>
+          </Modal>
         )}
       </div>
     </InsightPanel>

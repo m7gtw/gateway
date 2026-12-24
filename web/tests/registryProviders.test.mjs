@@ -18,7 +18,8 @@ import {
   providerDetail,
 } from "./registryProvidersFixtures.mjs";
 import { detail, familyID } from "./registryFixtures.mjs";
-import { endpoints, exampleFor } from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { exampleFor } from "../src/endpointReference.ts";
 test("provider URL keeps original identity, source endpoint and canonical pagination/sort", () => {
   const route = {
     kind: "index",

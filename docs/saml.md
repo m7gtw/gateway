@@ -22,7 +22,7 @@ Optional [federated MFA policy](federated-mfa.md) requests an exact authenticati
 | --- | --- |
 | What it does | Explicit SAML SP-initiated login to existing local users |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | with an `admin.saml` trust, the login screen shows the SAML button with the configured `label`, and `GET /api/v1/admin/saml/start` and `POST /api/v1/admin/saml/callback` run the login |
 | When off | the SAML button disappears and the start route answers `404 feature_disabled` ("SAML login is disabled"); turning it on or off ends every SAML session and started login; local login and the admin bootstrap token keep working |
 | Requires | `ui`, `console_users`, the console session key `admin.session_key_env` (startup error `SAML login/management requires UI, local users and session secret`) and PostgreSQL |
@@ -39,7 +39,7 @@ features:
 | --- | --- |
 | What it does | Versioned SAML trust and policy management |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Settings & sources → SAML single sign-on** and `GET`, `PUT`, `DELETE /api/v1/admin/saml/settings` read, save and revert the trust; only a global administrator can use them; the console value overrides the YAML |
 | When off | the settings routes answer `404 feature_disabled` ("SAML management is disabled"); the YAML trust keeps applying |
 | Requires | `ui`, `console_users` and the console session key `admin.session_key_env`, with PostgreSQL to store the override |
@@ -180,7 +180,7 @@ Flag `saml_encrypted_assertions` (off by default, requires `saml_login`). With i
 | --- | --- |
 | What it does | Accept a SAML `EncryptedAssertion` decrypted with the service provider key from `admin.saml_service_provider`, current then previous; the response signature is verified before decryption and the decrypted assertion must be signed, as for plain assertions |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | the metadata publishes the SP encryption certificate(s), and an encrypted assertion with an accepted algorithm is decrypted and checked; `require_encrypted_assertions: true` then refuses plain assertions |
 | When off | every `EncryptedAssertion` is refused; `require_encrypted_assertions` is ignored |
 | Requires | `saml_login` and the `admin.saml_service_provider` key pair (startup errors `saml_encrypted_assertions and saml_single_logout require saml_login` and `saml_encrypted_assertions and saml_single_logout require admin.saml_service_provider keys`) |
@@ -237,7 +237,7 @@ Flag `saml_single_logout` (off by default, requires `saml_login`). Signing out o
 | --- | --- |
 | What it does | SP-initiated SAML Single Logout: console sign-out ends the local session first, then sends a signed `LogoutRequest` to `idp_slo_url` and validates the signed `LogoutResponse` (`InResponseTo`, destination, issuer) at `slo_url`; an IdP failure never keeps the local session |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | with both `idp_slo_url` and `slo_url` set, sign-out also ends the IdP session; the metadata publishes the SingleLogoutService and the SP signing certificate |
 | When off | sign-out ends only the local session; `/api/v1/admin/saml/slo` answers `404 feature_disabled` ("SAML Single Logout is disabled") |
 | Requires | `saml_login` and the `admin.saml_service_provider` key pair (the same startup errors as for encrypted assertions) |

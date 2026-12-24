@@ -7,11 +7,39 @@ This page covers who may call the API and who may administer the gateway: virtua
 
 A key never grants a console role, and a console role never allows inference without a key. A flag turns a feature on, but **never grants permission**: when in doubt, the gateway denies.
 
+
+The built-in global administrator role grants `event_webhooks:manage`. It controls gateway-wide event subscriptions and delivery history, including metadata from every organization. See [event webhooks](alerting.md#event-webhooks).
+
 ## Virtual keys
 
-Each application gets its own key, with a team, allowed models, route scopes and an optional expiration. Omission/null means Never; no default policy imposes a deadline. Flag: [`identity_management`](#identity_management-flag).
+Each application gets its own key. A team is required in YAML, the API and the console. Keys also have allowed models, route scopes and an optional expiration. Omission/null means Never; no default policy imposes a deadline. Flag: [`identity_management`](#identity_management-flag).
 
-**In the console:** **Virtual keys**, via the create key button. The secret is shown only once.
+**In the console:** open **Virtual keys** and select **Create key**. Choose an organization and team, then an optional project in that team. **Owner** starts with the signed-in user when a named session and `identity_ownership` are available. A global administrator can issue on behalf of another eligible user or a workload in the team. Choose **Manage → Edit key** to change a managed key’s project or ownership metadata in the same dialog. Copy the secret when it appears. The gateway shows it once.
+
+The list shows the organization, team, project, owner and creator by name. The ID is in the tooltip. Use the organization and team filters above the list and **Filters** for project, owner and creator. In the API, `GET /api/v1/admin/keys/page` accepts `organization_id`, `team_id`, `project_id`, `owner_id` and `created_by`. Scope is checked before the count and page.
+
+| Field | Default and limits |
+| --- | --- |
+| `organization_id` | Derived from the team. A create request can assert the team’s organization. |
+| `project_id` | Optional. Select an active project in that team. |
+| `owner` | Optional typed user or workload reference. A named issuer is the default when ownership is on. |
+| `created_by` | Set by the gateway at creation and immutable. For YAML keys, the creator is recorded as `yaml`. |
+| `reason` | Optional justification or ticket, up to 512 UTF-8 bytes. |
+| `tags` | Optional static metadata, up to 16 slug key/value pairs of 1–64 bytes each. |
+
+For a YAML key, set `team`, `project_id`, `owner`, `reason` and `tags` within the key declaration. Define projects in the top-level `projects` list with `team_id`. The create API takes the same project, owner, reason and tags. Use `PATCH /api/v1/admin/keys/{id}/ownership` with the latest `updated_at` to edit the ownership fields of a managed key. Audit captures changes, and request logs and CSV exports carry the identity captured at authentication.
+
+The list opens with key ID, name, type, status, ownership, models, spend, last use, creation time and tags. Use **Columns** to add the reason, updated time, principal, expiry, budget, lifetime spend, rate limits or source. The browser remembers your columns. Search or filter by team, status, source, model and key type. The URL keeps applied filters. Model and YAML source filters use the bounded list of up to 500 managed keys plus visible YAML keys. For deleted keys, the model filter covers the current page.
+
+The sortable **Updated** column and the key's **Overview** show when a managed key was last changed. The key starts with its creation time. YAML keys and older managed keys with no recorded change show **—** and sort last by update time.
+
+Spend defaults to the last seven days. Choose 24 hours or 30 days in **Usage period**. Last used shows the latest UTC day with recorded requests in that period. Lifetime spend covers retained usage in the last 90 days. Usage requires `analytics:read` and `usage_analytics`. Spend also needs `usage_valuation` and shows the unpriced request count when available. In the paged inventory, sorting by spend or last used covers the current page.
+
+Use **Select** to choose keys in the current results, then **Actions** to revoke them or replace their metadata tags where permitted. Review the selected keys before confirming revocation. Tag editing uses `key_metadata_tags`. Enter up to 16 `name=value` pairs on separate lines or leave the field empty to clear tags. The console shows progress and reports failures by key so you can identify which records still need attention.
+
+To share the current view, copy the page URL after applying the filters. Recipients see matching keys within their own access scope. Column choices are saved in each browser. Select a **Usage period** before comparing recorded spend and last use across keys.
+
+Open a key's **Settings** tab and choose **Edit** beside **Cache-only** or **Cache group** to open its dialog. The console reads both settings for YAML keys. For managed keys, administrators with permission can save `cache_only` or `cache_group` using the setting's current version. See [semantic cache](semantic-cache.md) for how the feature flags affect these settings.
 
 **Through the API:** `POST /api/v1/admin/keys`:
 
@@ -26,6 +54,8 @@ Each application gets its own key, with a team, allowed models, route scopes and
 | `expires_at` / `expires_in` | Optional absolute UTC date or positive duration, mutually exclusive; omitted/null means Never |
 | `tags` | Optional static key metadata under `key_metadata_tags`; separate from request tags |
 | `owner` | Optional: the key's [owner](identity-ownership.md) |
+
+`GET /api/v1/admin/keys`, `GET /api/v1/admin/keys/page` and `GET /api/v1/admin/keys/{id}/detail` return `updated_at` as an RFC 3339 timestamp or `null` when unknown or YAML-owned. For a newly created managed key, it matches `created_at`. A successful change to the key or its credential lifecycle records the database time. Saving the same setting or sending a rejected version preserves the timestamp.
 
 Keys can also be declared in YAML, with the SHA-256 hash of the secret in an environment variable:
 
@@ -65,7 +95,7 @@ The gateway stores only the hash. Revoking a key denies the next request on ever
 | --- | --- |
 | What it does | Create and revoke virtual keys and service accounts from the console and the admin API |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Virtual keys** and `POST /api/v1/admin/keys` issue managed keys; the key routes under [admin API routes](#admin-api-routes) answer |
 | When off | The managed-key routes answer `404 feature_disabled` "Feature is disabled" |
 | Requires | `ui` (else `identity, team and endpoint features require ui`), `team_management` (else `identity_management requires team_management`) and PostgreSQL |
@@ -84,7 +114,7 @@ features:
 | --- | --- |
 | What it does | Removes a revoked managed key from the inventory |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `DELETE /api/v1/admin/keys/{id}` revokes and soft-deletes the key |
 | When off | That route answers `404 feature_disabled`; revocation still works |
 | Requires | `identity_management`, else startup fails with `key_deletion requires identity_management` |
@@ -118,6 +148,7 @@ What a key can do is the **intersection** of the key, the team policy and the [o
 With `team_policy_enforcement`, creating a key is held to the same rule for every role, administrators included:
 
 - **Team without a policy:** a key for it is refused with `403 team_policy_required`, because such a team allows nothing yet.
+- **Playground sessions:** a missing policy or one with no scopes returns `403 team_policy_required`. The catalog response still lists the teams the session can use. See [Send with your console session](playground.md#send-with-your-console-session).
 - **Model or route outside the ceiling:** naming one the team's ceiling would remove is refused with `403 outside_team_policy`, and the message lists what is outside.
 - **Wildcards:** `*` and wildcard entries (`groq/*`, `route:*`) stay allowed. They mean "whatever the team allows".
 - **Console:** **Virtual keys → Create key** offers only the models the chosen team allows.
@@ -132,7 +163,7 @@ With `team_policy_enforcement`, creating a key is held to the same rule for ever
 | --- | --- |
 | What it does | Create, list and rename teams |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Teams** in the console and the team routes under [admin API routes](#admin-api-routes) answer |
 | When off | The team routes answer `404 feature_disabled` "Feature is disabled" |
 | Requires | `ui` (else `identity, team and endpoint features require ui`) and PostgreSQL |
@@ -150,7 +181,7 @@ features:
 | --- | --- |
 | What it does | Lets a global admin delete a console team |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Deleting a team revokes every key of the team in the same change |
 | When off | The delete route answers `404 feature_disabled` |
 | Requires | `team_management`, else startup fails with `team_deletion requires team_management` |
@@ -168,7 +199,7 @@ features:
 | --- | --- |
 | What it does | Enforces the team model and route ceiling on every key request and on key creation |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The checks and refusals listed above (`403 team_policy_required`, `403 outside_team_policy`, `403 model_forbidden`); `GET /api/v1/admin/teams` returns each team's effective policy |
 | When off | `team_policies` are kept but not enforced: a key is limited by its own allowlist and scopes only |
 | Requires | `team_management` and `identity_management`, else startup fails with `team_policy_enforcement requires team_management and identity_management` |
@@ -187,7 +218,7 @@ features:
 | --- | --- |
 | What it does | Edit team ceilings in the console and through the API |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT` and `DELETE /api/v1/admin/teams/{id}/policy` set a console policy or restore the YAML one |
 | When off | Those routes answer `404 feature_disabled`; YAML `team_policies` keep applying |
 | Requires | `team_policy_enforcement`, else startup fails with `team_policy_management requires team_policy_enforcement` |
@@ -234,7 +265,7 @@ Startup fails with `access_groups exceed 200 entries` past the limit. Groups and
 | --- | --- |
 | What it does | Expands reusable `group:<id>` model sets in key allowlists, team policies and organizations |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each `group:<id>` reference grants the group's models (and MCP servers, as above) unless the group is `disabled` |
 | When off | A `group:<id>` reference grants nothing; `GET /api/v1/admin/access-groups` answers `404 feature_disabled` "Access groups are disabled" |
 | Requires | Nothing else; the admin routes answer `503 storage_unavailable` without PostgreSQL |
@@ -251,7 +282,7 @@ features:
 | --- | --- |
 | What it does | Creates, edits and reverts groups in the console and through the API |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT` and `DELETE /api/v1/admin/access-groups/{id}` write console overrides; removing a group still referenced by an active managed key or team policy answers `409 access_group_in_use` |
 | When off | The writers answer `404 feature_disabled` "Access groups are disabled"; YAML groups keep applying |
 | Requires | `access_groups` and `ui`, else startup fails with `access_group_management requires access_groups and ui` |
@@ -303,7 +334,7 @@ rate_policies:
 | --- | --- |
 | What it does | Per-key, per-team and per-organization caps on requests in flight at once (`rate_policies[].max_concurrent`), counted in each process |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Every `max_concurrent` is enforced; over a cap the request answers `429 concurrency_limit_exceeded` ([what the client sees](#what-the-client-sees)) |
 | When off | `max_concurrent` is kept and shown as staged, and nothing is refused |
 | Requires | Nothing else: it does not need `rate_limits` or PostgreSQL, because the counters live in memory |
@@ -387,7 +418,7 @@ Caveats:
 | --- | --- |
 | What it does | Named, revocable console users, each with a role and a personal token |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Console users** and `POST /api/v1/admin/users` create users; OIDC, SAML and SCIM sign in or provision these users |
 | When off | The user-management routes answer `404 feature_disabled` "Console user management is disabled"; the console accepts the bootstrap admin token, and `admin.token_login: false` is refused at startup (`admin.token_login: false leaves no way to sign in to the console: ...`) |
 | Requires | `ui` (else `console_users requires ui`) and PostgreSQL |
@@ -405,7 +436,7 @@ features:
 | --- | --- |
 | What it does | The `operator` and `user` console roles, with explicit action permissions |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Users with those roles sign in with the permissions in the table above |
 | When off | A user with the `operator` or `user` role (or `org_admin`) is refused a session |
 | Requires | `console_users`, else startup fails with `granular_rbac requires console_users` |
@@ -423,7 +454,7 @@ features:
 | --- | --- |
 | What it does | Console users limited to their active team memberships (`team_viewer`, `user`, and the base of `team_admin`) |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Team roles see only their own teams; queries filter by team in the database |
 | When off | A `team_viewer`, `user` or `team_admin` user is refused a session, and invitations with those roles are refused. With the flag on, a team role with no team is refused a session as well |
 | Requires | `console_users`, `team_management`, `identity_management`, `usage_analytics` and `request_logs`, else startup fails with `team_scoped_console requires console_users, team_management, identity_management, usage_analytics and request_logs` |
@@ -445,7 +476,7 @@ features:
 | --- | --- |
 | What it does | Team administrators (`team_admin`) manage keys only inside their active memberships |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A `team_admin` manages the keys of its own teams, within the team policy (caveats above) |
 | When off | A `team_admin` user is refused a session |
 | Requires | `team_scoped_console`, else startup fails with `team_admin_console requires team_scoped_console` |
@@ -463,7 +494,7 @@ features:
 | --- | --- |
 | What it does | Gives each team membership of a team administrator a role: `admin` (manages keys) or `member` (read only) |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Key administration narrows to `admin` memberships; a `member` membership reads that team with `content_structure:read` only ([content visibility](#content-visibility-follows-the-role)) |
 | When off | Every membership of a `team_admin` manages keys |
 | Requires | `team_admin_console`, else startup fails with `membership_roles requires team_admin_console` |
@@ -487,7 +518,7 @@ Bulk import, which needs [`user_bulk_management`](#user_bulk_management-flag), p
 | --- | --- |
 | What it does | Single-use, expiring invitation links issued by the global admin |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The invitation routes answer; whoever accepts receives their own credential with the invitation's role and teams |
 | When off | The invitation routes answer `404 feature_disabled` "User invitations are disabled" |
 | Requires | `console_users`, else startup fails with `user_invitations requires console_users` |
@@ -505,7 +536,7 @@ features:
 | --- | --- |
 | What it does | Previews and applies a bulk user import as invitations, with a result per row |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A global admin previews the list (dry run), then sends the invitations |
 | When off | The bulk routes answer `404 feature_disabled` "Bulk user management is disabled" |
 | Requires | `user_invitations`, else startup fails with `user_bulk_management requires user_invitations` |
@@ -576,6 +607,7 @@ Some permissions that appear in other guides:
 | `topics:configure` | admin only: replace or revert the gateway-wide `topics` settings and reset Topics |
 | `route_experiments:read` | admin and viewer (every team); `team_admin`, `team_viewer` and `user` (their teams; an organization admin, also its organization's): read [route experiments](route-experiments.md) and their readouts (flag `route_experiments`). A custom role ceiling can withhold it |
 | `route_experiments:manage` | admin (every team); `team_admin` (the teams it administers): create, change, stop and delete route experiments. Guarded rollback still needs the operator's opt-in on the alias. A custom role ceiling can withhold it |
+| `valuation:revalue` | Global admin (every team), team and organization administrators (one team they administer at a time). Preview and apply [recalculated usage estimates](usage-valuation.md#recalculate-costs) within the recorded organization. A custom role ceiling can withhold the permission |
 | `insights:manage` | admin (every team); `team_admin` (the teams it administers): set the triage status of a [failure insight](failure-insights.md) group (flag `failure_insights`); reading insights needs `analytics:read` and `logs:read`. A custom role ceiling can withhold it |
 | `content_structure:read`, `content_sent:read`, `content_reasoning:read`, `content_media:read`, `content_received:read` | The content ladder below: what each role reads of captured content |
 | `content:read` | **no role**: a named console user given an explicit grant by another named administrator; it carries the five content permissions for the teams of the grant, and every read is audited ([content capture](content-capture.md#the-contentread-grant)) |
@@ -661,7 +693,7 @@ Every route below needs a console session or an admin Bearer token, the role's p
 | --- | --- |
 | What it does | Serves bounded server-side inventories of managed keys, teams and console users: `GET /api/v1/admin/keys/page`, `GET /api/v1/admin/teams/page` and `GET /api/v1/admin/users/page`, with filters, sort and total |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each inventory is paged in SQL, answered with `Cache-Control: no-store`, never with a secret or hash; the keys page also needs `identity_management`, teams `team_management` and users `console_users`. Without PostgreSQL the routes answer `503 storage_unavailable` |
 | When off | The three page routes answer `404 feature_disabled`, and `identity_details` cannot be on |
 | Requires | `ui`, `identity_management`, `team_management` and `console_users`; otherwise the configuration is refused with `identity_inventory requires ui, identity_management, team_management and console_users` |
@@ -678,7 +710,7 @@ features:
 | --- | --- |
 | What it does | Serves authorized identity details with bounded usage, history and direct limits: `GET /api/v1/admin/keys/{id}/detail`, `GET /api/v1/admin/teams/{id}/detail` and `GET /api/v1/admin/users/{id}/detail` |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each detail is one consistent read of metadata, usage and recent history, answered with `Cache-Control: no-store`; the recent audit is included for an unscoped (global) session with `audit:read` when `audit_explorer` is on. `GET /api/v1/admin/keys/{id}/savings` also goes through this flag, and needs `identity_management`, `usage_analytics`, `keys:read` and `analytics:read` |
 | When off | The detail routes answer `404 feature_disabled` |
 | Requires | `identity_inventory` (otherwise `identity_details requires identity_inventory`); each detail also needs its kind's flag (`identity_management`, `team_management` or `console_users`) |

@@ -68,7 +68,7 @@ async function mock(page, { features = {}, queryStatus = 200 } = {}) {
               : { items: [], data: [] },
     });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   return requests;
 }
 async function consumers(page) {
@@ -169,7 +169,9 @@ test("owner breakdown follows the applied screen filters and drills into logs", 
 test("owner breakdown is absent without identity_ownership and explains a refusal", async ({
   page,
 }) => {
-  let requests = await mock(page, { features: { identity_ownership: false } });
+  const requests = await mock(page, {
+    features: { identity_ownership: false },
+  });
   await consumers(page);
   await expect(
     page.getByRole("region", { name: "Consumer attribution" }),
@@ -179,9 +181,11 @@ test("owner breakdown is absent without identity_ownership and explains a refusa
   ).toHaveCount(0);
   expect(ownerQueries(requests)).toHaveLength(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  requests = await mock(page, { queryStatus: 403 });
+  await page.goto("about:blank");
+  const refused = await mock(page, { queryStatus: 403 });
   await consumers(page);
   await expect(
     page.getByRole("region", { name: "Usage by owner" }),
   ).toContainText("Owner analytics is not available for your teams.");
+  expect(ownerQueries(refused)).not.toHaveLength(0);
 });

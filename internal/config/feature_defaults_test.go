@@ -17,8 +17,8 @@ func TestLegacyFeatureDefaultsKeepExplicitFalseAndOrigins(t *testing.T) {
 				t.Fatal("legacy default not preserved")
 			}
 		}
-		if c.FeatureOn("chat_completions") {
-			t.Fatal("other omitted features activated")
+		if !c.FeatureOn("gemini_interactions") {
+			t.Fatal("omission must default on")
 		}
 		if c.DeclaredFeatures["docs_site"] && c.FeatureOn("docs_site") {
 			t.Fatal("merged explicitfalse lost")

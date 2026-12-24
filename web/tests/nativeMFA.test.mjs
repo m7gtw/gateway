@@ -34,11 +34,8 @@ import {
   readLocalMFACatalog,
   sameLocalMFAPolicy,
 } from "../src/localMFA.ts";
-import {
-  endpoints,
-  endpointState,
-  exampleFor,
-} from "../src/endpointCatalog.ts";
+import { endpoints } from "../src/endpointCatalog.ts";
+import { endpointState, exampleFor } from "../src/endpointReference.ts";
 import {
   enrollmentTicket,
   localMFACatalog,

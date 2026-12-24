@@ -1,5 +1,7 @@
+import { formDialog } from "./form-dialog.mjs";
+import { openFold } from "./fixtures.mjs";
 import { test, expect } from "./audited.mjs";
-import { setupQuotas } from "./quota-fixture.mjs";
+import { setupQuotas, openQuotaFold } from "./quota-fixture.mjs";
 
 for (const width of [1440, 390])
   test(`quota settings, rate source and long-context cache prices at ${width}px`, async ({
@@ -7,8 +9,10 @@ for (const width of [1440, 390])
   }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     const { requests } = await setupQuotas(page);
+    await openFold(page.locator(".quota-page details"), "Approved rates");
     const rates = page.getByRole("region", { name: "Approved quota rates" });
     await expect(rates).toContainText("Source: console");
+    await openQuotaFold(page, "Quota configuration");
     const panel = page.getByRole("region", { name: "Quota settings" });
     await expect(panel).toContainText("Source: YAML");
     await expect(panel).toContainText("Max function tools per request");
@@ -30,7 +34,7 @@ for (const width of [1440, 390])
     await panel
       .getByRole("button", { name: "Edit quota settings", exact: true })
       .click();
-    const form = panel.getByRole("form", { name: "Quota settings editor" });
+    const form = formDialog(page, "Quota settings editor").locator("form");
     const tools = form.getByLabel("Max function tools per request");
     await tools.fill("5000");
     await expect(tools).toHaveAttribute("max", "4096");
@@ -112,12 +116,11 @@ for (const width of [1440, 390])
       ),
     ).toHaveLength(1);
     // A long-context tier's cache prices show beside its input price.
+    await openQuotaFold(page, "Approved rates");
     await page
       .getByRole("button", { name: "Edit approved rates", exact: true })
       .click();
-    const editor = page.getByRole("form", {
-      name: "Approved quota rates editor",
-    });
+    const editor = formDialog(page, "Edit approved quota rates");
     const tiered = {
       provider_id: "synthetic-openai",
       connection: "c".repeat(64),

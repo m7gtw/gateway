@@ -9,6 +9,12 @@ info:
     text/structured-data adapter under decision_translation; other native protocols
     retain their own semantics. Every inference capability has an operational flag.
     X-Request-Id is the correlation_id; traceparent follows W3C Trace Context.
+    When no model aliases are configured, authenticated inference with the
+    required scope returns 404 no_models_configured. Add a provider connection
+    and a model alias in the console or admin API. The refusal carries
+    X-Request-Id and traceparent and is recorded through request logging and
+    tracing. Liveness and readiness remain available, and GET /v1/models
+    returns an empty list to an authorized key.
     Data-plane bearer keys require route:models, route:<capability>, or route:* for
     the corresponding endpoint. MCP discovery requires mcp:read.
     Optional jwt_inference accepts the bounded at+jwt access-token profile with
@@ -305,242 +311,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/QuotaVideoVersion'
-  /api/v1/admin/quota-accounts:
-    get:
-      tags: [Quotas]
-      security: [{adminSession: []}]
-      operationId: quotaAccounts
-      summary: List financial organizations and projects
-      description: Global admin/viewer/operator read; scoped roles denied. Requires
-        a quota flag for reads and quota_management for mutations. Financial attribution
-        grants no access or tenancy.
-      responses:
-        '200':
-          description: Current data or confirmed result
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-              description: private, no-store
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    maxItems: 500
-                    items:
-                      $ref: '#/components/schemas/QuotaAccount'
-                  limit:
-                    type: integer
-                    format: int64
-                    minimum: 0
-                required:
-                - items
-                - limit
-                additionalProperties: false
-        '400':
-          description: Invalid bounded JSON, filter or explicit version
-        '401':
-          description: Authentication required
-        '403':
-          description: Role, scope or CSRF denied
-        '404':
-          description: Feature disabled or resource absent
-        '409':
-          description: Version, snapshot or identity conflict
-        '422':
-          description: Invalid profile, attribution or unproven measurement
-        '503':
-          description: Required storage unavailable
-    post:
-      tags: [Quotas]
-      security: [{adminSession: []}]
-      parameters:
-      - $ref: '#/components/parameters/CSRFToken'
-      operationId: quotaAccountCreate
-      summary: Create financial account with database ID
-      description: Global admin mutation; requires same-origin session, CSRF and version
-        where declared. Requires a quota flag for reads and quota_management for mutations.
-        Financial attribution grants no access or tenancy.
-      responses:
-        '200':
-          description: Current data or confirmed result
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-              description: private, no-store
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/QuotaAccount'
-        '400':
-          description: Invalid bounded JSON, filter or explicit version
-        '401':
-          description: Authentication required
-        '403':
-          description: Role, scope or CSRF denied
-        '404':
-          description: Feature disabled or resource absent
-        '409':
-          description: Version, snapshot or identity conflict
-        '422':
-          description: Invalid profile, attribution or unproven measurement
-        '503':
-          description: Required storage unavailable
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/QuotaAccountWrite'
-  /api/v1/admin/quota-accounts/{id}:
-    put:
-      tags: [Quotas]
-      security: [{adminSession: []}]
-      operationId: quotaAccountUpdate
-      summary: Rename or disable financial account
-      description: Global admin mutation; requires same-origin session, CSRF and version
-        where declared. Requires a quota flag for reads and quota_management for mutations.
-        Financial attribution grants no access or tenancy.
-      responses:
-        '200':
-          description: Current data or confirmed result
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-              description: private, no-store
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/QuotaAccount'
-        '400':
-          description: Invalid bounded JSON, filter or explicit version
-        '401':
-          description: Authentication required
-        '403':
-          description: Role, scope or CSRF denied
-        '404':
-          description: Feature disabled or resource absent
-        '409':
-          description: Version, snapshot or identity conflict
-        '422':
-          description: Invalid profile, attribution or unproven measurement
-        '503':
-          description: Required storage unavailable
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/QuotaAccountWrite'
-      parameters:
-      - $ref: '#/components/parameters/CSRFToken'
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-  /api/v1/admin/quota-attributions:
-    get:
-      tags: [Quotas]
-      security: [{adminSession: []}]
-      operationId: quotaAttributions
-      summary: Read explicit managed-key financial bindings
-      description: Global admin/viewer/operator read; scoped roles denied. Requires
-        a quota flag for reads and quota_management for mutations. Financial attribution
-        grants no access or tenancy.
-      responses:
-        '200':
-          description: Current data or confirmed result
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-              description: private, no-store
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    maxItems: 500
-                    items:
-                      $ref: '#/components/schemas/QuotaAttribution'
-                  limit:
-                    type: integer
-                    format: int64
-                    minimum: 0
-                required:
-                - items
-                - limit
-                additionalProperties: false
-        '400':
-          description: Invalid bounded JSON, filter or explicit version
-        '401':
-          description: Authentication required
-        '403':
-          description: Role, scope or CSRF denied
-        '404':
-          description: Feature disabled or resource absent
-        '409':
-          description: Version, snapshot or identity conflict
-        '422':
-          description: Invalid profile, attribution or unproven measurement
-        '503':
-          description: Required storage unavailable
-  /api/v1/admin/quota-attributions/{key_id}:
-    put:
-      tags: [Quotas]
-      security: [{adminSession: []}]
-      operationId: quotaAttributionWrite
-      summary: Bind key to active user and financial accounts
-      description: Global admin mutation; requires same-origin session, CSRF and version
-        where declared. Requires a quota flag for reads and quota_management for mutations.
-        Financial attribution grants no access or tenancy.
-      responses:
-        '200':
-          description: Current data or confirmed result
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-              description: private, no-store
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/QuotaAttribution'
-        '400':
-          description: Invalid bounded JSON, filter or explicit version
-        '401':
-          description: Authentication required
-        '403':
-          description: Role, scope or CSRF denied
-        '404':
-          description: Feature disabled or resource absent
-        '409':
-          description: Version, snapshot or identity conflict
-        '422':
-          description: Invalid profile, attribution or unproven measurement
-        '503':
-          description: Required storage unavailable
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/QuotaAttributionWrite'
-      parameters:
-      - $ref: '#/components/parameters/CSRFToken'
-      - name: key_id
-        in: path
-        required: true
-        schema:
-          type: string
   /api/v1/admin/quota-alerts:
     get:
       tags: [Quotas]
@@ -3263,7 +3033,7 @@ paths:
       operationId: publicRegistryComparison
       security: []
       description: Anonymous selected-source comparison requiring model_registry_compare and model_registry/ui only; independent of private catalog/rankings roles and
-        provider/filter flags. Preserve caller selection order, original offer identity and separately attributed base-rate/limit/date columns. Unknown valid selected
+        provider/filter flags. Preserve caller selection order, original offer identity and separately attributed base-rate/limit/date columns. Workload quotes use a published long-context tier above its full input threshold. Unknown valid selected
         IDs return404 without silently dropping columns. Optional original general ECI is explicitly opted in, matches only exact literal source model IDs in known
         chat/completion modes and preserves score scale/source/interval/full-snapshot rank. No private aliases/configuration, inference, financial mutation, fuzzy join
         or combined-offer promise. A single registry operation budget covers all required/optional sources, with an additional rankings timeout cap. Genuine caller
@@ -4025,7 +3795,7 @@ paths:
       tags: [Models and catalog]
       operationId: estimateAdvisoryModelCost
       security: [{adminSession: []}]
-      description: Read-only exact base-rate quote requiring advisory_cost_calculator, external_model_catalog and global catalog:read. Select an exact public source/model or a configured alias/connection/model (also requiring automatic_price_catalog). No client prices or URLs are accepted. Canonical string quantities and server-side rational USD arithmetic retain unknown/partial/conflict/stale provenance. expected_basis_id detects changed rate identity with409; it is not a payment or budget authorization. Optional daily count produces explicit daily/30-day projections. Cache/context tiers, image-token dimensions, tools, discounts and taxes are excluded and identified in coverage/warnings. A quote prices one service tier, the standard one or the service_tier named in the request at its own published price, unknown when no source prices it. No inference, ledger mutation or historical repricing.
+      description: Read-only exact advisory quote requiring advisory_cost_calculator, external_model_catalog and global catalog:read. Select an exact public source/model or a configured alias/connection/model (also requiring automatic_price_catalog). No client prices or URLs are accepted. Canonical string quantities and server-side rational USD arithmetic retain unknown/partial/conflict/stale provenance. expected_basis_id detects changed rate identity with409; it is not a payment or budget authorization. Optional daily count produces explicit daily/30-day projections. Published long-context prices apply to all input and output above the full input threshold. The quote is unknown when an applicable tier lacks either price. Cache pricing, image-token dimensions, tools, discounts and taxes are excluded and identified in coverage/warnings. A quote prices one service tier, the standard one or the service_tier named in the request at its own published price, unknown when no source prices it. No inference, ledger mutation or historical repricing.
       requestBody:
         required: true
         content:
@@ -4033,7 +3803,7 @@ paths:
             schema: {$ref: '#/components/schemas/AdvisoryCostEstimateInput'}
       responses:
         '200':
-          description: Exact covered amounts or explicit partial/unknown/conflict; no complete total for missing coverage.
+          description: Exact covered amounts, with partial or unknown status when coverage is incomplete.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdvisoryCostQuote'}
@@ -4049,7 +3819,7 @@ paths:
       tags: [Pricing]
       operationId: resolvedModelPrices
       security: [{adminSession: []}]
-      description: Automatic advisory prices for each exact provider connection and upstream model. Fetches verified public sources with bounded cache. Source errors or absent rates remain explicit unknown; manual YAML fallback is labelled and requires manual_price_catalog. Never returns a bill, historical spend or budget. With cost_adjustments, also returns adjustments (discounts and margins per provider or global) that valued usage applies on top of these rates. Requires automatic_price_catalog and catalog:read; team roles denied.
+      description: Automatic advisory prices for each exact provider connection and upstream model. Fetches verified public sources with bounded cache. Published rates without evidence remain unknown in the catalog view. Request valuations use conservative estimates. When comparable published rates are missing, valuation uses the nearest published field or model. An alias with no applicable price answers 422 model_price_required before dispatch. Manual prices require manual_price_catalog. Never returns a bill, historical spend or budget. With cost_adjustments, also returns adjustments (discounts and margins per provider or global) that valued usage applies on top of these rates. Requires automatic_price_catalog and catalog:read; team roles denied.
       responses:
         '200':
           description: Resolved advisory price snapshot; private no-store
@@ -5894,33 +5664,163 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
+  /api/v1/admin/playground/catalog:
+    get:
+      tags: [Analytics]
+      operationId: playgroundCatalog
+      security: [{adminSession: []}]
+      description: 'List active teams the console session may use for the Playground, plus model aliases, A2A agents and executable MCP servers authorized for the selected team. Wildcard discovery only expands models. Returns the configured primary provider and upstream model of each callable alias. With provider_model_discovery and wildcard_aliases, includes eligible wildcard prefixes. Use discover_provider to expand the selected connection into concrete names. Requires playground and playground:use. Viewers, team viewers, customer credentials and the admin bearer token cannot use this session route.'
+      parameters:
+        - {name: team, in: query, schema: {type: string, minLength: 1, maxLength: 128}, description: 'Team ID. Defaults to the first active team the console session may use.'}
+        - {name: discover_provider, in: query, schema: {type: string}, description: "Expand authorized wildcard aliases for this provider connection. Requires X-CSRF-Token."}
+        - {name: X-CSRF-Token, in: header, schema: {type: string}, description: "Token returned by admin login/session. Required when discover_provider is present."}
+      responses:
+        '200':
+          description: 'Teams and callable targets for the effective team. With no teams, team is empty and all target lists are empty.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [team, teams, models, agents, mcp_servers]
+                properties:
+                  team: {type: string}
+                  teams:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      required: [alias, provider, model, protocol, capabilities]
+                      properties:
+                        alias: {type: string, description: 'Callable gateway alias, or a wildcard prefix to expand with discover_provider'}
+                        provider: {type: string, description: 'Configured primary provider ID'}
+                        model: {type: string, description: 'Upstream model name, or * for an unexpanded wildcard prefix'}
+                        protocol: {type: string}
+                        capabilities: {type: array, items: {type: string}}
+                        modalities: {type: array, items: {type: string}}
+                        drop: {type: array, items: {type: string}, description: 'Parameters dropped or fixed by the effective target request policy'}
+                        parameters: {type: array, items: {type: string}, description: 'Supported parameters where advertised by discovery'}
+                        voices: {type: array, items: {type: string}, description: 'Declared voices for the speech alias'}
+                        image_edit_bytes: {type: integer, format: int64, description: 'Maximum multipart request size in bytes, including fields and framing'}
+                        image_edit_mask: {type: boolean, default: false, description: 'The alias supports a multipart mask'}
+                        interaction_background: {type: boolean, default: false, description: 'The selected alias has one target and can request a background interaction, subject to policy'}
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+                        description: {type: string}
+                  mcp_servers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Access refused. When team policy enforcement is on and the selected team lacks a policy with scopes, team_policy_required includes the selected team and the authorized team list.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      team: {type: string, description: 'Selected team ID, present for team_policy_required'}
+                      teams:
+                        type: array
+                        description: 'Authorized teams, present for team_policy_required'
+                        items:
+                          type: object
+                          required: [id, name]
+                          properties:
+                            id: {type: string}
+                            name: {type: string}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/playground/{version}/{route}:
+    get:
+      tags: [Analytics]
+      operationId: playgroundSessionRead
+      security: [{adminSession: []}]
+      description: "Read an authorized A2A agent card, list an authorized MCP server's tools, or retrieve a Gemini interaction created by this console principal and team. The gateway forwards the request to its public handler after live session, same-origin, CSRF and team checks. The target handler applies its normal feature, policy and ownership checks."
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - {$ref: '#/components/parameters/RequestID'}
+        - {$ref: '#/components/parameters/Traceparent'}
+        - {name: version, in: path, required: true, schema: {type: string, enum: [v1, v1beta, a2a]}}
+        - {name: route, in: path, required: true, schema: {type: string}, description: "mcp/servers/{id}/tools under v1, interactions/{id} under v1beta, or {agent_id}/.well-known/agent-card.json under a2a"}
+        - {name: X-Gateway-Playground-Team, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      responses:
+        '200': {$ref: '#/components/responses/OperationResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Access refused, including team_policy_required when team policy enforcement is on and the selected team has no policy with scopes.'
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '502': {$ref: '#/components/responses/UpstreamError'}
+        '503': {$ref: '#/components/responses/Overloaded'}
     post:
       tags: [Analytics]
       operationId: playgroundSessionCall
       security: [{adminSession: []}]
-      description: 'The console Playground sends one inference request with the console session instead of a typed key. version is v1 or v1beta; route is one of chat/completions, responses, messages, embeddings, images/generations, audio/speech, audio/transcriptions, decisions, systemone, moderations or rerank (v1beta: decisions); any other is 404 playground_route_unavailable (stateful objects such as files, batches, vector stores and realtime keep a typed key). After the session checks (cookie, same origin, CSRF, role, custom role, plan), the caller is built from the session: principal and owner are the console user, the team is X-Gateway-Playground-Team (a team the session is a member of, a team of its organization for an organization admin, any stored team for the global administrator role without a custom role; 403 team_forbidden otherwise, the same for a missing, deleted or disabled team), and the routes and models are those the team policy and organization ceiling allow. Viewers, team viewers, customer credentials and the admin bearer token are refused (403 role_forbidden). The caller''s key ID is playground:<team>:<user>, so key-bound state (a key-scoped semantic cache, signed stored responses, key limits) never crosses teams. The request then runs through the ordinary inference route: team policy, plan entitlements, attribution requirements, concurrency, rate limits, budgets, guardrails, capture, logs, metrics, ledger and cost apply as for any client request, and the row is origin playground. The body, query, response and streaming are the inference route''s. Requires playground, evaluation_tracing and playground:use.'
+      description: 'The console Playground sends one inference request with the console session instead of a typed key. Allowed paths below the Playground prefix are v1/chat/completions, v1/responses, v1/messages, v1/embeddings, v1/images/generations, v1/images/edits, v1/audio/speech, v1/audio/transcriptions, v1/decisions, v1/systemone, v1/moderations, v1/rerank, v1/videos/generations, v1/video-jobs/{id}/refresh, v1beta/decisions, v1beta/interactions, v1beta/interactions/{id}/cancel, a2a/{agent_id} and v1/mcp/servers/{id}/tools/call; any other is 404 playground_route_unavailable (stateful objects such as files, batches, vector stores and realtime keep a typed key). After the session checks (cookie, same origin, CSRF, role, custom role, plan), the caller is built from the session: principal and owner are the console user, the team is X-Gateway-Playground-Team (a team the session is a member of, a team of its organization for an organization admin, any stored team for the global administrator role without a custom role; 403 team_forbidden otherwise, the same for a missing, deleted or disabled team), and the routes and models are those the team policy and organization ceiling allow. Viewers, team viewers, customer credentials and the admin bearer token are refused (403 role_forbidden). The caller''s key ID is playground:<team>:<user> or a stable digest when it exceeds the storage limit, so key-bound state (a key-scoped semantic cache, signed stored responses, key limits) never crosses teams. The request then runs through the ordinary inference route: team policy, plan entitlements, attribution requirements, concurrency, rate limits, budgets, guardrails, capture, logs, metrics, ledger and cost apply as for any client request, and the row has origin playground with evaluation_tracing enabled. With evaluation_tracing disabled it is recorded as an ordinary request. The body, query, response and streaming are the inference route''s. Requires playground and playground:use.'
       parameters:
         - {$ref: '#/components/parameters/CSRFToken'}
-        - {name: version, in: path, required: true, schema: {type: string, enum: [v1, v1beta]}}
-        - {name: route, in: path, required: true, schema: {type: string, maxLength: 64}, description: 'The inference route below /<version>/, for example chat/completions'}
+        - {$ref: '#/components/parameters/RequestID'}
+        - {$ref: '#/components/parameters/Traceparent'}
+        - {name: version, in: path, required: true, schema: {type: string, enum: [v1, v1beta, a2a]}}
+        - {name: route, in: path, required: true, schema: {type: string}, description: 'The route below /<version>/, for example chat/completions'}
         - {name: X-Gateway-Playground-Team, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}, description: 'The team the request runs as and is billed to'}
+        - {name: Idempotency-Key, in: header, schema: {type: string}, description: 'Required for Runway video job creation'}
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
-            schema: {type: object, additionalProperties: true, description: "The inference route's own body"}
+            schema: {type: object, additionalProperties: true, description: "The inference route's own body. A video refresh sends the observed job version."}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model: {type: string}
+                file: {type: string, format: binary, description: "Audio transcription upload"}
+                prompt: {type: string, description: "Instructions for image editing"}
+                image: {type: string, format: binary}
+                image[]: {type: array, maxItems: 16, items: {type: string, format: binary}}
+                mask: {type: string, format: binary}
+                language: {type: string}
+                response_format: {type: string}
       responses:
         '200':
-          description: "The inference route's answer (JSON or an event stream)"
+          description: "The inference route's answer"
           content:
             application/json:
               schema: {type: object, additionalProperties: true}
             text/event-stream:
               schema: {type: string}
+            audio/mpeg:
+              schema: {type: string, format: binary}
+            text/plain:
+              schema: {type: string}
+        '202': {description: 'Video generation accepted'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
+        '403':
+          description: 'Access refused, including team_policy_required when team policy enforcement is on and the selected team has no policy with scopes.'
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '503': {$ref: '#/components/responses/UpstreamError'}
   /api/v1/admin/ask:
@@ -6110,12 +6010,52 @@ paths:
       description: 'One minimal request through this gateway, as an in-process caller allowed only this alias: a short chat with max_tokens 5, or an embedding of "ping". Walks the same path as real traffic (protocol translation, provider credential, fallback, guardrails) and lands in the ledger under console-model-test:<user>. Returns ok, HTTP status, latency, the provider that served it, the upstream model, tokens and, on failure, the gateway error code or upstream_<status> with credentials redacted from the provider message; never the raw provider body. 422 not_testable for other capabilities, 409 for a disabled alias. Requires models:manage.'
       parameters:
         - {in: path, name: id, required: true, schema: {type: string}}
+        - in: query
+          name: target_index
+          description: 'Optional zero-based index in the resolved model''s targets array. Omit to use normal alias routing. An indexed test uses only the named target, with routing eligibility and admission checks, without retry, shadow traffic or fallback. Wildcard declarations and auto-routers have no indexable targets.'
+          schema: {type: integer, minimum: 0}
         - {$ref: '#/components/parameters/CSRFToken'}
       responses:
-        '200': {description: "Test ran; see ok"}
-        '404': {description: "Unknown model"}
+        '200':
+          description: 'Test ran; see ok. For indexed tests, provider and upstream_model identify the configured target even on failure.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [model, capability, ok, status, latency_ms, request_id]
+                properties:
+                  model: {type: string}
+                  capability: {type: string, enum: [chat, embeddings]}
+                  ok: {type: boolean}
+                  status: {type: integer}
+                  latency_ms: {type: integer, format: int64, minimum: 0}
+                  provider: {type: string}
+                  upstream_model: {type: string}
+                  target_index: {type: integer, minimum: 0}
+                  attempts:
+                    type: array
+                    maxItems: 64
+                    description: 'Provider attempts in execution order, using the configured destination names. Skipped targets and nested helper or shadow traffic are excluded. Omitted if no attempt was observed.'
+                    items:
+                      type: object
+                      required: [number, provider, upstream_model, status, failed]
+                      properties:
+                        number: {type: integer, minimum: 1, description: 'One-based attempt number in execution order.'}
+                        provider: {type: string}
+                        upstream_model: {type: string}
+                        status: {type: integer, description: 'HTTP status or gateway status for a failed attempt.'}
+                        failed: {type: boolean}
+                  attempts_truncated: {type: boolean, description: 'True when the response includes only the first 63 attempts and the final attempt.'}
+                  input_tokens: {type: integer, format: int64}
+                  output_tokens: {type: integer, format: int64}
+                  error_code: {type: string}
+                  error: {type: string}
+                  request_id: {type: string}
+        '400': {description: "Malformed or repeated target_index"}
+        '403': {description: "CSRF check failed or insufficient permission"}
+        '404': {description: "Unknown model or model_test disabled"}
         '409': {description: "Model disabled"}
-        '422': {description: "Capability not testable here"}
+        '422': {description: "Capability not testable here or target index unavailable"}
   /api/v1/admin/teams/{id}/member-permissions:
     get:
       tags: [Teams]
@@ -6398,12 +6338,16 @@ paths:
           schema: {type: string, enum: [virtual, service_account]}
         - in: query
           name: sort
-          description: "Order by creation time (default), alias or ID."
-          schema: {type: string, enum: [created_at, name, id], default: created_at}
+          description: "Order by creation time (default), update time, alias or ID. Unknown update times sort last in either direction."
+          schema: {type: string, enum: [created_at, updated_at, name, id], default: created_at}
         - in: query
           name: order
           description: "Sort direction: asc or desc."
           schema: {type: string, enum: [asc, desc], default: desc}
+        - {in: query, name: organization_id, schema: {type: string, maxLength: 128}}
+        - {in: query, name: project_id, schema: {type: string, maxLength: 128}, description: "Exact project ID. Combine with team_id to select a particular team's project."}
+        - {in: query, name: owner_id, schema: {type: string, maxLength: 128}}
+        - {in: query, name: created_by, schema: {type: string, maxLength: 128}}
       responses:
         '200':
           description: Bounded page; truncated means additional matches exist, not authorization bypass
@@ -7489,10 +7433,10 @@ paths:
       parameters:
         - {name: from, in: query, schema: {type: string, format: date-time}, description: 'Default: 24 hours before to'}
         - {name: to, in: query, schema: {type: string, format: date-time}, description: 'Default: now; at most 90 days after from'}
-        - {name: group_by, in: query, description: 'Comma-separated, up to 5 distinct: team, organization, model, requested_model, provider, key_id, principal, operation, status, status_class (2xx/4xx/5xx), error_code, guardrail, timeout_kind, cache_kind, service_tier, auto_route, pricing_status (complete, partial, inconsistent, unavailable, covered; empty for a call that was not answered; with pricing_coverage; not a dimension of evaluation results), end_user, client (ai_tool_budgets; the coding agent or IDE assistant agent_recognition named for the request, a rule name or user-agent:<product>; empty for a request that named none or was recorded with the flag off; over evaluation results it is the client of the judged request, and answers 400 when the results are stored in the analytics store), session_id, owner (kind:id), customer_org, customer_team (org/team) and customer_member (org/member), the customer a trusted key named (customer_portal; over evaluation results stored in the analytics store customer_team answers 400), owner_kind (user, workload or empty), origin (evaluation_tracing; app for a row without one), helper_kind (evaluation_tracing; empty on every row but a helper call), prompt_id, prompt_revision and prompt_source (rendered, declared, system; prompt_tracking; empty for a request that recorded no prompt; also dimensions of the judged request over evaluation results), prompt_label (prompt_labels; the label a request rendered by label resolved), tag:<name>. With evaluation_metrics, also the dimensions of evaluation results: evaluation, evaluator_id, assessment (pass, fail, none), evaluation_value (the label of a boolean or categorical result), evaluation_source, evaluator_version, evaluation_scope, metric_type, experiment_run (the run of an experiment result, empty for live traffic; naming it keeps experiment results in the query); naming one, or an evaluation metric, makes the query read evaluation results, where every other dimension is the judged request''s and origin is the result''s own (app or experiment). Omitted: one total row.', schema: {type: string}}
+        - {name: group_by, in: query, description: 'Comma-separated, up to 5 distinct: team, organization, project_id (team/project), created_by, model, requested_model, provider, key_id, principal, operation, status, status_class (2xx/4xx/5xx), error_code, guardrail, timeout_kind, cache_kind, service_tier, auto_route, pricing_status (complete, estimated, partial, inconsistent, unavailable, covered; empty for a call that was not answered; with pricing_coverage; not a dimension of evaluation results), end_user, client (ai_tool_budgets; the coding agent or IDE assistant agent_recognition named for the request, a rule name or user-agent:<product>; empty for a request that named none or was recorded with the flag off; over evaluation results it is the client of the judged request, and answers 400 when the results are stored in the analytics store), session_id, owner (kind:id), customer_org, customer_team (org/team) and customer_member (org/member), the customer a trusted key named (customer_portal; over evaluation results stored in the analytics store customer_team answers 400), owner_kind (user, workload or empty), origin (evaluation_tracing; app for a row without one), helper_kind (evaluation_tracing; empty on every row but a helper call), prompt_id, prompt_revision and prompt_source (rendered, declared, system; prompt_tracking; empty for a request that recorded no prompt; also dimensions of the judged request over evaluation results), prompt_label (prompt_labels; the label a request rendered by label resolved), tag:<name>. With evaluation_metrics, also the dimensions of evaluation results: evaluation, evaluator_id, assessment (pass, fail, none), evaluation_value (the label of a boolean or categorical result), evaluation_source, evaluator_version, evaluation_scope, metric_type, experiment_run (the run of an experiment result, empty for live traffic; naming it keeps experiment results in the query); naming one, or an evaluation metric, makes the query read evaluation results, where every other dimension is the judged request''s and origin is the result''s own (app or experiment). Omitted: one total row.', schema: {type: string}}
         - {name: bucket, in: query, schema: {type: string, enum: [minute, hour, day, week, month]}, description: 'minute covers at most 48 hours'}
         - {name: timezone, in: query, schema: {type: string, maxLength: 64, default: UTC}, description: 'UTC or an IANA Area/Location zone for the buckets, such as America/Sao_Paulo; POSIX-style names (UTC+3, EST5EDT, Etc/GMT+3) are refused because PostgreSQL inverts their sign; 400 invalid_timezone when refused or unknown'}
-        - {name: metrics, in: query, description: 'Comma-separated: requests, calls (every row, helper calls and fallback attempts included; requests, success, errors, error_rate and latency count client requests only), success, errors, error_rate, input_tokens, output_tokens, total_tokens, cached_input_tokens (the provider''s own count; input_tokens leaves it out on native Messages and keeps it in elsewhere), token_reports (the calls that reported a token counter, counted over every row: its coverage is token_reports / calls, never / requests), prompt_tokens (the whole prompt, cache reads and writes included, the same on every route), cache_read_tokens, cache_write_tokens (five-minute and one-hour), prompt_token_reports (the requests those three cover: a proven measurement split; the others are left out, never counted as zero), cost_usd, priced_requests, unpriced_requests, p50_cost_usd, p95_cost_usd, p99_cost_usd, max_cost_usd, avg_cost_usd (the known cost of one request as exact USD decimals, each percentile the cost of an actual request; cost_request_insights, 400 feature_disabled without it), avg_latency_ms, p50_latency_ms, p95_latency_ms, p99_latency_ms, avg_ttfb_ms, cache_hits (requests a gateway cache answered), saved_cost_usd (the exact USD sum of what chat cache hits saved: the cost, as valued when it ran, of the call that produced each stored answer, recorded on the hit; never spend and never priced by the query), saved_cost_hits (the hits behind saved_cost_usd; cache_hits minus saved_cost_hits saved an unknown cost, never counted as zero), saved_input_tokens, saved_output_tokens, saved_latency_ms (the stored call''s time to complete minus the hit''s own, summed), saved_latency_hits; each saved sum is null, never 0, when no hit of the group recorded it (cache_hit_savings for these seven, 400 feature_disabled without it). Default: requests, errors, input_tokens, output_tokens, p95_latency_ms, plus cost_usd with usage_valuation. Over evaluation results (evaluation_metrics): evaluations, evaluation_pass, evaluation_fail, pass_rate (pass / (pass + fail), null without either), mean_score, feedback_count, judge_cost_usd, evaluation_errors, evaluation_skipped; default evaluations, pass_rate; evaluations is always returned beside a rate or a mean; they cannot be mixed with the usage metrics (400).', schema: {type: string}}
+        - {name: metrics, in: query, description: 'Comma-separated: requests, calls (every row, helper calls and fallback attempts included; requests, success, errors, error_rate and latency count client requests only), success, errors, error_rate, input_tokens, output_tokens, total_tokens, cached_input_tokens (the provider''s own count; input_tokens leaves it out on native Messages and keeps it in elsewhere), token_reports (the calls that reported a token counter, counted over every row: its coverage is token_reports / calls, never / requests), prompt_tokens (the whole prompt, cache reads and writes included, the same on every route), cache_read_tokens, cache_write_tokens (five-minute and one-hour), prompt_token_reports (the requests those three cover: a proven measurement split; the others are left out, never counted as zero), cost_usd, priced_requests, unpriced_requests, estimated_requests, estimated_cost_usd, estimated_share, p50_cost_usd, p95_cost_usd, p99_cost_usd, max_cost_usd, avg_cost_usd (the known cost of one request as exact USD decimals, each percentile the cost of an actual request; cost_request_insights, 400 feature_disabled without it), avg_latency_ms, p50_latency_ms, p95_latency_ms, p99_latency_ms, avg_ttfb_ms, cache_hits (requests a gateway cache answered), saved_cost_usd (the exact USD sum of what chat cache hits saved: the cost, as valued when it ran, of the call that produced each stored answer, recorded on the hit; never spend and never priced by the query), saved_cost_hits (the hits behind saved_cost_usd; cache_hits minus saved_cost_hits saved an unknown cost, never counted as zero), saved_input_tokens, saved_output_tokens, saved_latency_ms (the stored call''s time to complete minus the hit''s own, summed), saved_latency_hits; each saved sum is null, never 0, when no hit of the group recorded it (cache_hit_savings for these seven, 400 feature_disabled without it). Default: requests, errors, input_tokens, output_tokens, p95_latency_ms, plus cost_usd with usage_valuation. Over evaluation results (evaluation_metrics): evaluations, evaluation_pass, evaluation_fail, pass_rate (pass / (pass + fail), null without either), mean_score, feedback_count, judge_cost_usd, evaluation_errors, evaluation_skipped; default evaluations, pass_rate; evaluations is always returned beside a rate or a mean; they cannot be mixed with the usage metrics (400).', schema: {type: string}}
         - {name: order_by, in: query, description: 'bucket, a grouped dimension or a requested metric. Default: bucket ascending with a bucket, else the first metric descending; order without order_by ranks by the first metric.', schema: {type: string}}
         - {name: non_empty, in: query, description: 'Comma-separated dimensions that must be set (not the empty value), such as guardrail or timeout_kind', schema: {type: string}}
         - {name: order, in: query, schema: {type: string, enum: [asc, desc], default: desc}}
@@ -7692,7 +7636,7 @@ paths:
         - {$ref: '#/components/parameters/AuditTargetId'}
       responses:
         '200':
-          description: Filtered administrative audit CSV with no-store
+          description: Filtered administrative audit CSV with no-store. Key mutations include a key_ownership JSON column.
           headers:
             X-Export-Truncated: {schema: {type: boolean}}
           content:
@@ -7724,7 +7668,8 @@ paths:
         - {name: trace_id, in: query, schema: {type: string, pattern: '^[0-9a-f]{32}$'}, description: "Only the requests of this W3C trace ID (32 lower-case hex characters)."}
         - {name: principal, in: query, schema: {type: string, maxLength: 128}}
         - {name: team, in: query, schema: {type: string, maxLength: 128}}
-        - {name: organization, in: query, description: 'Requires organizations. The requests recorded in one organization: each request counts for the organization it ran in, also after its team moved to another. A global role cannot combine it with team; an organization administrator may name only its own organization (403 otherwise), alone or with team; refused for team roles', schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}}
+        - {name: organization, in: query, description: 'Requires organizations. The requests recorded in one organization: each request counts for the organization it ran in, also after its team moved to another. May be combined with team by gateway-wide readers and organization administrators. An organization administrator may name only its own organization (403 otherwise); refused for team roles', schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}}
+        - {name: project_id, in: query, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}, description: "Exact project ID captured on the request within the selected scope."}
         - {name: key_id, in: query, schema: {type: string, maxLength: 128}}
         - {name: model, in: query, schema: {type: string, maxLength: 128}}
         - {name: provider, in: query, schema: {type: string, maxLength: 128}}
@@ -7737,7 +7682,7 @@ paths:
         - {$ref: '#/components/parameters/PageOffset'}
       responses:
         '200':
-          description: Stable newest-first page of matching request metadata
+          description: Stable page of matching request metadata, with captured identities, available directory names and authorized valuations
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RequestLogPage'}
@@ -7750,8 +7695,9 @@ paths:
       tags: [Request logs]
       operationId: exportRequestLogMetadata
       security: [{adminSession: []}]
-      description: Download at most 10000 filtered inference metadata rows as CSV. Uses the same exact filters and 90-day time boundary as GET /api/v1/admin/logs, with team membership enforced in SQL. Requires request_log_export, request_logs and usage_analytics; exact status_code requires request_log_status_code. Fields that could be interpreted as spreadsheet formulas are prefixed safely. X-Export-Truncated indicates more matches; no prompts, responses or credentials are exported. With identity_ownership, owner_kind and owner_id columns are appended and the owner filter applies.
+      description: "Download at most 10000 filtered request metadata rows. Uses the same filters, authorization, and 90-day time boundary as GET /api/v1/admin/logs. Includes the captured identity hierarchy and available directory names. Valuation requires usage_valuation and analytics:read. CSV fields that could be interpreted as spreadsheet formulas are prefixed safely. No prompts, responses or credentials are exported. Requires request_log_export, request_logs and usage_analytics."
       parameters:
+        - {name: format, in: query, schema: {type: string, enum: [csv, json], default: csv}}
         - {name: sort, in: query, description: "Requires request_log_columns when explicitly present; unknown, duplicate or empty values return 400. Applied before LIMIT with ID tie-breaker in the same direction.", schema: {type: string, enum: [at, duration_ms, status], default: at}}
         - {name: order, in: query, description: "Requires request_log_columns when explicitly present; omitted uses descending order. JSON and CSV use the same ordering.", schema: {type: string, enum: [asc, desc], default: desc}}
         - {$ref: '#/components/parameters/UsageTagsFilter'}
@@ -7764,7 +7710,8 @@ paths:
         - {name: trace_id, in: query, schema: {type: string}, description: "Only the rows of this W3C trace ID."}
         - {name: principal, in: query, schema: {type: string}, description: "Only requests of this key principal."}
         - {name: team, in: query, schema: {type: string}, description: "Only this team's rows; it narrows what the session may read and never grants access."}
-        - {name: organization, in: query, description: 'Requires organizations. The requests recorded in one organization: each request counts for the organization it ran in, also after its team moved to another. A global role cannot combine it with team; an organization administrator may name only its own organization (403 otherwise), alone or with team; refused for team roles', schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}}
+        - {name: organization, in: query, description: 'Requires organizations. The requests recorded in one organization: each request counts for the organization it ran in, also after its team moved to another. May be combined with team by gateway-wide readers and organization administrators. An organization administrator may name only its own organization (403 otherwise); refused for team roles', schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}}
+        - {name: project_id, in: query, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}, description: "Exact project ID captured on the request within the selected scope."}
         - {name: key_id, in: query, schema: {type: string}, description: "Only requests made with this key."}
         - {name: model, in: query, schema: {type: string}}
         - {name: provider, in: query, schema: {type: string}, description: "Only requests served by this provider connection."}
@@ -7774,7 +7721,18 @@ paths:
         - {name: q, in: query, schema: {type: string, maxLength: 4096}, description: "Requires trace_query: the same query as GET /api/v1/admin/logs, of the logs scope in the gateway's query language (GET /query/fields?scope=logs), joined by AND to the filters above, which stay accepted and select the same rows as their terms (model=a is q=model:a, status=error is q=status:error, status_code=502 is q=http_status:502, key_id is key, session_id is session). A span field (canary.side, cache.kind, customer.org, guardrail.<id>.outcome, fell_back) keeps the requests that have such a span (needs span_store; at most 2000 requests per term, X-Query-Span-Truncated otherwise); an evaluation or feedback term keeps the requests whose trace has such a result (X-Query-Evaluation-Truncated); a word or quoted phrase searches captured content for readers with content_sent:read (X-Query-Text-Truncated when older records were not read). 400 invalid_query names the problem."}
         - {name: owner, in: query, schema: {type: string, pattern: '^(user:usr_[a-f0-9]{32}|workload:[a-z][a-z0-9_-]{1,63})$'}, description: "Exact owner captured when the request was accepted (user:<id> or workload:<id>). Requires identity_ownership; rebinding never reattributes history."}
       responses:
-        '200': {description: "Filtered CSV metadata with optional X-Export-Truncated header"}
+        '200':
+          description: Filtered request metadata
+          headers:
+            X-Export-Truncated: {schema: {type: boolean}}
+          content:
+            text/csv:
+              schema: {type: string}
+            application/json:
+              schema:
+                type: array
+                maxItems: 10000
+                items: {$ref: '#/components/schemas/RequestLogRow'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -7804,9 +7762,13 @@ paths:
                         type: object
                         additionalProperties: false
                         required: [state]
-                        description: "The valuation of this request, present only with usage_valuation on and a session with analytics:read, read in the same scope as the request. state is known, partial, unknown, unvalued (never valued) or unavailable (the valuation could not be read; the record still answers); amount_usd is set only when known or partial. charge_lines (attempt_charge_lines) are the per-send lines, without rates."
+                        description: "The valuation of this request, present only with usage_valuation on and a session with analytics:read, read in the same scope as the request. State may be known, estimated, partial, unknown, covered, unvalued or unavailable. amount_usd is present when a value was recorded. charge_lines (attempt_charge_lines) are the per-send lines, without rates."
                         properties:
-                          state: {type: string, enum: [known, partial, unknown, unvalued, unavailable, covered]}
+                          revaluation: {$ref: '#/components/schemas/UsageRevaluationProvenance'}
+                          state: {type: string, enum: [known, estimated, partial, unknown, unvalued, unavailable, covered]}
+                          rate_snapshot_id: {type: string, description: "Frozen rate snapshot identifier"}
+                          price_rule: {type: string}
+                          basis: {type: array, items: {type: string}}
                           reason: {type: string}
                           amount_usd: {type: string}
                           charge_lines:
@@ -8513,6 +8475,8 @@ paths:
         - {name: from, in: query, schema: {type: string, format: date-time}}
         - {name: to, in: query, schema: {type: string, format: date-time}}
         - {name: team, in: query, schema: {type: string, maxLength: 128}}
+        - {name: organization, in: query, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}}
+        - {name: project_id, in: query, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}}
         - {name: status, in: query, schema: {type: string, enum: [all, success, error], default: all}}
       responses:
         '200':
@@ -10044,7 +10008,28 @@ paths:
                 version: {type: integer, format: int64}
                 model: {$ref: '#/components/schemas/AdminModel'}
       responses:
-        '200': {description: "Model updated and new version returned"}
+        '200':
+          description: Model updated and new version returned, with advisory warnings when available
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, model]
+                properties:
+                  version: {type: integer, format: int64}
+                  model: {$ref: '#/components/schemas/AdminModel'}
+                  warnings:
+                    type: array
+                    description: Targets missing from a successful provider connection listing. Omitted when there are no warnings. These warnings do not prevent the write.
+                    items:
+                      type: object
+                      required: [target_index, provider, model, code, message]
+                      properties:
+                        target_index: {type: integer, minimum: 0, description: Zero-based index in the saved model's targets}
+                        provider: {type: string, description: Configured provider ID}
+                        model: {type: string, description: Upstream model ID}
+                        code: {type: string, enum: [model_not_listed]}
+                        message: {type: string}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -12788,66 +12773,7 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string, pattern: '^[a-z][a-z0-9_-]{0,63}$'}}
         - {$ref: '#/components/parameters/CSRFToken'}
       description: Create or update an OpenAI-compatible, native Anthropic Messages, native Gemini GenerateContent, TypeSafe System One or Cloudflare Workers AI provider with optimistic versioning. A supplied secret is encrypted in PostgreSQL and never returned. A blank or omitted secret retains a credential only when both old and new effective auth types are static (bearer/header). Switching to identity or none clears the stored credential atomically; returning to static auth requires a fresh secret. Explicitly deleting the override can restore the YAML credential. Native providers require their corresponding feature flag. Optional static-secret pools retain a stable primary for account-bound or unqualified operations. Pool weights/cooldowns have separate operator flags; they add no retry loop. Metadata and secrets update atomically under the same version/audit boundary. Complete request limit64KiB.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [version, provider]
-              properties:
-                version: {type: integer, format: int64}
-                provider:
-                  type: object
-                  additionalProperties: false
-                  required: [id]
-                  properties:
-                    network: {oneOf: [{$ref: '#/components/schemas/ProviderNetworkProfile'}, {type: 'null'}]}
-                    id: {type: string}
-                    protocol: {type: string, enum: [openai, anthropic, gemini, systemone, cloudflare_ai, runway, bedrock, cohere, elevenlabs, deepgram, stability, replicate, fal, bfl, sagemaker, oci, polly, azure_speech, watsonx, sap_ai_core, triton, code_assist], description: "Defaults to the preset protocol. bedrock translates Chat Completions to the Converse API (SigV4 or Bedrock API key; https://bedrock-runtime.<region>.amazonaws.com only through this API: a custom Bedrock endpoint is set in the YAML, and an override keeps it only with the YAML base_url)"}
-                    base_url: {type: string, format: uri, description: "Defaults to the preset URL; required for template presets (Azure resource, Vertex project, Bedrock region)"}
-                    api_version: {type: string, pattern: '^\d{4}-\d{2}-\d{2}$', description: "Anthropic API version; defaults to 2023-06-01 when omitted"}
-                    preset: {type: string, description: "A provider preset ID from GET /api/v1/admin/provider-presets"}
-                    auth: {$ref: '#/components/schemas/ProviderAuth'}
-                    headers:
-                      type: object
-                      maxProperties: 16
-                      additionalProperties: {type: string, minLength: 1, maxLength: 1024}
-                      description: "Fixed, non-secret headers sent on every call to this provider (anthropic-workspace-id, OpenAI-Project). Credential, framing, tracing and x-amz-* headers are refused; credentials go in auth or secret"
-                    forward_client_headers:
-                      type: array
-                      maxItems: 16
-                      uniqueItems: true
-                      items: {type: string, pattern: '^[A-Za-z][A-Za-z0-9-]{0,63}$'}
-                      description: "Client request headers copied as sent to every call to this provider while serving that request; nothing else the client sends is forwarded. Credential (Authorization, x-api-key, api-key, this connection's auth header...), cookie, hop-by-hop, proxy-*, content-*, Accept-Encoding, tracing (traceparent, tracestate, baggage, X-Request-Id, X-Correlation-Id), x-gateway-*, x-amz-* and anthropic-version names are refused, as are duplicates, a name also in headers and anthropic-beta on an anthropic connection (already forwarded after validation)"
-                    credentials:
-                      type: array
-                      maxItems: 16
-                      items: {$ref: '#/components/schemas/ProviderCredentialPoolEntryInput'}
-                      description: 'Optional complete pool metadata; omitted on unchanged static-auth edit preserves it. Explicit [] leaves the pool only with a valid legacy source. New pools require an explicit primary. No secret references accepted here.'
-                    primary_credential_id: {type: string, pattern: '^([a-z][a-z0-9_-]{0,63})?$'}
-                    credential_cooldown_statuses:
-                      type: array
-                      maxItems: 32
-                      uniqueItems: true
-                      items: {type: integer, minimum: 400, maximum: 599}
-                      description: 'Omitted defaults to [401,429]; explicit [] disables provider-response cooldown signals.'
-                    credential_selection_max_body_bytes: {oneOf: [{type: integer, const: 0}, {type: integer, minimum: 1024, maximum: 1048576}], description: 'Raw0 selects65536; explicit positive values require at least1024. Larger final bodies use primary unchanged.'}
-                    http_version: {type: string, enum: [auto, http1, http2], description: "auto (default) uses HTTP/2, except HTTP/1.1 for generativelanguage.googleapis.com, where one connection per stream measured faster"}
-                    metrics_path: {type: string, pattern: '^/[A-Za-z0-9._~/-]{0,255}$', description: "(provider_metrics_scrape): the path of a self-hosted model server's own Prometheus metrics, such as /metrics. It is resolved against the origin of base_url (scheme, host and port; the path of base_url is left out) and never another host; . and .. segments and doubled slashes are refused. Omitted or empty: the connection is not scraped. At most 64 connections may set it. Omit it on a save to clear it."}
-                    request_labels: {type: object, maxProperties: 61, propertyNames: {pattern: '^[a-z][a-z0-9_-]{0,62}$'}, additionalProperties: {type: string, pattern: '^[a-z0-9_-]{0,63}$'}, description: "(provider_static_labels): static request labels sent on every Vertex AI generateContent call of this connection, such as app: m7gtw. Only a gemini connection with a Vertex AI base URL may set them (422 otherwise); no key may be one of provider_request_labels' keys. Omitted clears them."}
-                    priority_paygo: {type: string, enum: ["off", "on", provisioned_first], description: "(vertex_priority_paygo): Vertex AI Priority PayGo on this connection's generateContent calls. off (default) sends no priority header; on sends X-Vertex-AI-LLM-Request-Type: shared and X-Vertex-AI-LLM-Shared-Request-Type: priority (Priority PayGo only); provisioned_first sends the shared request type alone (Provisioned Throughput first, then Priority PayGo). Only a gemini connection with a Vertex AI base URL at the global, us or eu location may set it (422 otherwise). Omitted clears it."}
-                    metrics_credential: {type: boolean, default: false, description: "Also send this connection's static bearer secret with the metrics scrape, for a server that protects its metrics with its key. Needs metrics_path, bearer authentication with one static secret and no credential pool; anything else is refused with 422."}
-                    batch: {oneOf: [{type: "null"}, {$ref: '#/components/schemas/ProviderBatchStorage'}], description: "Object storage of a Vertex AI or Bedrock batch job: a Gemini on Vertex AI connection, or a Vertex AI OpenAI-compatible connection (.../locations/<region>/endpoints/openapi) whose partner and open models batch as Vertex AI batch prediction jobs. Omitted keeps the stored value; null clears it."}
-                credential_secrets:
-                  type: object
-                  maxProperties: 16
-                  propertyNames: {pattern: '^[a-z][a-z0-9_-]{0,63}$'}
-                  additionalProperties: {type: string, maxLength: 2048, writeOnly: true, description: 'At most2048 UTF-8 bytes; no HTTP-invalid ASCII controls (C0 except HTAB, plus DEL). Empty retains only this existing ID. A new ID requires a fresh secret or admitted YAML binding.'}
-                  writeOnly: true
-                  description: 'Pool secrets keyed by credential ID. Encrypted under separate provider/entry AAD. Never returned or logged; cannot coexist with a scalar secret.'
-                secret: {type: string, maxLength: 2048, pattern: '^[^\x00-\x08\x0A-\x1F\x7F]*$', writeOnly: true, description: "At most2048 bytes; HTTP-invalid ASCII controls (C0 except HTAB, and DEL) are refused before mutation. Required for a new static provider or a return from nonstatic to bearer/header auth. Blank/omitted retains only between static types. Nonstatic types reject a nonempty secret and clear stored material"}
+      requestBody: {$ref: '#/components/requestBodies/ProviderWriteInput'}
       responses:
         '200': {description: "Provider override updated; metadata and new version only"}
         '201': {description: "Provider created; metadata and new version only"}
@@ -15122,6 +15048,33 @@ paths:
         '422': {description: "source=connection for a connection without a model listing (discovery_unsupported)"}
         '502': {description: "source=connection could not authenticate to its provider (provider_auth_failed)"}
         '503': {description: "No usable provider catalog snapshot"}
+    post:
+      tags: [Models and catalog]
+      operationId: discoverDraftProviderModels
+      security: [{adminSession: []}]
+      description: Validate and list models for a new provider draft at the current configuration version. Uses the same provider body, listing and network policy as a saved connection. Writes no configuration and does not populate the listing cache. Requires provider_management, external_model_catalog, provider_model_discovery, providers:manage, catalog:read and CSRF.
+      parameters:
+        - {name: source, in: query, required: true, schema: {type: string, const: connection}}
+        - {name: provider_id, in: query, required: true, description: "Unused provider ID, matching provider.id in the draft.", schema: {type: string, pattern: '^[a-z][a-z0-9_-]{0,63}$'}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody: {$ref: '#/components/requestBodies/ProviderWriteInput'}
+      responses:
+        '200':
+          description: Fresh advisory listing. Includes an empty models array when the provider explicitly lists no models.
+          headers:
+            Cache-Control: {schema: {type: string, const: "private, no-store"}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExternalModelCatalogSnapshot'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: "Configuration version changed or provider ID already exists"}
+        '413': {description: "Provider input exceeds 64 KiB"}
+        '422': {description: "Invalid provider draft or discovery_unsupported"}
+        '502': {description: "Connection could not authenticate to the provider"}
+        '503': {description: "Configuration, provider credential or catalog unavailable"}
   /api/v1/admin/teams:
     get:
       tags: [Teams]
@@ -15470,9 +15423,38 @@ paths:
       - adminSession: []
       description: List managed and YAML key metadata. Scoped roles see only keys in active memberships. Never includes
         bearer secrets or hashes.
+      parameters:
+        - {name: source, in: query, schema: {type: string, enum: [yaml]}, description: "Return YAML declarations only when supplied."}
       responses:
         '200':
           description: Key metadata, wrapped in data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, source, updated_at]
+                      properties:
+                        id: {type: string}
+                        source: {type: string, enum: [console, yaml]}
+                        updated_at: {$ref: '#/components/schemas/KeyUpdatedAt'}
+                        organization_id: {type: string}
+                        organization_name: {type: string}
+                        team: {type: string}
+                        team_name: {type: string}
+                        project_id: {type: string}
+                        project_name: {type: string}
+                        owner: {$ref: '#/components/schemas/KeyOwner'}
+                        owner_name: {type: string}
+                        created_by: {type: string, readOnly: true}
+                        created_by_name: {type: string, readOnly: true}
+                        reason: {type: string, maxLength: 512}
+                        tags: {$ref: '#/components/schemas/StaticKeyTags'}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -15547,12 +15529,12 @@ paths:
                   description: Optional absolute RFC3339 date with explicit timezone. Missing or sole null means Never.
                     Future and optional prospective maximum checked under the database clock. Cannot coexist with
                     expires_in, even when null.
+                organization_id: {type: string, description: "Optional assertion of the selected team's organization"}
+                project_id: {type: string, maxLength: 64, description: "Optional active project within the selected team"}
+                reason: {type: string, maxLength: 512, description: "Optional reason, up to 512 UTF-8 bytes"}
                 owner:
-                  oneOf:
-                  - $ref: '#/components/schemas/KeyOwner'
-                  - type: 'null'
-                  description: Optional attribution owner bound in the same transaction. Requires identity_ownership
-                    and a global administrator; grants no model or route.
+                  $ref: '#/components/schemas/KeyOwner'
+                  description: "Existing user or workload in the selected team. With identity_ownership, omission defaults to the named session user when available. A global administrator can select another owner."
                 require:
                   $ref: '#/components/schemas/AttributionRequirement'
                   description: Optional attribution the key's requests must declare, on top of its team's (400 invalid_require
@@ -15607,6 +15589,102 @@ paths:
         '204': {description: "Managed key deleted"}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: "Managed key not found or feature disabled"}
+  /api/v1/admin/projects:
+    get:
+      tags: [Keys]
+      operationId: listProjects
+      security: [{adminSession: []}]
+      description: Lists team-owned projects in the caller's current team and organization scope. Requires identity_management and keys:read.
+      responses:
+        '200':
+          description: Projects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/TeamProject'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {description: Project directory unavailable}
+    post:
+      tags: [Keys]
+      operationId: createProject
+      security: [{adminSession: []}]
+      description: Creates a project within one active team. Requires identity_management and global team management access. Send version 0.
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeamProjectWrite'}
+      responses:
+        '200':
+          description: Created project
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamProject'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Project ID already exists within the team}
+        '422': {description: Project catalog is full}
+  /api/v1/admin/projects/{team}/{id}:
+    put:
+      tags: [Keys]
+      operationId: updateProject
+      security: [{adminSession: []}]
+      description: Changes a console project's name or availability for new key assignments at the supplied version. ID and team are immutable.
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - {name: team, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeamProjectWrite'}
+      responses:
+        '200':
+          description: Current project
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamProject'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Project or team not found}
+        '409': {description: Stale version or YAML-managed project}
+  /api/v1/admin/keys/{id}/ownership:
+    patch:
+      tags: [Keys]
+      operationId: updateKeyOwnership
+      security: [{adminSession: []}]
+      description: Changes a managed key's project, owner, reason or tags. Requires global key management, the current updated_at value and the relevant owner or tags feature for those changes. Omitted fields keep their values. Creator and team are immutable.
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [updated_at]
+              properties:
+                updated_at: {$ref: '#/components/schemas/KeyUpdatedAt'}
+                project_id: {type: string, maxLength: 64, description: "Project ID within the key's team, or an empty string to clear"}
+                reason: {type: string, maxLength: 512, description: "At most 512 UTF-8 bytes. An empty string clears it."}
+                owner: {oneOf: [{$ref: '#/components/schemas/KeyOwner'}, {type: 'null'}]}
+                tags: {$ref: '#/components/schemas/StaticKeyTags'}
+      responses:
+        '200': {description: Updated key metadata}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Key not found}
+        '409': {description: Key changed since it was read}
+        '422': {$ref: '#/components/responses/BadRequest', description: "Invalid owner, project, or key metadata"}
   /api/v1/admin/keys/{id}/owner:
     put:
       tags: [Keys]
@@ -17565,6 +17643,198 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/FeatureDisabled'}
         '422': {description: "Invalid draft guardrail"}
+  /api/v1/admin/event-webhooks:
+    get:
+      tags: [Alerts]
+      operationId: listEventWebhooks
+      security: [{adminSession: []}]
+      description: Requires event_webhooks and the gateway-wide event_webhooks:manage permission. Lists effective endpoint settings and supported events.
+      responses:
+        '200':
+          description: Webhook endpoints and limits
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, events, max_endpoints, max_attempts]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/EventWebhookEndpoint'}}
+                  events: {type: array, items: {$ref: '#/components/schemas/EventWebhookType'}}
+                  max_endpoints: {type: integer, const: 32}
+                  max_attempts: {type: integer, const: 8}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+  /api/v1/admin/event-webhooks/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/EventWebhookEndpointID'}}
+    get:
+      tags: [Alerts]
+      operationId: getEventWebhook
+      security: [{adminSession: []}]
+      description: Reads one endpoint, including its URL origin and current version.
+      responses:
+        '200':
+          description: Webhook endpoint
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventWebhookEndpoint'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Endpoint missing or event webhooks disabled}
+    put:
+      tags: [Alerts]
+      operationId: saveEventWebhook
+      security: [{adminSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      description: Creates an endpoint with version zero or replaces its settings with the current version. Omit the URL or send an empty string to retain it on update. Creation returns the generated signing secret once with Cache-Control no-store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, events]
+              properties:
+                version: {type: integer, format: int64, minimum: 0}
+                url: {type: string, maxLength: 2048}
+                events: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/EventWebhookType'}}
+                enabled: {type: boolean, default: true}
+      responses:
+        '200':
+          description: Updated endpoint
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventWebhookWriteResult'}
+        '201':
+          description: New endpoint and one-time signing secret
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventWebhookWriteResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: 'Stale version, reserved ID, or endpoint limit reached'}
+        '422': {description: Unsupported event or destination URL}
+    delete:
+      tags: [Alerts]
+      operationId: deleteEventWebhook
+      security: [{adminSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+      description: Retires an endpoint and erases its credentials while preserving delivery history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventWebhookVersion'}
+      responses:
+        '204': {description: Endpoint deleted}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Stale endpoint version}
+  /api/v1/admin/event-webhooks/{id}/rotate:
+    post:
+      tags: [Alerts]
+      operationId: rotateEventWebhookSecret
+      security: [{adminSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/EventWebhookEndpointID'}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      description: Replaces the signing secret at the current endpoint version and returns the new secret once with Cache-Control no-store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventWebhookVersion'}
+      responses:
+        '200':
+          description: Updated endpoint and one-time signing secret
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventWebhookWriteResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+        '409': {description: Stale endpoint version}
+  /api/v1/admin/event-webhooks/{id}/test:
+    post:
+      tags: [Alerts]
+      operationId: testEventWebhook
+      security: [{adminSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/EventWebhookEndpointID'}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      description: Queues a signed webhook.test event with empty data for an enabled endpoint.
+      responses:
+        '202':
+          description: Test delivery queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventWebhookQueued'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Endpoint missing or event webhooks disabled}
+        '409': {description: Endpoint disabled}
+  /api/v1/admin/event-webhook-deliveries:
+    get:
+      tags: [Alerts]
+      operationId: listEventWebhookDeliveries
+      security: [{adminSession: []}]
+      description: Lists recent delivery state newest first, including the most recent HTTP response, if any. Requires the gateway-wide event_webhooks:manage permission.
+      parameters:
+        - {name: endpoint, in: query, schema: {$ref: '#/components/schemas/EventWebhookEndpointID'}}
+        - name: event
+          in: query
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/EventWebhookType'}
+              - {type: string, const: webhook.test}
+        - {name: status, in: query, schema: {type: string, enum: [pending, delivered, failed]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: Paginated delivery log
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more, next_offset]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/EventWebhookDelivery'}}
+                  has_more: {type: boolean}
+                  next_offset: {type: integer, minimum: 0}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/FeatureDisabled'}
+  /api/v1/admin/event-webhooks/{id}/deliveries/{event_id}/retry:
+    post:
+      tags: [Alerts]
+      operationId: retryEventWebhookDelivery
+      security: [{adminSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/EventWebhookEndpointID'}}
+        - {name: event_id, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+        - {$ref: '#/components/parameters/CSRFToken'}
+      description: Requeues a failed delivery to the current destination for an enabled endpoint with the same event ID and body.
+      responses:
+        '202':
+          description: Retry queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventWebhookQueued'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Endpoint missing or event webhooks disabled}
+        '409': {description: Delivery is ineligible or endpoint is disabled}
   /api/v1/admin/alert-channels:
     get:
       tags: [Alerts]
@@ -18898,7 +19168,7 @@ paths:
         - {name: client_version, in: query, required: false, schema: {type: string, maxLength: 86, pattern: '^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}([-+.][0-9A-Za-z.+-]{1,64})?$'}, description: "Sent by the Codex CLI when it reads model_catalog_url. With codex_model_catalog on and a value of this form, selects the CodexModelCatalog answer; any other value, or the flag off, keeps the OpenAI list."}
       responses:
         '200':
-          description: Models allowed for the authenticated key
+          description: Models allowed for the authenticated key, with an empty array when no aliases are configured
           content:
             application/json:
               schema:
@@ -19009,6 +19279,14 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: "Unknown or disabled model, or no_models_configured when the model catalog is empty"
+          headers:
+            X-Request-Id: {schema: {type: string}}
+            traceparent: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '422': {$ref: '#/components/responses/InferenceUnprocessable'}
         '502': {$ref: '#/components/responses/UpstreamError'}
         '503': {description: Local admission unavailable or shared quota storage/base unavailable before provider call}
@@ -20202,7 +20480,7 @@ paths:
       tags: [Gemini compatible]
       operationId: createGeminiInteraction
       security: [{bearerAuth: []}]
-      description: "Gemini Interactions API, as Google documents it (client.interactions.create). Requires the gemini_interactions flag, key scope route:interactions and an alias with the interactions capability alone, targeting the Gemini API (Vertex AI and every other protocol are refused by configuration). The gateway key goes in Authorization: Bearer or x-goog-api-key, never in ?key=. The body passes through with only model replaced by the target model, so every documented field works as the provider documents it, the file slice (processing.page_options, processing.spreadsheet_options, resolution) included; with gemini_file_defaults the alias's models[].file_defaults fills the document, image and video blocks that name none. Refused before any call: agent, agent_config, environment and environment_id unless gemini_interactions_agents is on (422 agents_disabled; with it, agent names a gateway alias whose target is the provider's agent, and model is omitted), webhook_config (422 webhook_unsupported), background true with store false or stream true (422 background_unsupported), a stored interaction on an alias with several targets (422 stateless_fallback_needed; send store false), a body that repeats a member (400) and, when organizations share the provider project, a Files API uri, a file search tool, a continuation_token or an environment_id (422 provider_state_not_isolated). Guardrails check the system instruction, the input texts and tool results, and the text of the answer; with an output guardrail a streamed answer is checked whole and delivered as stream events, and an enforcing one sends store false and refuses store true, previous_interaction_id and background (400 guardrail_output_unsupported). background true answers the interaction in_progress with its gateway ID, read later with GET. A stored interaction (store omitted or true) answers with a gateway ID signed to the key that created it; previous_interaction_id accepts that ID from the same key (404 interaction_not_found otherwise) and the call goes to the provider holding it; the provider's own ID is accepted only with one tenant. A request with store false and no previous_interaction_id falls back to the next target like any stateless call; any other is one send. A member spelled in lowerCamel answers 400 member_spelling; with organizations a file search tool, a store name or a continuation_token answers 422 provider_state_not_isolated; an alias with file_defaults refuses a block without mime_type (422 file_type_required); a provider answer that cannot be read to sign its ID answers 502 invalid_provider_response. The answer is valued from usage (total_input_tokens, total_output_tokens plus total_thought_tokens as output, total_cached_tokens as cache reads, input_tokens_by_modality and output_tokens_by_modality by modality); hosted tools, tool-use tokens, grounding and agents leave the cost unknown. A budget or token ceiling (quota_native_protocols) admits text input, function tools, an inline PDF with a closed page_image range and a required generation_config.max_output_tokens, and settles on the usage of the answer or of the final stream event; a background interaction needs quota_background_responses and settles when it ends; continuations, agents and hosted tools answer 422 quota_profile_unsupported."
+      description: "Gemini Interactions API, as Google documents it (client.interactions.create). Requires the gemini_interactions flag, key scope route:interactions and an alias with the interactions capability alone, targeting the Gemini API (Vertex AI and every other protocol are refused by configuration). The gateway key goes in Authorization: Bearer or x-goog-api-key, never in ?key=. The body passes through with only model replaced by the target model, so every documented field works as the provider documents it, the file slice (processing.page_options, processing.spreadsheet_options, resolution) included; with gemini_file_defaults the alias's models[].file_defaults fills the document, image and video blocks that name none. Refused before any call: agent, agent_config, environment and environment_id unless gemini_interactions_agents is on (422 agents_disabled; with it, agent names a gateway alias whose target is the provider's agent, and model is omitted), webhook_config (422 webhook_unsupported), background true with store false or stream true (422 background_unsupported), a stored interaction on an alias with several targets (422 stateless_fallback_needed; send store false), a body that repeats a member (400) and, when organizations share the provider project, a Files API uri, a file search tool, a continuation_token or an environment_id (422 provider_state_not_isolated). Guardrails check the system instruction, the input texts and tool results, and the text of the answer; with an output guardrail a streamed answer is checked whole and delivered as stream events, and an enforcing one sends store false and refuses store true, previous_interaction_id and background (400 guardrail_output_unsupported). background true answers the interaction in_progress with its gateway ID, read later with GET. A stored interaction (store omitted or true) answers with a gateway ID signed to the key that created it; previous_interaction_id accepts that ID from the same key (404 interaction_not_found otherwise) and the call goes to the provider holding it; the provider's own ID is accepted only with one tenant. A request with store false and no previous_interaction_id falls back to the next target like any stateless call; any other is one send. A member spelled in lowerCamel answers 400 member_spelling; with organizations a file search tool, a store name or a continuation_token answers 422 provider_state_not_isolated; an alias with file_defaults refuses a block without mime_type (422 file_type_required); a provider answer that cannot be read to sign its ID answers 502 invalid_provider_response. The answer is valued from usage (total_input_tokens, total_output_tokens plus total_thought_tokens as output, total_cached_tokens as cache reads, input_tokens_by_modality and output_tokens_by_modality by modality); hosted tools, tool-use tokens, grounding and agents can require an estimated cost. A budget or token ceiling (quota_native_protocols) admits text input, function tools, an inline PDF with a closed page_image range and a required generation_config.max_output_tokens, and settles on the usage of the answer or of the final stream event; a background interaction needs quota_background_responses and settles when it ends; continuations, agents and hosted tools answer 422 quota_profile_unsupported."
       requestBody:
         required: true
         content:
@@ -20510,7 +20788,7 @@ paths:
       parameters:
         - {name: model, in: query, required: true, schema: {type: string}}
       responses:
-        '101': {description: "Switching Protocols; WebSocket session with the provider"}
+        '101': {description: "Switching Protocols. The gateway adds top-level gateway_request_id and gateway_trace_id strings to session.created and response.done, using the correlation IDs stored for the session and its responses."}
         '400': {description: "Not a WebSocket upgrade, or model missing; or an enforcing guardrail (mask or block, local or provider, one added with X-Gateway-Add-Guardrails included) covers the alias: a session is not inspected, so it is refused before the provider is reached with guardrail_input_unsupported (an input guardrail) or guardrail_output_unsupported (an output guardrail). Monitors alone do not refuse it."}
         '401': {description: "Missing or invalid key"}
         '403': {description: "scope_forbidden or model_forbidden"}
@@ -23504,6 +23782,110 @@ paths:
           description: Feature disabled or resource unavailable
         '503':
           description: Storage or operation capacity unavailable
+  /api/v1/admin/valuation/revalue/preview:
+    post:
+      tags: [Valuation]
+      operationId: previewUsageRevaluation
+      security:
+      - adminSession: []
+      parameters:
+      - $ref: '#/components/parameters/CSRFToken'
+      description: "Previews eligible events without writes and returns a signed fingerprint. Scope and exact rates are evaluated under the current configuration. Requires usage_revaluation, usage_valuation and valuation:revalue. Team administrators are limited to teams they administer and rows those teams recorded in their current organization."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UsageRevaluationScope'}
+      responses:
+        '200':
+          description: Revaluation counts and exact USD subtotal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UsageRevaluationResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Permission, team scope, plan or CSRF denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '404':
+          description: feature_disabled
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: stale_preview due to changed usage, rates, scope or configuration
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '413':
+          description: JSON request exceeds 4096 bytes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422':
+          description: invalid_scope (range, exact filters, candidate limit or fingerprint)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503':
+          description: Usage valuation temporarily unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/admin/valuation/revalue:
+    post:
+      tags: [Valuation]
+      operationId: applyUsageRevaluation
+      security:
+      - adminSession: []
+      parameters:
+      - $ref: '#/components/parameters/CSRFToken'
+      description: "Applies the signed fingerprint from preview to the identical scope. Commits valuation changes and one audit entry together. An empty plan writes nothing. Budgets and quotas keep their request-time settlement. Requires usage_revaluation, usage_valuation and valuation:revalue. Team administrators are limited to teams they administer and rows those teams recorded in their current organization."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UsageRevaluationApply'}
+      responses:
+        '200':
+          description: Revaluation counts and exact USD subtotal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UsageRevaluationResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Permission, team scope, plan or CSRF denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '404':
+          description: feature_disabled
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: stale_preview due to changed usage, rates, scope or configuration
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '413':
+          description: JSON request exceeds 4096 bytes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422':
+          description: invalid_scope (range, exact filters, candidate limit or fingerprint)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503':
+          description: Usage valuation temporarily unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /api/v1/admin/valuation/consistency:
     get:
       tags: [Valuation]
@@ -27523,6 +27905,66 @@ components:
       schema: {type: string}
       description: W3C trace context. Invalid values create a new trace.
   requestBodies:
+    ProviderWriteInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, provider]
+            properties:
+              version: {type: integer, format: int64}
+              provider:
+                type: object
+                additionalProperties: false
+                required: [id]
+                properties:
+                  network: {oneOf: [{$ref: '#/components/schemas/ProviderNetworkProfile'}, {type: 'null'}]}
+                  id: {type: string}
+                  protocol: {type: string, enum: [openai, anthropic, gemini, systemone, cloudflare_ai, runway, bedrock, cohere, elevenlabs, deepgram, stability, replicate, fal, bfl, sagemaker, oci, polly, azure_speech, watsonx, sap_ai_core, triton, code_assist], description: "Defaults to the preset protocol. bedrock translates Chat Completions to the Converse API (SigV4 or Bedrock API key; https://bedrock-runtime.<region>.amazonaws.com only through this API: a custom Bedrock endpoint is set in the YAML, and an override keeps it only with the YAML base_url)"}
+                  base_url: {type: string, format: uri, description: "Defaults to the preset URL; required for template presets (Azure resource, Vertex project, Bedrock region)"}
+                  api_version: {type: string, pattern: '^\d{4}-\d{2}-\d{2}$', description: "Anthropic API version; defaults to 2023-06-01 when omitted"}
+                  preset: {type: string, description: "A provider preset ID from GET /api/v1/admin/provider-presets"}
+                  auth: {$ref: '#/components/schemas/ProviderAuth'}
+                  headers:
+                    type: object
+                    maxProperties: 16
+                    additionalProperties: {type: string, minLength: 1, maxLength: 1024}
+                    description: "Fixed, non-secret headers sent on every call to this provider (anthropic-workspace-id, OpenAI-Project). Credential, framing, tracing and x-amz-* headers are refused; credentials go in auth or secret"
+                  forward_client_headers:
+                    type: array
+                    maxItems: 16
+                    uniqueItems: true
+                    items: {type: string, pattern: '^[A-Za-z][A-Za-z0-9-]{0,63}$'}
+                    description: "Client request headers copied as sent to every call to this provider while serving that request; nothing else the client sends is forwarded. Credential (Authorization, x-api-key, api-key, this connection's auth header...), cookie, hop-by-hop, proxy-*, content-*, Accept-Encoding, tracing (traceparent, tracestate, baggage, X-Request-Id, X-Correlation-Id), x-gateway-*, x-amz-* and anthropic-version names are refused, as are duplicates, a name also in headers and anthropic-beta on an anthropic connection (already forwarded after validation)"
+                  credentials:
+                    type: array
+                    maxItems: 16
+                    items: {$ref: '#/components/schemas/ProviderCredentialPoolEntryInput'}
+                    description: 'Optional complete pool metadata; omitted on unchanged static-auth edit preserves it. Explicit [] leaves the pool only with a valid legacy source. New pools require an explicit primary. No secret references accepted here.'
+                  primary_credential_id: {type: string, pattern: '^([a-z][a-z0-9_-]{0,63})?$'}
+                  credential_cooldown_statuses:
+                    type: array
+                    maxItems: 32
+                    uniqueItems: true
+                    items: {type: integer, minimum: 400, maximum: 599}
+                    description: 'Omitted defaults to [401,429]; explicit [] disables provider-response cooldown signals.'
+                  credential_selection_max_body_bytes: {oneOf: [{type: integer, const: 0}, {type: integer, minimum: 1024, maximum: 1048576}], description: 'Raw0 selects65536; explicit positive values require at least1024. Larger final bodies use primary unchanged.'}
+                  http_version: {type: string, enum: [auto, http1, http2], description: "auto (default) uses HTTP/2, except HTTP/1.1 for generativelanguage.googleapis.com, where one connection per stream measured faster"}
+                  metrics_path: {type: string, pattern: '^/[A-Za-z0-9._~/-]{0,255}$', description: "(provider_metrics_scrape): the path of a self-hosted model server's own Prometheus metrics, such as /metrics. It is resolved against the origin of base_url (scheme, host and port; the path of base_url is left out) and never another host; . and .. segments and doubled slashes are refused. Omitted or empty: the connection is not scraped. At most 64 connections may set it. Omit it on a save to clear it."}
+                  request_labels: {type: object, maxProperties: 61, propertyNames: {pattern: '^[a-z][a-z0-9_-]{0,62}$'}, additionalProperties: {type: string, pattern: '^[a-z0-9_-]{0,63}$'}, description: "(provider_static_labels): static request labels sent on every Vertex AI generateContent call of this connection, such as app: m7gtw. Only a gemini connection with a Vertex AI base URL may set them (422 otherwise); no key may be one of provider_request_labels' keys. Omitted clears them."}
+                  priority_paygo: {type: string, enum: ["off", "on", provisioned_first], description: "(vertex_priority_paygo): Vertex AI Priority PayGo on this connection's generateContent calls. off (default) sends no priority header; on sends X-Vertex-AI-LLM-Request-Type: shared and X-Vertex-AI-LLM-Shared-Request-Type: priority (Priority PayGo only); provisioned_first sends the shared request type alone (Provisioned Throughput first, then Priority PayGo). Only a gemini connection with a Vertex AI base URL at the global, us or eu location may set it (422 otherwise). Omitted clears it."}
+                  metrics_credential: {type: boolean, default: false, description: "Also send this connection's static bearer secret with the metrics scrape, for a server that protects its metrics with its key. Needs metrics_path, bearer authentication with one static secret and no credential pool; anything else is refused with 422."}
+                  batch: {oneOf: [{type: "null"}, {$ref: '#/components/schemas/ProviderBatchStorage'}], description: "Object storage of a Vertex AI or Bedrock batch job: a Gemini on Vertex AI connection, or a Vertex AI OpenAI-compatible connection (.../locations/<region>/endpoints/openapi) whose partner and open models batch as Vertex AI batch prediction jobs. Omitted keeps the stored value; null clears it."}
+              credential_secrets:
+                type: object
+                maxProperties: 16
+                propertyNames: {pattern: '^[a-z][a-z0-9_-]{0,63}$'}
+                additionalProperties: {type: string, maxLength: 2048, writeOnly: true, description: 'At most2048 UTF-8 bytes; no HTTP-invalid ASCII controls (C0 except HTAB, plus DEL). Empty retains only this existing ID. A new ID requires a fresh secret or admitted YAML binding.'}
+                writeOnly: true
+                description: 'Pool secrets keyed by credential ID. Encrypted under separate provider/entry AAD. Never returned or logged; cannot coexist with a scalar secret.'
+              secret: {type: string, maxLength: 2048, pattern: '^[^\x00-\x08\x0A-\x1F\x7F]*$', writeOnly: true, description: "At most2048 bytes; HTTP-invalid ASCII controls (C0 except HTAB, and DEL) are refused before mutation. Required for a new static provider or a return from nonstatic to bearer/header auth. Blank/omitted retains only between static types. Nonstatic types reject a nonempty secret and clear stored material"}
     ModelJSON:
       required: true
       content:
@@ -27603,7 +28045,7 @@ components:
         output_tokens: {type: [integer, 'null']}
         total_tokens: {type: [integer, 'null']}
         cost_usd: {type: string, description: "Declared or price-book cost of the unserved spans"}
-        cost_state: {type: string, enum: [known, partial, unknown, none]}
+        cost_state: {type: string, enum: [known, estimated, partial, unknown, none]}
     PublicReviewQueue:
       type: object
       description: "A review queue as a key reads it: no console identity"
@@ -31096,7 +31538,7 @@ components:
         cache_read_tokens: {type: integer}
         cache_write_tokens: {type: integer}
         reasoning_tokens: {type: integer}
-        cost_state: {type: string, enum: [known, partial, unknown, none, ''], description: "none for steps that cost nothing (routing, cache, guardrail, tool); empty when valuation is not shown"}
+        cost_state: {type: string, enum: [known, estimated, partial, unknown, none, ''], description: "none for steps that cost nothing (routing, cache, guardrail, tool); empty when valuation is not shown"}
         cost_usd: {type: string, description: "Exact decimal: a provider attempt's charge line, a request's valuation or the sum of its known lines"}
         key_id: {type: string}
         principal: {type: string}
@@ -31142,7 +31584,7 @@ components:
         cache_hits: {type: integer}
         guardrail_flags: {type: integer}
         dropped_spans: {type: integer}
-        cost_state: {type: string, enum: [known, partial, unknown, none, '']}
+        cost_state: {type: string, enum: [known, estimated, partial, unknown, none, '']}
         cost_usd: {type: string}
         input_tokens: {type: integer}
         output_tokens: {type: integer}
@@ -31157,6 +31599,9 @@ components:
       properties:
         trace_id: {type: string}
         summary: {$ref: '#/components/schemas/TraceSummary'}
+        root_identity:
+          $ref: '#/components/schemas/RequestIdentity'
+          description: Captured identity of the visible trace root or first visible request.
         spans: {type: array, maxItems: 2000, items: {$ref: '#/components/schemas/Span'}}
         truncated: {type: boolean}
         retained: {type: boolean, description: "Some spans come from the retained copy of an annotated trace"}
@@ -31877,7 +32322,7 @@ components:
         versions: {type: integer}
         p95_duration_us: {type: integer}
         tokens: {type: integer}
-        cost_state: {type: string, enum: [known, partial, unknown, none]}
+        cost_state: {type: string, enum: [known, estimated, partial, unknown, none]}
         cost_usd: {type: string}
         first_at: {type: string, format: date-time}
         last_at: {type: string, format: date-time}
@@ -31905,7 +32350,7 @@ components:
         duration_us: {type: integer}
         traces: {type: integer}
         requests: {type: integer}
-        cost_state: {type: string, enum: [known, partial, unknown, none]}
+        cost_state: {type: string, enum: [known, estimated, partial, unknown, none]}
         cost_usd: {type: string, description: "Exact decimal USD"}
         tokens: {type: integer}
         end_user: {type: string}
@@ -31967,7 +32412,7 @@ components:
       properties:
         rows: {type: integer}
         traces: {type: integer}
-        cost_state: {type: string, enum: [known, partial, unknown, none]}
+        cost_state: {type: string, enum: [known, estimated, partial, unknown, none]}
         cost_usd: {type: string}
         tokens: {type: integer}
     EndUserPage:
@@ -31995,7 +32440,7 @@ components:
               sessions: {type: integer}
               requests: {type: integer}
               errors: {type: integer, description: "Traces in error"}
-              cost_state: {type: string, enum: [known, partial, unknown, none]}
+              cost_state: {type: string, enum: [known, estimated, partial, unknown, none]}
               cost_usd: {type: string}
               tokens: {type: integer}
               evaluations: {$ref: '#/components/schemas/RowEvaluations'}
@@ -32083,7 +32528,8 @@ components:
       additionalProperties: false
       required: [status, currency, basis_id, source, model_id, stale, unit, warnings, coverage, requests_per_day]
       properties:
-        status: {type: string, enum: [available, partial, unknown, conflict]}
+        status: {type: string, enum: [available, estimated, partial, unknown, conflict], description: "Disagreeing community prices are available when the requested rates are covered. The conflict value is retained for compatibility with earlier responses."}
+        basis: {type: array, items: {type: string}, description: Evidence and fallback rates used when the quote is estimated.}
         currency: {type: string, const: USD}
         basis_id: {type: string, pattern: '^[0-9a-f]{64}$', description: Deterministic rate/provenance identity; not a signed authorization.}
         source: {type: string, enum: [openrouter, deepinfra, cost_map, modelsdev, configured], description: Selection source echoed from the request.}
@@ -32097,7 +32543,7 @@ components:
         manual_fallback: {type: boolean, description: "The manual price book supplied this price; an entry in effect wins over every automatic price. The name predates that rule and is kept"}
         override: {type: boolean, description: "Present and true when the manual price replaced an automatic price that was available"}
         stale: {type: boolean}
-        confidence: {type: string}
+        confidence: {type: string, description: "higher_of_disagreeing identifies the higher-price rule for community catalog disagreement."}
         unit: {type: string, enum: [per_million_text_tokens, per_image, per_character, per_audio_second, per_video_second]}
         input_per_million: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
         output_per_million: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
@@ -32114,7 +32560,7 @@ components:
         known_thirty_day_subtotal_usd: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
         reason: {type: string}
         service_tier: {type: string, enum: [priority, flex, batch, provisioned], description: 'The service tier this quote prices; omitted for the standard tier.'}
-        warnings: {type: array, items: {type: string}}
+        warnings: {type: array, items: {type: string}, description: "sources_disagree indicates community catalog disagreement, including when an override prices the quote."}
         coverage: {type: array, items: {type: string}}
 
     ModelHubPublication:
@@ -33584,13 +34030,23 @@ components:
             source: {type: string, enum: [default, yaml, console]}
     KeyInventoryItem:
       type: object
-      required: [id, alias, kind, principal, team, allowed_models, scopes, allowed_source_cidrs, source_cidr_version, source, created_at, status]
+      required: [id, alias, kind, principal, team, allowed_models, scopes, allowed_source_cidrs, source_cidr_version, source, created_at, updated_at, status]
       properties:
         id: {type: string}
         alias: {type: string}
         kind: {type: string, enum: [virtual, service_account]}
         principal: {type: string}
         team: {type: string}
+        organization_id: {type: string}
+        organization_name: {type: string}
+        team_name: {type: string}
+        project_id: {type: string}
+        project_name: {type: string}
+        owner: {$ref: '#/components/schemas/KeyOwner'}
+        owner_name: {type: string}
+        created_by: {type: string, readOnly: true}
+        created_by_name: {type: string, readOnly: true}
+        reason: {type: string, maxLength: 512}
         allowed_models: {type: array, items: {type: string}}
         scopes: {type: array, items: {type: string}}
         allowed_source_cidrs: {$ref: '#/components/schemas/SourceCIDRList'}
@@ -33599,10 +34055,15 @@ components:
         tags_version: {type: integer, format: int64, minimum: 0}
         source: {type: string, const: console}
         created_at: {type: string, format: date-time}
+        updated_at: {$ref: '#/components/schemas/KeyUpdatedAt'}
         expires_at: {type: string, format: date-time}
         revoked_at: {type: string, format: date-time}
         deleted_at: {type: string, format: date-time}
         status: {type: string, enum: [active, revoked, disabled, expired, deleted]}
+    KeyUpdatedAt:
+      type: [string, 'null']
+      format: date-time
+      description: RFC 3339 time of creation or the last recorded change. Null for YAML keys and managed keys with no recorded update time.
     OrganizationModelAlias:
       type: object
       required: [organization_id, id, alias_of, disabled, source, version, serving]
@@ -33689,7 +34150,7 @@ components:
         alias: {type: string}
         provider_id: {type: string}
         model_id: {type: string}
-        status: {type: string, enum: [available, unknown, conflict], description: "conflict: catalogs disagree by more than 1%; not valued until a manual entry prices it"}
+        status: {type: string, enum: [available, unknown, conflict], description: "Disagreeing community prices are available under the higher-price rule. The conflict value is retained for compatibility with earlier responses."}
         source: {type: string}
         source_url: {type: string, format: uri}
         fetched_at: {type: string, format: date-time}
@@ -33718,8 +34179,8 @@ components:
         reason: {type: string}
         manual_fallback: {type: boolean, description: "The manual price book supplied this price; an entry in effect wins over every automatic price. The name predates that rule and is kept"}
         override: {type: boolean, description: "Present and true when the manual price replaced an automatic price that was available"}
-        confidence: {type: string, enum: [provider_published, corroborated, single_source, manual]}
-        sources_disagree: {type: boolean, description: "Enabled catalogs disagreed; stays true when a manual entry prices the target"}
+        confidence: {type: string, enum: [provider_published, corroborated, higher_of_disagreeing, single_source, approved, manual], description: "higher_of_disagreeing uses the largest input and output rates independently when community quotes differ by more than 1%."}
+        sources_disagree: {type: boolean, description: "Enabled community catalogs disagreed by more than 1%. This stays true when a manual or approved rate overrides the higher catalog price."}
         cache_read_per_million: {type: string, description: "(price_source_maritaca): USD per million cached input tokens, from a provider's own price list"}
         price_window: {type: string, enum: [night], description: "The time-of-day prices in force at the moment of the query (night: Maritaca AI, 22:00 to 06:00 Brasilia time); omitted for the standard prices"}
         native_prices:
@@ -33755,7 +34216,7 @@ components:
         effective_from: {type: string, format: date-time}
         service_tiers:
           type: object
-          description: 'Prices of the service tiers an answer may report, each with its own source. Read from the community cost map entry that priced the standard rate (fields suffixed _priority, _flex and _batches), or from the manual price book for a tier no catalog prices (provisioned). A tier missing here leaves an answer served in it unknown; provisioned throughput without a price is valued at the standard price as provisioned_estimated.'
+          description: 'Prices of the service tiers an answer may report, with their source. The chosen catalog supplies eligible tiers, and when standard prices mix votes, matching tier fields use the higher published value. Manual entries override tiers they price. A missing tier leaves its cost unknown. Provisioned throughput without a tier price uses the standard rate as provisioned_estimated.'
           propertyNames: {enum: [priority, flex, batch, provisioned]}
           additionalProperties: {$ref: '#/components/schemas/ServiceTierPrice'}
     ServiceTierPrice:
@@ -33777,7 +34238,10 @@ components:
             cache_read_per_million: {type: string}
             cache_write_per_million: {type: string}
             cache_write_1h_per_million: {type: string}
-        source: {type: string, enum: [cost_map, manual]}
+        source: {type: string, enum: [cost_map, modelsdev, manual]}
+        confidence: {type: string, enum: [higher_of_disagreeing]}
+        cache_read_counter_required: {type: boolean}
+        cache_write_counter_required: {type: boolean}
         source_url: {type: string, format: uri}
         fetched_at: {type: string, format: date-time}
         effective_from: {type: string, format: date-time}
@@ -33799,6 +34263,7 @@ components:
       type: object
       required: [id]
       properties:
+        price_required_for: {type: array, readOnly: true, items: {type: string}, description: Operations for which the alias requires a price book rate before serving.}
         passthrough:
           oneOf:
           - {$ref: '#/components/schemas/PassthroughPolicy'}
@@ -34411,67 +34876,28 @@ components:
           type: integer
           format: int64
           minimum: 1
-    QuotaAccount:
+    TeamProjectWrite:
       type: object
-      properties:
-        id:
-          type: string
-          readOnly: true
-        kind:
-          type: string
-          enum:
-          - project
-          - organization
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        parent_id:
-          type: string
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        disabled:
-          type: boolean
-        created_at:
-          type: string
-          format: date-time
-          readOnly: true
-      required:
-      - id
-      - kind
-      - name
-      - parent_id
-      - version
-      - disabled
-      - created_at
       additionalProperties: false
-    QuotaAccountWrite:
-      type: object
+      required: [id, team_id, name, version]
       properties:
-        kind:
-          type: string
-          enum:
-          - project
-          - organization
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        parent_id:
-          type: string
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        disabled:
-          type: boolean
-      required:
-      - kind
-      - name
-      - version
-      additionalProperties: false
+        id: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}
+        team_id: {type: string}
+        name: {type: string, minLength: 1, maxLength: 100, description: "At most 100 UTF-8 bytes"}
+        disabled: {type: boolean, default: false}
+        version: {type: integer, format: int64, minimum: 0}
+    TeamProject:
+      allOf:
+        - type: object
+          required: [id, team_id, organization_id, name, version, disabled, source]
+          properties:
+            id: {type: string}
+            team_id: {type: string}
+            organization_id: {type: string, readOnly: true}
+            name: {type: string}
+            disabled: {type: boolean}
+            version: {type: integer, format: int64, minimum: 1}
+            source: {type: string, enum: [console, yaml]}
     QuotaAttribution:
       type: object
       properties:
@@ -34496,24 +34922,6 @@ components:
       - organization_id
       - version
       - disabled
-      additionalProperties: false
-    QuotaAttributionWrite:
-      type: object
-      properties:
-        user_id:
-          type: string
-        project_id:
-          type: string
-        organization_id:
-          type: string
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        disabled:
-          type: boolean
-      required:
-      - version
       additionalProperties: false
     QuotaAlert:
       type: object
@@ -35367,6 +35775,8 @@ components:
               output_tokens: {type: integer, format: int64}
               estimated_usd: {type: string}
               valued_known: {type: integer, format: int64}
+              valued_estimated: {type: integer, format: int64}
+              estimated_share: {type: ['string', 'null']}
               valued_partial: {type: integer, format: int64}
               valued_unknown: {type: integer, format: int64}
               valued_covered: {type: integer, format: int64, description: "Requests paid by the person's own provider plan: no dollar amount, and not an unknown one"}
@@ -35405,6 +35815,8 @@ components:
               output_tokens: {type: integer, format: int64}
               estimated_usd: {type: string, description: "Sum of known valuations only; an estimate, not a provider charge"}
               valued_known: {type: integer, format: int64}
+              valued_estimated: {type: integer, format: int64}
+              estimated_share: {type: ['string', 'null']}
               valued_partial: {type: integer, format: int64}
               valued_unknown: {type: integer, format: int64}
               valued_covered: {type: integer, format: int64, description: "Requests paid by the person's own provider plan: no dollar amount, and not an unknown one"}
@@ -35418,6 +35830,7 @@ components:
       description: "budget_charge_reports: what the quota budgets took for the same events, beside the estimate. Only events linked to their reservation (single_charge_settlement) carry a budget charge."
       required: [charged_usd, charged, held]
       properties:
+        estimated_share: {type: ['string', 'null'], description: Fraction of budget charges settled at estimated rates.}
         charged_usd: {type: string, description: "Sum of the known budget charges - settled at the approved rate captured at admission, the provider invoice after a charge reconciliation, or zero when released"}
         charged: {type: integer, format: int64, description: Events whose budget charge is known}
         held: {type: integer, format: int64, description: "Events whose reservation is still held (reserved or unknown) - its reserved amount stays charged and is not in charged_usd"}
@@ -35428,6 +35841,7 @@ components:
       properties:
         state: {type: string, enum: [settled, reconciled, released, held, tokens_only, archived, unlinked]}
         amount_usd: {type: ['string', 'null'], description: "Known budget charge; null while held, unlinked, archived or tokens only"}
+        estimated: {type: boolean, description: The budget used a captured estimated rate.}
         held_usd: {type: string, description: Reserved amount a held reservation keeps charged}
     ChargeConsistencyWindow:
       type: object
@@ -35447,6 +35861,8 @@ components:
         unlinked: {type: integer, format: int64}
         archived: {type: integer, format: int64}
         tokens_only: {type: integer, format: int64}
+        estimated_share: {type: ['string', 'null'], description: Fraction of valuation spend from estimates.}
+        budget_estimated_share: {type: ['string', 'null'], description: Fraction of budget charges settled at estimated rates.}
         estimated_usd: {type: string, description: Sum of the estimates where both sides are known}
         budget_charged_usd: {type: string, description: Sum of the budget charges where both sides are known}
     ChargeAccountingSettings:
@@ -35490,8 +35906,8 @@ components:
       description: At least tpm, tpd, budget_usd or child must be present. Budget requires a named UTC calendar period; week, quarter and year require calendar_budget_periods, and lifetime requires lifetime_budget_limits for enforcement. Source is computed on reads and must be omitted on writes.
       properties:
         id: {type: string, pattern: '^[a-z][a-z0-9_-]{1,63}$'}
-        subject: {type: string, enum: [key, team, model, user, project, organization, end_user, global, provider, group, tenant, membership, subjects], description: "group names a governed attribution group (attribution_groups) by its id; tenant is a gateway organization by its id and counts every key of its teams (distinct from organization, a financial quota account); membership is <user>/<team>, one user's attributed keys of one team; subjects takes the list in subjects, each listed subject with its own counter, and an empty subject_id"}
-        subject_id: {type: string, maxLength: 128, description: "Required except for subject subjects, where it is empty"}
+        subject: {type: string, enum: [key, team, model, user, project, organization, end_user, global, provider, group, tenant, membership, subjects], description: "group names a governed attribution group (attribution_groups) by its id; organization and tenant both refer to a gateway organization by its tenant ID; project uses <team>/<project>; membership is <user>/<team>, one user's attributed keys of one team; subjects takes the list in subjects, each listed subject with its own counter, and an empty subject_id"}
+        subject_id: {type: string, maxLength: 129, description: "Use <team>/<project> for projects, the tenant organization ID for organization, and an empty value for subjects."}
         subjects:
           type: array
           minItems: 1
@@ -35503,7 +35919,7 @@ components:
             required: [subject, id]
             properties:
               subject: {type: string, enum: [key, team, user, project, membership]}
-              id: {type: string, minLength: 1, maxLength: 128, description: "Canonical ID; <user>/<team> for membership"}
+              id: {type: string, minLength: 1, maxLength: 129, description: "Canonical ID; <user>/<team> for membership or <team>/<project> for project"}
         clients:
           type: array
           minItems: 1
@@ -37180,14 +37596,14 @@ components:
               type: object
               required: [provider_rate_limits, attempts, served_target, cost, stream_cost, body_cost, quota_remaining]
               additionalProperties: false
-              description: "server.response_headers in force (the YAML block or a console override, edited at run time through /api/v1/admin/response-headers/settings), each part off by default. provider_rate_limits relays the provider's six x-ratelimit-* budget headers; attempts adds X-Gateway-Attempts; served_target adds X-Gateway-Served-Model (plain model names only); cost adds X-Gateway-Cost-USD when the valued cost is known (a header on a held answer, else an HTTP trailer), never an estimate."
+              description: "server.response_headers in force (the YAML block or a console override, edited at run time through /api/v1/admin/response-headers/settings), each part off by default. provider_rate_limits relays the provider's six x-ratelimit-* budget headers; attempts adds X-Gateway-Attempts; served_target adds X-Gateway-Served-Model (plain model names only); cost adds X-Gateway-Cost-USD for exact or estimated valuations (a header on a held answer, else an HTTP trailer). X-Gateway-Cost-State is estimated when the amount uses a fallback."
               properties:
                 provider_rate_limits: {type: boolean}
                 attempts: {type: boolean}
                 served_target: {type: boolean}
                 cost: {type: boolean}
                 stream_cost: {type: boolean, description: "Also writes the cost on a stream's final usage event (the usage-only Chat Completions chunk, response.completed or response.incomplete, the Messages message_delta) as the top-level member gateway_cost_usd, a decimal string, for clients that cannot read HTTP trailers. Same value and unknown rule as the trailer: absent when not known. Requires cost."}
-                body_cost: {type: boolean, description: "Also writes the cost in the JSON body of a buffered (non-streaming) inference answer as the top-level member gateway_cost_usd, a decimal string, and names it in the response header X-Gateway-Body-Cost. Same value and unknown rule as X-Gateway-Cost-USD: absent when not known. Only a successful application/json answer that is one object of at most 64 KiB is written; a body that already has that member is left unchanged, without the header. Requires cost."}
+                body_cost: {type: boolean, description: "Also writes the cost in the JSON body of a buffered (non-streaming) inference answer as the top-level member gateway_cost_usd, a decimal string, and names it in the response header X-Gateway-Body-Cost. Same amount as X-Gateway-Cost-USD when one is available. Only a successful application/json answer that is one object of at most 64 KiB is written; a body that already has that member is left unchanged, without the header. Requires cost."}
                 quota_remaining: {type: boolean, description: "Adds X-Gateway-Quota-Remaining-Tokens-Minute, -Tokens-Day, -USD-Day, -USD-Week, -USD-Month, -USD-Quarter, -USD-Year and -USD-Lifetime to every answer the quota admitted: per dimension, the least that the caller's own policies (its key, team, user, end user, a per-child counter) have left after this request's reservation, tokens as an integer and money as an exact US$ decimal. A global, provider, model, organization or customer budget never appears. Read in the admission's own transaction."}
             client_keepalive:
               type: object
@@ -38359,6 +38775,12 @@ components:
           - replace
           - prepend
           default: replace
+        playground_mcp_servers:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          items: {type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$', not: {enum: ['.', '..']}}
+          description: "MCP servers offered to Playground Chat tests for this alias after live authorization. This preference grants no tool access."
       description: Optional private Chat-only mandatory static system-only current-publication reference. Owner must
         equal authenticated team. Null/unknown/duplicate/case aliases are invalid; no variables. Flag-off fails closed.
         Compatible semantic fallbacks retain identical normalized reference; operator can preserve, only administrator
@@ -42451,15 +42873,23 @@ components:
           type: array
           items:
             type: object
-            required: [id, group, description, enabled, base_enabled, source, runtime_mutable]
+            required: [id, group, description, edition, enabled, base_enabled, source, runtime_mutable]
             properties:
               id: {type: string}
               group: {type: string}
               description: {type: string}
               enabled: {type: boolean}
+              requested: {type: boolean, description: Selected flag value before checking availability.}
+              needs_configuration:
+                type: object
+                required: [detail, doc]
+                properties:
+                  detail: {type: string, description: Missing settings or entitlement.}
+                  doc: {type: string, description: Path relative to the documentation root.}
               base_enabled: {type: boolean}
               source: {type: string, enum: [default, yaml, console]}
               runtime_mutable: {type: boolean}
+              edition: {type: string, enum: [community, enterprise], description: "Compiled licence edition required by the flag."}
         keys:
           type: array
           description: Key metadata only when api_access_catalog is enabled; empty array otherwise. No hashes or bearer values.
@@ -42689,7 +43119,7 @@ components:
               outcome: {type: string, enum: [answered, provider_error, transport_failure, unmeasured_answer]}
               status: {type: integer}
               final: {type: boolean}
-              valuation_state: {type: string, enum: [known, unknown]}
+              valuation_state: {type: string, enum: [known, estimated, unknown]}
               valuation_reason: {type: string}
               amount_usd: {type: string}
               input_tokens: {type: integer, format: int64}
@@ -42725,9 +43155,47 @@ components:
               type: object
               additionalProperties: {type: string, enum: [team, model, key, header]}
               description: "Usage_tag_provenance: the layer that set each tag of this record (team, model or key default, or the X-Gateway-Tags header). Present only for records written with the flag on, and only while usage_tags and the flag are on. The received stage also carries it as the tag_sources fact."
-            valuation_state: {type: string, enum: [known, partial, unknown, unvalued, covered], description: "Present only when valuation is shown; covered is a request a person's own provider plan paid for"}
+            valuation: {$ref: '#/components/schemas/RequestLogValuation'}
+            valuation_state: {type: string, enum: [known, estimated, partial, unknown, unvalued, covered], description: "Present only when valuation is shown; covered is a request a person's own provider plan paid for"}
             valuation_reason: {type: string}
-            amount_usd: {type: string, description: Exact decimal; present only for a known valuation}
+            revaluation: {$ref: '#/components/schemas/UsageRevaluationProvenance'}
+            amount_usd: {type: string, description: USD decimal for an exact or estimated valuation}
+    RequestIdentity:
+      type: object
+      properties:
+        organization_id: {type: string}
+        organization_name: {type: string}
+        team: {type: string}
+        team_name: {type: string}
+        project_id: {type: string}
+        project_name: {type: string}
+        key_id: {type: string}
+        owner_kind: {type: string, enum: [user, workload]}
+        owner_id: {type: string}
+        owner_name: {type: string}
+        created_by: {type: string}
+        created_by_name: {type: string}
+        principal: {type: string}
+    RequestLogValuation:
+      type: object
+      required: [state]
+      description: Recorded valuation when usage_valuation and analytics:read permit it. Price amounts within the basis also require prices:read.
+      properties:
+        state: {type: string, enum: [known, estimated, partial, unknown, covered, unvalued]}
+        amount_usd: {type: string, description: "Exact USD decimal as recorded, omitted when unavailable."}
+        reason: {type: string}
+        basis: {type: array, items: {type: string}}
+        rate_snapshot_id: {type: string, description: Identifier of the frozen price snapshot used for the valuation.}
+        revalued: {type: boolean, description: Present when the request was revalued after it ran.}
+        original_rate_snapshot_id: {type: string, description: Originally applied frozen price snapshot when a revaluation replaced it.}
+        price_rule: {type: string, description: "Catalog selection rule when available, such as higher_of_disagreeing."}
+    RequestLogRow:
+      allOf:
+        - {$ref: '#/components/schemas/UsageEvent'}
+        - type: object
+          properties:
+            valuation: {$ref: '#/components/schemas/RequestLogValuation'}
+            client_ip: {type: string, description: Included in an export only for sessions allowed to read stored client addresses.}
     UsageEvent:
       type: object
       required: [at, request_id, trace_id, principal, key_id, team, operation, model, provider, status, duration_ms]
@@ -42740,7 +43208,14 @@ components:
         principal: {type: string}
         key_id: {type: string}
         team: {type: string}
-        organization_id: {type: string, description: "The team's organization when the request resolved it (organizations on), stored on the row; omitted otherwise"}
+        organization_id: {type: string, description: "The team's organization at authentication, stored on the row when available"}
+        project_id: {type: string, description: "Project ID within the team, captured at authentication"}
+        created_by: {type: string, description: "Immutable creator of the key, captured at authentication"}
+        organization_name: {type: string, description: "Directory name for the recorded organization, if available"}
+        team_name: {type: string, description: "Directory name for the recorded team, if available"}
+        project_name: {type: string, description: "Directory name for the recorded project, if available"}
+        owner_name: {type: string, description: "Directory name for the recorded owner, if available"}
+        created_by_name: {type: string, description: "Directory name or label for the recorded creator, if available"}
         operation: {type: string, description: "The request's operation (chat, embeddings, ...; mcp_tools_call and mcp_tools_list for MCP executions, mcp_resources_list and mcp_resources_read for MCP Apps resources; files, batches, prompts, evals, evaluations, evaluators, reviews, scores, traces, skills, agents and mcp for the control requests a key counts, with measured zero tokens and no valuation)"}
         model: {type: string}
         provider: {type: string}
@@ -42772,7 +43247,7 @@ components:
       type: object
       required: [items, has_more, next_offset]
       properties:
-        items: {type: array, items: {$ref: '#/components/schemas/UsageEvent'}}
+        items: {type: array, items: {$ref: '#/components/schemas/RequestLogRow'}}
         has_more: {type: boolean}
         next_offset: {type: integer, minimum: 0}
         read_store:
@@ -42884,6 +43359,17 @@ components:
               actor: {type: string}
               request_id: {type: string}
               version: {type: integer, description: "Version of the audited resource or control snapshot as defined by the action; absent for identity events. Not a globally comparable sequence across resources."}
+              key_ownership:
+                type: object
+                description: Ownership recorded with a key mutation.
+                properties:
+                  organization_id: {type: string}
+                  team_id: {type: string}
+                  project_id: {type: string}
+                  owner: {$ref: '#/components/schemas/KeyOwner'}
+                  created_by: {type: string}
+                  reason: {type: string}
+                  tags: {$ref: '#/components/schemas/StaticKeyTags'}
         has_more: {type: boolean}
         next_offset: {type: integer, minimum: 0}
     AnalyticsSummary:
@@ -43309,6 +43795,57 @@ components:
         output_tokens: {type: integer}
         tokens_per_trace: {type: [number, 'null']}
         p95_ms: {type: number}
+    EventWebhookEndpointID:
+      type: string
+      pattern: '^[a-z][a-z0-9_-]{0,63}$'
+    EventWebhookType:
+      type: string
+      enum: [key.created, key.revoked, key.expired, budget.threshold, provider.unhealthy, provider.recovered, model.not_listed, alert.fired]
+    EventWebhookEndpoint:
+      type: object
+      required: [id, version, url_origin, events, enabled, source]
+      properties:
+        id: {$ref: '#/components/schemas/EventWebhookEndpointID'}
+        version: {type: integer, format: int64, minimum: 1}
+        url_origin: {type: string, format: uri}
+        events: {type: array, items: {$ref: '#/components/schemas/EventWebhookType'}}
+        enabled: {type: boolean}
+        source: {type: string, enum: [yaml, console]}
+    EventWebhookVersion:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+    EventWebhookWriteResult:
+      type: object
+      required: [endpoint]
+      properties:
+        endpoint: {$ref: '#/components/schemas/EventWebhookEndpoint'}
+        signing_secret: {type: string, minLength: 64, maxLength: 64, description: Returned once on create or rotation}
+    EventWebhookQueued:
+      type: object
+      required: [event_id, status]
+      properties:
+        event_id: {type: string}
+        status: {type: string, const: pending}
+    EventWebhookDelivery:
+      type: object
+      required: [endpoint_id, event_id, event, status, attempts, created_at, next_attempt_at]
+      properties:
+        endpoint_id: {$ref: '#/components/schemas/EventWebhookEndpointID'}
+        event_id: {type: string}
+        event:
+          oneOf:
+            - {$ref: '#/components/schemas/EventWebhookType'}
+            - {type: string, const: webhook.test}
+        status: {type: string, enum: [pending, delivered, failed]}
+        attempts: {type: integer, minimum: 0}
+        last_http_status: {type: integer, minimum: 100, maximum: 599}
+        last_error_class: {type: string}
+        created_at: {type: string, format: date-time}
+        next_attempt_at: {type: string, format: date-time}
+        delivered_at: {type: string, format: date-time}
     AlertChannelView:
       type: object
       required: [id, name, kind, events, disabled, source, declared, url_configured, signing_secret_configured, stats]
@@ -44403,7 +44940,7 @@ components:
           type: array
           uniqueItems: true
           maxItems: 7
-          items: {type: string, enum: [feature_disabled, zero_windows, attribution_requirements, identity_ownership, mcp_user_oauth, source_ip_controls, base_mismatch]}
+          items: {type: string, enum: [feature_disabled, zero_windows, attribution_requirements, identity_ownership, mcp_user_oauth, source_ip_controls, quota_identity, base_mismatch]}
         restart_required: {type: boolean, const: false}
         applies_to: {type: string, const: new_managed_bearer_lookups}
         cache:
@@ -45536,6 +46073,10 @@ components:
           description: "On a text rate, USD per million video input tokens (input_cost_per_video_token)"
         source:
           type: string
+        confidence:
+          type: string
+          enum: [higher_of_disagreeing]
+          description: Present when the higher-price catalog rule priced this snapshot.
         source_url:
           type: string
         effective_from:
@@ -45578,6 +46119,44 @@ components:
         native_per_usd:
           type: string
           description: 'Units of native_currency per USD the prices were converted at (fx.price_rates), frozen with the snapshot.'
+    UsageRevaluationScope:
+      type: object
+      required: [from, to]
+      properties:
+        from: {type: string, format: date-time, description: Inclusive timestamp}
+        to: {type: string, format: date-time, description: "Exclusive timestamp, at most 90 days after from"}
+        provider: {type: string, maxLength: 256, description: Exact recorded provider connection ID}
+        model: {type: string, maxLength: 256, description: Exact recorded gateway model alias}
+        team: {type: string, description: Exact team ID. Defaults to the first authorized administered team for a scoped session.}
+    UsageRevaluationApply:
+      allOf:
+      - $ref: '#/components/schemas/UsageRevaluationScope'
+      - type: object
+        required: [fingerprint]
+        properties:
+          fingerprint: {type: string, minLength: 129, maxLength: 129, pattern: '^[0-9a-f]{64}\.[0-9a-f]{64}$', description: Signed fingerprint returned by preview}
+    UsageRevaluationResult:
+      type: object
+      required: [count, total_usd, added, changed, skipped, fingerprint]
+      properties:
+        count: {type: integer, minimum: 0, maximum: 500, description: Events priced in the plan}
+        total_usd: {type: [string, 'null'], description: Exact subtotal of priced events. Null when count is zero.}
+        added: {type: integer, minimum: 0, description: Valuations added to formerly unvalued events. Zero on preview.}
+        changed: {type: integer, minimum: 0, description: Unknown valuations changed to known. Zero on preview.}
+        skipped: {type: integer, minimum: 0, description: Candidates that still lack sufficient proof or a usable rate}
+        fingerprint: {type: string, description: Signed preview fingerprint. After apply obtain a fresh preview.}
+    UsageRevaluationProvenance:
+      type: object
+      required: [revalued_at, revalued_by, source, original_state, original_reason]
+      properties:
+        revalued_at: {type: string, format: date-time}
+        revalued_by: {type: string}
+        source: {type: string, enum: [manual_history, manual_current, automatic_current]}
+        price_book_version: {type: integer, minimum: 1, description: Present for a historical manual revision}
+        original_state: {type: string, enum: [unknown, unvalued, estimated]}
+        original_amount_usd: {type: string}
+        original_basis: {type: array, items: {type: string}}
+        original_reason: {type: string}
     ValuationEvent:
       allOf:
       - $ref: '#/components/schemas/UsageEvent'
@@ -45596,6 +46175,7 @@ components:
             type: string
             enum:
             - known
+            - estimated
             - partial
             - unknown
             - unvalued
@@ -45603,6 +46183,8 @@ components:
             description: "covered: a person's own provider plan paid for the request (subscription_passthrough); reason covered_by_subscription, tokens recorded, amount_usd null"
           reason:
             type: string
+          basis: {type: array, items: {type: string}, description: Rates and measurements used to produce the estimated USD amount.}
+          revaluation: {$ref: '#/components/schemas/UsageRevaluationProvenance'}
           amount_usd:
             type:
             - string
@@ -45654,8 +46236,9 @@ components:
           description: "provider_error - the provider answered an error status (known at zero, reason provider_error_not_billed); transport_failure - no answer, the provider may have billed it (unknown, attempt_outcome_unknown); unmeasured_answer - an answer the gateway could not measure (unknown, answer_not_measured)."
         status: {type: integer, minimum: 100, maximum: 599}
         final: {type: boolean}
-        state: {type: string, enum: [known, unknown]}
+        state: {type: string, enum: [known, estimated, unknown]}
         reason: {type: string}
+        basis: {type: array, items: {type: string}}
         amount_usd: {type: ['string', 'null']}
         input_tokens: {type: integer, minimum: 0}
         output_tokens: {type: integer, minimum: 0}
@@ -45666,10 +46249,14 @@ components:
       required:
       - events
       - known
+      - estimated
       - partial
       - unknown
       - unvalued
       properties:
+        estimated: {type: integer, minimum: 0, description: Requests with an estimated USD valuation.}
+        estimated_amount_usd: {type: ['string', 'null'], description: USD spend from estimated valuations.}
+        estimated_share: {type: ['string', 'null'], description: Fraction of total USD spend from estimates. Null when total spend is zero or absent.}
         events:
           type: integer
           minimum: 0
@@ -45791,6 +46378,7 @@ components:
         coverage:
           $ref: '#/components/schemas/ValuationCoverage'
         known_amount_usd:
+          description: Sum of exact and estimated USD amounts. A selection with zero events returns "0". A nonempty selection with no valued events returns null.
           type:
           - string
           - 'null'
@@ -47132,7 +47720,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 111
+          maxItems: 112
           uniqueItems: true
           items:
             type: string
@@ -47245,6 +47833,7 @@ components:
             - trace_latency_monitors
             - trace_query
             - usage_analytics
+            - usage_revaluation
             - vector_stores
             - video_generation
             - weighted_routing
@@ -47302,7 +47891,7 @@ components:
           type:
           - array
           - 'null'
-          maxItems: 111
+          maxItems: 112
           uniqueItems: true
           items:
             type: string
@@ -47415,6 +48004,7 @@ components:
             - trace_latency_monitors
             - trace_query
             - usage_analytics
+            - usage_revaluation
             - vector_stores
             - video_generation
             - weighted_routing
@@ -47618,6 +48208,7 @@ components:
             - trace_latency_monitors
             - trace_query
             - usage_analytics
+            - usage_revaluation
             - vector_stores
             - video_generation
             - weighted_routing
@@ -47697,8 +48288,8 @@ components:
           description: "single_charge_settlement: the quota reservation the request was admitted under; omitted when unlinked (requests admitted with the flag off are never linked)."
         charge_resolution:
           type: "string"
-          enum: ["finalized", "decided_elsewhere", "recovered_measurement", "recovered_held"]
-          description: "How the linked reservation was decided - finalized in the receipt's own transaction; decided_elsewhere when a reconciliation or an earlier settlement had closed it; recovered_measurement or recovered_held when the recovery worker settled it from the recorded measurement or held it as unknown. Omitted while open."
+          enum: ["finalized", "decided_elsewhere", "recovered_measurement", "recovered_estimate", "recovered_held"]
+          description: "How the linked reservation was decided. finalized means the receipt's own transaction made the decision. decided_elsewhere means another settlement or reconciliation had closed it. recovered_measurement means recovery settled from proof. recovered_held means recovery kept the reservation held pending proof. recovered_estimate identifies a historical settlement at an estimated amount. Omitted while open."
     DurableUsageReport:
       type: "object"
       additionalProperties: false
@@ -52385,7 +52976,7 @@ components:
     CapabilityUnsupported: {description: "Model does not support this operation", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Overloaded: {description: "Local concurrency limit reached", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     InferenceUnprocessable:
-      description: "Refused before any provider call. capability_unsupported: the model does not support this operation. quota_profile_unsupported: a token or USD quota applies and the request has no protected profile or approved exact rate. quota_request_exceeds_limit: the request's own reservation (its input estimate plus its output limit) is larger than a token or USD policy's whole limit, so no window can ever admit it; there is no Retry-After, and the message names the policy, the reservation and, for the caller's own ceiling, the limit. Lower max_tokens (or max_output_tokens), or use a target with a smaller max_output_tokens."
+      description: "Refused before any provider call. model_price_required: add a price for the named alias in price_book or the console. capability_unsupported: the model does not support this operation. quota_profile_unsupported: a token or USD quota applies and the request has no protected profile or approved exact rate. quota_request_exceeds_limit: the request's own reservation (its input estimate plus its output limit) is larger than a token or USD policy's whole limit, so no window can ever admit it; there is no Retry-After, and the message names the policy, the reservation and, for the caller's own ceiling, the limit. Lower max_tokens (or max_output_tokens), or use a target with a smaller max_output_tokens."
       headers:
         X-Gateway-Quota-Policy: {description: "The refusing quota policy ID, for quota_request_exceeds_limit", schema: {type: string}}
         X-Gateway-Quota-Dimension: {description: "The refusing quota dimension, for quota_request_exceeds_limit", schema: {type: string, enum: [tokens, tokens_day, day, week, month, quarter, year, lifetime]}}

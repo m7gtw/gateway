@@ -181,7 +181,7 @@ func (s *Server) deleteProviderFiles(ctx context.Context, p *config.Provider, id
 
 func (s *Server) createFineTuningJob(w http.ResponseWriter, r *http.Request) {
 	k := s.fineTuningKey(w, r, false)
-	if k == nil {
+	if k == nil || !s.requireConfiguredModels(w, r) {
 		return
 	}
 	c := s.current(r)

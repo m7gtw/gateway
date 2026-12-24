@@ -73,6 +73,40 @@ func ValidateOwnerShape(o *KeyOwner) error {
 	return nil
 }
 
+const MaxProjects = 500
+
+// Project is declared at boot and has an identity within its team.
+type Project struct {
+	ID       string `yaml:"id" json:"id"`
+	TeamID   string `yaml:"team_id" json:"team_id"`
+	Name     string `yaml:"name" json:"name"`
+	Disabled bool   `yaml:"disabled,omitempty" json:"disabled"`
+}
+
+func ValidProject(p Project) bool {
+	return teamID.MatchString(p.TeamID) && quotaID.MatchString(p.ID) &&
+		len(p.Name) >= 1 && len(p.Name) <= 100 && strings.TrimSpace(p.Name) == p.Name &&
+		utf8.ValidString(p.Name) && !strings.ContainsRune(p.Name, 0)
+}
+
+func ProjectSubjectID(team, project string) string {
+	if team == "" || project == "" {
+		return ""
+	}
+	return team + "/" + project
+}
+
+func SplitProject(id string) (team, project string, valid bool) {
+	team, project, valid = strings.Cut(id, "/")
+	return team, project, valid && teamID.MatchString(team) && quotaID.MatchString(project)
+}
+
+const MaxKeyReasonBytes = 512
+
+func ValidKeyReason(reason string) bool {
+	return len(reason) <= MaxKeyReasonBytes && utf8.ValidString(reason) && !strings.ContainsRune(reason, 0)
+}
+
 func ValidWorkloadText(name, description string) bool {
 	name = strings.TrimSpace(name)
 	if len(name) < 2 || len(name) > 128 || !utf8.ValidString(name) || strings.ContainsAny(name, "\r\n\x00") {
@@ -92,6 +126,21 @@ func CloneKeyOwner(o *KeyOwner) *KeyOwner {
 func (c *Config) ValidateOwnership() error {
 	if c.Features["identity_ownership"] && (!c.Features["identity_management"] || !c.Features["team_management"] || !c.Features["console_users"]) {
 		return errors.New("identity_ownership requires identity_management, team_management and console_users")
+	}
+	activeProjects := 0
+	projects := map[string]bool{}
+	for _, p := range c.Projects {
+		id := ProjectSubjectID(p.TeamID, p.ID)
+		if !ValidProject(p) || projects[id] {
+			return fmt.Errorf("invalid or duplicate project %q", id)
+		}
+		projects[id] = true
+		if !p.Disabled {
+			activeProjects++
+		}
+	}
+	if activeProjects > MaxProjects {
+		return fmt.Errorf("active projects exceed %d entries", MaxProjects)
 	}
 	if len(c.Workloads) > MaxWorkloads {
 		return fmt.Errorf("workloads exceed %d entries", MaxWorkloads)
@@ -113,6 +162,12 @@ func (c *Config) ValidateOwnership() error {
 		workloads[w.ID] = w.Team
 	}
 	for _, k := range c.Keys {
+		if k.ProjectID != "" && (!teamID.MatchString(k.Team) || !quotaID.MatchString(k.ProjectID)) {
+			return fmt.Errorf("key %q project_id requires canonical team and project IDs", k.ID)
+		}
+		if !ValidKeyReason(k.Reason) || ValidateKeyTags(k.Tags) != nil {
+			return fmt.Errorf("key %q has invalid reason or tags", k.ID)
+		}
 		if k.Owner == nil {
 			continue
 		}
@@ -123,9 +178,6 @@ func (c *Config) ValidateOwnership() error {
 		// workload has a generated ID that YAML cannot know before it exists.
 		if k.Owner.Kind == OwnerKindWorkload && (workloads[k.Owner.ID] == "" || workloads[k.Owner.ID] != k.Team) {
 			return fmt.Errorf("key %q owner must be a declared workload of the same team", k.ID)
-		}
-		if k.Owner.Kind == OwnerKindUser && k.Team == "" {
-			return fmt.Errorf("key %q owner requires a team", k.ID)
 		}
 	}
 	return nil

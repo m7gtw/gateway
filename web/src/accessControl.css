@@ -1,0 +1,123 @@
+.access-control-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--density-gap);
+  min-width: 0;
+}
+.access-control-page > .list-toolbar,
+.access-control-page > .identity-message,
+.access-control-page > .identity-form,
+.access-control-page > .secret-once {
+  margin-block: 0;
+}
+.access-list .identity-list-head,
+.access-list .identity-row {
+  --identity-columns: minmax(0, 1.5fr) var(--access-second, minmax(0, 1.15fr))
+    var(--access-third, minmax(0, 1fr)) minmax(0, 0.8fr) 6rem;
+}
+.access-list .identity-row small {
+  margin-top: 0.125rem;
+}
+.access-row-actions {
+  justify-self: end;
+}
+@media (max-width: 850px) {
+  .access-list .identity-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+main .access-control-page > .page-heading {
+  margin-bottom: 0 !important;
+}
+.access-empty {
+  color: var(--color-text-faint);
+  font-size: var(--density-text);
+  margin: 0;
+  padding: var(--density-row-y) 0;
+}
+.access-list .access-empty {
+  padding-inline: 1.125rem;
+}
+.access-list .identity-row strong {
+  overflow-wrap: anywhere;
+}
+.access-list .status-on,
+.access-list .status-off {
+  max-width: 100%;
+  width: fit-content;
+}
+.access-list [hidden] {
+  display: none;
+}
+.access-list:has(> .identity-list-head > :nth-child(2)[hidden]) {
+  --access-second: ;
+}
+.access-list:has(> .identity-list-head > :nth-child(3)[hidden]) {
+  --access-third: ;
+}
+.access-tools {
+  position: relative;
+  min-width: 6rem;
+}
+.access-tools > summary {
+  width: 100%;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+}
+.access-tools-options {
+  display: grid;
+  gap: 0.5rem;
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  min-width: 10rem;
+  padding: 0.75rem;
+}
+.access-tools:not([open]) > .access-tools-options {
+  display: none;
+}
+.access-tools-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (min-width: 1100px) {
+  .access-control-page > .list-toolbar {
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+  }
+  .access-control-page > .list-toolbar > .list-search {
+    flex: 1 1 14rem;
+  }
+  .access-control-page > .list-toolbar > select {
+    width: 7.75rem;
+  }
+}
+.access-list-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.access-users
+  .list-toolbar
+  .access-tools-options
+  label:has(input:not([type="checkbox"])) {
+  display: grid;
+}
+
+@media (max-width: 900px) {
+  .access-control-page > .list-toolbar {
+    position: relative;
+    min-width: 0;
+  }
+  .list-toolbar .access-tools {
+    position: static;
+  }
+  .list-toolbar .access-tools-options {
+    top: 100%;
+    right: 0.5rem;
+    max-width: calc(100% - 1rem);
+  }
+}

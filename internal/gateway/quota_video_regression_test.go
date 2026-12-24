@@ -315,6 +315,7 @@ func TestQuotaVideoReviewGenericPassthroughWithJobFeatureInverse(t *testing.T) {
 		s := fixture(t, upstream.URL)
 		s.base.Features["quota_video"] = jobs
 		s.base.Models[0].Capabilities = []string{"video"}
+		addTestMediaPrices(s.base, "a", "per_video_second", "upstream-model")
 		s.base.Models[0].Targets[0].Paths = map[string]string{"video": "/legacy-video"}
 		got := videoAuthorCall(s, "POST", "/v1/videos/generations", `{"model":"public","legacy_parameter":"preserve"}`, "")
 		if got.Code != 200 || !strings.Contains(got.Body.String(), `"legacy":"unchanged"`) {

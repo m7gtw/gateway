@@ -1,3 +1,5 @@
+import { revealHelp, openFold } from "./fixtures.mjs";
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -656,6 +658,7 @@ async function setup(page, width, options = {}) {
   ];
   const asked = [];
   let current = structuredClone(helpful);
+  let createdEvaluator;
   await page.route("**/api/v1/admin/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -771,7 +774,12 @@ async function setup(page, width, options = {}) {
     if (path === "/evals/evaluators" && method === "GET")
       return json(
         v2
-          ? { data: list, figures, health, external: [] }
+          ? {
+              data: createdEvaluator ? [...list, createdEvaluator] : list,
+              figures,
+              health,
+              external: [],
+            }
           : {
               data: list.map(
                 ({
@@ -797,18 +805,17 @@ async function setup(page, width, options = {}) {
               health,
             },
       );
-    if (path === "/evals/evaluators" && method === "POST")
-      return json(
-        {
-          ...helpful,
-          ...body,
-          id: "ev_new",
-          version: 1,
-          status: "draft",
-          published_version: undefined,
-        },
-        201,
-      );
+    if (path === "/evals/evaluators" && method === "POST") {
+      createdEvaluator = {
+        ...helpful,
+        ...body,
+        id: "ev_new",
+        version: 1,
+        status: "draft",
+        published_version: undefined,
+      };
+      return json(createdEvaluator, 201);
+    }
     if (path === "/evals/evaluators/preview")
       return json({
         ...preview,
@@ -854,6 +861,8 @@ async function setup(page, width, options = {}) {
               }),
         });
       }
+      if (id === createdEvaluator?.id && rest === "" && method === "GET")
+        return json(createdEvaluator);
       if (id !== "ev_helpful")
         return json({ error: { message: "not found" } }, 404);
       if (rest === "" && method === "GET") return json(current);
@@ -1029,7 +1038,7 @@ const runs = [
 async function open(page, hash = "#/evals/evaluators") {
   await page.goto(`/ui/${hash}`);
   await page.locator(".app-shell").waitFor();
-  await expect(page.locator(".content h1")).toHaveText("Evals");
+  await expect(page.locator(".content h1")).toHaveAccessibleName("Evals");
 }
 
 // overflow measures the page and every matching element against its box.
@@ -1581,14 +1590,17 @@ test("backfill starts with a dry run", async ({ page }) => {
 test("editor: preview, save draft and publish at 1440px", async ({ page }) => {
   const asked = await setup(page, 1440);
   await open(page, "#/evals/evaluators/ev_helpful/edit");
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "helpfulness",
   );
   // Two columns: the test pane sits beside the form.
   const [formBox, paneBox] = await Promise.all([
-    form.boundingBox(),
-    page.getByLabel("Test pane").boundingBox(),
+    form
+      .locator(".evaluator-editor-columns")
+      .locator(":scope > :first-child")
+      .boundingBox(),
+    form.getByLabel("Test pane").boundingBox(),
   ]);
   expect(paneBox.x).toBeGreaterThan(formBox.x + formBox.width - 2);
   // The live preview of the filter.
@@ -1644,6 +1656,8 @@ test("editor: preview, save draft and publish at 1440px", async ({ page }) => {
   });
   expect(saved[0].body.prompt).toMatch(/\{\{span\.model\}\}$/);
 
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+
   // Publish says what a week is expected to judge and cost, then saves
   // and publishes.
   await page.getByRole("button", { name: "Publish", exact: true }).click();
@@ -1671,7 +1685,7 @@ test("editor: a new evaluator starts with a filter and follows its scope", async
   await open(page);
   await page.getByRole("button", { name: "New evaluator" }).click();
   expect(new URL(page.url()).hash).toBe("#/evals/evaluators/new");
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   const query = form.getByRole("combobox", { name: "Query" });
   await expect(query).toHaveValue(
     "span.kind:request origin:app capture:evaluation",
@@ -1691,11 +1705,10 @@ test("editor: a new evaluator starts with a filter and follows its scope", async
     "placeholder",
     "30 (default)",
   );
+  await openFold(form, "Path variables of a trace evaluator");
   await expect(
-    form
-      .locator(".evaluator-paths")
-      .getByText("{{trace.spans}}", { exact: true }),
-  ).toHaveCount(1);
+    form.getByRole("button", { name: "Insert trace.spans", exact: true }),
+  ).toBeVisible();
   await form
     .getByLabel("Scope")
     .getByRole("radio", { name: /Session/ })
@@ -1704,17 +1717,21 @@ test("editor: a new evaluator starts with a filter and follows its scope", async
     "placeholder",
     "900 (default)",
   );
+  await openFold(form, "Path variables of a session evaluator");
   await expect(
-    form
-      .locator(".evaluator-paths")
-      .getByText("{{session.transcript}}", { exact: true }),
-  ).toHaveCount(1);
+    form.getByRole("button", {
+      name: "Insert session.transcript",
+      exact: true,
+    }),
+  ).toBeVisible();
   // Nothing is saved without a team and a name.
-  await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await expect(
+    form.getByRole("button", { name: "Save draft", exact: true }),
+  ).toBeDisabled();
   await form.getByLabel("Team").selectOption(team.id);
   await form.getByLabel("Name", { exact: true }).fill("session-tone");
   await form.getByLabel("Idle window", { exact: true }).fill("120");
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await form.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("saved as version 1")).toBeVisible();
   const created = sent(asked, "POST", "/evals/evaluators");
   expect(created).toHaveLength(1);
@@ -1726,8 +1743,11 @@ test("editor: a new evaluator starts with a filter and follows its scope", async
     session_idle_seconds: 120,
   });
   expect(created[0].body.trace_idle_seconds).toBeUndefined();
-  // The saved draft keeps the editor open, now on its own address.
-  expect(new URL(page.url()).hash).toBe("#/evals/evaluators/ev_new/edit");
+  await expect(form).toHaveCount(0);
+  await page
+    .getByLabel("Evaluator actions", { exact: true })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "session-tone",
   );
@@ -1773,7 +1793,7 @@ test("editor: auto test and manual test at 1440px", async ({ page }) => {
     scope: "span",
   });
   await expectFits(page, ".evaluator-test-rows li", "a test row");
-  await expectFits(page, ".evaluator-test > *", "a test block");
+  await expectFits(page, ".evaluator-test-content > *", "a test block");
   await shot(page, "editor-auto-test-1440");
 
   await pane.getByRole("button", { name: "Test manually" }).click();
@@ -1821,7 +1841,7 @@ test("editor: auto test and manual test at 1440px", async ({ page }) => {
 test("an unsaved evaluator is tested as a draft", async ({ page }) => {
   const asked = await setup(page, 1440);
   await open(page, "#/evals/evaluators/new");
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   const pane = page.getByLabel("Test pane");
   await expect(
     pane.getByRole("button", { name: "Run auto test" }),
@@ -1878,7 +1898,7 @@ test("at 390px the editor is read-only and Pause works", async ({ page }) => {
   await expect(
     page.getByText("Edit on a wider screen (≥ 768 px)"),
   ).toBeVisible();
-  await expect(page.getByLabel("Evaluator form")).toHaveCount(0);
+  await expect(formDialog(page, /^(New evaluator|Edit .+)$/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save draft" })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit", exact: true }),
@@ -1979,7 +1999,7 @@ test("no evaluators: what they are, and templates to start from", async ({
   await expect(empty).toContainText("judges your traffic");
   const templates = page.getByLabel("Evaluator templates");
   await templates.getByRole("button", { name: "Helpfulness" }).click();
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "Helpfulness",
   );
@@ -2005,7 +2025,7 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole("note", { name: "Evaluators are off" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Evaluator form")).toHaveCount(0);
+    await expect(formDialog(page, /^(New evaluator|Edit .+)$/)).toHaveCount(0);
     expect(asked.some((a) => a.path === "/evaluation/settings")).toBe(false);
     await page.getByRole("tab", { name: "Captures", exact: true }).click();
     await expect(page.getByLabel("Rule form")).toHaveCount(0);
@@ -2056,7 +2076,7 @@ test("the judge route shows its price, or that it has none", async ({
     },
   });
   await open(page, "#/evals/evaluators/ev_helpful/edit");
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   await expect(form.getByLabel("Judge route price")).toHaveText(
     "US$0.15 in · US$0.60 out per million tokens",
   );
@@ -2145,7 +2165,7 @@ test("a refusal shows the server's own message", async ({ page }) => {
   await publish();
   await expect(page.getByRole("status").getByText(ceiling)).toBeVisible();
   // The editor stays open on the saved draft.
-  await expect(page.getByLabel("Evaluator form")).toBeVisible();
+  await expect(formDialog(page, /^(New evaluator|Edit .+)$/)).toBeVisible();
   const filter =
     "Give the evaluator a filter before publishing it: a judge that calls a model does not run on every span, trace or session";
   await refuse(
@@ -2178,7 +2198,7 @@ test("a refusal shows the server's own message", async ({ page }) => {
   const pane = page.getByLabel("Test pane");
   await pane.getByRole("button", { name: "Run auto test" }).click();
   await expect(pane.getByRole("alert")).toHaveText(forbidden);
-  await expectFits(page, ".evaluator-test > *", "a test block");
+  await expectFits(page, ".evaluator-test-content > *", "a test block");
   await expectFits(page, ".evaluator-editor > *", "an editor block");
 });
 
@@ -2240,14 +2260,14 @@ test("the library opens from New evaluator and a code template fills the editor 
   await gallery
     .getByRole("button", { name: "Use template trace_error_spans" })
     .click();
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "trace_error_spans",
   );
   const editor = form.getByLabel("Code", { exact: true }).last();
   await expect(editor).toHaveValue(/function evaluate\(data\)/);
   // Format re-indents by braces.
-  await form.getByRole("button", { name: "Format" }).click();
+  await form.getByRole("button", { name: "Format", exact: true }).click();
   await expect(editor).toHaveValue(/\n  const errors/);
   await form.locator(".evaluator-code summary").click();
   await expect(form.getByLabel("Built-ins")).toContainText("similarity(a, b)");
@@ -2285,7 +2305,9 @@ test("a placeholder is named in the code editor", async ({ page }) => {
     .getByRole("button", { name: "Use template user_input_contains" })
     .click();
   await expect(
-    page.getByLabel("Evaluator form").getByText(/Replace before publishing/),
+    formDialog(page, /^(New evaluator|Edit .+)$/).getByText(
+      /Replace before publishing/,
+    ),
   ).toContainText("Replace before publishing: the text to look for");
 });
 
@@ -2299,7 +2321,7 @@ test("a decision model takes a question and what each option covers", async ({
     .getByLabel("Start from scratch")
     .getByRole("button", { name: "Decision model" })
     .click();
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   await form.getByLabel("Team").selectOption(team.id);
   await form.getByLabel("Name", { exact: true }).fill("topic");
   await form.getByLabel("Output", { exact: true }).selectOption("categorical");
@@ -2433,7 +2455,7 @@ for (const width of [1440, 390]) {
       ).toHaveCount(0);
       return;
     }
-    const form = page.getByLabel("Evaluator form");
+    const form = formDialog(page, /^(New evaluator|Edit .+)$/);
     await expect(form.getByLabel("Team")).toHaveValue(team.id);
     const pane = page.getByLabel("Test pane");
     await expect(
@@ -2450,7 +2472,12 @@ test("an empty Evaluators page recommends starting points and opens the library"
   await setup(page, 1440, { code: true, list: [] });
   await open(page);
   await expect(page.getByText("No evaluators yet")).toBeVisible();
-  await expect(page.getByText(/or your own JavaScript/)).toBeVisible();
+  await expect(
+    await revealHelp(
+      page.getByRole("note", { name: "No evaluators yet" }),
+      /or your own JavaScript/,
+    ),
+  ).toBeVisible();
   const rec = page.getByLabel("Recommended starting points");
   await expect(
     rec.getByRole("button", { name: "failure_to_answer" }),
@@ -2465,7 +2492,9 @@ test("an empty Evaluators page recommends starting points and opens the library"
   await page.keyboard.press("Escape");
   await rec.getByRole("button", { name: "trace_error_spans" }).click();
   await expect(
-    page.getByLabel("Evaluator form").getByLabel("Name", { exact: true }),
+    formDialog(page, /^(New evaluator|Edit .+)$/).getByLabel("Name", {
+      exact: true,
+    }),
   ).toHaveValue("trace_error_spans");
 });
 
@@ -2483,7 +2512,7 @@ test("Your evaluators: starting from one of the team's makes a copy", async ({
   await gallery
     .getByRole("button", { name: "Use template helpfulness_copy" })
     .click();
-  const form = page.getByLabel("Evaluator form");
+  const form = formDialog(page, /^(New evaluator|Edit .+)$/);
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "helpfulness_copy",
   );

@@ -77,14 +77,16 @@ func TestAdvisoryCostIndependentExactBasisAndUnknown(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatal("partial quote", w.Code)
 		}
-		assertField(v, "status", "partial")
-		assertField(v, "known_subtotal_usd", "0.000004")
-		assertField(v, "known_daily_subtotal_usd", "0.000028")
-		assertField(v, "known_thirty_day_subtotal_usd", "0.00084")
-		for _, key := range []string{"total_usd", "daily_usd", "thirty_day_usd"} {
-			if _, ok := v[key]; ok {
-				t.Fatal("partial became a complete total", key)
-			}
+		assertField(v, "status", "estimated")
+		assertField(v, "total_usd", "0.00001")
+		assertField(v, "daily_usd", "0.00007")
+		assertField(v, "thirty_day_usd", "0.0021")
+		if _, present := v["known_subtotal_usd"]; present {
+			t.Fatal("estimated total labeled as known")
+		}
+		var estimateBasis []string
+		if json.Unmarshal(v["basis"], &estimateBasis) != nil || len(estimateBasis) == 0 {
+			t.Fatal("missing basis for the estimated output rate")
 		}
 		w, v = post(`{"source":"modelsdev","model_id":"lab/unknown","input_tokens":"0","output_tokens":"0","requests_per_day":"0"}`)
 		if w.Code != 200 {
@@ -183,30 +185,38 @@ func TestAdvisoryCostIndependentReadPermissionAndStrictRequest(t *testing.T) {
 	}
 }
 
-func TestAdvisoryCostIndependentConflictCannotProjectFreeUsage(t *testing.T) {
+func TestAdvisoryCostQuotesHigherDisagreeingRates(t *testing.T) {
 	s, cookie := adminFixture(t)
 	c := s.config.Load()
 	for _, flag := range []string{"external_model_catalog", "advisory_cost_calculator", "automatic_price_catalog", "price_source_cost_map", "price_source_modelsdev"} {
 		c.Features[flag] = true
 	}
+	c.PriceBook = nil
 	c.Providers[0].BaseURL = "https://api.openai.com/v1"
 	s.catalogCache["cost_map"] = catalogSnapshot{Source: "cost_map", SourceURL: catalogURLs["cost_map"], FetchedAt: time.Now(), Models: []catalogModel{{ID: "upstream-model", Provider: "openai", Source: "cost_map", Mode: "chat", Pricing: json.RawMessage(`{"input_cost_per_token":"0.000001","output_cost_per_token":"0.000002"}`)}}}
 	s.catalogCache["modelsdev"] = catalogSnapshot{Source: "modelsdev", SourceURL: catalogURLs["modelsdev"], FetchedAt: time.Now(), Models: []catalogModel{{ID: "openai/upstream-model", Provider: "openai", Source: "modelsdev", OutputModalities: []string{"text"}, Pricing: json.RawMessage(`{"input":2,"output":4}`)}}}
 	s.catalogClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
-		t.Fatal("conflict quote unexpectedly fetched source")
+		t.Fatal("configured quote unexpectedly fetched source")
 		return nil, nil
 	})
-	r := httptest.NewRequest("POST", "/api/v1/admin/pricing/estimate", strings.NewReader(`{"source":"configured","alias":"public","provider_id":"a","model_id":"upstream-model","input_tokens":"0","requests_per_day":"0"}`))
+	r := httptest.NewRequest("POST", "/api/v1/admin/pricing/estimate", strings.NewReader(`{"source":"configured","alias":"public","provider_id":"a","model_id":"upstream-model","input_tokens":"1000000","output_tokens":"1000000","requests_per_day":"2"}`))
 	r.Header.Set("Cookie", cookie)
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	var v map[string]json.RawMessage
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || string(v["status"]) != `"conflict"` {
-		t.Fatal("configured source disagreement hidden", w.Code, w.Body.String())
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil {
+		t.Fatal("configured quote failed", w.Code, w.Body.String())
 	}
-	for _, key := range []string{"total_usd", "daily_usd", "thirty_day_usd", "known_subtotal_usd", "known_daily_subtotal_usd", "known_thirty_day_subtotal_usd"} {
-		if _, exists := v[key]; exists {
-			t.Fatal("conflict projected as priced/free", key)
+	for key, want := range map[string]string{
+		"status": `"available"`, "confidence": `"higher_of_disagreeing"`, "rate_source": `"modelsdev"`,
+		"input_per_million": `"2"`, "output_per_million": `"4"`,
+		"total_usd": `"6"`, "daily_usd": `"12"`, "thirty_day_usd": `"360"`,
+	} {
+		if string(v[key]) != want {
+			t.Fatalf("%s = %s, want %s (%s)", key, v[key], want, w.Body.String())
 		}
+	}
+	if !strings.Contains(string(v["warnings"]), `"sources_disagree"`) {
+		t.Fatal("catalog disagreement warning missing", w.Body.String())
 	}
 }

@@ -2,32 +2,39 @@
 
 These are additions to [budgets and TPM](/docs/features/budgets-and-tpm/), under the same flags:
 
-- **Attribution:** charge a key's usage to a user, project or organization.
+- **Ownership:** apply quotas using the key’s user owner, project and tenant organization.
 - **TPD:** a tokens-per-day limit.
 - **Soft budget and alerts:** warn when usage reaches 80% or 100%, with or without blocking.
 
-## Attribution to a user, project and organization
+## Projects, key owners and organizations
 
-Besides `key`, `team`, `model` and `end_user` (see [budgets and TPM](/docs/features/budgets-and-tpm/#policies)), a policy can have `user`, `project` or `organization` as its subject.
+Create a project in **Budget & TPM → Projects & alerts → New project**. Choose its team and give it a name and an ID. IDs are 2–64 characters, start with a lowercase letter and can include lowercase letters, numbers, underscores and hyphens. A name is 1–100 UTF-8 bytes. The catalog holds up to 500 projects across the gateway, including disabled projects. Disabling a project excludes it from new console and API key assignments. Existing assignments and their ceilings continue to apply.
 
-- A **user** is a local gateway user.
-- **Projects** and **organizations** are financial accounts created in the console. A project has an organization as its parent. Type and parent cannot change after creation.
-- A **managed key** can be attributed to a user, a project and an organization. The user must be an active member of the key's team.
+Use `GET /api/v1/admin/projects` to list visible projects. A global administrator with team management access writes to `POST /api/v1/admin/projects` with `id`, `team_id`, `name` and `version: 0`. Set `disabled: true` when needed. A later `PUT /api/v1/admin/projects/{team}/{id}` takes the same fields and the current version. YAML projects are declared at boot and changed in YAML.
 
-Attribution is done only by a global admin, with versioning and audit. Headers, claims, email and the request body **never** choose these subjects. A key without attribution gets no inferred financial subject.
+```yaml
+projects:
+  - id: research
+    team_id: platform
+    name: Research
+quotas:
+  policies:
+    - id: research-month
+      subject: project
+      subject_id: platform/research
+      budget_usd: "50"
+      budget_period: month
+```
 
-How it works at admission:
-- Every applicable policy must have balance (AND), including model, user, project and organization.
-- Changing the attribution affects only future reservations; what was already charged keeps the previous subjects.
-- A disabled account or a removed member **blocks** the call, instead of silently removing the ceiling.
+Choose **Research** when creating or editing a key in **Virtual keys**. [YAML keys](/docs/features/access-control/#virtual-keys) use `project_id: research` alongside `team: platform`. A project ID can be reused in another team. Pass the qualified ID `platform/research` to quota policies, including in a subject list. A `user` subject uses the key’s user owner. An `organization` subject uses the ID of the organization that owns the key’s team.
 
-Financial accounts do not isolate tenants and do not grant a role, access or entitlement. The console lists up to 500 accounts and 500 attributions.
+Every applicable limit still applies. The reservation records the subjects that were in force at admission. Changing a key’s ownership applies to later calls. Request bodies, headers and claims cannot select these identities.
 
 ## Tenant ceiling
 
 With the [`organizations` flag](/docs/features/organizations/#organizations-flag), the subject `tenant` names a gateway [organization](/docs/features/organizations/) by its ID: one budget, TPM or TPD counter shared by every key of every team of that organization, read on the request path with the organization's model ceiling.
 
-It is a ceiling set by the global administrator; a team or key policy inside the organization still applies on top (every applicable policy must have balance). It is not the `organization` subject above, which is a financial account a key is attributed to.
+It is a ceiling set by the global administrator; a team or key policy inside the organization still applies on top (every applicable policy must have balance). Both quota subjects use the same organization directory and keep the counters for their respective policies.
 
 ```yaml
 quotas:
@@ -73,7 +80,7 @@ quotas:
   | `quotas.policies[].subject` | required | `subjects` for a list | Makes the policy a list; `subject_id` stays empty and a list has no per-child template |
   | `quotas.policies[].subjects` | none | 1–256 unique entries | The listed subjects, each with its own counter |
   | `quotas.policies[].subjects[].subject` | required | `key`, `team`, `user`, `project` and `membership`, mixed freely (a counter is identified by its kind and ID, so mixing is never ambiguous) | The kind of the listed subject |
-  | `quotas.policies[].subjects[].id` | required | The existing key, team, user or project ID (`<user ID>/<team ID>` for a membership) | The listed subject |
+  | `quotas.policies[].subjects[].id` | required | The key, team or user ID, `<team ID>/<project ID>` for a project, or `<user ID>/<team ID>` for a membership | The listed subject |
 - **Every listed subject must exist** when a global admin writes it (`422 unknown_quota_subject` otherwise). An [organization admin](/docs/features/organization-admins/) may list only its organization's keys, teams, users and memberships (`403 organization_forbidden`, checked in the write transaction before and after, as for one subject) and lists only the lists whose every subject is its own.
 - **Status** shows one row per listed subject under the policy's ID; the Prometheus series `gateway_budget_remaining_usd{policy=...}` shows the tightest of them, once.
 - **Audit:** the write is recorded under the organization every listed subject shares; a list spanning organizations is recorded under none, so no organization admin sees another organization's subjects in its audit view.
@@ -85,7 +92,7 @@ quotas:
 | --- | --- |
 | What it does | Lets a budget, TPM or TPD policy name an explicit list of up to 256 subjects (`subject: subjects`), each counted on its own counter as if the policy were written once per subject |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | List policies can be created in the YAML, the console and the API, and are enforced by the PostgreSQL quota store |
 | When off | Creating one is refused: in the YAML by configuration validation (`quota policy "<id>": subject lists require quota_subject_lists`), in the API with `422 feature_disabled`. A list policy created while the flag was on keeps being enforced; delete it to remove it |
 | Requires | `budget_limits` or `tpm_limits` (startup refuses `quota_subject_lists requires budget_limits or tpm_limits`) |
@@ -107,7 +114,7 @@ quotas:
     - {id: ana-in-core, subject: membership, subject_id: user_ana/team_core, budget_usd: "20", budget_period: month}
 ```
 
-- It counts only the requests of keys of that team [attributed](#attribution-to-a-user-project-and-organization) to that user, on its own counter; the same user's requests through another team's keys do not count. A key without a user attribution is no membership's.
+- It counts only the requests of keys of that team [assigned](#projects-key-owners-and-organizations) to that user, on its own counter; the same user's requests through another team's keys do not count. A key without a user attribution is no membership's.
 - The user must be an active member of the active team when a global admin writes the policy. An organization admin may write it when both the team and the user are of its organization and the user is a member of the team.
 - **Console:** the **Subject** choice **Team member (a user within one team)**.
 
@@ -117,7 +124,7 @@ quotas:
 | --- | --- |
 | What it does | Adds the `membership` quota subject: one user within one team (`<user ID>/<team ID>`), counted on its own counter for that user's attributed keys of that team |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `subject: membership` policies, and `membership` entries in a [subject list](#one-policy-for-a-list-of-subjects), can be created and are enforced by the PostgreSQL quota store |
 | When off | Creating one is refused: in the YAML by configuration validation (`quota policy "<id>": membership subjects require membership_budgets`), in the API with `422 feature_disabled`. A membership policy created while the flag was on keeps being enforced; delete it to remove it |
 | Requires | `budget_limits` or `tpm_limits` (startup refuses `membership_budgets requires budget_limits or tpm_limits`) |
@@ -188,11 +195,6 @@ Every route below needs a console session or an admin Bearer token, the role's p
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/v1/admin/quota-accounts` | Lists the financial accounts (projects and organizations) |
-| `POST /api/v1/admin/quota-accounts` | Creates a project or organization account |
-| `PUT /api/v1/admin/quota-accounts/{id}` | Edits an account at its current version; type and parent never change |
-| `GET /api/v1/admin/quota-attributions` | Lists the user, project and organization each managed key is attributed to |
-| `PUT /api/v1/admin/quota-attributions/{key_id}` | Sets a key's attribution; it applies to future reservations only |
 | `GET /api/v1/admin/quota-alerts` | Lists the budget alerts recorded when a threshold was crossed |
 | `POST /api/v1/admin/quota-alerts/{id}/ack` | Acknowledges an alert; audited, and it returns no balance |
 

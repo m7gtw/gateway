@@ -25,6 +25,7 @@ func TestRealAdaptiveThinking(t *testing.T) {
 	c.Providers = append(c.Providers, config.Provider{ID: "claude", Protocol: "anthropic", BaseURL: "https://api.anthropic.com/v1", APIKeyEnv: "ANTHROPIC_API_KEY"})
 	c.Models[0].Capabilities = []string{"chat"}
 	c.Models[0].Targets = []config.Target{{Provider: "claude", Model: model, ThinkingMode: config.ThinkingModeAdaptive}}
+	addTestTextPrices(c, "claude", model)
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

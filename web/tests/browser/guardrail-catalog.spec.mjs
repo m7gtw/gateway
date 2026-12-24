@@ -145,7 +145,10 @@ async function open(page, { manage = true } = {}) {
   await page.goto("/ui/");
   await page.locator(".app-shell").waitFor();
   await page.getByRole("button", { name: "Guardrails", exact: true }).click();
-  await page.getByRole("tab", { name: "Catalog" }).click();
+  await page
+    .locator(".content summary")
+    .filter({ hasText: /^Catalog$/ })
+    .click();
   return posts;
 }
 

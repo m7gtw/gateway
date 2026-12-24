@@ -30,14 +30,21 @@ func QuotaRealtimeCost(rate QuotaRate, t QuotaRealtimeTokens) (int64, error) {
 			return 0, fmt.Errorf("token count outside quota profile")
 		}
 	}
-	if (t.AudioInput > 0 || t.AudioOutput > 0) && !QuotaRateHasAudio(rate) {
-		return 0, fmt.Errorf("audio tokens require approved audio rates")
+	input := t.TextInput + t.AudioInput
+	if t.AudioInput > 0 || t.AudioOutput > 0 {
+		if rate.LongContext != nil && input > rate.LongContext.ThresholdTokens {
+			return 0, fmt.Errorf("long-context audio tokens require approved long-context audio rates")
+		}
+		if !QuotaRateHasAudio(rate) {
+			return 0, fmt.Errorf("audio tokens require approved audio rates")
+		}
 	}
+	tier := rate.tierFor(input)
 	total := new(big.Int)
 	for _, part := range []struct {
 		price  string
 		tokens int64
-	}{{rate.InputUSDPerMillion, t.TextInput}, {rate.OutputUSDPerMillion, t.TextOutput}, {rate.AudioInputUSDPerMillion, t.AudioInput}, {rate.AudioOutputUSDPerMillion, t.AudioOutput}} {
+	}{{tier.input, t.TextInput}, {tier.output, t.TextOutput}, {rate.AudioInputUSDPerMillion, t.AudioInput}, {rate.AudioOutputUSDPerMillion, t.AudioOutput}} {
 		if part.tokens == 0 {
 			continue
 		}
@@ -55,25 +62,38 @@ func QuotaRealtimeCost(rate QuotaRate, t QuotaRealtimeTokens) (int64, error) {
 
 // QuotaRealtimeReserveCost prices a realtime reservation before the split
 // is known: every input token at the higher of the text and audio input
-// prices, every output token at the higher of the output prices, so the
-// reservation is never below what any mix of the two would cost.
+// prices, including the long-context text prices when the input bound
+// crosses the threshold. It takes the maximum separately by direction.
 func QuotaRealtimeReserveCost(rate QuotaRate, input, output int64) (int64, error) {
 	highest := rate
-	if QuotaRateHasAudio(rate) {
-		for _, pair := range []struct {
-			target *string
-			audio  string
-		}{{&highest.InputUSDPerMillion, rate.AudioInputUSDPerMillion}, {&highest.OutputUSDPerMillion, rate.AudioOutputUSDPerMillion}} {
-			text, err := QuotaDecimalUnits(*pair.target)
+	highest.LongContext = nil
+	tier := rate.tierFor(input)
+	audioApproved := QuotaRateHasAudio(rate)
+	for _, direction := range []struct {
+		target      *string
+		long, audio string
+	}{
+		{&highest.InputUSDPerMillion, tier.input, rate.AudioInputUSDPerMillion},
+		{&highest.OutputUSDPerMillion, tier.output, rate.AudioOutputUSDPerMillion},
+	} {
+		best, err := QuotaDecimalUnits(*direction.target)
+		if err != nil {
+			return 0, err
+		}
+		candidates := []string{direction.long, direction.audio}
+		if !audioApproved {
+			candidates = candidates[:1]
+		}
+		for _, price := range candidates {
+			if price == *direction.target {
+				continue
+			}
+			units, err := QuotaDecimalUnits(price)
 			if err != nil {
 				return 0, err
 			}
-			audio, err := QuotaDecimalUnits(pair.audio)
-			if err != nil {
-				return 0, err
-			}
-			if audio > text {
-				*pair.target = pair.audio
+			if units > best {
+				*direction.target, best = price, units
 			}
 		}
 	}

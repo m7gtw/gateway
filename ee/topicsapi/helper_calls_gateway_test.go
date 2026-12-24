@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,6 +48,7 @@ func TestTopicHelperCallsPostgres(t *testing.T) {
 		c.Features["evals"], c.Features[evaltypes.EvaluationResultsFlag], c.Features[evaltypes.EvaluationTracingFlag] = true, true, true
 		c.Keys[0].Team, c.Keys[0].AllowedModels = team.ID, []string{"*"}
 		c.Models = append(c.Models, config.Model{ID: "emb", Capabilities: []string{"embeddings"}, Targets: []config.Target{{Provider: "a", Model: "emb-model"}}})
+		gatewaytest.AddTextPrices(c, "a", "emb-model")
 	})
 	m, sql, ctx := moduleOf(s), fixtureSQL(t), t.Context()
 	key := m.Running().Keys[0]

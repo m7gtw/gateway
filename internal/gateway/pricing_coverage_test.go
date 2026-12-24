@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/m7gtw/gateway/internal/config"
 	"github.com/m7gtw/gateway/internal/store"
 	"github.com/m7gtw/gateway/internal/telemetry"
 	"github.com/m7gtw/gateway/internal/usagerepo"
@@ -40,16 +41,17 @@ func TestPricingCoverageStatuses(t *testing.T) {
 		}
 	}
 	// The valuation the ledger records, classified: a negative counter is
-	// inconsistent, an answer without usage partial, a known one complete.
+	// estimated when counters can be recovered, partial without any usage
+	// evidence, and complete when the reported counters are valid.
 	rate := &store.RateSnapshot{Currency: "USD", Unit: "per_million_text_tokens", InputPerMillion: "1", OutputPerMillion: "2"}
 	in, out, negative := int64(10), int64(5), int64(-1)
 	if got := usagerepo.PricingCoverage(sendValuationOf(200, streamCounts{input: &in, output: &out}, nil, nil, rate, "", nil)); got != "complete" {
 		t.Fatal("known", got)
 	}
-	if got := usagerepo.PricingCoverage(sendValuationOf(200, streamCounts{input: &negative, output: &out}, nil, nil, rate, "", nil)); got != "inconsistent" {
+	if got := usagerepo.PricingCoverage(sendValuationOf(200, streamCounts{input: &negative, output: &out}, nil, nil, rate, "", nil)); got != "estimated" {
 		t.Fatal("negative", got)
 	}
-	if got := usagerepo.PricingCoverage(sendValuationOf(200, streamCounts{input: &in}, nil, nil, rate, "", nil)); got != "partial" {
+	if got := usagerepo.PricingCoverage(sendValuationOf(200, streamCounts{input: &in}, nil, nil, rate, "", nil)); got != "estimated" {
 		t.Fatal("one counter", got)
 	}
 	if got := usagerepo.PricingCoverage(sendValuationOf(200, streamCounts{}, nil, nil, rate, "", nil)); got != "partial" {
@@ -178,4 +180,10 @@ func TestFoldToolCells(t *testing.T) {
 	if len(empty) != 0 || len(s) != 0 || tt.SuccessRate != nil || tt.AvgLatencyMS != nil {
 		t.Fatal("empty", tt)
 	}
+}
+
+// sendValuationOf is the valuation of one send's counters, without the
+// request's earlier sends.
+func sendValuationOf(status int, n streamCounts, media *string, images *store.ImageTokens, rate *store.RateSnapshot, reason string, tokens *config.QuotaTokens) store.UsageValuation {
+	return evaluateUsage(countsEvent(status, n, media, images, tokens), rate, reason)
 }

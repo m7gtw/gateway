@@ -92,7 +92,7 @@ func TestPostgresRecoveryTypedFinalizationBackendLoss(t *testing.T) {
 		t.Fatal("positive valuation prerequisite")
 	}
 	const historyID = "22222222222222222222222222222222"
-	if err := s.BeginDurableUsage(ctx, historyID, event); err != nil {
+	if err := s.BeginDurableUsage(ctx, historyID, event, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.FinalizeDurableUsage(ctx, historyID, event, &valuation, false); err != nil {
@@ -113,7 +113,7 @@ func TestPostgresRecoveryTypedFinalizationBackendLoss(t *testing.T) {
 	const targetID = "33333333333333333333333333333333"
 	event.RequestID, rate.Connection = "recovery-interrupted", "target-revision"
 	valuation = EvaluateUsage(event, &rate, "")
-	if err := s.BeginDurableUsage(ctx, targetID, event); err != nil {
+	if err := s.BeginDurableUsage(ctx, targetID, event, nil); err != nil {
 		t.Fatal(err)
 	}
 	const lockPart = 150015

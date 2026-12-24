@@ -53,13 +53,12 @@ func TestPostgresStartupProcessHelper(t *testing.T) {
 	u.RawQuery = q.Encode()
 	t.Setenv("POSTGRES_BOOT_STARTUP_DATABASE", u.String())
 	input := "storage: {database_url_env: POSTGRES_BOOT_STARTUP_DATABASE, database: {statement_timeout: 2s, tls: {mode: disable}}}"
-	path := lifecycleBootFixture(t, input)
+	path := lifecycleBootFixture(t, input, "usage_analytics")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := strings.Replace(string(raw), `listen: "127.0.0.1:0"`, fmt.Sprintf("listen: %q", listener.Addr().String()), 1)
-	text = strings.Replace(text, "features: {chat_completions: true}", "features: {chat_completions: true, usage_analytics: true}", 1)
 	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}

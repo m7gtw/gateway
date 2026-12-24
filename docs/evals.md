@@ -50,7 +50,7 @@ features:
 | --- | --- |
 | What it does | Turns on evals: score configs, scores on requests and sessions, versioned datasets, LLM-as-judge evaluators and experiment runs through the gateway |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Datasets, evaluators, experiments, comparison, score analytics and annotation queues, and `POST /v1/scores`. Experiments and judges call models through the gateway, so their calls are logged, limited and priced like any request |
 | When off | The Evals routes answer `404 feature_disabled` |
 | Requires | PostgreSQL, `ui` and `chat_completions` |
@@ -67,7 +67,7 @@ features:
 | --- | --- |
 | What it does | Lets a team key read its team's datasets and runs and run experiments from code and in CI |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `/v1/datasets`, `/v1/dataset-runs` and `/v1/dataset-run-items` answer keys with the scopes `evals:read` and `evals:write`, for the key's team only. See [Experiments from code and in CI](#experiments-from-code-and-in-ci) |
 | When off | Those routes answer `404 feature_disabled` |
 | Requires | `evals` |
@@ -84,7 +84,7 @@ features:
 | --- | --- |
 | What it does | Lets each team capture a sample of its own chat traffic and evaluate it |
 | Edition | [Enterprise](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Per-team opt-in capture of sampled chat requests (after guardrail masking, encrypted, kept 1 to 90 days), evaluators that judge them and annotation queues. See [Evaluating real traffic](#evaluating-real-traffic-eval_capture) |
 | When off | The capture routes answer `404 feature_disabled` and no request is captured for evaluation |
 | Requires | `evals` and the control plane encryption key (`storage.provider_encryption_key_env`) |

@@ -2,9 +2,9 @@ package gateway
 
 import (
 	"encoding/json"
-	"errors"
 	"math/big"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,7 +15,7 @@ import (
 
 // priceRef is one place a connection's prices can be read from. Direct refs
 // are the provider's own published catalog; the others are community
-// catalogs that must corroborate each other.
+// catalogs whose prices are compared.
 type priceRef struct {
 	Source   string // catalog source key
 	Provider string // provider key inside a multi-provider catalog
@@ -127,7 +127,7 @@ func connectionPreset(p config.Provider) (config.ProviderPreset, bool) {
 // provider catalogs first.
 //
 // Community catalogs are used only when their flag is on: with one source the
-// rate is that source's; with both they must agree.
+// rate is that source's; with both, decideVotes compares their rates.
 func pricingSources(c *config.Config, p config.Provider) []priceRef {
 	refs := []priceRef{}
 	switch {
@@ -283,40 +283,120 @@ func isZero(rate string) bool {
 	return ok && r.Sign() == 0
 }
 
-var errSourcesDisagree = errors.New("sources_disagree")
+const higherOfDisagreeing = "higher_of_disagreeing"
 
-// decideVotes applies the precedence: a direct provider catalog
-// wins; community votes must agree within 1%; a zero rate needs a second
-// source because catalogs also use 0 for "unknown".
-func decideVotes(votes []priceVote) (priceVote, string, error) {
-	for _, v := range votes {
-		if v.Direct {
-			return v, "provider_published", nil
+type priceDecision struct {
+	vote       priceVote // Original vote supplying the price metadata.
+	input      string
+	output     string
+	confidence string
+}
+
+// decideVotes takes a direct provider rate first. For community rates,
+// each direction takes its maximum and metadata comes from the highest
+// input-plus-output sum. Differences within 1% are marked corroborated.
+// A lone all-zero community vote needs corroboration.
+func decideVotes(votes []priceVote) priceDecision {
+	var direct priceVote
+	for _, vote := range votes {
+		if !vote.Direct {
+			continue
+		}
+		if vote.InputPerMillion != "" && vote.OutputPerMillion != "" {
+			return priceDecision{vote, vote.InputPerMillion, vote.OutputPerMillion, "provider_published"}
+		}
+		if !direct.Direct {
+			direct = vote
 		}
 	}
-	community := []priceVote{}
-	for _, v := range votes {
-		if !v.Direct {
-			community = append(community, v)
+	community := slices.DeleteFunc(slices.Clone(votes), func(vote priceVote) bool { return vote.Direct })
+	decision := communityPriceDecision(community)
+	if direct.Direct {
+		decision.vote, decision.confidence = direct, "provider_published"
+		if direct.InputPerMillion != "" {
+			decision.input = direct.InputPerMillion
+		}
+		if direct.OutputPerMillion != "" {
+			decision.output = direct.OutputPerMillion
 		}
 	}
-	if len(community) == 0 {
-		return priceVote{}, "", nil
+	return decision
+}
+
+func communityPriceDecision(votes []priceVote) priceDecision {
+	if len(votes) == 0 {
+		return priceDecision{}
 	}
-	sort.SliceStable(community, func(i, j int) bool { return community[i].Source < community[j].Source })
-	first := community[0]
-	for _, v := range community[1:] {
-		if !agree(first.InputPerMillion, v.InputPerMillion) || !agree(first.OutputPerMillion, v.OutputPerMillion) {
-			return priceVote{}, "", errSourcesDisagree
+	sort.SliceStable(votes, func(i, j int) bool { return votes[i].Source < votes[j].Source })
+	first := votes[0]
+	decision := priceDecision{first, first.InputPerMillion, first.OutputPerMillion, "single_source"}
+	for i, vote := range votes[1:] {
+		for _, previous := range votes[:i+1] {
+			inputCompared := previous.InputPerMillion != "" && vote.InputPerMillion != ""
+			outputCompared := previous.OutputPerMillion != "" && vote.OutputPerMillion != ""
+			if inputCompared && !agree(previous.InputPerMillion, vote.InputPerMillion) ||
+				outputCompared && !agree(previous.OutputPerMillion, vote.OutputPerMillion) {
+				decision.confidence = higherOfDisagreeing
+				return highestPriceDecision(decision, votes[1:])
+			}
+			if inputCompared || outputCompared {
+				decision.confidence = "corroborated"
+			}
 		}
 	}
-	if len(community) == 1 {
-		if isZero(first.InputPerMillion) && isZero(first.OutputPerMillion) {
-			return priceVote{}, "", nil
-		}
-		return first, "single_source", nil
+	if len(votes) > 1 {
+		decision = highestPriceDecision(decision, votes[1:])
 	}
-	return first, "corroborated", nil
+	if isZero(decision.input) && isZero(decision.output) {
+		complete := 0
+		for _, vote := range votes {
+			if isZero(vote.InputPerMillion) && isZero(vote.OutputPerMillion) {
+				complete++
+			}
+		}
+		if complete < 2 {
+			return priceDecision{}
+		}
+	}
+	return decision
+}
+
+func highestPriceDecision(decision priceDecision, rest []priceVote) priceDecision {
+	sum := func(v priceVote) *big.Rat {
+		total := new(big.Rat)
+		for _, field := range [...]string{v.InputPerMillion, v.OutputPerMillion} {
+			if rate, ok := new(big.Rat).SetString(field); ok {
+				total.Add(total, rate)
+			}
+		}
+		return total
+	}
+	largest := sum(decision.vote)
+	for _, vote := range rest {
+		total := sum(vote)
+		if total.Cmp(largest) > 0 {
+			decision.vote, largest = vote, total
+		}
+		decision.input = higherPublishedRate(decision.input, vote.InputPerMillion)
+		decision.output = higherPublishedRate(decision.output, vote.OutputPerMillion)
+	}
+	return decision
+}
+
+// higherPublishedRate retains the highest price published for a comparable field.
+func higherPublishedRate(chosen, other string) string {
+	if chosen == "" {
+		return other
+	}
+	if other == "" || chosen == other {
+		return chosen
+	}
+	a, _ := new(big.Rat).SetString(chosen)
+	b, _ := new(big.Rat).SetString(other)
+	if b.Cmp(a) > 0 {
+		return other
+	}
+	return chosen
 }
 
 // modelsDevMetadata keeps the facts the console shows next to a price.

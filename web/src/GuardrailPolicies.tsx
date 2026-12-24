@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, can, type Config } from "./api";
 import type { Guardrail } from "./guardrails";
@@ -51,6 +53,7 @@ const list = (text: string) =>
     .filter(Boolean);
 
 const empty: Policy = { id: "", name: "", guardrails: [] };
+const attachmentFields = ["teams", "keys", "models"] as const;
 
 export function GuardrailPolicies({
   config,
@@ -70,10 +73,17 @@ export function GuardrailPolicies({
   const [message, setMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [draft, setDraft] = useState<Policy | null>(null);
+  const [attachments, setAttachments] = useState<
+    Partial<Record<(typeof attachmentFields)[number], string>>
+  >({});
   const [attach, setAttach] = useState<Record<string, string>>({});
   const [sim, setSim] = useState({ team: "", key_id: "", model: "", text: "" });
   const [simulation, setSimulation] = useState<Simulation | null>(null);
   const manage = can(config, "guardrails:manage");
+  function openEditor(policy: Policy) {
+    setAttachments({});
+    setDraft(policy);
+  }
   useEffect(() => {
     api<{ version: number; data: Policy[]; templates: Template[] }>(
       "/guardrail-policies",
@@ -138,11 +148,21 @@ export function GuardrailPolicies({
       )}
       <section className="panel" aria-label="Policies">
         <div className="panel-head">
-          <h2>Policies</h2>
-          <small>
-            A guardrail with "Off by default" runs only where a policy adds it.
-            Removals win over additions, also through inheritance.
-          </small>
+          <h2 aria-label="Policies">
+            Policies
+            <Help>
+              A guardrail with "Off by default" runs only where a policy adds
+              it. Removals win over additions, also through inheritance.
+            </Help>
+          </h2>
+          {manage && (
+            <button
+              className="identity-button"
+              onClick={() => openEditor(empty)}
+            >
+              New policy
+            </button>
+          )}
         </div>
         {!guardrail_policies.length && <p className="muted">No policy yet.</p>}
         <div className="identity-list">
@@ -173,7 +193,10 @@ export function GuardrailPolicies({
               </div>
               {manage && (
                 <span>
-                  <button className="identity-link" onClick={() => setDraft(p)}>
+                  <button
+                    className="identity-link"
+                    onClick={() => openEditor(p)}
+                  >
                     Edit
                   </button>
                   {p.source === "console" && (
@@ -196,116 +219,130 @@ export function GuardrailPolicies({
             </div>
           ))}
         </div>
-        {manage && !draft && (
-          <button className="identity-button" onClick={() => setDraft(empty)}>
-            New policy
-          </button>
-        )}
         {draft && (
-          <form
-            className="playground-media-form"
-            aria-label="Policy editor"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send(
-                `/guardrail-policies/${encodeURIComponent(draft.id)}`,
-                "PUT",
-                { version: data.version, policy: draft },
-                `Policy ${draft.id} saved.`,
-              );
-            }}
+          <Modal
+            title={
+              data.data.some((policy) => policy.id === draft.id)
+                ? "Edit policy"
+                : "New policy"
+            }
+            onClose={() => setDraft(null)}
           >
-            <label htmlFor="policy-id">ID</label>
-            <input
-              id="policy-id"
-              value={draft.id}
-              maxLength={64}
-              onChange={(e) => setDraft({ ...draft, id: e.target.value })}
-            />
-            <label htmlFor="policy-name">Name</label>
-            <input
-              id="policy-name"
-              value={draft.name}
-              maxLength={80}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-            <label htmlFor="policy-inherit">Inherits</label>
-            <select
-              id="policy-inherit"
-              value={draft.inherit ?? ""}
-              onChange={(e) =>
-                setDraft({ ...draft, inherit: e.target.value || undefined })
-              }
+            {error && (
+              <p role="alert" className="identity-message">
+                {error}
+              </p>
+            )}
+            <form
+              className="playground-media-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send(
+                  `/guardrail-policies/${encodeURIComponent(draft.id)}`,
+                  "PUT",
+                  { version: data.version, policy: draft },
+                  `Policy ${draft.id} saved.`,
+                );
+              }}
             >
-              <option value="">Nothing</option>
-              {guardrail_policies
-                .filter((p) => p.id !== draft.id)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
-            {(["guardrails", "remove"] as const).map((field) => (
-              <fieldset
-                key={field}
-                className="compliance-checks guardrail-eval-sets"
-                aria-label={field === "guardrails" ? "Adds" : "Removes"}
+              <label htmlFor="policy-id">ID</label>
+              <input
+                id="policy-id"
+                value={draft.id}
+                maxLength={64}
+                onChange={(e) => setDraft({ ...draft, id: e.target.value })}
+              />
+              <label htmlFor="policy-name">Name</label>
+              <input
+                id="policy-name"
+                value={draft.name}
+                maxLength={80}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+              <label htmlFor="policy-inherit">Inherits</label>
+              <select
+                id="policy-inherit"
+                value={draft.inherit ?? ""}
+                onChange={(e) =>
+                  setDraft({ ...draft, inherit: e.target.value || undefined })
+                }
               >
-                <legend>{field === "guardrails" ? "Adds" : "Removes"}</legend>
-                {guardrails.map((g) => (
-                  <label key={g.id}>
-                    <input
-                      type="checkbox"
-                      checked={(draft[field] ?? []).includes(g.id)}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          [field]: e.target.checked
-                            ? [...(draft[field] ?? []), g.id]
-                            : (draft[field] ?? []).filter((x) => x !== g.id),
-                        })
-                      }
-                    />
-                    <span>{g.name || g.id}</span>
+                <option value="">Nothing</option>
+                {guardrail_policies
+                  .filter((p) => p.id !== draft.id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+              {(["guardrails", "remove"] as const).map((field) => (
+                <fieldset
+                  key={field}
+                  className="compliance-checks guardrail-eval-sets"
+                  aria-label={field === "guardrails" ? "Adds" : "Removes"}
+                >
+                  <legend>{field === "guardrails" ? "Adds" : "Removes"}</legend>
+                  {guardrails.map((g) => (
+                    <label key={g.id}>
+                      <input
+                        type="checkbox"
+                        checked={(draft[field] ?? []).includes(g.id)}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            [field]: e.target.checked
+                              ? [...(draft[field] ?? []), g.id]
+                              : (draft[field] ?? []).filter((x) => x !== g.id),
+                          })
+                        }
+                      />
+                      <span>{g.name || g.id}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              {attachmentFields.map((field) => (
+                <div key={field}>
+                  <label htmlFor={`policy-${field}`}>
+                    Attach to {field} (comma separated, * for all)
                   </label>
-                ))}
-              </fieldset>
-            ))}
-            {(["teams", "keys", "models"] as const).map((field) => (
-              <div key={field}>
-                <label htmlFor={`policy-${field}`}>
-                  Attach to {field} (comma separated, * for all)
-                </label>
-                <input
-                  id={`policy-${field}`}
-                  value={(draft[field] ?? []).join(", ")}
-                  onChange={(e) =>
-                    setDraft({ ...draft, [field]: list(e.target.value) })
-                  }
-                />
+                  <input
+                    id={`policy-${field}`}
+                    value={
+                      attachments[field] ?? (draft[field] ?? []).join(", ")
+                    }
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      setAttachments({ ...attachments, [field]: text });
+                      setDraft({ ...draft, [field]: list(text) });
+                    }}
+                  />
+                </div>
+              ))}
+              <div className="playground-media-actions">
+                <button className="identity-button primary">Save policy</button>
+                <button
+                  className="identity-button"
+                  type="button"
+                  onClick={() => setDraft(null)}
+                >
+                  Cancel
+                </button>
               </div>
-            ))}
-            <div className="playground-media-actions">
-              <button className="identity-button primary">Save policy</button>
-              <button
-                className="identity-button"
-                type="button"
-                onClick={() => setDraft(null)}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+            </form>
+          </Modal>
         )}
       </section>
       <section className="panel" aria-label="Simulate">
         <div className="panel-head">
-          <h2>Simulate</h2>
-          <small>
-            Which guardrails a request of this team, key and model meets, and
-            why. With a text, they run in order; provider guardrails are billed.
-          </small>
+          <h2 aria-label="Simulate">
+            Simulate
+            <Help>
+              Which guardrails a request of this team, key and model meets, and
+              why. With a text, the checks run in order.
+            </Help>
+          </h2>
         </div>
         <div className="playground-media-form">
           {(["team", "key_id", "model"] as const).map((field) => (
@@ -328,14 +365,17 @@ export function GuardrailPolicies({
               <option key={m.id} value={m.id} />
             ))}
           </datalist>
-          <label htmlFor="sim-text">Text (optional)</label>
-          <textarea
-            id="sim-text"
-            rows={2}
-            maxLength={8000}
-            value={sim.text}
-            onChange={(e) => setSim({ ...sim, text: e.target.value })}
-          />
+          <div>
+            <label htmlFor="sim-text">Text (optional)</label>
+            <textarea
+              id="sim-text"
+              rows={2}
+              maxLength={8000}
+              value={sim.text}
+              onChange={(e) => setSim({ ...sim, text: e.target.value })}
+            />
+            {sim.text && <p>Provider guardrails are billed.</p>}
+          </div>
           <div className="playground-media-actions">
             <button
               className="identity-button primary"

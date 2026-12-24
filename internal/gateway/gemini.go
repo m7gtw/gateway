@@ -23,7 +23,7 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = withDialectKey(r, "X-Goog-Api-Key")
-	k := s.callerFor(w, r, "route:generate_content")
+	k := s.callerForInference(w, r, "route:generate_content")
 	if k == nil {
 		return
 	}
@@ -184,7 +184,7 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 	if !s.prepareQuota(w, r, model, "generate_content", payload) {
 		return
 	}
-	if !s.beginDurableUsage(w, r) {
+	if !s.beginDurableUsage(w, r, model, "generate_content", payload) {
 		return
 	}
 	if source := s.cacheOnlySource(r, k); source != "" {
@@ -292,6 +292,14 @@ func (s *Server) geminiContent(w http.ResponseWriter, r *http.Request) {
 		parent := telemetry.FromContext(ctx)
 		attempt := parent.Child()
 		started := time.Now()
+		if !s.admitTargetPrice(r, alias, target, "generate_content") {
+			if i+1 < len(model.Targets) {
+				skipped = i
+				continue
+			}
+			modelPriceRequired(w, alias)
+			return
+		}
 		releaseDestination, admissionErr := s.acquireDestination(ctx, s.current(r), target, provider)
 		if admissionErr != nil {
 			if i+1 < len(model.Targets) && ctx.Err() == nil {

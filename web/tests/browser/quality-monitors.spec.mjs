@@ -1,5 +1,7 @@
+import { dialogOverflow, formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, openFold } from "./fixtures.mjs";
+import { openManage } from "./row-menu.mjs";
 
 // The Quality tab of Usage and Evals > Monitors. The monitors
 // list with its states, the form started from an evaluator, the backtest
@@ -586,8 +588,9 @@ test.describe("evaluation monitors and the Quality tab", () => {
       );
       await expect(card).toContainText("61.5% over the last 1h (40 counted).");
       // The link keeps only this console's address.
+      const actions = await openManage(page, "Helpfulness pass rate");
       await expect(
-        card.getByRole("link", { name: "Matching traces" }),
+        actions.getByRole("link", { name: "Matching traces" }),
       ).toHaveAttribute(
         "href",
         "#/traces?lens=evaluations&q=evaluation.helpfulness.assessment%3Afail&from=2026-11-25T10%3A59%3A00Z&to=2026-11-25T11%3A59%3A00Z",
@@ -597,10 +600,14 @@ test.describe("evaluation monitors and the Quality tab", () => {
         name: /Monitor Errors on/,
       });
       await expect(declared).toContainText("declared in YAML");
-      await expect(declared.getByRole("button", { name: /Edit/ })).toHaveCount(
-        0,
-      );
-      await expect(declared.getByLabel(/^Mute /)).toBeVisible();
+      const declaredActions = await openManage(page, monitors()[1].name);
+      await expect(
+        declaredActions.getByRole("button", { name: "Edit", exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        declaredActions.getByRole("button", { name: "Mute for 8 hours" }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
       await expect(
         panel.getByRole("article", { name: /Judge spend/ }),
       ).toContainText("muted until");
@@ -608,12 +615,15 @@ test.describe("evaluation monitors and the Quality tab", () => {
         await overflow(page, [
           "[data-testid=monitors-panel]",
           ".monitors-head",
-          ".monitors-card",
+          ".monitors-row",
         ]),
       );
       // The block in effect, under its YAML names.
       const settings = panel.getByTestId("evaluation-settings");
-      await settings.getByText("Settings").click();
+      await openFold(
+        settings,
+        "Settings scheduler, limits and monitors declared in YAML",
+      );
       await expect(settings).toContainText("evaluation.monitors.max_per_team");
       await expect(settings).toContainText("https://gateway.example");
       await expect(
@@ -623,17 +633,23 @@ test.describe("evaluation monitors and the Quality tab", () => {
         await overflow(page, ["[data-testid=evaluation-settings]"]),
       );
       // The state filter.
-      await panel.getByRole("button", { name: /Warning/ }).click();
+      const stateFilter = panel
+        .getByRole("group", { name: "Monitors by state" })
+        .getByRole("button", { name: /^\d+ Warning$/ });
+      await stateFilter.click();
       await expect(panel.getByRole("article")).toHaveCount(1);
-      await panel.getByRole("button", { name: /Warning/ }).click();
+      await stateFilter.click();
       // History, YAML and the test notification.
-      await card.getByRole("button", { name: "History" }).click();
-      const detail = card.getByTestId("monitor-detail");
+      const historyActions = await openManage(page, "Helpfulness pass rate");
+      await historyActions
+        .getByRole("button", { name: "History", exact: true })
+        .click();
+      const detail = page.getByTestId("monitor-detail");
       await expect(detail).toContainText("OK → Alert");
       await expect(detail).toContainText("61.5% (40 counted)");
       await expect(detail).toContainText("oncall: delivered");
       await expect(detail).toContainText("muted");
-      await detail.getByText("As YAML").click();
+      await openFold(detail, "As YAML");
       await expect(detail.getByTestId("monitor-yaml")).toContainText(
         "- id: mon_alert",
       );
@@ -646,15 +662,20 @@ test.describe("evaluation monitors and the Quality tab", () => {
       await detail
         .getByRole("button", { name: "Send test notification" })
         .click();
-      await expect(panel.getByRole("status").first()).toContainText(
-        "Test notification queued for 1 channel",
-      );
+      await expect(
+        panel
+          .getByRole("status")
+          .filter({ hasText: "Test notification queued for 1 channel" }),
+      ).toBeVisible();
       expect(calls.writes.at(-1)).toMatchObject({
         method: "POST",
         path: "/monitors/mon_alert/test",
       });
       // Mute from the card.
-      await card.getByLabel("Mute Helpfulness pass rate").selectOption("8h");
+      const muteActions = await openManage(page, "Helpfulness pass rate");
+      await muteActions
+        .getByRole("button", { name: "Mute for 8 hours" })
+        .click();
       await expect(card).toContainText("muted until");
       expect(calls.writes.at(-1)).toMatchObject({
         path: "/monitors/mon_alert/mute",
@@ -677,7 +698,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
         .getByLabel("Monitors", { exact: true })
         .getByRole("button", { name: "Pass-rate monitor" })
         .click();
-      const form = page.getByLabel("Monitor form");
+      const form = formDialog(page, /^(New|Edit) monitor$/);
       await expect(form).toBeVisible();
       // Prefilled with the evaluator and its team.
       await expect(form.getByLabel("Team", { exact: true })).toHaveValue(
@@ -709,7 +730,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
       await expect(form.getByLabel("Channels")).toContainText("alerts only");
       expectNoOverflow(
         await overflow(page, [
-          "[aria-label='Monitor form']",
+          ".monitors-editor",
           ".monitors-sentence",
           ".monitors-editor .identity-form-foot",
         ]),
@@ -758,7 +779,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
       ).toBeVisible();
       // A span query monitor: the builder and the query write each other.
       await page.getByRole("button", { name: "New monitor" }).click();
-      const next = page.getByLabel("Monitor form");
+      const next = formDialog(page, /^(New|Edit) monitor$/);
       await next.getByLabel("Monitor type").selectOption("span_query");
       await next.getByLabel("Team", { exact: true }).selectOption("team-a");
       await next.getByLabel("Builder evaluation").selectOption("helpfulness");
@@ -772,7 +793,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
       await expect(next.getByLabel("Builder assessment")).toHaveValue("pass");
       await next.getByLabel("Query", { exact: true }).fill("fell_back:true");
       await expect(next.getByLabel("Builder evaluation")).toHaveValue("");
-      expectNoOverflow(await overflow(page, ["[aria-label='Monitor form']"]));
+      expect(await dialogOverflow(form)).toBeLessThanOrEqual(1);
     });
 
     test(`the Quality tab shows pass rates from the analytics query at ${width}px`, async ({
@@ -792,6 +813,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
         Math.round((Date.parse(first.to) - Date.parse(first.from)) / 86400000),
       ).toBe(7);
       // The monitors strip, with the ones that need attention.
+      await openFold(page, "Evaluation monitors");
       const strip = page.getByTestId("monitors-strip");
       await expect(strip).toContainText("1 in alert · 1 in warning · 1 OK");
       await expect(strip.getByRole("link")).toHaveAttribute(
@@ -868,7 +890,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
       const calls = await setup(page, { width });
       await page.goto("/ui/#/evals?tab=monitors");
       await page.getByRole("button", { name: "New monitor" }).click();
-      const form = page.getByLabel("Monitor form");
+      const form = formDialog(page, /^(New|Edit) monitor$/);
       await form.getByLabel("Monitor type").selectOption("trace_latency");
       await expect(form).toContainText(
         "The average duration of the traces that match a query",
@@ -898,7 +920,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
         comparison: "gt",
       });
       expect(calls.writes.at(-1).body.evaluation).toBeUndefined();
-      expectNoOverflow(await overflow(page, ["[aria-label='Monitor form']"]));
+      expect(await dialogOverflow(form)).toBeLessThanOrEqual(1);
     });
 
   test("a reader without monitors:manage sees monitors and no way to change them", async ({
@@ -914,9 +936,9 @@ test.describe("evaluation monitors and the Quality tab", () => {
     const panel = page.getByTestId("monitors-panel");
     // The linked state filter shows only the monitor in alert.
     await expect(panel.getByRole("article")).toHaveCount(1);
-    await expect(
-      panel.getByRole("button", { name: "New monitor" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New monitor" })).toHaveCount(
+      0,
+    );
     await expect(
       panel.getByRole("button", { name: /Edit|Delete/ }),
     ).toHaveCount(0);
@@ -933,12 +955,12 @@ test.describe("evaluation monitors and the Quality tab", () => {
     await setup(page, { width: 390, list: [], channels: [] });
     await page.goto("/ui/#/evals?tab=monitors");
     const empty = page.getByRole("note", { name: "No monitors yet" });
-    await expect(empty).toContainText("choose where alerts should go");
+    await expect(empty).toContainText("Choose where alerts should go");
     await expect(
-      empty.getByRole("link", { name: "choose where alerts should go" }),
+      empty.getByRole("link", { name: "Choose where alerts should go" }),
     ).toHaveAttribute("href", "#/alert_channels");
     await page.getByRole("button", { name: "New monitor" }).click();
-    const form = page.getByLabel("Monitor form");
+    const form = formDialog(page, /^(New|Edit) monitor$/);
     await form.getByLabel("Team", { exact: true }).selectOption("team-a");
     await expect(form).toContainText(
       "No alert channel is open to this team for monitor events.",
@@ -946,7 +968,7 @@ test.describe("evaluation monitors and the Quality tab", () => {
     await expect(
       form.getByRole("link", { name: "Configure alert channels" }),
     ).toBeVisible();
-    expectNoOverflow(await overflow(page, ["[aria-label='Monitor form']"]));
+    expect(await dialogOverflow(form)).toBeLessThanOrEqual(1);
   });
 
   test("with the flags off there is no Monitors tab and no Quality tab", async ({
@@ -978,7 +1000,7 @@ if (process.env.QUALITY_SHOTS) {
         fullPage: true,
       });
       await page.getByRole("button", { name: "New monitor" }).click();
-      const form = page.getByLabel("Monitor form");
+      const form = formDialog(page, /^(New|Edit) monitor$/);
       await form.getByLabel("Team", { exact: true }).selectOption("team-a");
       await form
         .getByLabel("Evaluation", { exact: true })

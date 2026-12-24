@@ -1,3 +1,4 @@
+import { Modal } from "./Modal";
 import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
 import {
@@ -227,7 +228,7 @@ export function PriceBookEditor({
     <InsightPanel
       title="Manual price book revisions"
       description="Edit manual prices for exact provider/model pairs: text-token rates, or one media unit price. An effective manual price wins over the automatic catalog price for what it prices; remove an entry to return to the catalog. YAML remains the base; saving creates a versioned override. This is not a billing ledger."
-      action="Reload"
+      action={draft !== null && writable ? undefined : "Reload"}
       loading={busy}
       onRefresh={() => {
         setDraft(null);
@@ -235,7 +236,7 @@ export function PriceBookEditor({
         setRefresh((n) => n + 1);
       }}
     >
-      {error && (
+      {!(draft !== null && writable) && error && (
         <p role="alert" className="insight-error">
           {error}
         </p>
@@ -280,200 +281,237 @@ export function PriceBookEditor({
         </>
       )}
       {draft !== null && writable && (
-        <form
-          className="price-book-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
+        <Modal
+          title="Edit manual price book"
+          onClose={() => {
+            setDraft(null);
+            setDraftVersion(null);
           }}
+          busy={busy}
+          wide
         >
-          {draftVersion !== book?.version && (
-            <p className="insight-error" role="status">
-              Configuration changed while editing. This draft still targets
-              revision {draftVersion}; reload before saving it against a newer
-              revision.
+          {error && (
+            <p role="alert" className="identity-message">
+              {error}
             </p>
           )}
-          <p className="insight-description">
-            Saving replaces the entire manual book atomically. Use decimal
-            strings, including explicit zero only when the rate is published as
-            free.
-          </p>
-          {!draft.length && (
-            <p className="insight-meta">
-              No manual rates. Add one or save an empty book to override the
-              YAML entries.
+          <button
+            className="identity-button"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setDraft(null);
+              setDraftVersion(null);
+              setRefresh((n) => n + 1);
+            }}
+          >
+            Reload
+          </button>
+          <button
+            className="identity-button"
+            type="button"
+            disabled={busy}
+            onClick={() => setRefresh((n) => n + 1)}
+          >
+            Refresh current prices
+          </button>
+          <form
+            className="price-book-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            {draftVersion !== book?.version && (
+              <p className="insight-error" role="status">
+                Configuration changed while editing. This draft still targets
+                revision {draftVersion}; reload before saving it against a newer
+                revision.
+              </p>
+            )}
+            <p className="insight-description">
+              Saving replaces the entire manual book atomically. Use decimal
+              strings, including explicit zero only when the rate is published
+              as free.
             </p>
-          )}
-          {draft.slice(page * 20, (page + 1) * 20).map((price, local) => {
-            const index = page * 20 + local;
-            return (
-              <fieldset key={index}>
-                <legend>Rate {index + 1}</legend>
-                <div className="price-book-fields">
-                  <label>
-                    Price unit
-                    <select
-                      value={price.unit ?? ""}
-                      onChange={(e) =>
-                        setDraft(
-                          draft.map((item, n) =>
-                            n === index
-                              ? withUnit(
-                                  item,
-                                  e.target.value as ManualMediaUnit | "",
-                                )
-                              : item,
-                          ),
-                        )
-                      }
-                    >
-                      {units.map(([value, label]) => (
-                        <option key={value} value={value}>
+            {!draft.length && (
+              <p className="insight-meta">
+                No manual rates. Add one or save an empty book to override the
+                YAML entries.
+              </p>
+            )}
+            {draft.slice(page * 20, (page + 1) * 20).map((price, local) => {
+              const index = page * 20 + local;
+              return (
+                <fieldset key={index}>
+                  <legend>Rate {index + 1}</legend>
+                  <div className="price-book-fields">
+                    <label>
+                      Price unit
+                      <select
+                        value={price.unit ?? ""}
+                        onChange={(e) =>
+                          setDraft(
+                            draft.map((item, n) =>
+                              n === index
+                                ? withUnit(
+                                    item,
+                                    e.target.value as ManualMediaUnit | "",
+                                  )
+                                : item,
+                            ),
+                          )
+                        }
+                      >
+                        {units.map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {fields
+                      .filter(([field]) => shown(price, field))
+                      .map(([field, label]) => (
+                        <label key={field}>
                           {label}
-                        </option>
+                          <input
+                            required
+                            value={price[field] ?? ""}
+                            maxLength={
+                              field === "source_url"
+                                ? 2048
+                                : field === "model_id"
+                                  ? 200
+                                  : 128
+                            }
+                            type={field === "source_url" ? "url" : "text"}
+                            onChange={(e) =>
+                              setDraft(
+                                draft.map((item, n) =>
+                                  n === index
+                                    ? { ...item, [field]: e.target.value }
+                                    : item,
+                                ),
+                              )
+                            }
+                          />
+                        </label>
                       ))}
-                    </select>
-                  </label>
-                  {fields
-                    .filter(([field]) => shown(price, field))
-                    .map(([field, label]) => (
-                      <label key={field}>
-                        {label}
-                        <input
-                          required
-                          value={price[field] ?? ""}
-                          maxLength={
-                            field === "source_url"
-                              ? 2048
-                              : field === "model_id"
-                                ? 200
-                                : 128
-                          }
-                          type={field === "source_url" ? "url" : "text"}
-                          onChange={(e) =>
-                            setDraft(
-                              draft.map((item, n) =>
-                                n === index
-                                  ? { ...item, [field]: e.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
-                        />
-                      </label>
-                    ))}
-                </div>
-                {!price.unit && (
-                  <fieldset className="price-book-tiers">
-                    <legend>Service tier prices (optional)</legend>
-                    <div className="price-book-fields">
-                      {tiers.map((tier) =>
-                        tierFields.map(([field, label]) => (
-                          <label key={`${tier}-${field}`}>
-                            {`${tier[0].toUpperCase()}${tier.slice(1)} ${label} USD / 1M`}
-                            <input
-                              value={price.service_tiers?.[tier]?.[field] ?? ""}
-                              maxLength={128}
-                              inputMode="decimal"
-                              onChange={(e) =>
-                                setDraft(
-                                  draft.map((item, n) =>
-                                    n === index
-                                      ? withTier(
-                                          item,
-                                          tier,
-                                          field,
-                                          e.target.value,
-                                        )
-                                      : item,
-                                  ),
-                                )
-                              }
-                            />
-                          </label>
-                        )),
-                      )}
-                    </div>
-                  </fieldset>
-                )}
-                <button
-                  type="button"
-                  className="identity-button"
-                  onClick={() => {
-                    const next = draft.filter((_, n) => n !== index);
-                    setDraft(next);
-                    setPage(
-                      Math.min(
-                        page,
-                        Math.max(0, Math.ceil(next.length / 20) - 1),
-                      ),
-                    );
-                  }}
-                >
-                  Remove rate {index + 1}
-                </button>
-              </fieldset>
-            );
-          })}
-          <div className="price-book-actions">
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy || draft.length >= 10000}
-              onClick={() => {
-                setDraft([...draft, blank()]);
-                setPage(Math.floor(draft.length / 20));
-              }}
-            >
-              <Plus size={14} />
-              Add rate
-            </button>
-            <button
-              type="submit"
-              className="identity-button primary"
-              disabled={busy}
-            >
-              <Save size={14} />
-              Save override
-            </button>
-            <button
-              type="button"
-              className="identity-button"
-              disabled={busy}
-              onClick={() => {
-                setDraft(null);
-                setDraftVersion(null);
-              }}
-            >
-              <X size={14} />
-              Cancel
-            </button>
-          </div>
-          {pages > 1 && (
+                  </div>
+                  {!price.unit && (
+                    <fieldset className="price-book-tiers">
+                      <legend>Service tier prices (optional)</legend>
+                      <div className="price-book-fields">
+                        {tiers.map((tier) =>
+                          tierFields.map(([field, label]) => (
+                            <label key={`${tier}-${field}`}>
+                              {`${tier[0].toUpperCase()}${tier.slice(1)} ${label} USD / 1M`}
+                              <input
+                                value={
+                                  price.service_tiers?.[tier]?.[field] ?? ""
+                                }
+                                maxLength={128}
+                                inputMode="decimal"
+                                onChange={(e) =>
+                                  setDraft(
+                                    draft.map((item, n) =>
+                                      n === index
+                                        ? withTier(
+                                            item,
+                                            tier,
+                                            field,
+                                            e.target.value,
+                                          )
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            </label>
+                          )),
+                        )}
+                      </div>
+                    </fieldset>
+                  )}
+                  <button
+                    type="button"
+                    className="identity-button"
+                    onClick={() => {
+                      const next = draft.filter((_, n) => n !== index);
+                      setDraft(next);
+                      setPage(
+                        Math.min(
+                          page,
+                          Math.max(0, Math.ceil(next.length / 20) - 1),
+                        ),
+                      );
+                    }}
+                  >
+                    Remove rate {index + 1}
+                  </button>
+                </fieldset>
+              );
+            })}
             <div className="price-book-actions">
               <button
                 type="button"
                 className="identity-button"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
+                disabled={busy || draft.length >= 10000}
+                onClick={() => {
+                  setDraft([...draft, blank()]);
+                  setPage(Math.floor(draft.length / 20));
+                }}
               >
-                Previous rates
+                <Plus size={14} />
+                Add rate
               </button>
-              <span>
-                Page {page + 1} of {pages}
-              </span>
+              <button
+                type="submit"
+                className="identity-button primary"
+                disabled={busy}
+              >
+                <Save size={14} />
+                Save override
+              </button>
               <button
                 type="button"
                 className="identity-button"
-                disabled={page + 1 >= pages}
-                onClick={() => setPage(page + 1)}
+                disabled={busy}
+                onClick={() => {
+                  setDraft(null);
+                  setDraftVersion(null);
+                }}
               >
-                Next rates
+                <X size={14} />
+                Cancel
               </button>
             </div>
-          )}
-        </form>
+            {pages > 1 && (
+              <div className="price-book-actions">
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={page === 0}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Previous rates
+                </button>
+                <span>
+                  Page {page + 1} of {pages}
+                </span>
+                <button
+                  type="button"
+                  className="identity-button"
+                  disabled={page + 1 >= pages}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next rates
+                </button>
+              </div>
+            )}
+          </form>
+        </Modal>
       )}
       {history.map((revision) => (
         <div className="insight-row" key={revision.version}>

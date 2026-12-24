@@ -1,3 +1,4 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
 import { setupQuotas, quotaFingerprint } from "./quota-fixture.mjs";
 
@@ -32,7 +33,7 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "Add quota policy", exact: true })
       .click();
-    const form = page.getByRole("form", { name: "Quota policy editor" });
+    const form = formDialog(page, /^((New|Edit) quota policy)$/);
     await form.getByLabel("Policy ID", { exact: true }).fill("listed");
     await form.getByLabel("Subject", { exact: true }).selectOption("subjects");
     const list = form.getByLabel("Listed subjects");
@@ -86,7 +87,7 @@ test("membership policy needs <user>/<team>; options hidden without the flags", 
   await page
     .getByRole("button", { name: "Add quota policy", exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Quota policy editor" });
+  const form = formDialog(page, /^((New|Edit) quota policy)$/);
   const subject = form.getByLabel("Subject", { exact: true });
   await expect(subject.locator('option[value="subjects"]')).toHaveCount(0);
   await form.getByLabel("Policy ID", { exact: true }).fill("member");

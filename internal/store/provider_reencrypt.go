@@ -43,6 +43,8 @@ func providerEncryptedColumns() []encryptedColumn {
 		{"gateway_alert_channel_overrides", "url_ciphertext", []string{"id"}, func(k []string) string { return "alert-channel:" + k[0] + ":url" }},
 		{"gateway_alert_channel_overrides", "secret_ciphertext", []string{"id"}, func(k []string) string { return "alert-channel:" + k[0] + ":secret" }},
 		{"gateway_alert_channel_overrides", "previous_secret_ciphertext", []string{"id"}, func(k []string) string { return "alert-channel:" + k[0] + ":secret" }},
+		{"gateway_event_webhook_endpoints", "url_ciphertext", []string{"id"}, func(k []string) string { return EventWebhookCredentialLabel(k[0], "url") }},
+		{"gateway_event_webhook_endpoints", "secret_ciphertext", []string{"id"}, func(k []string) string { return EventWebhookCredentialLabel(k[0], "secret") }},
 		{"gateway_cache_backend_override", "url_ciphertext", []string{"id::text"}, func([]string) string { return "cache-backend:url" }},
 		{"gateway_cache_backend_override", "key_ciphertext", []string{"id::text"}, func([]string) string { return "cache-backend:key" }},
 		{"gateway_invitation_email_settings", "password_ciphertext", []string{"id::text"}, func([]string) string { return "invitation-email:password" }},
@@ -91,7 +93,7 @@ func (s *Store) ReencryptProviderSecrets(ctx context.Context, opt ReencryptOptio
 		if !locked {
 			return result, ErrReencryptBusy
 		}
-		for _, table := range []string{"gateway_alert_channel_overrides", "gateway_cache_backend_override", "gateway_eval_reasoning", "gateway_eval_team_captures", "gateway_license_override", "gateway_mcp_oauth_clients", "gateway_mcp_oauth_flows", "gateway_mcp_team_credentials", "gateway_mcp_user_credentials", "gateway_mcp_user_tokens", "gateway_native_mfa_factors", "gateway_provider_overrides", "gateway_provider_credentials"} {
+		for _, table := range []string{"gateway_alert_channel_overrides", "gateway_cache_backend_override", "gateway_eval_reasoning", "gateway_eval_team_captures", "gateway_event_webhook_endpoints", "gateway_license_override", "gateway_mcp_oauth_clients", "gateway_mcp_oauth_flows", "gateway_mcp_team_credentials", "gateway_mcp_user_credentials", "gateway_mcp_user_tokens", "gateway_native_mfa_factors", "gateway_provider_overrides", "gateway_provider_credentials"} {
 			if _, e = tx.Exec(ctx, "LOCK TABLE "+table+" IN EXCLUSIVE MODE NOWAIT"); e != nil {
 				return result, reencryptLockError(e)
 			}

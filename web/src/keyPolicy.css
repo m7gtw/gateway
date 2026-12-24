@@ -3,24 +3,24 @@
   border: 1px solid var(--color-line-field);
   border-radius: 10px;
   min-width: 0;
-  padding: 14px;
+  padding: 0.875rem;
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   margin: 0;
 }
 .key-expiry-fields legend,
 .key-policy-fields legend {
   font-weight: 700;
   color: var(--color-text);
-  padding: 0 5px;
+  padding: 0 0.3125rem;
 }
 .key-expiry-fields label,
 .key-policy-fields label {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   align-content: start;
   color: var(--color-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   min-width: 0;
 }
@@ -33,8 +33,8 @@
   color: var(--color-text);
   border: 1px solid var(--color-line-field);
   border-radius: 8px;
-  padding: 8px 10px;
-  min-height: 36px;
+  padding: 0.5rem 0.625rem;
+  min-height: 2.25rem;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -47,7 +47,7 @@
 }
 .key-expiry-fields p,
 .key-policy-fields p {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.5;
   margin: 0;
@@ -56,28 +56,28 @@
 .key-policy-fields .checkbox-label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .key-policy-fields .checkbox-label input[type="checkbox"] {
-  width: 16px;
-  min-width: 16px;
-  min-height: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 1rem;
+  min-width: 1rem;
+  min-height: 1rem;
+  height: 1rem;
+  flex: 0 0 1rem;
   margin: 0;
   padding: 0;
 }
 .key-policy-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 0.75rem;
 }
 .key-policy-actions {
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: 0.75rem;
 }
 @media (max-width: 640px) {
   .key-policy-grid {
@@ -87,17 +87,17 @@
 
 .key-schedule-handoff .checkbox-label {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 .key-schedule-handoff .checkbox-label input[type="checkbox"] {
-  width: 16px;
-  min-width: 16px;
-  height: 16px;
-  min-height: 16px;
-  flex: 0 0 16px;
+  width: 1rem;
+  min-width: 1rem;
+  height: 1rem;
+  min-height: 1rem;
+  flex: 0 0 1rem;
   padding: 0;
   margin: 0;
 }

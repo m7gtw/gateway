@@ -181,7 +181,7 @@ What it misses: a secret written in prose with no assignment ("the password is â
 | --- | --- |
 | What it does | Makes the `generic_secret` detector available to guardrails: a random-looking value assigned to a name such as `password`, `secret`, `token` or `api_key` is masked, blocked or logged by the guardrail's mode. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Guardrails may list `generic_secret`, and the console and the catalog show it. Only guardrails that list it run it; `secret_key` and the policy templates never do. It adds one more pattern to the text those guardrails read. This is an operator flag. |
 | When off | The detector is not offered, and a guardrail that lists it is refused when saved or loaded; turn the flag off only after removing it from every guardrail. |
 | Requires | `guardrails` |
@@ -214,7 +214,7 @@ features:
 | --- | --- |
 | What it does | Runs the configured guardrails on Chat, Messages and Responses request text, A2A and AG-UI agent calls and MCP tool calls and, with the `output` stage, on answers. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each request on a covered alias runs its guardrails in declared order. Local detectors add no external call; a provider guardrail adds a call to its service on every check, with its latency and price. |
 | When off | No guardrail runs on traffic; `GET /api/v1/admin/guardrails` and the other guardrail routes answer `404 feature_disabled`. The `guardrails` block stays in the configuration. |
 | Requires | nothing else |
@@ -231,7 +231,7 @@ features:
 | --- | --- |
 | What it does | Create, simulate, edit and disable guardrails from the API and the console. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `PUT` and `DELETE /api/v1/admin/guardrails/{id}` write console guardrails; without control storage they answer `503 storage_unavailable`. |
 | When off | Guardrails can still be read (`GET`), but writes answer `404 feature_disabled`; guardrails come from the YAML only. |
 | Requires | `guardrails` and `ui`, plus control storage for writes |
@@ -401,7 +401,7 @@ In these cases a reversible guardrail writes `[REDACTED:<name>]`, as it would wi
 | --- | --- |
 | What it does | Lets a mask guardrail set `reversible: true`. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A reversible guardrail writes numbered placeholders on Chat Completions, Messages and Responses requests and restores them in the answer, streamed or not. Such a request's answer is decoded once more on its way out; a request without a reversible guardrail is not touched. This is an operator flag. |
 | When off | A guardrail with `reversible: true` is refused when the configuration loads and when it is saved (`422 invalid_guardrail`); remove the setting before turning the flag off. Every mask writes `[REDACTED:<name>]`. |
 | Requires | `guardrails` and `guardrail_tool_calls` |
@@ -632,7 +632,7 @@ After applying a preset, the created guardrail is yours to edit: add detectors, 
 | --- | --- |
 | What it does | Groups guardrails into policies attached to teams, keys or models, with inheritance, removal, templates and a simulator. |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Each request runs the guardrails of the policies that match its team, key or alias; a guardrail with `default_on: false` runs only where a policy adds it. |
 | When off | Policies are not applied: every enabled guardrail with `default_on` runs where its `models` say. The policy routes (`/api/v1/admin/guardrail-policies`) answer `404 feature_disabled`. |
 | Requires | `guardrails` (not a startup check: without it no guardrail runs and the policy routes answer `404 feature_disabled`) |
@@ -645,7 +645,7 @@ features:
 
 ## Guardrails a request adds
 
-With the operator flag `request_guardrails` (off by default, requires `guardrails`), a client adds guardrails to one request, on any route a guardrail reads ([routes and fields](#routes-and-fields-each-stage-reads)), with a header:
+With the operator flag `request_guardrails` (on by default when `guardrails` is enabled), a client adds guardrails to one request, on any route a guardrail reads ([routes and fields](#routes-and-fields-each-stage-reads)), with a header:
 
 ```http
 X-Gateway-Add-Guardrails: pii-opt-in,injection-block
@@ -699,7 +699,7 @@ The Playground lists the selectable guardrails of the console session's teams un
 | --- | --- |
 | What it does | A key adds guardrails to one Chat Completions, Messages or Responses request with the `X-Gateway-Add-Guardrails` header. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Requests may add up to 8 selectable guardrails; each added guardrail costs what it costs when configured (a provider call for a provider guardrail). This is an operator flag. |
 | When off | A request with the header is refused with `400 request_guardrails_disabled`. |
 | Requires | `guardrails` |
@@ -726,8 +726,8 @@ With `guardrail_compliance`, the Playground has a **Compliance** tab that runs t
 | --- | --- |
 | What it does | The Playground **Compliance** tab: run prompts with an expected outcome through the configured guardrails, including provider guardrails, and count false positives and negatives. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
-| When on | Each test runs the real guardrails, so a provider guardrail calls its service for every case. |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
+| When on | The Playground shows Compliance. Starting a test runs the configured guardrails. A provider guardrail calls its service for every case. |
 | When off | `POST /api/v1/admin/guardrails/test` answers `404 feature_disabled`; the tab is not shown. |
 | Requires | `guardrails` and `playground` |
 | Change it | YAML; at run time from the console (**Settings & sources**) or `PUT /api/v1/admin/features/guardrail_compliance` when `feature_management` is on |
@@ -1073,7 +1073,7 @@ The `guardrail_streaming` block is read at boot (restart to apply). The console 
 | --- | --- |
 | What it does | Output guardrails inspect streamed Chat Completions, Messages and Responses answers in bounded windows before release. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Streams are held window by window (`guardrail_streaming` block); each window is one call to each provider guardrail; a finding, a failed required check or a buffer limit ends the stream with an error event. |
 | When off | Streams are not inspected: a provider output guardrail refuses them with `400 guardrail_output_unsupported`, and local output guardrails let them through uninspected. |
 | Requires | `guardrails` and `stream_usage` |
@@ -1090,7 +1090,7 @@ features:
 | --- | --- |
 | What it does | Masking guardrails rewrite a native OpenAI Responses stream event by event instead of ending it. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Deltas, then the done events and the terminal response, carry the masked text; sequence numbers and the event order are unchanged. This is an operator flag. |
 | When off | Any mask finding in a native Responses stream ends the stream as a block would. |
 | Requires | `guardrail_streaming` |
@@ -1157,7 +1157,7 @@ What it costs: the request's system prompts are prepared once, and each answer i
 | --- | --- |
 | What it does | Makes the `system_prompt_leak` detector available to output guardrails: an answer that recites the request's system prompt, exactly or near-verbatim, is blocked, masked or logged by the guardrail's mode. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Requests whose output guardrails list `system_prompt_leak` keep their system prompt in memory for the length of the request, and the answer is compared with it. The console lists the detector. This is an operator flag. |
 | When off | The detector is not offered, and a guardrail that lists it is refused when saved or loaded; turn the flag off only after removing it from every guardrail. Nothing of the request is kept for the check. |
 | Requires | `guardrails` |
@@ -1204,7 +1204,7 @@ Measured with two stand-in services that each take 200 ms to answer, on the requ
 | --- | --- |
 | What it does | The provider guardrails of one stage that only block check the text at the same time. |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A stage waits for its slowest block check instead of the sum; the first refusal answers, and the checks it cut short record `incomplete`. Every check of a run is called. This is an operator flag. |
 | When off | The checks run one after the other in the declared order; a refusal spares the calls after it. |
 | Requires | `guardrails` |
@@ -1380,7 +1380,7 @@ Then list `BADGE_ID` and `CODENAME` in `provider.entities`. The service's settin
 | --- | --- |
 | What it does | A guardrail with `provider.type: presidio` may use `mode: mask` (or `monitor` with `monitor_action: mask`). |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Findings are replaced with `[REDACTED:<ENTITY>]` in the request text, in a JSON answer and in a streamed answer. This is an operator flag. |
 | When off | A Presidio guardrail in mask mode is refused when the configuration loads and when it is saved (`422 invalid_guardrail`). Block and monitor-block guardrails are unchanged. |
 | Requires | `guardrails` |

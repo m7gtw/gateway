@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import type { Config } from "./api";
 import {
@@ -110,7 +111,7 @@ export function QuotaVideoJobs({ config }: { config: Config }) {
       className="quota-video panel"
       aria-labelledby="quota-video-heading"
     >
-      <header>
+      <header className="page-heading">
         <div>
           <p className="eyebrow">ASYNC / VIDEO BUDGETS</p>
           <h2 id="quota-video-heading">Video jobs</h2>
@@ -120,14 +121,7 @@ export function QuotaVideoJobs({ config }: { config: Config }) {
           </p>
         </div>
       </header>
-      <p className="quota-video-note">
-        The console session grants no inference access. Enter a key with
-        route:video and access to the selected alias. Only that key’s jobs are
-        visible. No automatic polling, retries or generation occurs.
-        Failed/cancelled jobs retain unknown charges until proven
-        reconciliation. TPM cannot be inferred from video seconds.
-      </p>
-      <label>
+      <label data-records-filter>
         Inference key
         <input
           type="password"
@@ -140,7 +134,7 @@ export function QuotaVideoJobs({ config }: { config: Config }) {
           placeholder="Gateway inference key"
         />
       </label>
-      <div className="quota-video-toolbar">
+      <div className="quota-video-toolbar" data-records-filter>
         <button
           className="btn secondary"
           disabled={!key || busy}
@@ -152,120 +146,12 @@ export function QuotaVideoJobs({ config }: { config: Config }) {
         </button>
         <span role="status">{jobs.length} jobs on this page</span>
       </div>
-      <form
-        className="quota-video-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          intent.current ??= crypto.randomUUID();
-          void request(
-            "/v1/videos/generations",
-            "POST",
-            {
-              model,
-              promptText: prompt,
-              ratio,
-              duration: seconds,
-              outputFormat: "mp4",
-            },
-            intent.current,
-          );
-        }}
-      >
-        <h3>Submit a paid generation</h3>
-        <div className="quota-video-fields">
-          <label>
-            Model alias
-            <select
-              aria-label="Model alias"
-              value={model}
-              required
-              onChange={(e) => {
-                intent.current = null;
-                setModel(e.target.value);
-              }}
-            >
-              <option value="">Select Runway alias</option>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Duration (seconds)
-            <input
-              type="number"
-              min={2}
-              max={10}
-              step={1}
-              required
-              value={seconds}
-              onChange={(e) => {
-                intent.current = null;
-                setSeconds(Number(e.target.value));
-              }}
-            />
-          </label>
-          <label>
-            Ratio
-            <select
-              value={ratio}
-              onChange={(e) => {
-                intent.current = null;
-                setRatio(e.target.value);
-              }}
-            >
-              <option>1280:720</option>
-              <option>720:1280</option>
-            </select>
-          </label>
-        </div>
-        <label>
-          Prompt
-          <textarea
-            value={prompt}
-            required
-            maxLength={1000}
-            rows={3}
-            onChange={(e) => {
-              intent.current = null;
-              setPrompt(e.target.value);
-            }}
-          />
-        </label>
-        <div className="quota-video-toolbar">
-          <button
-            className="btn primary"
-            disabled={!key || busy || !model || !prompt}
-          >
-            Submit generation
-          </button>
-          <button
-            className="btn secondary"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              intent.current = null;
-              setPrompt("");
-            }}
-          >
-            New submission intent
-          </button>
-        </div>
-        <p>
-          Repeated submit with unchanged fields reuses its idempotency key and
-          never recreates the job, including after an unknown outcome. Editing
-          fields starts a new intent. Leaving this page clears the key and local
-          intent.
-        </p>
-      </form>
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
-      <div className="quota-video-list">
+      <div className="quota-video-list" data-records>
         {jobs.length === 0 ? (
           <p>No jobs loaded. Enter an inference key and load its inventory.</p>
         ) : (
@@ -366,6 +252,129 @@ export function QuotaVideoJobs({ config }: { config: Config }) {
           Next
         </button>
       </div>
+      <details className="feature-group">
+        <summary>Submit a paid generation</summary>
+        <form
+          className="quota-video-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            intent.current ??= crypto.randomUUID();
+            void request(
+              "/v1/videos/generations",
+              "POST",
+              {
+                model,
+                promptText: prompt,
+                ratio,
+                duration: seconds,
+                outputFormat: "mp4",
+              },
+              intent.current,
+            );
+          }}
+        >
+          <h3 aria-label="Submit a paid generation">
+            Submit a paid generation
+            <Help>
+              Repeated submit with unchanged fields reuses its idempotency key
+              and never recreates the job, including after an unknown outcome.
+              Editing fields starts a new intent. Leaving this page clears the
+              key and local intent.
+            </Help>
+          </h3>
+          <div className="quota-video-fields">
+            <label>
+              Model alias
+              <select
+                aria-label="Model alias"
+                value={model}
+                required
+                onChange={(e) => {
+                  intent.current = null;
+                  setModel(e.target.value);
+                }}
+              >
+                <option value="">Select Runway alias</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Duration (seconds)
+              <input
+                type="number"
+                min={2}
+                max={10}
+                step={1}
+                required
+                value={seconds}
+                onChange={(e) => {
+                  intent.current = null;
+                  setSeconds(Number(e.target.value));
+                }}
+              />
+            </label>
+            <label>
+              Ratio
+              <select
+                value={ratio}
+                onChange={(e) => {
+                  intent.current = null;
+                  setRatio(e.target.value);
+                }}
+              >
+                <option>1280:720</option>
+                <option>720:1280</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Prompt
+            <textarea
+              value={prompt}
+              required
+              maxLength={1000}
+              rows={3}
+              onChange={(e) => {
+                intent.current = null;
+                setPrompt(e.target.value);
+              }}
+            />
+          </label>
+          <div className="quota-video-toolbar">
+            <button
+              className="btn primary"
+              disabled={!key || busy || !model || !prompt}
+            >
+              Submit generation
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                intent.current = null;
+                setPrompt("");
+              }}
+            >
+              New submission intent
+            </button>
+          </div>
+        </form>
+      </details>
+      <details className="feature-group">
+        <summary>About video jobs</summary>
+        <p className="quota-video-note">
+          The console session grants no inference access. Enter a key with
+          route:video and access to the selected alias. Only that key’s jobs are
+          visible. No automatic polling, retries or generation occurs.
+          Failed/cancelled jobs retain unknown charges until proven
+          reconciliation. TPM cannot be inferred from video seconds.
+        </p>
+      </details>
     </section>
   );
 }

@@ -76,7 +76,7 @@ test("the prompt caching tab flags a low group and filters to flagged", async ({
               : { items: [], data: [] };
     return route.fulfill({ json: data });
   });
-  await page.goto("/ui/");
+  await page.goto("/ui/#/analytics");
   await page.locator(".app-shell").waitFor();
   await page.getByRole("tab", { name: "Prompt caching" }).click();
   const panel = page.getByRole("region", { name: "Prompt caching" });

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import {
@@ -180,12 +181,14 @@ export function LocalMFASettings({
     <section className="panel local-mfa-settings" aria-label="Console MFA">
       <header className="panel-head">
         <div>
-          <h2>Console MFA</h2>
-          <p>
-            Authenticator apps, passkeys and recovery codes for console sign-in,
-            verified by the gateway itself. Federated MFA proof is configured
-            separately.
-          </p>
+          <h2 aria-label="Console MFA">
+            Console MFA
+            <Help>
+              Authenticator apps, passkeys and recovery codes for console
+              sign-in, verified by the gateway itself. Federated MFA proof is
+              configured separately.
+            </Help>
+          </h2>
         </div>
         <button
           className="identity-button"

@@ -2,7 +2,9 @@ import { originLabel } from "./requestOrigin";
 import { ArrowRight, GitBranch } from "lucide-react";
 import { type Event, number } from "./api";
 import { Empty } from "./components";
+import { IdentityValue } from "./RequestLogDetails";
 import { Identifier } from "./Identifier";
+import { useTeamNames } from "./teamNames";
 import { ScrollTable } from "./ScrollTable";
 import { utcTitle } from "./format";
 import {
@@ -48,8 +50,10 @@ export function RequestLogTable({
   onOpenTrace,
   evaluations,
   judgedBy,
+  testCallIDs,
 }: {
   events: Event[];
+  testCallIDs?: ReadonlySet<string>;
   // Evaluation results by request ID (evaluation_results),
   // shown as chips under the request ID.
   evaluations?: Record<string, EvaluationResult[]>;
@@ -83,6 +87,7 @@ export function RequestLogTable({
     );
   }
   const visible = selectedLogColumns(columns, tagsEnabled);
+  const teamNames = useTeamNames();
   function cell(event: Event, column: LogColumn) {
     switch (column) {
       case "status":
@@ -153,15 +158,31 @@ export function RequestLogTable({
         ) : (
           `${number(event.ttfb_ms)} ms`
         );
-      case "owner":
-        return event.owner_kind && event.owner_id ? (
-          <Identifier
-            value={`${event.owner_kind}:${event.owner_id}`}
-            copy={false}
-            max={24}
+      case "organization_id":
+        return (
+          <IdentityValue
+            id={event.organization_id}
+            name={event.organization_name}
           />
-        ) : (
-          <span className="muted">No owner captured</span>
+        );
+      case "project_id":
+        return (
+          <IdentityValue id={event.project_id} name={event.project_name} />
+        );
+      case "created_by":
+        return (
+          <IdentityValue id={event.created_by} name={event.created_by_name} />
+        );
+      case "owner":
+        return (
+          <IdentityValue
+            id={
+              event.owner_kind && event.owner_id
+                ? `${event.owner_kind}:${event.owner_id}`
+                : event.owner_id
+            }
+            name={event.owner_name}
+          />
         );
       case "model":
         // A request through a model alias shows the canonical model that
@@ -211,6 +232,9 @@ export function RequestLogTable({
         return event.request_id ? (
           <>
             <Identifier value={event.request_id} max={24} />
+            {testCallIDs?.has(event.request_id) && (
+              <span className="tag test-call-label">Test call</span>
+            )}
             {event.origin && event.origin !== "app" && (
               <span
                 className="tag log-origin-tag"
@@ -263,6 +287,14 @@ export function RequestLogTable({
         ) : (
           "Not reported"
         );
+      case "team":
+        return event.team ? (
+          <span title={event.team}>
+            {event.team_name || teamNames[event.team] || event.team}
+          </span>
+        ) : (
+          "Not reported"
+        );
       default:
         return event[column] || "Not reported";
     }
@@ -289,6 +321,7 @@ export function RequestLogTable({
             <tr
               role="row"
               key={`${event.request_id}-${event.at}-${index}`}
+              data-test-call={testCallIDs?.has(event.request_id) || undefined}
               onClick={() => onSelect(event)}
             >
               {visible.map((column) => (

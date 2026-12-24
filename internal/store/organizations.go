@@ -227,7 +227,8 @@ func (s *Store) MoveTeam(ctx context.Context, teamID, organizationID string, ver
 	// The team row lock above serializes this with user writes, which lock
 	// each team they add.
 	var foreign bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_console_users u WHERE u.organization_id IS NOT NULL AND u.organization_id<>$2 AND NOT u.organization_admin AND (EXISTS(SELECT 1 FROM gateway_console_user_teams m WHERE m.user_id=u.id AND m.team_id=$1) OR EXISTS(SELECT 1 FROM gateway_scim_group_members gm JOIN gateway_scim_groups g ON g.id=gm.group_id WHERE gm.user_id=u.id AND g.team_id=$1)))`, teamID, organizationID).Scan(&foreign); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gateway_console_users u WHERE u.organization_id IS NOT NULL AND u.organization_id<>$2 AND NOT u.organization_admin AND (EXISTS(SELECT 1 FROM gateway_console_user_teams m WHERE m.user_id=u.id AND m.team_id=$1) OR EXISTS(SELECT 1 FROM gateway_scim_group_members gm JOIN gateway_scim_groups g ON g.id=gm.group_id WHERE gm.user_id=u.id AND g.team_id=$1)
+		OR EXISTS(SELECT 1 FROM gateway_managed_keys k WHERE k.team_id=$1 AND k.owner_kind='user' AND k.owner_id=u.id)))`, teamID, organizationID).Scan(&foreign); err != nil {
 		return t, err
 	}
 	if foreign {

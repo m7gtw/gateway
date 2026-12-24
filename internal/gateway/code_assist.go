@@ -323,7 +323,7 @@ func (s *Server) codeAssistGenerate(w http.ResponseWriter, r *http.Request, meth
 	if r, ok = s.withSubscriptionCredential(w, r, "code_assist"); !ok {
 		return
 	}
-	k := s.callerFor(w, r, "route:code_assist")
+	k := s.callerForInference(w, r, "route:code_assist")
 	if k == nil {
 		return
 	}
@@ -408,7 +408,7 @@ func (s *Server) codeAssistGenerate(w http.ResponseWriter, r *http.Request, meth
 	if !s.prepareQuota(w, r, model, "generate_content", requestBytes) {
 		return
 	}
-	if !s.beginDurableUsage(w, r) {
+	if !s.beginDurableUsage(w, r, model, "generate_content", requestBytes) {
 		return
 	}
 	r, ctx, cancel, ok := s.attemptContext(w, r, model, stream)
@@ -442,6 +442,10 @@ func (s *Server) codeAssistGenerate(w http.ResponseWriter, r *http.Request, meth
 	parent := telemetry.FromContext(ctx)
 	attempt := parent.Child()
 	started := time.Now()
+	if !s.admitTargetPrice(r, alias, target, "generate_content") {
+		modelPriceRequired(w, alias)
+		return
+	}
 	releaseDestination, admissionErr := s.acquireDestination(ctx, c, target, provider)
 	if admissionErr != nil {
 		// gateway:problem-policy destination admission capacity intentionally refuses this attempt

@@ -3,13 +3,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 .log-destination-starter label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   font-size: var(--font-size-sm);
 }
 .log-destination-starter select,
@@ -20,7 +20,7 @@
   align-self: stretch;
   max-width: 100%;
   margin: 0;
-  padding: 14px 18px;
+  padding: 0.875rem 1.125rem;
   overflow: auto;
   border-radius: var(--radius-field);
   background: var(--color-bg-deep);

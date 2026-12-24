@@ -9,12 +9,12 @@ What a rule finds becomes an **alert** on the **Alerts** screen of the console, 
 
 | Flag | Default | What it turns on |
 | --- | --- | --- |
-| `alert_rules` | off | Rules (YAML, API and console), their evaluation, the Alerts screen, the backtest and the built-in rules |
-| `alert_channels` | off | Delivery of the alerts to [alert channels](/docs/features/alerting/); without it alerts are still recorded and shown |
+| `alert_rules` | on in the shipped profile | Rules (YAML, API and console), their evaluation, the Alerts screen, the backtest and the built-in rules |
+| `alert_channels` | on in the shipped profile | Delivery of the alerts to [alert channels](/docs/features/alerting/); without it alerts are still recorded and shown |
 
-Follow this page in order the first time: turn it on, open a channel to the rules, create one rule, backtest it, then read how alerts behave.
+Open a channel to the rules, create a rule, and backtest it before relying on its alerts.
 
-## Turn it on
+## Configure a channel and rule
 
 ```yaml
 features:
@@ -56,7 +56,7 @@ The flag is read on every tick and every request, so turning it on or off needs 
 | --- | --- |
 | What it does | Alert rules over the request log and the stored spans, matched as traffic arrives or by scheduled scans, with the Alerts screen, a 24-hour backtest and built-in rules |
 | Edition | [Community](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | Rules from YAML, the API and the console are evaluated; realtime matching does no I/O on the request path; alerts are also OTLP logs and metrics ([alerts as telemetry](#alerts-as-telemetry)) |
 | When off | No rule is evaluated; the Alerts screen, the backtest and the built-in rules are off |
 | Requires | PostgreSQL; delivery needs [`alert_channels`](/docs/features/alerting/#alert_channels-flag); operator control |

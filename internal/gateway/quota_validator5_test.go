@@ -197,8 +197,10 @@ func TestValidatorImageValuationRefusals(t *testing.T) {
 	if !ok || tokens.Media.OutputImage != 1290 {
 		t.Errorf("image output: %+v %v", tokens, ok)
 	}
-	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: &tokens}, valuationRate(), ""); v.State != "unknown" || v.Reason != "media_token_unpriced" {
-		t.Errorf("image output valued at the text rate: %+v", v)
+	if v := store.EvaluateUsage(store.UsageEvent{Status: 200, Tokens: &tokens}, valuationRate(), ""); v.State != "estimated" || v.Reason != "nearest_field_estimate" {
+		t.Errorf("missing image output rate lacked an estimate: %+v", v)
+	} else {
+		exactAmount(t, v.AmountUSD, "0.0032375")
 	}
 	// A catalog that prices image input apart keeps the image call unknown.
 	if !valuationImagePriced(json.RawMessage(`{"input_cost_per_token":1e-06,"input_cost_per_image":0.001}`)) {

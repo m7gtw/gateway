@@ -11,6 +11,8 @@ export type LogFilters = {
   trace_id: string;
   principal: string;
   team: string;
+  organization?: string;
+  project_id?: string;
   key_id: string;
   model: string;
   provider: string;
@@ -51,6 +53,8 @@ export const defaultLogFilters: LogFilters = {
   trace_id: "",
   principal: "",
   team: "",
+  organization: "",
+  project_id: "",
   key_id: "",
   model: "",
   provider: "",
@@ -152,6 +156,17 @@ export function buildLogQuery(
   ] as const) {
     const value = filters[key];
     if (value) q.set(key, value);
+  }
+  for (const field of ["organization", "project_id"] as const) {
+    const id = filters[field]?.trim();
+    if (!id) continue;
+    if (!/^[a-z][a-z0-9_-]{1,63}$/.test(id))
+      throw new Error(
+        field === "organization"
+          ? "Enter an organization ID"
+          : "Enter a project ID",
+      );
+    q.set(field, id);
   }
   appendUsageTagQuery(q, filters.tags);
   const query = filters.q?.trim() || "";

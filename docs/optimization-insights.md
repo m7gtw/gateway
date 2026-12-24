@@ -20,7 +20,7 @@ Nothing here changes a policy, and no figure is a guaranteed or causal saving: t
 | --- | --- |
 | What it does | Measures the effects of the gateway cache, provider prompt caching and auto-routing at exact approved rates, with immutable baselines and advisory recommendations that never change a policy |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | `GET /api/v1/admin/optimization` and the baseline routes answer, and the console shows **Optimization insights**; each report reads successful usage events from PostgreSQL; every response carries `applies_changes: false` and is `no-store` |
 | When off | Those routes answer `404 feature_disabled` ("Optimization insights are disabled"); `GET /api/v1/admin/savings` is not gated by this flag; stored baselines are kept (they are immutable) and can be used again when the flag is turned back on |
 | Requires | [`usage_analytics`](analytics-experience.md#usage_analytics-flag) and PostgreSQL; otherwise validation refuses the configuration with `optimization_insights requires usage_analytics`, and without a database the routes answer `503 storage_unavailable` ("Optimization insights require PostgreSQL"). Approved rates (`quotas.rates`) value the effects |
@@ -174,7 +174,7 @@ The **Usage** panel can also show what the gateway cache, provider prompt cachin
 | --- | --- |
 | What it does | Shows the cost optimization views: the savings panel in **Usage**, `GET /api/v1/admin/savings`, and the savings fields (avoided and cached tokens, auto-route baseline) of the [request journey](observability.md#request-journey) |
 | Edition | [Community](editions.md) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | The panel and the route read the usage events in PostgreSQL; without the store the route answers `503 storage_unavailable` |
 | When off | `GET /api/v1/admin/savings` answers `404 feature_disabled` ("The cost optimization panel is disabled"), and the journey omits the savings fields; `optimization_insights` does not depend on it |
 | Requires | `usage_analytics`: with it off the route also answers `404 feature_disabled`. No other flag is checked at startup |

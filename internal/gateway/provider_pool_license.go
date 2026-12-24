@@ -31,7 +31,7 @@ func (s *Server) providerCredentialAccessView(r *http.Request, c *config.Config,
 	return providerCredentialAccessFor(c, catalog, slices.Contains(s.sessionPermissions(r.Context(), c, session), "providers:manage"))
 }
 func providerFieldScopedCatalog(catalog config.EnterpriseCatalog, pattern string) config.EnterpriseCatalog {
-	if pattern != "PUT /api/admin/providers/{id}" && pattern != "DELETE /api/admin/providers/{id}" {
+	if pattern != "PUT /api/admin/providers/{id}" && pattern != "DELETE /api/admin/providers/{id}" && pattern != "POST /api/admin/catalog/models" {
 		return catalog
 	}
 	out := config.EnterpriseCatalog{Version: catalog.Version, Features: map[string][]string{}}

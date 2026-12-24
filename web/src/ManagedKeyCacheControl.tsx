@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { api, can, type Config } from "./api";
 import { InsightPanel } from "./InsightPanel";
@@ -231,7 +232,16 @@ export function ManagedKeyCacheControl({
                 <dd>{data.enabled ? "Enabled" : "Disabled"}</dd>
               </div>
               <div>
-                <dt>Policy eligibility</dt>
+                <dt>
+                  Policy eligibility
+                  <Help>
+                    Eligibility is not database health, a permission grant or
+                    proof of a cache hit. Attribution requirements and financial
+                    ownership stay live; MCP user OAuth also requires current
+                    key owner proof. JWT, ephemeral realtime and administrator
+                    sessions are outside this cache profile.
+                  </Help>
+                </dt>
                 <dd>
                   {data.active
                     ? "Eligible for new managed bearer lookups"
@@ -264,16 +274,17 @@ export function ManagedKeyCacheControl({
                 ))}
               </ul>
             )}
-            <p>
-              Eligibility is not database health, a permission grant or proof of
-              a cache hit. Attribution requirements and financial ownership stay
-              live; MCP user OAuth also requires current key owner proof. JWT,
-              ephemeral realtime and administrator sessions are outside this
-              cache profile.
-            </p>
+
             <dl aria-label="This replica cache counters">
               <div>
-                <dt>Entries / accounted bytes</dt>
+                <dt>
+                  Entries / accounted bytes
+                  <Help>
+                    Counters belong to this replica. Accounted bytes are cache
+                    weight, not process RSS. A restart is cold. Cache hits and
+                    database failures never extend a credential's deadline.
+                  </Help>
+                </dt>
                 <dd>
                   {data.cache.entries} / {data.cache.bytes}
                 </dd>
@@ -291,11 +302,7 @@ export function ManagedKeyCacheControl({
                 </dd>
               </div>
             </dl>
-            <p>
-              Counters belong to this replica. Accounted bytes are cache weight,
-              not process RSS. A restart is cold. Cache hits and database
-              failures never extend a credential's deadline.
-            </p>
+
             {editable && form && (
               <form
                 onSubmit={(event) => {

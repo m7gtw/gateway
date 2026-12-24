@@ -200,7 +200,7 @@ var pgSessionColumns = map[string]TraceColumn{
 // pgCostStateOf folds the cost states of the rows of a group as the
 // summaries merge them: rows with nothing priced say nothing, all known is
 // known, all unknown is unknown, a mix is partial.
-const pgCostStateOf = `(CASE WHEN count(*) FILTER (WHERE cost_state<>'none')=0 THEN 'none' WHEN count(*) FILTER (WHERE cost_state<>'none')=count(*) FILTER (WHERE cost_state='known') THEN 'known' WHEN count(*) FILTER (WHERE cost_state<>'none')=count(*) FILTER (WHERE cost_state='unknown') THEN 'unknown' ELSE 'partial' END)`
+const pgCostStateOf = `(CASE WHEN count(*) FILTER (WHERE cost_state<>'none')=0 THEN 'none' WHEN count(*) FILTER (WHERE cost_state<>'none')=count(*) FILTER (WHERE cost_state='known') THEN 'known' WHEN count(*) FILTER (WHERE cost_state<>'none')=count(*) FILTER (WHERE cost_state IN('known','estimated')) THEN 'estimated' WHEN count(*) FILTER (WHERE cost_state<>'none')=count(*) FILTER (WHERE cost_state='unknown') THEN 'unknown' ELSE 'partial' END)`
 
 // pgUserColumns reads an end user: the columns of the grouped rollup (g)
 // and of the end user's sessions (s) in userGroups.

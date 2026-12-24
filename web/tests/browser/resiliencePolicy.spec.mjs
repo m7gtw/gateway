@@ -1,6 +1,6 @@
 import current from "../../src/parameterCatalog.generated.json" with { type: "json" };
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import { fixtures, publishConsoleConfig } from "./fixtures.mjs";
 import { trustedParameterCatalog } from "../../src/parameterCatalog.ts";
 
 // This panel is the circuit-only editor a console shows for catalogs without
@@ -51,7 +51,8 @@ async function openPolicy(
     version = initialVersion,
     threshold = 3,
     ms = 30000;
-  await page.route("**/api/v1/admin/**", async (route) => {
+  const routes = streamRefresh ? page.context() : page;
+  await routes.route("**/api/v1/admin/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname.replace("/api/v1/admin", "");
     if (path === "/resiliency") {
@@ -337,6 +338,28 @@ test("W1 observed policy denial clears snapshot and correction draft", async ({
     ).toHaveCount(0);
   }
 });
+async function saveStreamTimeoutsInOtherTab(page) {
+  const other = await page.context().newPage();
+  try {
+    await other.goto("/ui/#/providers");
+    await other.getByRole("tab", { name: "Resilience", exact: true }).click();
+    await other
+      .getByRole("button", { name: "Edit stream timeouts", exact: true })
+      .click();
+    const editor = other.getByRole("dialog", { name: "Edit stream timeouts" });
+    await editor.getByLabel("Idle between bytes", { exact: true }).fill("0s");
+    const refreshed = other.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith("/admin/config"),
+    );
+    await editor
+      .getByRole("button", { name: "Save stream timeouts", exact: true })
+      .click();
+    await publishConsoleConfig(page, await (await refreshed).json());
+  } finally {
+    await other.close();
+  }
+}
+
 test("W1 manage permission loss observed from another editor clears circuit draft", async ({
   page,
 }) => {
@@ -345,17 +368,7 @@ test("W1 manage permission loss observed from another editor clears circuit draf
     .getByRole("button", { name: "Edit circuit policy", exact: true })
     .click();
   await panel.getByLabel("Open duration", { exact: true }).fill("5s");
-  const stream = page.getByRole("region", {
-    name: "Stream timeouts",
-    exact: true,
-  });
-  await stream
-    .getByRole("button", { name: "Edit stream timeouts", exact: true })
-    .click();
-  await stream.getByLabel("Idle between bytes", { exact: true }).fill("0s");
-  await stream
-    .getByRole("button", { name: "Save stream timeouts", exact: true })
-    .click();
+  await saveStreamTimeoutsInOtherTab(page);
   await expect(panel).toContainText("configuration version 8");
   await expect(panel.getByLabel("Open duration", { exact: true })).toHaveCount(
     0,
@@ -403,17 +416,7 @@ test("W1 an obsolete policy response cannot restore a draft after observed acces
     predicate: (request) =>
       new URL(request.url()).pathname.endsWith("/resiliency"),
   });
-  const stream = page.getByRole("region", {
-    name: "Stream timeouts",
-    exact: true,
-  });
-  await stream
-    .getByRole("button", { name: "Edit stream timeouts", exact: true })
-    .click();
-  await stream.getByLabel("Idle between bytes", { exact: true }).fill("0s");
-  await stream
-    .getByRole("button", { name: "Save stream timeouts", exact: true })
-    .click();
+  await saveStreamTimeoutsInOtherTab(page);
   await aborted;
   await expect(panel).toContainText("configuration version 8");
   release();
@@ -587,17 +590,7 @@ for (const width of [1440, 390])
     await expect(
       panel.getByLabel("Open duration", { exact: true }),
     ).toHaveValue("0".repeat(100) + "1s");
-    const stream = page.getByRole("region", {
-      name: "Stream timeouts",
-      exact: true,
-    });
-    await stream
-      .getByRole("button", { name: "Edit stream timeouts", exact: true })
-      .click();
-    await stream.getByLabel("Idle between bytes", { exact: true }).fill("0s");
-    await stream
-      .getByRole("button", { name: "Save stream timeouts", exact: true })
-      .click();
+    await saveStreamTimeoutsInOtherTab(page);
     await expect(panel.getByRole("alert")).toContainText(
       "Policy metadata unavailable",
     );

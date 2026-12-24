@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/m7gtw/gateway/internal/controlrepo"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -308,18 +309,18 @@ func (s *Store) FinishAlertDelivery(ctx context.Context, d AlertDelivery, delive
 		status = &httpStatus
 	}
 	if delivered {
-		_, err := s.pool.Exec(ctx, `UPDATE gateway_alert_deliveries SET status='delivered',delivered_at=clock_timestamp(),last_http_status=$3,last_error_class=NULL,updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='pending'`, d.ChannelID, d.AlertID, status)
+		_, err := s.pool.Exec(ctx, `UPDATE gateway_alert_deliveries SET status='delivered',delivered_at=clock_timestamp(),last_http_status=$3,last_error_class=NULL,updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='pending' AND (NOT starts_with(channel_id,$4) OR next_attempt_at=$5)`, d.ChannelID, d.AlertID, status, eventWebhookChannelPrefix, d.NextAttemptAt)
 		return err
 	}
 	if permanent || d.Attempts >= MaxAlertAttempts {
-		_, err := s.pool.Exec(ctx, `UPDATE gateway_alert_deliveries SET status='failed',last_http_status=$3,last_error_class=$4,updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='pending'`, d.ChannelID, d.AlertID, status, errorClass)
+		_, err := s.pool.Exec(ctx, `UPDATE gateway_alert_deliveries SET status='failed',last_http_status=$3,last_error_class=$4,updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='pending' AND (NOT starts_with(channel_id,$5) OR next_attempt_at=$6)`, d.ChannelID, d.AlertID, status, errorClass, eventWebhookChannelPrefix, d.NextAttemptAt)
 		return err
 	}
 	backoff := 30 * time.Second << (d.Attempts - 1)
 	if backoff > time.Hour || backoff <= 0 {
 		backoff = time.Hour
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE gateway_alert_deliveries SET next_attempt_at=clock_timestamp()+$5::interval,last_http_status=$3,last_error_class=$4,updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='pending'`, d.ChannelID, d.AlertID, status, errorClass, fmt.Sprintf("%d milliseconds", backoff.Milliseconds()))
+	_, err := s.pool.Exec(ctx, `UPDATE gateway_alert_deliveries SET next_attempt_at=clock_timestamp()+$5::interval,last_http_status=$3,last_error_class=$4,updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='pending' AND (NOT starts_with(channel_id,$6) OR next_attempt_at=$7)`, d.ChannelID, d.AlertID, status, errorClass, fmt.Sprintf("%d milliseconds", backoff.Milliseconds()), eventWebhookChannelPrefix, d.NextAttemptAt)
 	return err
 }
 
@@ -362,12 +363,31 @@ func (s *Store) RedeliverFailedAlert(ctx context.Context, channelID, alertID str
 
 // RetryAlertDelivery re-queues a failed delivery after an explicit request.
 func (s *Store) RetryAlertDelivery(ctx context.Context, channelID, alertID, requestID string) error {
+	if strings.HasPrefix(channelID, eventWebhookChannelPrefix) {
+		return ErrAlertDeliveryNotFound
+	}
+	return s.retryAlertDelivery(ctx, channelID, alertID, requestID, false)
+}
+
+func (s *Store) retryAlertDelivery(ctx context.Context, channelID, alertID, requestID string, eventWebhook bool) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE gateway_alert_deliveries SET status='pending',attempts=0,next_attempt_at=clock_timestamp(),updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='failed'`, channelID, alertID)
+	action := "alert_delivery.retry"
+	if eventWebhook {
+		endpoint, err := scanEventWebhookEndpoint(tx.QueryRow(ctx, `SELECT `+eventWebhookColumns+`
+FROM gateway_event_webhook_endpoints WHERE id=$1 AND deleted_at IS NULL FOR SHARE`, strings.TrimPrefix(channelID, eventWebhookChannelPrefix)))
+		if err != nil {
+			return err
+		}
+		if !endpoint.Enabled {
+			return ErrEventWebhookDisabled
+		}
+		action = "event_webhook.retry"
+	}
+	tag, err := tx.Exec(ctx, `UPDATE gateway_alert_deliveries SET status='pending',attempts=0,next_attempt_at=clock_timestamp(),updated_at=clock_timestamp() WHERE channel_id=$1 AND alert_id=$2 AND status='failed' AND (NOT $3::boolean OR last_error_class IS DISTINCT FROM 'destination_changed')`, channelID, alertID, eventWebhook)
 	if err != nil {
 		return err
 	}
@@ -378,7 +398,7 @@ func (s *Store) RetryAlertDelivery(ctx context.Context, channelID, alertID, requ
 	if err = tx.QueryRow(ctx, `SELECT version FROM gateway_control_state WHERE id=1`).Scan(&version); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO gateway_control_audit(action,target_id,actor,request_id,version) VALUES('alert_delivery.retry',$1,$2,$3,$4)`, channelID+"/"+alertID, auditActor(ctx), requestID, version); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO gateway_control_audit(action,target_id,actor,request_id,version) VALUES($5,$1,$2,$3,$4)`, channelID+"/"+alertID, auditActor(ctx), requestID, version, action); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -388,7 +408,7 @@ func (s *Store) ListAlertDeliveries(ctx context.Context, channelID, status strin
 	if limit < 1 || limit > 100 || offset < 0 || offset > 10000 {
 		return nil, ErrInventoryFilter
 	}
-	rows, err := s.pool.Query(ctx, `SELECT channel_id,alert_id,event,status,attempts,next_attempt_at,last_http_status,COALESCE(last_error_class,''),created_at,delivered_at,`+alertDigestSummarySQL+` FROM gateway_alert_deliveries d WHERE ($1='' OR channel_id=$1) AND ($2='' OR status=$2) ORDER BY created_at DESC,channel_id,alert_id LIMIT $3 OFFSET $4`, channelID, status, limit, offset)
+	rows, err := s.pool.Query(ctx, `SELECT channel_id,alert_id,event,status,attempts,next_attempt_at,last_http_status,COALESCE(last_error_class,''),created_at,delivered_at,`+alertDigestSummarySQL+` FROM gateway_alert_deliveries d WHERE NOT starts_with(channel_id,$5) AND ($1='' OR channel_id=$1) AND ($2='' OR status=$2) ORDER BY created_at DESC,channel_id,alert_id LIMIT $3 OFFSET $4`, channelID, status, limit, offset, eventWebhookChannelPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +416,7 @@ func (s *Store) ListAlertDeliveries(ctx context.Context, channelID, status strin
 }
 
 func (s *Store) AlertChannelStats(ctx context.Context) (map[string]AlertChannelStats, error) {
-	rows, err := s.pool.Query(ctx, `SELECT channel_id,count(*) FILTER(WHERE status='pending'),count(*) FILTER(WHERE status='delivered'),count(*) FILTER(WHERE status='failed'),max(delivered_at) FROM gateway_alert_deliveries GROUP BY channel_id`)
+	rows, err := s.pool.Query(ctx, `SELECT channel_id,count(*) FILTER(WHERE status='pending'),count(*) FILTER(WHERE status='delivered'),count(*) FILTER(WHERE status='failed'),max(delivered_at) FROM gateway_alert_deliveries WHERE NOT starts_with(channel_id,$1) GROUP BY channel_id`, eventWebhookChannelPrefix)
 	if err != nil {
 		return nil, err
 	}

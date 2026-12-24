@@ -86,23 +86,30 @@ func (s *Server) activeManagedTrust(ctx context.Context, r *http.Request, id str
 	if !s.current(r).Features["mcp_connect"] || s.store == nil {
 		return nil
 	}
-	// A boot entry always owns its ID: a managed server registered before
-	// YAML claimed the same ID never becomes its trust.
-	for _, b := range s.base.MCP {
-		if b.ID == id {
-			return nil
-		}
-	}
-	for _, b := range s.base.MCPExecution.Servers {
-		if b.ID == id {
-			return nil
-		}
+	if s.mcpBootOwnsServer(id) {
+		return nil
 	}
 	m, err := s.store.GetMCPManaged(ctx, id)
 	if err != nil || m.Status != "active" || m.Kind == "openapi" && !s.current(r).Features["mcp_openapi_tools"] {
 		return nil
 	}
 	return managedTrust(m)
+}
+
+func (s *Server) mcpBootOwnsServer(id string) bool {
+	// A boot entry always owns its ID: a managed server registered before
+	// YAML claimed the same ID never becomes its trust.
+	for _, b := range s.base.MCP {
+		if b.ID == id {
+			return true
+		}
+	}
+	for _, b := range s.base.MCPExecution.Servers {
+		if b.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func schemaHash(raw json.RawMessage) string {

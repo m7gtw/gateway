@@ -22,6 +22,8 @@ type usageWriterFixture struct {
 	errRecord, errValued, errBegin, errFinalize       error
 	renewed                                           []string
 	onRecord, onReconcile                             func()
+	finalValue                                        *ur.UsageValuation
+	finalUncertain                                    bool
 }
 
 func (u *usageWriterFixture) Record(context.Context, ur.UsageEvent) error {
@@ -35,12 +37,13 @@ func (u *usageWriterFixture) RecordValuedUsage(context.Context, string, ur.Usage
 	u.valued++
 	return u.errValued
 }
-func (u *usageWriterFixture) BeginDurableUsage(context.Context, string, ur.UsageEvent) error {
+func (u *usageWriterFixture) BeginDurableUsage(context.Context, string, ur.UsageEvent, *ur.UsageValuation) error {
 	u.begin++
 	return u.errBegin
 }
-func (u *usageWriterFixture) FinalizeDurableUsage(context.Context, string, ur.UsageEvent, *ur.UsageValuation, bool) error {
+func (u *usageWriterFixture) FinalizeDurableUsage(_ context.Context, _ string, _ ur.UsageEvent, value *ur.UsageValuation, uncertain bool) error {
 	u.finalize++
+	u.finalValue, u.finalUncertain = value, uncertain
 	return u.errFinalize
 }
 func (u *usageWriterFixture) RenewDurableUsage(_ context.Context, ids []string) (int64, error) {
@@ -131,6 +134,7 @@ func TestUsageComponentBeginFailureRefusesBeforeProvider(t *testing.T) {
 	c := s.config.Load()
 	c.Features["usage_analytics"], c.Features["durable_usage"] = true, true
 	s.store = &store.Store{}
+	s.SetIdentityRepository(&identityReaderFixture{}, 0)
 	w := &usageWriterFixture{errBegin: errors.New("selected durable admission unavailable")}
 	s.SetUsageRepository(w)
 	requests := 0
@@ -165,6 +169,7 @@ func TestUsageComponentRenewalAndRecoveryUseSelectedWriter(t *testing.T) {
 
 type usageWriterQuota struct {
 	qr.Repository
+	t        *testing.T
 	released int
 }
 
@@ -173,7 +178,7 @@ func (q *usageWriterQuota) ReserveQuota(context.Context, config.QuotaConfig, qr.
 }
 func (q *usageWriterQuota) SettleQuota(_ context.Context, _ string, _, _ *int64, known, noAttempt bool) error {
 	if known || !noAttempt {
-		panic("invalid admitted-response release")
+		q.t.Errorf("invalid admitted-response release: known=%t noAttempt=%t", known, noAttempt)
 	}
 	q.released++
 	return nil
@@ -183,11 +188,21 @@ func TestUsageComponentRealtimeFailureAndFinalizationWithoutPostgres(t *testing.
 	s := fixture(t, "http://localhost:12345/v1")
 	c := s.config.Load()
 	c.Features["durable_usage"], c.Features["budget_limits"] = true, true
+	c.Features["usage_valuation"] = false
 	w := &usageWriterFixture{errBegin: errors.New("selected durable admission unavailable")}
 	s.SetUsageRepository(w)
-	quota := &usageWriterQuota{}
+	quota := &usageWriterQuota{t: t}
 	s.SetQuotaRepository(quota)
-	rs := &rtSession{s: s, r: httptest.NewRequest(http.MethodGet, "/v1/realtime", nil), cfg: c, key: &c.Keys[0], usage: &usageState{keyID: "key", principal: "principal", model: "public", operation: "realtime"}}
+	if len(c.Keys) != 1 || len(c.Models) != 1 || len(c.Models[0].Targets) != 1 {
+		t.Fatal("realtime fixture requires one key and one model target")
+	}
+	key, model := &c.Keys[0], c.Models[0]
+	target := model.Targets[0]
+	rs := &rtSession{
+		s: s, r: httptest.NewRequest(http.MethodGet, "/v1/realtime", nil), cfg: c, key: key,
+		usage:     &usageState{keyID: key.ID, principal: key.Principal, team: key.Team, model: model.ID, provider: target.Provider, operation: "realtime"},
+		quotaBase: store.QuotaAdmission{Model: model.ID, ProviderID: target.Provider, UpstreamModel: target.Model, Realtime: true},
+	}
 	resp, refusal := rs.admit(nil, false, "event")
 	if resp != nil || refusal == nil || refusal.code != "durable_usage_unavailable" || w.begin != 1 || quota.released != 1 {
 		t.Fatal("realtime receipt failure leaked reserved response", refusal, w.begin, quota.released)
@@ -202,5 +217,31 @@ func TestUsageComponentRealtimeFailureAndFinalizationWithoutPostgres(t *testing.
 	rs.settle(resp, rtOutcome{status: 200, ended: true})
 	if w.finalize != 1 || w.record != 0 || w.valued != 0 {
 		t.Fatal("realtime selected finalization skipped or used ordinary event fallback")
+	}
+
+	for _, tc := range []struct {
+		name, state, basis string
+		outcome            rtOutcome
+		uncertain          bool
+		amount             string
+	}{
+		{"unobserved outcome", "estimated", ur.DurableOutcomeIndeterminate, rtOutcome{status: http.StatusBadGateway}, true, "0.000001000000000000000000"},
+		{"proven refusal", "known", "", rtOutcome{status: http.StatusBadRequest, ended: true, released: true}, false, "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, refusal := rs.admit(nil, false, tc.name)
+			if refusal != nil || resp == nil || resp.durable == nil {
+				t.Fatal("realtime receipt was not admitted", refusal)
+			}
+			resp.sent = true
+			finalized := w.finalize
+			rs.settle(resp, tc.outcome)
+			value := w.finalValue
+			if w.finalize != finalized+1 || w.finalUncertain != tc.uncertain ||
+				value == nil || value.State != tc.state || value.AmountUSD == nil || *value.AmountUSD != tc.amount ||
+				(tc.basis != "" && !strings.Contains(strings.Join(value.Basis, " "), tc.basis)) {
+				t.Fatalf("realtime finalization: uncertain=%t, valuation=%+v", w.finalUncertain, value)
+			}
+		})
 	}
 }

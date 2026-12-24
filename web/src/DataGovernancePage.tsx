@@ -1,3 +1,8 @@
+import { Modal } from "./Modal";
+import { useTeamNames } from "./teamNames";
+import { RowMenu } from "./RowMenu";
+import { PageTitle } from "./PageTitle";
+import { Help, More } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Gavel, Link2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, can, time, type Config } from "./api";
@@ -192,14 +197,17 @@ function AuditChainSection({ csrf }: { csrf: string }) {
     >
       <div className="retention-section-head">
         <div>
-          <h2 className="governance-section-title">
-            <Link2 size={16} /> Audit tamper evidence
-          </h2>
-          <p>
-            Every committed audit row is sealed into a SHA-256 hash chain about
-            a minute after it is written. Verification recomputes the chain from
-            its anchor and reports the first altered, missing or reordered row.
-          </p>
+          <div className="heading-with-help">
+            <h2 className="governance-section-title">
+              <Link2 size={16} /> Audit tamper evidence
+            </h2>
+            <Help>
+              Every committed audit row is sealed into a SHA-256 hash chain
+              about a minute after it is written. Verification recomputes the
+              chain from its anchor and reports the first altered, missing or
+              reordered row.
+            </Help>
+          </div>
         </div>
         <button
           className="identity-button"
@@ -282,9 +290,13 @@ function AuditChainSection({ csrf }: { csrf: string }) {
 }
 
 function HoldsSection({
+  placing,
+  close,
   csrf,
   onChange,
 }: {
+  placing: boolean;
+  close: () => void;
   csrf: string;
   onChange: () => void;
 }) {
@@ -324,6 +336,7 @@ function HoldsSection({
       );
       setReason("");
       setReference("");
+      close();
       setMessage(
         "Legal hold placed. Purges and end-user deletions are suspended.",
       );
@@ -357,18 +370,25 @@ function HoldsSection({
     }
   }
   const active = holds?.filter((h) => h.active) ?? [];
+  const releaseHold = active.find((h) => h.id === releasing);
   return (
-    <section className="panel retention-panel" aria-label="Legal holds">
+    <section
+      className="panel retention-panel"
+      aria-label="Legal holds"
+      data-records
+    >
       <div className="retention-section-head">
         <div>
           <h2 className="governance-section-title">
             <Gavel size={16} /> Legal holds
           </h2>
-          <p>
-            {active.length === 0
-              ? "No hold is in force."
-              : `${active.length} active hold${active.length === 1 ? "" : "s"}: audit retention, metadata retention and end-user deletion are suspended.`}
-          </p>
+          {!!holds?.length && (
+            <p>
+              {active.length === 0
+                ? "No hold is in force."
+                : `${active.length} active hold${active.length === 1 ? "" : "s"}: audit retention, metadata retention and end-user deletion are suspended.`}
+            </p>
+          )}
         </div>
       </div>
       {failed && (
@@ -381,115 +401,166 @@ function HoldsSection({
           {message}
         </p>
       )}
-      <form
-        className="retention-editor-grid governance-form"
-        aria-label="Place legal hold"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void place();
-        }}
-      >
-        <label>
-          Reason
-          <input
-            aria-label="Hold reason"
-            required
-            maxLength={500}
-            value={reason}
-            disabled={busy}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <small>Required, up to 500 characters. Stored and audited.</small>
-        </label>
-        <label>
-          Reference
-          <input
-            aria-label="Hold reference"
-            maxLength={128}
-            value={reference}
-            disabled={busy}
-            onChange={(e) => setReference(e.target.value)}
-          />
-          <small>Optional case or ticket ID.</small>
-        </label>
-        <div className="retention-actions">
-          <button
-            className="identity-button primary"
-            type="submit"
-            disabled={busy || reason.trim() === ""}
+      {placing && (
+        <Modal
+          title="Place legal hold"
+          onClose={() => {
+            setReason("");
+            setReference("");
+            close();
+          }}
+          busy={busy}
+        >
+          {failed && (
+            <p role="alert" className="identity-message">
+              {failed}
+            </p>
+          )}
+          <form
+            className="retention-editor-grid governance-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void place();
+            }}
           >
-            Place legal hold
-          </button>
-        </div>
-      </form>
+            <div className="field-with-help">
+              <label>
+                Reason
+                <input
+                  aria-label="Hold reason"
+                  required
+                  maxLength={500}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              <Help>Required, up to 500 characters. Stored and audited.</Help>
+            </div>
+            <label>
+              Reference
+              <input
+                aria-label="Hold reference"
+                maxLength={128}
+                value={reference}
+                disabled={busy}
+                onChange={(e) => setReference(e.target.value)}
+              />
+              <small>Optional case or ticket ID.</small>
+            </label>
+            <div className="retention-actions">
+              <button
+                className="identity-button primary"
+                type="submit"
+                disabled={busy || reason.trim() === ""}
+              >
+                Save legal hold
+              </button>
+              <button
+                type="button"
+                className="identity-button"
+                disabled={busy}
+                onClick={() => {
+                  setReason("");
+                  setReference("");
+                  close();
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {!placing && releaseHold && (
+        <Modal
+          title={`Release hold ${releaseHold.reference || releaseHold.reason}`}
+          onClose={() => setReleasing("")}
+          busy={busy}
+        >
+          {failed && (
+            <p role="alert" className="identity-message">
+              {failed}
+            </p>
+          )}
+          <form
+            className="retention-editor-grid governance-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void release(releaseHold.id);
+            }}
+          >
+            <label>
+              Release reason
+              <input
+                aria-label="Release reason"
+                required
+                maxLength={500}
+                value={releaseReason}
+                disabled={busy}
+                onChange={(e) => setReleaseReason(e.target.value)}
+              />
+            </label>
+            <div className="retention-actions">
+              <button
+                className="identity-button primary"
+                type="submit"
+                disabled={busy || releaseReason.trim() === ""}
+              >
+                Confirm release
+              </button>
+              <button
+                className="identity-button"
+                type="button"
+                disabled={busy}
+                onClick={() => setReleasing("")}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {holds === null ? (
         <p role="status">Loading legal holds…</p>
       ) : holds.length === 0 ? (
-        <Empty label="No legal holds recorded" />
+        <p>No hold is in force.</p>
       ) : (
         <div className="governance-table-wrap">
           <table className="governance-table">
             <thead>
               <tr>
-                <th>Status</th>
                 <th>Reason</th>
-                <th>Reference</th>
                 <th>Placed</th>
+                <th>Status</th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {holds.map((h) => (
                 <tr key={h.id}>
-                  <td>{h.active ? "Active" : "Released"}</td>
                   <td>
-                    {h.reason}
+                    <strong title={h.id}>{h.reason}</strong>
+                    {h.reference && <small> · {h.reference}</small>}
                     {h.release_reason && (
                       <small> · released: {h.release_reason}</small>
                     )}
                   </td>
-                  <td>{h.reference || "—"}</td>
                   <td>
                     {time(h.placed_at)}
                     <small> by {h.placed_by}</small>
                   </td>
                   <td>
-                    {h.active &&
-                      (releasing === h.id ? (
-                        <form
-                          className="governance-inline"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void release(h.id);
-                          }}
-                        >
-                          <input
-                            aria-label="Release reason"
-                            required
-                            maxLength={500}
-                            value={releaseReason}
-                            disabled={busy}
-                            onChange={(e) => setReleaseReason(e.target.value)}
-                          />
-                          <button
-                            className="identity-button primary"
-                            type="submit"
-                            disabled={busy || releaseReason.trim() === ""}
-                          >
-                            Confirm release
-                          </button>
-                          <button
-                            className="identity-button"
-                            type="button"
-                            onClick={() => setReleasing("")}
-                          >
-                            Cancel
-                          </button>
-                        </form>
-                      ) : (
+                    <span className={h.active ? "status-on" : "status-off"}>
+                      {h.active ? "Active" : "Released"}
+                    </span>
+                  </td>
+                  <td>
+                    {h.active && (
+                      <RowMenu label={`Manage hold ${h.reference || h.reason}`}>
                         <button
-                          className="identity-button"
-                          disabled={busy}
+                          type="button"
+                          disabled={busy || placing}
                           onClick={() => {
                             setReleasing(h.id);
                             setReleaseReason("");
@@ -497,7 +568,8 @@ function HoldsSection({
                         >
                           Release
                         </button>
-                      ))}
+                      </RowMenu>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -686,11 +758,15 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
         <div className="retention-notice" role="alert">
           <ShieldCheck size={18} />
           <p>
-            The oldest sealed audit rows do not verify, so the purge keeps them
-            as evidence and stops. Run a verification under Audit tamper
-            evidence, investigate, and restore the reported row from a backup;
-            the purge resumes on the next tick once the chain verifies.
+            Run a verification under Audit tamper evidence before resuming the
+            audit purge.
           </p>
+          <Help label="Why audit retention stopped">
+            The oldest sealed audit rows do not verify, so the purge keeps them
+            as evidence and stops. Investigate and restore the reported row from
+            a backup. The purge resumes on the next tick once the chain
+            verifies.
+          </Help>
         </div>
       )}
       <dl className="retention-metrics">
@@ -757,91 +833,104 @@ function AuditRetentionSection({ csrf, tick }: { csrf: string; tick: number }) {
         </div>
       )}
       {draft && (
-        <form
-          className="retention-editor"
-          aria-label="Audit retention editor"
-          onSubmit={(ev) => {
-            ev.preventDefault();
-            void save();
-          }}
+        <Modal
+          title={revert ? "Revert to the YAML policy" : "Edit audit retention"}
+          onClose={() => setDraft(null)}
+          busy={busy}
         >
-          <h3>
-            {revert ? "Revert to the YAML policy" : "Edit audit retention"}
-          </h3>
-          {!revert && (
-            <div className="retention-editor-grid">
-              {num(
-                "retain_days",
-                "Audit retain days",
-                "0 preserves (only without a maximum).",
-              )}
-              {num(
-                "minimum_days",
-                "Minimum days",
-                `Floor; cannot go below the YAML ${view.base.minimum_days}.`,
-              )}
-              {num(
-                "maximum_days",
-                "Maximum days",
-                view.base.maximum_days
-                  ? `Ceiling; at most the YAML ${view.base.maximum_days}.`
-                  : "0 = no ceiling.",
-              )}
-              {num(
-                "batch_size",
-                "Audit batch size",
-                "Rows per table per batch, 1–5000.",
-              )}
-              <label>
-                Audit interval
-                <input
-                  aria-label="Audit interval"
-                  value={draft.interval}
-                  disabled={busy}
-                  onChange={(ev) =>
-                    setDraft({ ...draft, interval: ev.target.value })
-                  }
-                />
-                <small>Go duration, 1m–24h.</small>
-              </label>
-            </div>
-          )}
-          {problem && (
-            <p className="error-banner" role="alert">
-              {problem}
+          {failed && (
+            <p role="alert" className="identity-message">
+              {failed}
             </p>
           )}
-          {positive && (
-            <label className="retention-confirm">
-              <input
-                type="checkbox"
-                required
-                checked={confirmed}
+          <form
+            className="retention-editor"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              void save();
+            }}
+          >
+            {!revert && (
+              <div className="retention-editor-grid">
+                {num(
+                  "retain_days",
+                  "Audit retain days",
+                  "0 preserves (only without a maximum).",
+                )}
+                {num(
+                  "minimum_days",
+                  "Minimum days",
+                  `Floor; cannot go below the YAML ${view.base.minimum_days}.`,
+                )}
+                {num(
+                  "maximum_days",
+                  "Maximum days",
+                  view.base.maximum_days
+                    ? `Ceiling; at most the YAML ${view.base.maximum_days}.`
+                    : "0 = no ceiling.",
+                )}
+              </div>
+            )}
+            {!revert && (
+              <More summary="Batch size and run interval">
+                <div className="retention-editor-grid">
+                  {num(
+                    "batch_size",
+                    "Audit batch size",
+                    "Rows per table per batch, 1–5000.",
+                  )}
+                  <label>
+                    Audit interval
+                    <input
+                      aria-label="Audit interval"
+                      value={draft.interval}
+                      disabled={busy}
+                      onChange={(ev) =>
+                        setDraft({ ...draft, interval: ev.target.value })
+                      }
+                    />
+                    <small>Go duration, 1m–24h.</small>
+                  </label>
+                </div>
+              </More>
+            )}
+            {problem && (
+              <p className="error-banner" role="alert">
+                {problem}
+              </p>
+            )}
+            {positive && (
+              <label className="retention-confirm">
+                <input
+                  type="checkbox"
+                  required
+                  checked={confirmed}
+                  disabled={busy}
+                  onChange={(ev) => setConfirmed(ev.target.checked)}
+                />
+                I authorize irreversible deletion of administrative audit rows
+                older than the retention period.
+              </label>
+            )}
+            <div className="retention-actions">
+              <button
+                className="identity-button primary"
+                type="submit"
+                disabled={busy || problem !== ""}
+              >
+                {revert ? "Confirm reversion" : "Save audit retention"}
+              </button>
+              <button
+                className="identity-button"
+                type="button"
                 disabled={busy}
-                onChange={(ev) => setConfirmed(ev.target.checked)}
-              />
-              I authorize irreversible deletion of administrative audit rows
-              older than the retention period.
-            </label>
-          )}
-          <div className="retention-actions">
-            <button
-              className="identity-button primary"
-              type="submit"
-              disabled={busy || problem !== ""}
-            >
-              {revert ? "Confirm reversion" : "Save audit retention"}
-            </button>
-            <button
-              className="identity-button"
-              type="button"
-              disabled={busy}
-              onClick={() => setDraft(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+                onClick={() => setDraft(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </section>
   );
@@ -884,6 +973,8 @@ function EndUserDeletionSection({
   csrf: string;
   tick: number;
 }) {
+  const teamNames = useTeamNames();
+  const [requestOpen, setRequestOpen] = useState(false);
   const [team, setTeam] = useState(""),
     [endUser, setEndUser] = useState(""),
     [dry, setDry] = useState<EndUserDryRun | null>(null),
@@ -914,6 +1005,14 @@ function EndUserDeletionSection({
     setDry(null);
     setConfirmed(false);
   };
+  function closeRequest() {
+    setRequestOpen(false);
+    setTeam("");
+    setEndUser("");
+    setDry(null);
+    setConfirmed(false);
+    setFailed("");
+  }
   async function submit(dryRun: boolean) {
     setBusy(true);
     setMessage("");
@@ -938,9 +1037,7 @@ function EndUserDeletionSection({
         setMessage(
           `Deletion ${job.id}: ${jobStates[job.state] ?? job.state}. The end-user value is not kept once it completes.`,
         );
-        setDry(null);
-        setConfirmed(false);
-        setEndUser("");
+        closeRequest();
         await load();
       }
     } catch (e) {
@@ -955,17 +1052,29 @@ function EndUserDeletionSection({
     <section className="panel retention-panel" aria-label="End-user deletion">
       <div className="retention-section-head">
         <div>
-          <h2>End-user deletion</h2>
-          <p>
-            Erases what the gateway stored for one declared end user
-            (X-Gateway-End-User or the OpenAI user field) of one team. Request
-            logs and receipts keep their tokens and costs with the end user
-            cleared; captured content, evaluation captures and client addresses
-            are deleted.
-          </p>
+          <h2 aria-label="End-user deletion">
+            End-user deletion
+            <Help>
+              Erases what the gateway stored for one declared end user
+              (X-Gateway-End-User or the OpenAI user field) of one team. Request
+              logs and receipts keep their tokens and costs with the end user
+              cleared; captured content, evaluation captures and client
+              addresses are deleted.
+            </Help>
+          </h2>
         </div>
+        <button
+          className="identity-button"
+          type="button"
+          onClick={() => {
+            setFailed("");
+            setRequestOpen(true);
+          }}
+        >
+          New deletion request
+        </button>
       </div>
-      {failed && (
+      {failed && !requestOpen && (
         <p className="error-banner" role="alert">
           {failed}
         </p>
@@ -975,127 +1084,140 @@ function EndUserDeletionSection({
           {message}
         </p>
       )}
-      <form
-        className="retention-editor-grid governance-form"
-        aria-label="End-user deletion request"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit(true);
-        }}
-      >
-        <label>
-          Team ID
-          <input
-            aria-label="Team ID"
-            required
-            maxLength={128}
-            value={team}
-            disabled={busy}
-            onChange={(e) => edit(() => setTeam(e.target.value))}
-          />
-          <small>Exact team ID; other teams are never touched.</small>
-        </label>
-        <label>
-          End user
-          <input
-            aria-label="End user"
-            required
-            maxLength={128}
-            value={endUser}
-            disabled={busy}
-            autoComplete="off"
-            onChange={(e) => edit(() => setEndUser(e.target.value))}
-          />
-          <small>Exact recorded value, case-sensitive.</small>
-        </label>
-        <div className="retention-actions">
-          <button
-            className="identity-button"
-            type="submit"
-            disabled={busy || !ready}
-          >
-            Dry run
-          </button>
-        </div>
-      </form>
-      {c && (
-        <div className="retention-preview" role="status">
-          <strong>
-            {c.usage_events} request-log rows match in team {team}.
-          </strong>
-          <dl className="governance-counts">
-            <div>
-              <dt>Request logs (attribution cleared)</dt>
-              <dd>{c.usage_events}</dd>
-            </div>
-            <div>
-              <dt>Durable receipts (attribution cleared)</dt>
-              <dd>{c.durable_receipts}</dd>
-            </div>
-            <div>
-              <dt>Captured content (deleted)</dt>
-              <dd>{c.content_captures}</dd>
-            </div>
-            <div>
-              <dt>Evaluation captures (deleted)</dt>
-              <dd>{c.eval_captures}</dd>
-            </div>
-            <div>
-              <dt>Evaluation scores and comments (deleted)</dt>
-              <dd>{c.eval_annotations}</dd>
-            </div>
-            <div>
-              <dt>Client addresses (deleted)</dt>
-              <dd>{c.client_sources}</dd>
-            </div>
-            <div>
-              <dt>Budget counters (kept, financial)</dt>
-              <dd>{c.retained_quota_counters}</dd>
-            </div>
-            <div>
-              <dt>Budget alerts (kept, financial)</dt>
-              <dd>{c.retained_budget_alerts ?? 0}</dd>
-            </div>
-          </dl>
-          {dry?.blocked_by_legal_hold ? (
+      {requestOpen && (
+        <Modal title="New deletion request" onClose={closeRequest} busy={busy}>
+          {failed && (
             <p className="error-banner" role="alert">
-              An active legal hold blocks deletion.
+              {failed}
             </p>
-          ) : (
-            <form
-              className="governance-form"
-              aria-label="Confirm end-user deletion"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submit(false);
-              }}
-            >
-              <label className="retention-confirm">
-                <input
-                  type="checkbox"
-                  required
-                  checked={confirmed}
-                  disabled={busy}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                I authorize irreversible erasure of this end user&apos;s stored
-                data in team {team}. Financial records are kept.
-              </label>
-              <button
-                className="identity-button primary"
-                type="submit"
-                disabled={busy || !confirmed}
-              >
-                Delete end-user data
-              </button>
-            </form>
           )}
-        </div>
+          <form
+            className="retention-editor-grid governance-form"
+            aria-label="End-user deletion request"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit(true);
+            }}
+          >
+            <div className="field-with-help">
+              <label>
+                Team ID
+                <input
+                  aria-label="Team ID"
+                  required
+                  maxLength={128}
+                  value={team}
+                  disabled={busy}
+                  onChange={(e) => edit(() => setTeam(e.target.value))}
+                />
+              </label>
+              <Help>Exact team ID; other teams are never touched.</Help>
+            </div>
+            <div className="field-with-help">
+              <label>
+                End user
+                <input
+                  aria-label="End user"
+                  required
+                  maxLength={128}
+                  value={endUser}
+                  disabled={busy}
+                  autoComplete="off"
+                  onChange={(e) => edit(() => setEndUser(e.target.value))}
+                />
+              </label>
+              <Help>Exact recorded value, case-sensitive.</Help>
+            </div>
+            <div className="retention-actions">
+              <button
+                className="identity-button"
+                type="submit"
+                disabled={busy || !ready}
+              >
+                Dry run
+              </button>
+            </div>
+          </form>
+          {c && (
+            <div className="retention-preview" role="status">
+              <strong>
+                {c.usage_events} request-log rows match in team {team}.
+              </strong>
+              <dl className="governance-counts">
+                <div>
+                  <dt>Request logs (attribution cleared)</dt>
+                  <dd>{c.usage_events}</dd>
+                </div>
+                <div>
+                  <dt>Durable receipts (attribution cleared)</dt>
+                  <dd>{c.durable_receipts}</dd>
+                </div>
+                <div>
+                  <dt>Captured content (deleted)</dt>
+                  <dd>{c.content_captures}</dd>
+                </div>
+                <div>
+                  <dt>Evaluation captures (deleted)</dt>
+                  <dd>{c.eval_captures}</dd>
+                </div>
+                <div>
+                  <dt>Evaluation scores and comments (deleted)</dt>
+                  <dd>{c.eval_annotations}</dd>
+                </div>
+                <div>
+                  <dt>Client addresses (deleted)</dt>
+                  <dd>{c.client_sources}</dd>
+                </div>
+                <div>
+                  <dt>Budget counters (kept, financial)</dt>
+                  <dd>{c.retained_quota_counters}</dd>
+                </div>
+                <div>
+                  <dt>Budget alerts (kept, financial)</dt>
+                  <dd>{c.retained_budget_alerts ?? 0}</dd>
+                </div>
+              </dl>
+              {dry?.blocked_by_legal_hold ? (
+                <p className="error-banner" role="alert">
+                  An active legal hold blocks deletion.
+                </p>
+              ) : (
+                <form
+                  className="governance-form"
+                  aria-label="Confirm end-user deletion"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void submit(false);
+                  }}
+                >
+                  <label className="retention-confirm">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={confirmed}
+                      disabled={busy}
+                      onChange={(e) => setConfirmed(e.target.checked)}
+                    />
+                    I authorize irreversible erasure of this end user&apos;s
+                    stored data in team {team}. Financial records are kept.
+                  </label>
+                  <button
+                    className="identity-button primary"
+                    type="submit"
+                    disabled={busy || !confirmed}
+                  >
+                    Delete end-user data
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </Modal>
       )}
       {jobs === null ? (
         <p role="status">Loading deletions…</p>
       ) : jobs.length === 0 ? (
-        <Empty label="No end-user deletions yet" />
+        <p>No end-user deletions yet.</p>
       ) : (
         <div className="governance-table-wrap">
           <table className="governance-table">
@@ -1112,7 +1234,7 @@ function EndUserDeletionSection({
               {jobs.map((j) => (
                 <tr key={j.id}>
                   <td>{j.id}</td>
-                  <td>{j.team}</td>
+                  <td title={j.team}>{teamNames[j.team] ?? j.team}</td>
                   <td>
                     {jobStates[j.state] ?? j.state}
                     {j.deferred_receipts > 0 && (
@@ -1150,16 +1272,18 @@ function ClientAddressSection({ config }: { config: Config }) {
       className="panel retention-panel"
       aria-label="Client address retention"
     >
-      <h2 className="governance-section-title">Client addresses</h2>
-      <p>
-        Each address is kept {client_source_metadata.retention_days} days
-        (client_source_metadata.retention_days) apart from usage and financial
-        records.{" "}
-        {client_source_metadata.read === "team"
-          ? "Team roles with logs:read also see the addresses of their own teams' requests"
-          : "Only global administrator and viewer roles see them"}{" "}
-        (client_source_metadata.read). Restart required to change.
-      </p>
+      <h2 className="governance-section-title" aria-label="Client addresses">
+        Client addresses
+        <Help>
+          Each address is kept {client_source_metadata.retention_days} days
+          (client_source_metadata.retention_days) apart from usage and financial
+          records.{" "}
+          {client_source_metadata.read === "team"
+            ? "Team roles with logs:read also see the addresses of their own teams' requests"
+            : "Only global administrator and viewer roles see them"}{" "}
+          (client_source_metadata.read). Restart required to change.
+        </Help>
+      </h2>
     </section>
   );
 }
@@ -1177,19 +1301,25 @@ function ProviderErrorRedactionSection({ config }: { config: Config }) {
       className="panel retention-panel provider-error-section"
       aria-label="Provider error redaction"
     >
-      <h2 className="governance-section-title">Provider error redaction</h2>
-      <p>
-        A provider error is cleaned before it reaches a client: the credential
-        the gateway sent, masked key shapes and signed URL signatures are always
-        redacted.{" "}
-        {names.length === 0
-          ? "Redaction by field name is off"
-          : `A JSON string under a key that contains one of these ${names.length} names is redacted too`}{" "}
-        (security.provider_errors.credential_field_names,{" "}
-        {provider_errors.source === "yaml" ? "set in the YAML" : "default"}).
-        Names compare in lowercase letters and digits. Restart required to
-        change.
-      </p>
+      <h2
+        className="governance-section-title"
+        aria-label="Provider error redaction"
+      >
+        Provider error redaction
+        <Help>
+          A provider error is cleaned before it reaches a client: the credential
+          the gateway sent, masked key shapes and signed URL signatures are
+          always redacted.{" "}
+          {names.length === 0
+            ? "Redaction by field name is off"
+            : `A JSON string under a key that contains one of these ${names.length} names is redacted too`}{" "}
+          (security.provider_errors.credential_field_names,{" "}
+          {provider_errors.source === "yaml" ? "set in the YAML" : "default"}).
+          Names compare in lowercase letters and digits. Restart required to
+          change.
+        </Help>
+      </h2>
+
       {names.length > 0 && (
         <ul className="provider-error-names">
           {names.map((name) => (
@@ -1211,6 +1341,7 @@ export function DataGovernancePage({
   csrf: string;
 }) {
   const [tick, setTick] = useState(0);
+  const [placing, setPlacing] = useState(false);
   const allowed =
     config.admin_role === "admin" && can(config, "retention:manage");
   if (!allowed)
@@ -1219,40 +1350,64 @@ export function DataGovernancePage({
     );
   return (
     <div className="retention-page">
-      <div className="page-heading">
+      <div className="page-heading compact">
         <div>
-          <div className="eyebrow violet">GOVERNANCE / DATA LIFECYCLE</div>
-          <h1>Data governance</h1>
-          <p>
+          <PageTitle title="Data governance">
             Legal holds, contractual audit retention, audit tamper evidence and
-            end-user deletion.
-          </p>
+            end-user deletion. An active hold suspends destructive purges and
+            end-user deletion even if the legal_holds flag is turned off. Audit
+            retention enforces the contractual minimum and maximum.
+          </PageTitle>
         </div>
-      </div>
-      <div className="retention-notice">
-        <ShieldCheck size={18} />
-        <p>
-          Legal holds suspend every destructive retention purge and end-user
-          deletion while active, even if the legal_holds flag is later turned
-          off. Audit retention keeps the administrative audit log within the
-          contractual minimum and maximum.
-        </p>
+        {config.features.legal_holds && (
+          <button
+            className="identity-button primary"
+            type="button"
+            disabled={placing}
+            onClick={() => setPlacing(true)}
+          >
+            Place legal hold
+          </button>
+        )}
       </div>
       {config.features.legal_holds && (
-        <HoldsSection csrf={csrf} onChange={() => setTick((t) => t + 1)} />
+        <HoldsSection
+          placing={placing}
+          close={() => setPlacing(false)}
+          csrf={csrf}
+          onChange={() => setTick((t) => t + 1)}
+        />
       )}
       {config.features.audit_retention && (
-        <AuditRetentionSection csrf={csrf} tick={tick} />
+        <details className="feature-group">
+          <summary>Audit retention</summary>
+          <AuditRetentionSection csrf={csrf} tick={tick} />
+        </details>
       )}
       {config.features.audit_tamper_evidence && (
-        <AuditChainSection csrf={csrf} />
+        <details className="feature-group">
+          <summary>Audit tamper evidence</summary>
+          <AuditChainSection csrf={csrf} />
+        </details>
       )}
-      {config.features.client_source_metadata && (
-        <ClientAddressSection config={config} />
+      {config.features.client_source_metadata &&
+        config.client_source_metadata && (
+          <details className="feature-group">
+            <summary>Client addresses</summary>
+            <ClientAddressSection config={config} />
+          </details>
+        )}
+      {config.provider_errors && (
+        <details className="feature-group">
+          <summary>Provider error redaction</summary>
+          <ProviderErrorRedactionSection config={config} />
+        </details>
       )}
-      <ProviderErrorRedactionSection config={config} />
       {config.features.end_user_deletion && (
-        <EndUserDeletionSection csrf={csrf} tick={tick} />
+        <details className="feature-group">
+          <summary>End-user deletion</summary>
+          <EndUserDeletionSection csrf={csrf} tick={tick} />
+        </details>
       )}
     </div>
   );

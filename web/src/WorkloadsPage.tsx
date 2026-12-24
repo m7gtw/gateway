@@ -1,3 +1,8 @@
+import { Modal } from "./Modal";
+import { PageTitle } from "./PageTitle";
+import { RowMenu } from "./RowMenu";
+import { useTeamNames } from "./teamNames";
+import { Help, More } from "./Help";
 import { entityEnum } from "./entityConstraints.ts";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Plus, ShieldOff, X } from "lucide-react";
@@ -12,6 +17,7 @@ import {
 } from "./api";
 import { Empty } from "./components";
 import { ListToolbar } from "./ListToolbar";
+import "./workloads.css";
 import { TeamInventoryPicker, inventoryAccessKey } from "./identityInventory";
 
 type WorkloadPage = {
@@ -89,32 +95,38 @@ export function OwnerFields({
   const kind = value?.kind || "";
   return (
     <div className="identity-grid owner-fields">
-      <label>
-        Owner
-        <select
-          aria-label="Owner type"
-          value={kind}
-          onChange={(e) => {
-            const next = e.target.value;
-            onChange(
-              entityEnum("keys[].owner.kind").values.includes(next)
-                ? { kind: next as KeyOwner["kind"], id: "" }
-                : null,
-            );
-          }}
-        >
-          <option value="">No owner</option>
-          {entityEnum("keys[].owner.kind").values.map((kind) => (
-            <option
-              key={kind}
-              value={kind}
-              disabled={kind === "workload" && !team}
-            >
-              {kind === "user" ? "Console user" : "Team workload"}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="field-with-help">
+        <label>
+          Owner
+          <select
+            aria-label="Owner type"
+            value={kind}
+            onChange={(e) => {
+              const next = e.target.value;
+              onChange(
+                entityEnum("keys[].owner.kind").values.includes(next)
+                  ? { kind: next as KeyOwner["kind"], id: "" }
+                  : null,
+              );
+            }}
+          >
+            <option value="">No owner</option>
+            {entityEnum("keys[].owner.kind").values.map((kind) => (
+              <option
+                key={kind}
+                value={kind}
+                disabled={kind === "workload" && !team}
+              >
+                {kind === "user" ? "Console user" : "Team workload"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Help>
+          Attribution only: an owner receives usage reporting and
+          accountability, never models, routes or console access.
+        </Help>
+      </div>
       {kind === "user" && (
         <label>
           User
@@ -149,10 +161,6 @@ export function OwnerFields({
           </select>
         </label>
       )}
-      <small className="owner-note">
-        Attribution only: an owner receives usage reporting and accountability,
-        never models, routes or console access.
-      </small>
     </div>
   );
 }
@@ -177,6 +185,7 @@ export function WorkloadsPage({
   });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [rowMessage, setRowMessage] = useState<{ id: string; text: string }>();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("active");
   const [teamFilter, setTeamFilter] = useState("");
@@ -188,7 +197,12 @@ export function WorkloadsPage({
   const [offset, setOffset] = useState(0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Workload | null>(null);
-  const [detail, setDetail] = useState<WorkloadDetail | null>(null);
+  const [detailSnapshot, setDetail] = useState<{
+    config: Config;
+    value: WorkloadDetail;
+  } | null>(null);
+  const detail =
+    detailSnapshot?.config === config ? detailSnapshot.value : null;
   const [busy, setBusy] = useState(false);
   const [teams, setTeams] = useState<Team[]>([]);
   const [form, setForm] = useState({
@@ -201,6 +215,9 @@ export function WorkloadsPage({
   const generation = useRef(0);
   const paginatedTeams = !!config.features.identity_inventory;
   const { users } = useOwnerDirectory(config, "");
+  const detailRequest = useRef(0);
+  const teamNames = useTeamNames();
+  const userNames = new Map(users.map((user) => [user.id, user.name]));
 
   async function load(next = offset, filter = applied) {
     const id = ++generation.current;
@@ -219,6 +236,7 @@ export function WorkloadsPage({
       // A denied or failed read must not keep showing older rows.
       if (id === generation.current) {
         setPage({ items: [], total: 0, limit: pageSize, offset: 0 });
+        detailRequest.current++;
         setDetail(null);
         setMessage(errorText(e));
       }
@@ -228,6 +246,10 @@ export function WorkloadsPage({
   }
   useEffect(() => {
     void load(0);
+    return () => {
+      generation.current++;
+      detailRequest.current++;
+    };
   }, [config]);
   useEffect(() => {
     if (!canManage || paginatedTeams) return;
@@ -239,7 +261,7 @@ export function WorkloadsPage({
   function startCreate() {
     setEditing(null);
     setForm({
-      team: "",
+      team: teams.length === 1 ? teams[0].id : "",
       name: "",
       description: "",
       responsible: "",
@@ -261,6 +283,7 @@ export function WorkloadsPage({
   async function save() {
     setBusy(true);
     setMessage("");
+    setRowMessage(undefined);
     try {
       if (editing) {
         await api(
@@ -277,7 +300,10 @@ export function WorkloadsPage({
           },
           csrf,
         );
-        setMessage(`Workload ${editing.id} updated`);
+        setRowMessage({
+          id: editing.id,
+          text: `Workload ${editing.name} updated`,
+        });
       } else {
         const created = await api<Workload>(
           "/workloads",
@@ -305,14 +331,20 @@ export function WorkloadsPage({
     }
   }
   async function openDetail(w: Workload) {
+    const request = ++detailRequest.current;
     setMessage("");
     try {
-      setDetail(
-        await api<WorkloadDetail>(`/workloads/${encodeURIComponent(w.id)}`),
+      const next = await api<WorkloadDetail>(
+        `/workloads/${encodeURIComponent(w.id)}`,
       );
+      if (request === detailRequest.current) {
+        setDetail({ config, value: next });
+      }
     } catch (e) {
-      setDetail(null);
-      setMessage(errorText(e));
+      if (request === detailRequest.current) {
+        setDetail(null);
+        setMessage(errorText(e));
+      }
     }
   }
   async function revokeKeys(w: Workload) {
@@ -322,7 +354,10 @@ export function WorkloadsPage({
       )
     )
       return;
+    const request = detailRequest.current;
     setBusy(true);
+    setMessage("");
+    setRowMessage(undefined);
     try {
       const result = await api<{
         revoked_key_ids: string[];
@@ -332,16 +367,19 @@ export function WorkloadsPage({
         { method: "POST" },
         csrf,
       );
-      setMessage(
-        `${result.revoked_key_ids.length} managed key(s) revoked` +
+      setRowMessage({
+        id: w.id,
+        text:
+          `${result.revoked_key_ids.length} managed key(s) revoked` +
           (result.declared_key_ids.length
-            ? `; ${result.declared_key_ids.length} YAML key(s) remain active until removed from configuration`
+            ? `. ${result.declared_key_ids.length} YAML key(s) remain active until removed from configuration.`
             : ""),
-      );
+      });
       await load(offset);
-      if (detail?.workload.id === w.id) await openDetail(w);
+      if (request === detailRequest.current && detail?.workload.id === w.id)
+        await openDetail(w);
     } catch (e) {
-      setMessage(errorText(e));
+      setRowMessage({ id: w.id, text: errorText(e) });
     } finally {
       setBusy(false);
     }
@@ -350,6 +388,8 @@ export function WorkloadsPage({
     if (!window.confirm(`Delete workload ${w.name}? Usage history is kept.`))
       return;
     setBusy(true);
+    setMessage("");
+    setRowMessage(undefined);
     try {
       await api(
         `/workloads/${encodeURIComponent(w.id)}`,
@@ -360,7 +400,7 @@ export function WorkloadsPage({
       setMessage(`Workload ${w.id} deleted`);
       await load(offset);
     } catch (e) {
-      setMessage(errorText(e));
+      setRowMessage({ id: w.id, text: errorText(e) });
     } finally {
       setBusy(false);
     }
@@ -372,188 +412,151 @@ export function WorkloadsPage({
     (!!editing || !!form.team);
 
   return (
-    <>
+    <div className="workloads-page">
       <div className="page-heading">
-        <div>
-          <div className="eyebrow violet">SECURITY / IDENTITIES</div>
-          <h1>Workloads</h1>
-          <p>
-            Non-human owners of API keys inside a team, such as agents, jobs or
-            services. Owners make usage attributable; access still comes only
-            from each key&apos;s scopes, models and team policy.
-          </p>
-        </div>
-        <span className="count-pill">{page.total} matching workloads</span>
-      </div>
-      {message && <div className="identity-message">{message}</div>}
-      {canManage && (
-        <div className="identity-actions">
+        <PageTitle title="Workloads">
+          Workloads are non-human owners of API keys, such as agents, jobs or
+          services. Disabled workloads accept no new keys. Use Revoke keys to
+          stop active managed keys.
+        </PageTitle>
+        {canManage && (
           <button className="identity-button primary" onClick={startCreate}>
             <Plus size={16} /> Create workload
           </button>
-          <span>
-            Disabled workloads keep their keys working but accept no new keys.
-            Use the kill switch to revoke them.
-          </span>
+        )}
+      </div>
+      {rowMessage && !page.items.some((item) => item.id === rowMessage.id) && (
+        <div className="identity-message" role="status">
+          {rowMessage.text}
+        </div>
+      )}
+      {message && (
+        <div className="identity-message" role="status">
+          {message}
         </div>
       )}
       {(creating || editing) && canManage && (
-        <div className="panel identity-form" aria-label="Workload form">
-          <div className="panel-head">
-            <h3>{editing ? `Edit ${editing.name}` : "New workload"}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close workload form"
-              onClick={() => {
-                setCreating(false);
-                setEditing(null);
-              }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="identity-grid">
-            {!editing &&
-              (paginatedTeams ? (
-                <div className="team-membership">
-                  <h4>Team (cannot change later)</h4>
-                  <TeamInventoryPicker
-                    accessKey={inventoryAccessKey(config)}
-                    selected={form.team ? [form.team] : []}
-                    onChange={(ids) => setForm({ ...form, team: ids[0] || "" })}
-                  />
-                </div>
-              ) : (
-                <label className="identity-wide">
-                  Team (cannot change later)
+        <Modal
+          title={editing ? `Edit ${editing.name}` : "New workload"}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
+          busy={busy}
+        >
+          {message && (
+            <p role="alert" className="identity-message">
+              {message}
+            </p>
+          )}
+          <div className="identity-form">
+            <div className="identity-grid">
+              {!editing &&
+                (paginatedTeams ? (
+                  <div className="team-membership">
+                    <h4>Team (cannot change later)</h4>
+                    <TeamInventoryPicker
+                      accessKey={inventoryAccessKey(config)}
+                      selected={form.team ? [form.team] : []}
+                      onChange={(ids) =>
+                        setForm({ ...form, team: ids[0] || "" })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <label className="identity-wide">
+                    Team (cannot change later)
+                    <select
+                      value={form.team}
+                      onChange={(e) =>
+                        setForm({ ...form, team: e.target.value })
+                      }
+                    >
+                      <option value="">Select a team</option>
+                      {teams.map((t) => (
+                        <option key={t.id} value={t.id} title={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              <label>
+                Name
+                <input
+                  value={form.name}
+                  maxLength={128}
+                  autoFocus
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Invoice agent"
+                />
+              </label>
+            </div>
+            <More summary="Responsible user, description and status">
+              <div className="identity-grid">
+                <label>
+                  Responsible user
                   <select
-                    value={form.team}
-                    onChange={(e) => setForm({ ...form, team: e.target.value })}
+                    value={form.responsible}
+                    onChange={(e) =>
+                      setForm({ ...form, responsible: e.target.value })
+                    }
                   >
-                    <option value="">Select a team</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.id})
+                    <option value="">None</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} · {u.role}
                       </option>
                     ))}
+                    {form.responsible &&
+                      !users.some((u) => u.id === form.responsible) && (
+                        <option value={form.responsible}>
+                          {form.responsible}
+                        </option>
+                      )}
                   </select>
                 </label>
-              ))}
-            <label>
-              Name
-              <input
-                value={form.name}
-                maxLength={128}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Invoice agent"
-              />
-            </label>
-            <label>
-              Responsible user
-              <select
-                value={form.responsible}
-                onChange={(e) =>
-                  setForm({ ...form, responsible: e.target.value })
-                }
+                <label className="identity-wide">
+                  Description
+                  <input
+                    value={form.description}
+                    maxLength={512}
+                    onChange={(e) =>
+                      setForm({ ...form, description: e.target.value })
+                    }
+                    placeholder="What runs with this identity"
+                  />
+                </label>
+                <label className="identity-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={form.disabled}
+                    onChange={(e) =>
+                      setForm({ ...form, disabled: e.target.checked })
+                    }
+                  />
+                  Disabled (no new keys can be bound)
+                </label>
+              </div>
+            </More>
+            <div className="identity-form-foot">
+              {editing && (
+                <span title={editing.team}>
+                  {teamNames[editing.team] || editing.team} · version{" "}
+                  {editing.version}
+                </span>
+              )}
+              <button
+                className="identity-button primary"
+                disabled={busy || !formValid}
+                onClick={() => void save()}
               >
-                <option value="">None</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} · {u.role}
-                  </option>
-                ))}
-                {form.responsible &&
-                  !users.some((u) => u.id === form.responsible) && (
-                    <option value={form.responsible}>{form.responsible}</option>
-                  )}
-              </select>
-            </label>
-            <label className="identity-wide">
-              Description
-              <input
-                value={form.description}
-                maxLength={512}
-                onChange={(e) =>
-                  setForm({ ...form, description: e.target.value })
-                }
-                placeholder="What runs with this identity"
-              />
-            </label>
-            <label className="identity-check-inline">
-              <input
-                type="checkbox"
-                checked={form.disabled}
-                onChange={(e) =>
-                  setForm({ ...form, disabled: e.target.checked })
-                }
-              />
-              Disabled (no new keys can be bound)
-            </label>
-          </div>
-          <div className="identity-form-foot">
-            <span>
-              {editing
-                ? `Team ${editing.team} · version ${editing.version}`
-                : "A wl_ ID is generated by the gateway."}
-            </span>
-            <button
-              className="identity-button primary"
-              disabled={busy || !formValid}
-              onClick={() => void save()}
-            >
-              <Bot size={15} /> {editing ? "Save workload" : "Create workload"}
-            </button>
-          </div>
-        </div>
-      )}
-      {detail && (
-        <section
-          className="panel identity-form"
-          aria-label="Workload detail"
-          key={detail.workload.id}
-        >
-          <div className="panel-head">
-            <h3>{detail.workload.name}</h3>
-            <button
-              className="icon-button"
-              aria-label="Close workload detail"
-              onClick={() => setDetail(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <p>
-            {detail.workload.id} · team {detail.workload.team} ·{" "}
-            {detail.workload.source === "yaml" ? "YAML" : "console"} ·{" "}
-            {detail.workload.status}
-            {detail.workload.responsible
-              ? ` · responsible ${detail.workload.responsible} (${detail.workload.responsible_state})`
-              : ""}
-          </p>
-          <p className="muted">{detail.keys_note}</p>
-          {!detail.managed_keys.length && !detail.declared_keys.length ? (
-            <Empty label="This workload owns no keys" compact />
-          ) : (
-            <div className="identity-list">
-              {[...detail.managed_keys, ...detail.declared_keys].map((k) => (
-                <div className="identity-row" key={k.source + k.id}>
-                  <div>
-                    <strong>{k.alias || k.id}</strong>
-                    <small>
-                      {k.id} · {k.kind.replaceAll("_", " ")}
-                    </small>
-                  </div>
-                  <span>{k.team}</span>
-                  <span className="identity-scopes">{k.scopes.join(", ")}</span>
-                  <span className={k.revoked_at ? "status-off" : "status-on"}>
-                    {k.revoked_at ? "Revoked" : "Active"}
-                  </span>
-                  <span>{k.source === "yaml" ? "YAML" : "Managed"}</span>
-                </div>
-              ))}
+                <Bot size={15} />{" "}
+                {editing ? "Save workload" : "Create workload"}
+              </button>
             </div>
-          )}
-        </section>
+          </div>
+        </Modal>
       )}
       <ListToolbar
         label="Workloads"
@@ -601,10 +604,16 @@ export function WorkloadsPage({
       </ListToolbar>
       {!page.items.length ? (
         !loading ? (
-          <Empty label="No workloads match these filters" />
+          <p className="workloads-empty" data-records>
+            No workloads match these filters.
+          </p>
         ) : null
       ) : (
-        <div className="panel identity-list" aria-label="Workload results">
+        <div
+          className="panel identity-list"
+          aria-label="Workload results"
+          data-records
+        >
           <div className="identity-list-head">
             <span>WORKLOAD</span>
             <span>TEAM</span>
@@ -618,6 +627,7 @@ export function WorkloadsPage({
                 <button
                   className="identity-link"
                   aria-label={`View workload ${w.name}`}
+                  title={w.id}
                   onClick={() => void openDetail(w)}
                 >
                   {w.name}
@@ -627,10 +637,13 @@ export function WorkloadsPage({
                   {w.description ? ` · ${w.description}` : ""}
                 </small>
               </div>
-              <span>{w.team}</span>
-              <span className="identity-scopes">
+              <span title={w.team}>{teamNames[w.team] || w.team}</span>
+              <span
+                className="identity-scopes"
+                title={w.responsible || undefined}
+              >
                 {w.responsible
-                  ? `${w.responsible}${w.responsible_state === "disabled" ? " (disabled)" : ""}`
+                  ? `${userNames.get(w.responsible) || w.responsible}${w.responsible_state === "disabled" ? " (disabled)" : ""}`
                   : "No responsible user"}
                 <small>{w.active_keys} active managed key(s)</small>
               </span>
@@ -639,7 +652,7 @@ export function WorkloadsPage({
               >
                 {w.status === "active" ? "Active" : "Disabled"}
               </span>
-              <span>
+              <RowMenu label={`Manage ${w.name}`}>
                 {canManage && w.source === "console" && (
                   <button
                     className="identity-link"
@@ -667,7 +680,15 @@ export function WorkloadsPage({
                     Delete
                   </button>
                 )}
-              </span>
+              </RowMenu>
+              {rowMessage?.id === w.id && (
+                <div
+                  className="identity-message workload-row-message"
+                  role="status"
+                >
+                  {rowMessage.text}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -702,6 +723,71 @@ export function WorkloadsPage({
           </button>
         </div>
       )}
-    </>
+      {detail && (
+        <section
+          className="panel identity-form"
+          aria-label="Workload detail"
+          key={detail.workload.id}
+        >
+          <div className="panel-head">
+            <h3>{detail.workload.name}</h3>
+            <button
+              className="icon-button"
+              aria-label="Close workload detail"
+              onClick={() => {
+                detailRequest.current++;
+                setDetail(null);
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <p>
+            {detail.workload.id} · team{" "}
+            <span title={detail.workload.team}>
+              {teamNames[detail.workload.team] || detail.workload.team}
+            </span>{" "}
+            · {detail.workload.source === "yaml" ? "YAML" : "console"} ·{" "}
+            {detail.workload.status}
+            {detail.workload.responsible ? (
+              <>
+                {" "}
+                · responsible{" "}
+                <span title={detail.workload.responsible}>
+                  {userNames.get(detail.workload.responsible) ||
+                    detail.workload.responsible}
+                </span>{" "}
+                ({detail.workload.responsible_state})
+              </>
+            ) : (
+              ""
+            )}
+          </p>
+          <p className="muted">{detail.keys_note}</p>
+          {!detail.managed_keys.length && !detail.declared_keys.length ? (
+            <Empty label="This workload owns no keys" compact />
+          ) : (
+            <div className="identity-list">
+              {[...detail.managed_keys, ...detail.declared_keys].map((k) => (
+                <div className="identity-row" key={`${k.source}:${k.id}`}>
+                  <div>
+                    <strong>{k.alias || k.id}</strong>
+                    <small>
+                      {k.id} · {k.kind.replaceAll("_", " ")}
+                    </small>
+                  </div>
+                  <span title={k.team}>{teamNames[k.team] || k.team}</span>
+                  <span className="identity-scopes">{k.scopes.join(", ")}</span>
+                  <span className={k.revoked_at ? "status-off" : "status-on"}>
+                    {k.revoked_at ? "Revoked" : "Active"}
+                  </span>
+                  <span>{k.source === "yaml" ? "YAML" : "Managed"}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
   );
 }

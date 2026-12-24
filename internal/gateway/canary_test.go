@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/m7gtw/gateway/internal/config"
+	"github.com/m7gtw/gateway/internal/gatewaytest"
 	"github.com/m7gtw/gateway/internal/testwait"
 )
 
@@ -79,6 +80,7 @@ func canaryServer(t *testing.T, policy *config.CanaryPolicy, keys int, upstreams
 		model.Targets = append(model.Targets, config.Target{Provider: "p" + id, Model: "upstream-model"})
 	}
 	c.Models = []config.Model{model}
+	gatewaytest.PriceModels(c)
 	if err := c.ValidateCanary(); err != nil {
 		t.Fatal(err)
 	}
@@ -250,6 +252,11 @@ func TestCanaryShadowCopyIsDiscardedAndBounded(t *testing.T) {
 	close(block)
 	waitFor("shadow completed", func() bool { return s.canaryStatuses(s.config.Load())[0].Shadow.Completed == 1 })
 	c.mu.Lock()
+	if len(c.bodies) != 1 {
+		count := len(c.bodies)
+		c.mu.Unlock()
+		t.Fatalf("recorded %d shadow requests, want one", count)
+	}
 	body := c.bodies[0]
 	c.mu.Unlock()
 	if !strings.Contains(body, `"hi"`) {

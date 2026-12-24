@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
+import { Modal } from "./Modal";
 
 // One versioned setting of a key, read and saved at
 // /keys/{id}/{setting}: the panel the key list opens for it. The view
@@ -90,41 +91,35 @@ export function KeySettingPanel<V extends KeySettingView, T>({
     }
   }
   return (
-    <section
-      className="panel request-ceiling-panel"
-      aria-label={`${name} of ${title}`}
-    >
-      <header className="panel-title">
-        <h3>
-          {name} · {title}
-        </h3>
-        <button className="identity-link" onClick={onClose}>
-          Close
-        </button>
-      </header>
-      {view && value !== null && (
-        <>
-          <p role="status">
-            {status(view)}
-            {view.source === "yaml" && " Declared in the gateway YAML."}
-          </p>
-          <div className="identity-form">
-            {children(value, setValue, !editable || busy)}
-            {editable && (
-              <div className="identity-form-foot">
-                <button
-                  className="identity-button primary"
-                  disabled={busy || value === read(view)}
-                  onClick={() => void save()}
-                >
-                  Save
-                </button>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-      {message && <p role="alert">{message}</p>}
-    </section>
+    <Modal title={`${name} · ${title}`} onClose={onClose} busy={busy}>
+      <section
+        className="identity-form request-ceiling-panel"
+        aria-label={`${name} of ${title}`}
+      >
+        {view && value !== null && (
+          <>
+            <p className="muted" role="status">
+              {status(view)}
+              {view.source === "yaml" && " Declared in the gateway YAML."}
+            </p>
+            <div className="identity-grid">
+              {children(value, setValue, !editable || busy)}
+              {editable && (
+                <div className="identity-form-foot">
+                  <button
+                    className="identity-button primary"
+                    disabled={busy || value === read(view)}
+                    onClick={() => void save()}
+                  >
+                    Save
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        {message && <p role="alert">{message}</p>}
+      </section>
+    </Modal>
   );
 }

@@ -42,7 +42,7 @@ Flags do not grant roles, memberships or permission to manage federation.
 | --- | --- |
 | What it does | Admit Google login through named OIDC profiles; legacy OIDC is unchanged |
 | Edition | [Enterprise](editions.md) |
-| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | an enabled, linked named profile whose issuer is `https://accounts.google.com` gets its login button and callback, while `oidc_providers` is on |
 | When off | the Google named login is hidden and denied, its callbacks are rejected and its named sessions are invalidated; other named providers and the legacy `admin.oidc` singleton are unaffected |
 | Requires | [`oidc_providers`](oidc-providers.md#oidc_providers-flag) and its parents, and a configured, linked Google profile; the default alone exposes no login |
@@ -59,7 +59,7 @@ features:
 | --- | --- |
 | What it does | Admit concrete-tenant Microsoft login through named OIDC profiles; legacy OIDC is unchanged |
 | Edition | [Enterprise](editions.md) |
-| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` also sets `true` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | an enabled, linked named profile whose issuer is `https://login.microsoftonline.com/<tenant-guid>/v2.0` gets its login button and callback, while `oidc_providers` is on |
 | When off | the Microsoft named login is hidden and denied, its callbacks are rejected and its named sessions are invalidated; other named providers and the legacy `admin.oidc` singleton are unaffected |
 | Requires | [`oidc_providers`](oidc-providers.md#oidc_providers-flag) and its parents, and a configured, linked single-tenant Microsoft profile; the default alone exposes no login |

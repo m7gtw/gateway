@@ -21,6 +21,7 @@ import {
   type CatalogModel as ExternalModel,
   type CatalogResult,
 } from "./catalogSnapshot";
+import { Help } from "./Help";
 import "./externalCatalog.css";
 import type { CalculatorSelection, CalculatorSource } from "./costCalculator";
 
@@ -40,6 +41,20 @@ async function allPublicSources(signal: AbortSignal): Promise<CatalogResult> {
     ),
   );
   return mergeCatalogResults(sources, results);
+}
+
+// The live models one configured connection serves (the same admin API the
+// "Configured connection" source of the catalog reads).
+export async function fetchConnectionModels(
+  providerID: string,
+  signal: AbortSignal,
+): Promise<CatalogResult> {
+  const params = new URLSearchParams({
+    source: "connection",
+    provider_id: providerID,
+  });
+  const value = await api<unknown>(`/catalog/models?${params}`, { signal });
+  return catalogResult(readCatalogSnapshot(value, "connection"));
 }
 
 export function ExternalCatalog({
@@ -87,6 +102,25 @@ export function ExternalCatalog({
   useEffect(() => {
     if (handedConnection) setSelectedConnection(handedConnection);
   }, [handedConnection]);
+  // First open on the untouched default source: when OpenRouter is not
+  // connected but another connection can list its models, start there.
+  const defaultedSource = useRef(false);
+  useEffect(() => {
+    if (defaultedSource.current) return;
+    defaultedSource.current = true;
+    if (
+      sourceValue !== "openrouter" ||
+      !config.features.external_model_catalog ||
+      !config.features.provider_model_discovery ||
+      !can(config, "catalog:read") ||
+      catalogProvider("openrouter", config.providers)
+    )
+      return;
+    const listing = config.providers.find(
+      (p) => p.model_listing === true && p.credential_configured !== false,
+    );
+    if (listing) setSource("connection:" + listing.id);
+  }, []);
   const accountSource = Boolean(accountSourceNames[source]);
   // "connection" lists any configured connection live, with its own auth.
   const connectionSource = source === "connection";
@@ -230,7 +264,28 @@ export function ExternalCatalog({
   return (
     <section className="panel external-catalog">
       <div className="panel-head">
-        <h3>Discover available models</h3>
+        <h3>
+          Discover available models
+          <Help>
+            Published model metadata for comparison. A discovered model is
+            available for routing only after you configure its provider and
+            alias.
+            {connectionSource && connectionID && (
+              <>
+                {" "}
+                Listed live by <code>{connectionID}</code> with its own
+                credentials; a wildcard alias such as{" "}
+                <code>{connectionID}/*</code> with target model <code>*</code>{" "}
+                exposes every model at once.
+              </>
+            )}
+            {canPrepare &&
+              " Preparing an alias copies the exact upstream model ID into a disabled draft: review its route capabilities and enable it before sending traffic."}{" "}
+            Reload rereads the server cache. Rates and lifecycle data are
+            advisory: they do not determine billed spend, availability or
+            routing.
+          </Help>
+        </h3>
         <div className="external-catalog-actions">
           <span>{snapshot?.models?.length || 0} in source</span>
           <button
@@ -244,10 +299,6 @@ export function ExternalCatalog({
           </button>
         </div>
       </div>
-      <p>
-        Published model metadata for comparison. A discovered model is available
-        for routing only after you configure its provider and alias.
-      </p>
       {accountSource && !connectionID && (
         <div className="catalog-import-note">
           <span>
@@ -278,13 +329,6 @@ export function ExternalCatalog({
           )}
         </div>
       )}
-      {connectionSource && connectionID && (
-        <p className="table-note">
-          Listed live by <code>{connectionID}</code> with its own credentials.
-          To expose every model at once, add a wildcard alias such as{" "}
-          <code>{connectionID}/*</code> with target model <code>*</code>.
-        </p>
-      )}
       {config.features.catalog_onboarding &&
         !accountSource &&
         !connectionSource &&
@@ -304,13 +348,6 @@ export function ExternalCatalog({
               )}
           </div>
         )}
-      {canPrepare && (
-        <p className="table-note">
-          Preparing an alias copies the exact upstream model ID into a disabled
-          draft. Review its route capabilities and enable it explicitly before
-          sending traffic.
-        </p>
-      )}
       {(source === "cost_map" || source === "modelsdev") && (
         <p className="table-note">
           Community catalogs aggregate provider IDs that may differ from their
@@ -504,11 +541,6 @@ export function ExternalCatalog({
               </li>
             ))}
           </ul>
-          <p className="table-note">
-            Reload rereads the server cache; expired entries are refreshed under
-            its existing policy. Rates and lifecycle data are advisory; they do
-            not determine billed spend, availability or routing.
-          </p>
           <div className="external-model-head" aria-hidden="true">
             <span>Model</span>
             <span>Context & modalities</span>

@@ -1,5 +1,12 @@
+import { formDialog } from "./form-dialog.mjs";
 import { test, expect } from "./audited.mjs";
-import { fixtures } from "./fixtures.mjs";
+import {
+  chooseRowAction,
+  providerRow,
+  removeProviderInOtherTab,
+  fixtures,
+  controlHeight,
+} from "./fixtures.mjs";
 import parameterCatalog from "../../src/parameterCatalog.generated.json" with { type: "json" };
 const refs = {
   ca_file_env: ["GLOBAL_CA", "OWN_CA"],
@@ -67,7 +74,8 @@ async function open(
   let completed = 0;
   let held,
     hold = false;
-  await page.route("**/api/v1/admin/**", async (route) => {
+  const routes = spares.length ? page.context() : page;
+  await routes.route("**/api/v1/admin/**", async (route) => {
     const r = route.request(),
       path = new URL(r.url()).pathname.replace("/api/v1/admin", "");
     if (r.method() !== "GET") {
@@ -112,16 +120,14 @@ async function open(
   });
   await page.goto("/ui/#/providers");
   await page.locator(".app-shell").waitFor();
-  const card = page.locator(".catalog-card").filter({
-    has: page.getByRole("heading", { name: "network", exact: true }),
-  });
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  const card = providerRow(page, "network");
+  await chooseRowAction(page, card, "Edit");
   return {
     writes,
     config,
     removals,
     card,
-    form: page.locator("form.identity-form"),
+    form: formDialog(page, /^(Add provider|Edit .+)$/),
     hold() {
       hold = true;
     },
@@ -150,14 +156,14 @@ test("provider network complete replacement, inherited clear and untouched omiss
   await f.getByRole("button", { name: "Save provider", exact: true }).click();
   await expect.poll(() => state.writes.length).toBe(1);
   expect(Object.hasOwn(state.writes[0].provider, "network")).toBe(false);
-  await state.card.getByRole("button", { name: "Edit", exact: true }).click();
+  await chooseRowAction(page, state.card, "Edit");
   await n
     .getByRole("combobox", { name: "Network policy", exact: true })
     .selectOption("inherit");
   await f.getByRole("button", { name: "Save provider", exact: true }).click();
   await expect.poll(() => state.writes.length).toBe(2);
   expect(state.writes[1].provider.network).toBeNull();
-  await state.card.getByRole("button", { name: "Edit", exact: true }).click();
+  await chooseRowAction(page, state.card, "Edit");
   await n
     .getByRole("combobox", { name: "Network policy", exact: true })
     .selectOption("inherit");
@@ -184,8 +190,13 @@ test("readonly profile reveals no references and cannot write or revert", async 
   ).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("OWN_CA");
   await state.form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await state.card
+    .getByRole("button", { name: "Manage network", exact: true })
+    .click();
   await expect(
-    state.card.getByRole("button", { name: "Remove", exact: true }),
+    page
+      .getByRole("group", { name: "Manage network", exact: true })
+      .getByRole("button", { name: "Remove", exact: true }),
   ).toBeDisabled();
   expect(state.writes).toHaveLength(0);
 });
@@ -199,7 +210,7 @@ test("cancelled late replies cannot overwrite a new draft, and observed denial r
     .click();
   await expect.poll(() => !!state.held()).toBe(true);
   await state.form.getByRole("button", { name: "Cancel", exact: true }).click();
-  await state.card.getByRole("button", { name: "Edit", exact: true }).click();
+  await chooseRowAction(page, state.card, "Edit");
   const policy = state.form.getByRole("combobox", {
     name: "Network policy",
     exact: true,
@@ -267,8 +278,9 @@ test("provider network controls retain the adjacent field theme and readable geo
       expect(row.color).toBe(row.expectedColor);
       expect(row.border).toBe(row.expectedBorder);
       expect(row.background).not.toBe("rgb(255, 255, 255)");
-      expect(row.minimum).toBeGreaterThanOrEqual(40);
-      expect(row.height).toBeGreaterThanOrEqual(row.minimum);
+      expect(row.minimum).toBeGreaterThanOrEqual(await controlHeight(page));
+      // Computed min-height is serialized at a different precision from layout.
+      expect(row.height + 1 / 64).toBeGreaterThanOrEqual(row.minimum);
       expect(row.boxSizing).toBe("border-box");
       expect(row.labelColor).toBe(row.expectedLabelColor);
       expect(row.labelSize).toBe(row.expectedLabelSize);
@@ -306,18 +318,9 @@ test("another connection's removal keeps an open draft; a change to its own refe
   const state = await open(page, { spares: ["spare1", "spare2"] }),
     f = state.form;
   await f.getByLabel("Base URL").fill("https://draft.example.invalid/v1");
-  const remove = async (id) => {
-    page.once("dialog", (dialog) => dialog.accept());
-    await page
-      .locator(".catalog-card", {
-        has: page.getByRole("heading", { name: id, exact: true }),
-      })
-      .getByRole("button", { name: "Remove", exact: true })
-      .click();
-  };
   state.removals.push(() => {});
-  await remove("spare1");
-  await expect(page.locator(".sidebar")).toContainText("Configuration v5");
+  await removeProviderInOtherTab(page, "spare1");
+  await expect(f.getByRole("status")).toHaveText("Configuration v5 · draft v4");
   await expect(f.getByLabel("Base URL")).toHaveValue(
     "https://draft.example.invalid/v1",
   );
@@ -327,8 +330,7 @@ test("another connection's removal keeps an open draft; a change to its own refe
       ca_file_env: ["GLOBAL_CA"],
     };
   });
-  await remove("spare2");
-  await expect(page.locator(".sidebar")).toContainText("Configuration v6");
+  await removeProviderInOtherTab(page, "spare2");
   await expect(f).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });
@@ -343,14 +345,7 @@ test("a concurrent removal of the edited connection closes its editor", async ({
   state.removals.push((config) => {
     config.providers = config.providers.filter((p) => p.id !== "network");
   });
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .locator(".catalog-card", {
-      has: page.getByRole("heading", { name: "spare1", exact: true }),
-    })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
-  await expect(page.locator(".sidebar")).toContainText("Configuration v5");
+  await removeProviderInOtherTab(page, "spare1");
   await expect(f).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });

@@ -83,8 +83,8 @@ func (s *Store) EvaluatorLedgerCosts(ctx context.Context, ids []string, since ti
    AND NOT EXISTS (SELECT 1 FROM gateway_eval_run_items i WHERE i.run_id=r.id AND i.item_id=substr(e.request_id,length('eval.'||r.id||'.')+1))
 ), val AS (
  SELECT src.evaluator_id,src.input_tokens,src.output_tokens,v.state,
-  CASE WHEN v.state='known' THEN v.amount_usd
-   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=src.usage_id AND l.state='known') END AS known
+  CASE WHEN v.state IN ('known','estimated') THEN v.amount_usd
+   ELSE (SELECT sum(l.amount_usd) FROM gateway_usage_charge_lines l WHERE l.usage_id=src.usage_id AND l.state IN ('known','estimated')) END AS known
  FROM src LEFT JOIN gateway_usage_valuations v ON v.usage_id=src.usage_id
 )
 SELECT evaluator_id,count(*),count(*) FILTER (WHERE state IS DISTINCT FROM 'known'),COALESCE(sum(known),0)::text,count(known),sum(input_tokens)::bigint,sum(output_tokens)::bigint FROM val GROUP BY evaluator_id`, ids, since)

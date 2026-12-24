@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, can, type Config, type InferenceHttpSnapshot } from "./api";
 import "./mcpExecution.css";
@@ -76,7 +77,13 @@ export function InferenceHttpSettings({
   return (
     <div className="setting-row">
       <div>
-        <strong>Inference HTTP</strong>
+        <strong>
+          Inference HTTP
+          <Help>
+            Restart required to change, except the response headers; not a
+            health check.
+          </Help>
+        </strong>
         {body && (
           <small aria-label="Request body limits">
             Request body {mib(body.chat_mib)} chat · {mib(body.other_mib)} other
@@ -112,10 +119,6 @@ export function InferenceHttpSettings({
             . server.cors; inference API only, never the console.
           </small>
         )}
-        <small>
-          Restart required to change, except the response headers; not a health
-          check.
-        </small>
       </div>
     </div>
   );

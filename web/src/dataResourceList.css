@@ -1,0 +1,40 @@
+.data-resource-list {
+  display: grid;
+  gap: var(--density-gap, 0.75rem);
+  min-width: 0;
+}
+.data-resource-empty.list-empty {
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+}
+.resource-columns > summary {
+  justify-content: space-between;
+  width: 6rem;
+}
+.data-resource-list .identity-row > div {
+  overflow-wrap: anywhere;
+}
+
+.data-resource-detail summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.resource-columns > summary::after {
+  content: "⌄";
+  margin-inline-start: 0.375rem;
+}
+
+@media (max-width: 600px) {
+  .resource-columns .list-view-column-options {
+    inset-inline: 0 auto;
+  }
+}
+
+.list-toolbar:not(:has(.list-search))
+  .resource-columns
+  .list-view-column-options {
+  inset-inline: 0 auto;
+}

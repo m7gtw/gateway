@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useState } from "react";
 import { api, type Model } from "./api";
 
@@ -56,11 +57,14 @@ export function RoutingVersionsPanel({
   }, [model.id]);
   return (
     <section className="routing-versions" aria-label="Routing versions">
-      <h3>Routing versions</h3>
-      <p>
-        Every save of this alias is kept (the last 50). Rolling back saves the
-        chosen version again as a new, audited version.
-      </p>
+      <h3 aria-label="Routing versions">
+        Routing versions
+        <Help>
+          Every save of this alias is kept (the last 50). Rolling back saves the
+          chosen version again as a new, audited version.
+        </Help>
+      </h3>
+
       {error && <p role="alert">{error}</p>}
       {!error && items === null && <p>Loading versions…</p>}
       {items && items.length === 0 && (

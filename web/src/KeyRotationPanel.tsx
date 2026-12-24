@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Copy, X } from "lucide-react";
 import {
@@ -194,14 +195,16 @@ export function KeyRotationPanel({
     }
   }
   return (
-    <section className="panel identity-create" aria-label="Credential rotation">
-      <div className="section-heading">
+    <section className="panel identity-form" aria-label="Credential rotation">
+      <div className="panel-head">
         <div>
-          <h2>Credentials · {identity.alias || identity.id}</h2>
-          <p>
-            Stable key identity, scopes and team. Secrets are returned once;
-            history contains metadata only.
-          </p>
+          <h2 aria-label={`Credentials · ${identity.alias || identity.id}`}>
+            Credentials · {identity.alias || identity.id}
+            <Help>
+              Stable key identity, scopes and team. Secrets are returned once;
+              history contains metadata only.
+            </Help>
+          </h2>
         </div>
         <button
           className="icon-button"
@@ -294,10 +297,12 @@ export function KeyRotationPanel({
       )}
       {history && (
         <>
-          <p>
-            Current generation: {history.version}. Expiry and retirement use the
-            database clock. Revoking or deleting the key disables all
-            generations.
+          <p className="muted">
+            Current generation: {history.version}
+            <Help>
+              Expiry and retirement use the database clock. Revoking or deleting
+              the key disables all generations.
+            </Help>
           </p>
           <div className="table-scroll">
             <table>

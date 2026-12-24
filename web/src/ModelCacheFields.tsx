@@ -1,5 +1,6 @@
 import { cacheDurationPolicy, cacheDurationRange } from "./cachePolicy.ts";
 import type { Model } from "./api";
+import { Help } from "./Help";
 
 export function ModelCacheFields({
   model,
@@ -20,18 +21,20 @@ export function ModelCacheFields({
       className="target-routing"
       aria-label="Exact response cache policy"
     >
-      <legend>Exact response cache</legend>
-      <p>
-        Only embeddings and moderations, with one target. Each caller must also
-        send <code>X-Gateway-Cache: allow</code>. Responses use the selected
-        memory or remote backend; no chat, tools or streams are cached by this
-        policy.
-      </p>
-      <small>
-        {enabled
-          ? "Global exact cache enabled"
-          : "Global exact cache disabled; stored policy is inactive"}
-      </small>
+      <legend>
+        Exact response cache
+        <Help>
+          Only embeddings and moderations, with one target. Each caller must
+          also send <code>X-Gateway-Cache: allow</code>. Responses use the
+          selected memory or remote backend; no chat, tools or streams are
+          cached by this policy.
+        </Help>
+      </legend>
+      {!enabled && (
+        <small>
+          {"Global exact cache disabled; stored policy is inactive"}
+        </small>
+      )}
       <label>
         <input
           type="checkbox"
@@ -90,11 +93,11 @@ export function ModelCacheFields({
               }
             />
           </label>
-          <small>
+          <Help>
             Between {cacheDurationRange("models[].cache.ttl")}. Client
             no-cache/no-store or provider cache restrictions bypass storage.
             Cached usage is not new provider usage.
-          </small>
+          </Help>
         </>
       )}
     </fieldset>

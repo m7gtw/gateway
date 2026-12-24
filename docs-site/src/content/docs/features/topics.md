@@ -26,7 +26,7 @@ Topics answers the question a request log cannot: **what is all this traffic abo
 | --- | --- |
 | What it does | Turns on maps, facets, the Topics screen, the API, the MCP server, the `gateway topics` commands and the `topic.` term of the query language |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A worker summarises, embeds and names units through the aliases in the `topics` block. The calls are billed to the owning team and bounded by `budget_usd_per_day` (1 US dollar by default). Summary text is stored encrypted for `retention_days` (30 by default) |
 | When off | The worker, the routes and the query term stop at once; the routes answer `404 feature_disabled`. Stored rows stay until they expire |
 | Requires | `evals` and `span_store`. Model facets also need `content_capture`, `content_capture_evaluation` and a capture policy whose `purposes` include `evaluation`; `usage_valuation` to bound the spend. A tenant read: with plan entitlements a team's plan must include it |
@@ -45,7 +45,7 @@ features:
 | --- | --- |
 | What it does | Raises [findings](#findings) as alerts: topic changes, and cost and reliability detectors that need no map |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | A detector pass runs every `findings.interval` (15 minutes by default) and raises one alert per root cause, delivered to `topics.findings.channels`. No finding calls a model or reads content |
 | When off | No finding is raised. `GET /api/v1/admin/topics/findings` reports `"enabled": false`, or answers `404 feature_disabled` when `topics` is off too |
 | Requires | `alert_rules` and `span_store`. The detectors of the `insights` source need no map and so do not need `topics` |
@@ -64,7 +64,7 @@ features:
 | --- | --- |
 | What it does | Lets a team write its own [facets](#facets) |
 | Edition | [Enterprise](/docs/operate/editions/) |
-| Default | `false` when omitted (compiled default); the shipped `config/gateway.yaml` sets `false` |
+| Default | `true` when omitted (compiled default); the shipped `config/gateway.yaml` sets `true` |
 | When on | **Evals → Topics → Facets** and `PUT /api/v1/admin/topics/facets/{key}` accept a team's own facet, versioned, at most 20 per team. A custom facet adds to what each summary call covers |
 | When off | Only the five built-in facets are listed. `PUT /api/v1/admin/topics/facets/{key}` answers `404 feature_disabled`, and a map summarises nothing more for a custom facet |
 | Requires | `topics` |
