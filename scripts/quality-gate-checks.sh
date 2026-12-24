@@ -184,8 +184,10 @@ stage_wanted() {
 # The static stage in three CI jobs (GATEWAY_GATE_STAGES=static with
 # GATEWAY_GATE_SHARD 1/3, 2/3 or 3/3): 3/3 the deprecated-API analysis alone
 # (about three minutes on a cold cache), 2/3 the other Go analyses, which
-# compile (Go static checks, timeout policy, dead code: about two), 1/3 every
-# other section (about four). Each section runs in one shard, whole.
+# compile (Go static checks, timeout policy, dead code: about one), with the
+# whole-tree invariants (two to three, check-public-tree.py reads every
+# file), 1/3 every other section (about two). Each section runs in one
+# shard, whole.
 # The package group in two CI jobs: 1/2 the module checksums, go vet, the
 # hot-path guards and the SDK compatibility (about three minutes), 2/2 the
 # load profile and the packages (about four). Each section runs whole in one.
@@ -202,7 +204,7 @@ static_shard_wanted() {
   case "$1" in
     'console dependencies' | 'console build') return 0 ;;
     'deprecated API') [ "$shard" = 3/3 ] ;;
-    'Go static checks' | 'timeout policy' | 'dead code') [ "$shard" = 2/3 ] ;;
+    'Go static checks' | 'timeout policy' | 'dead code' | 'whole-tree invariants') [ "$shard" = 2/3 ] ;;
     *) [ "$shard" = 1/3 ] ;;
   esac
 }
