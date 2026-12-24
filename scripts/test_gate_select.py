@@ -57,7 +57,7 @@ class Classification(unittest.TestCase):
             "go.sum": select.ALL,
             "web/package-lock.json": select.ALL,
             "scripts/quality-gate-checks.sh": select.ALL,
-            ".github/workflows/ci.yml": select.ALL,
+            ".github/workflows/pipeline.yml": select.ALL,
             ".github/readme/request-path-dark.svg": ("guides", "docs"),
         }
         for path, areas in cases.items():
@@ -218,7 +218,7 @@ class RealTreeSelection(unittest.TestCase):
         self.assertEqual(result["go_postgres"], [])
 
     def test_shared_inputs_and_unknown_paths_select_everything(self):
-        for path in (".github/workflows/ci.yml", "go.mod", "scripts/gate_records.py", "internal/testservices/services.go", "new-top-level/x"):
+        for path in (".github/workflows/pipeline.yml", "go.mod", "scripts/gate_records.py", "internal/testservices/services.go", "new-top-level/x"):
             with self.subTest(path=path):
                 result = self.plan(path)
                 self.assertEqual(result["areas"], ["all"])

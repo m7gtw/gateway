@@ -12,6 +12,13 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def workflow_jobs(name):
+    """{job id: its block} of a workflow under .github/workflows."""
+    text = (ROOT / ".github/workflows" / name).read_text()
+    parts = re.split(r"(?m)^  ([a-z0-9-]+):\n", text.split("\njobs:\n", 1)[1])[1:]
+    return dict(zip(parts[::2], parts[1::2]))
+
+
 class TrustKeys(unittest.TestCase):
     def test_public_catalog_and_release_copy(self):
         catalog = json.loads((ROOT / "release/licensing/trust-keys.json").read_text())
@@ -22,26 +29,28 @@ class TrustKeys(unittest.TestCase):
             self.assertRegex(key, r"^[A-Za-z0-9_-]{43}$", "a raw base64url Ed25519 public key, never a private one")
         source = json.loads((ROOT / "internal/license/trust-keys.json").read_text())
         self.assertEqual(source, {"version": 1, "keys": {}}, "the repository's catalog stays empty: source builds and tests run unenforced")
-        # The pull request's release build makes what a tag publishes.
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        self.assertIn("RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-image.sh", workflow,
-                      "the release build hands the public key to the build script")
-        self.assertIn("RELEASE_TRUST_KEYS=release/licensing/trust-keys.json scripts/build-release-binaries.sh", workflow)
-        self.assertNotIn("scripts/build-release-", (ROOT / ".github/workflows/release.yml").read_text(),
-                         "the tag builds nothing again")
-        self.assertNotIn("cp release/licensing/trust-keys.json", workflow,
-                         "copying the key first leaves the tree modified, and the build refuses it")
+        # The pull request's release candidate is what the merge publishes:
+        # both of its build jobs hand the public key to the build scripts.
+        jobs = workflow_jobs("pipeline.yml")
+        for job, script in (("candidate-image", "scripts/build-release-image.sh"),
+                            ("candidate-binaries", "scripts/build-release-binaries.sh")):
+            self.assertIn("RELEASE_TRUST_KEYS: release/licensing/trust-keys.json", jobs[job],
+                          f"{job} hands the public key to {script}")
+            self.assertIn(script, jobs[job])
+        deliver = (ROOT / ".github/workflows/deliver.yml").read_text()
+        self.assertNotIn("scripts/build-release-image.sh", deliver, "the merge promotes the candidate's image, it builds none")
+        for name in ("pipeline.yml", "deliver.yml"):
+            self.assertNotIn("cp release/licensing/trust-keys.json", (ROOT / ".github/workflows" / name).read_text(),
+                             "copying the key first leaves the tree modified, and the build refuses it")
 
 
 class PublishApproval(unittest.TestCase):
-    def test_only_the_publish_job_runs_in_the_release_environment(self):
-        workflow = (ROOT / ".github/workflows/release.yml").read_text()
-        jobs = re.split(r"(?m)^  ([a-z-]+):\n", workflow.split("\njobs:\n", 1)[1])[1:]
-        environments = {name: re.search(r"(?m)^    environment: (\S+)", body) for name, body in zip(jobs[::2], jobs[1::2])}
-        self.assertEqual(environments["publish"] and environments["publish"].group(1), "release",
-                         "publishing waits for an approval in the protected release environment")
-        writers = [name for name, body in zip(jobs[::2], jobs[1::2]) if "packages: write" in body]
-        self.assertEqual(writers, ["publish"], "only the approved job writes packages")
+    def test_only_the_promotion_writes_packages_in_its_environment(self):
+        jobs = workflow_jobs("deliver.yml")
+        writers = [name for name, body in jobs.items() if "packages: write" in body]
+        self.assertEqual(writers, ["promote"], "only the promotion job writes packages")
+        self.assertRegex(jobs["promote"], r"(?m)^    environment: \$\{\{ needs\.classify\.outputs\.environment \}\}$",
+                         "it runs in the environment the classification picked (release waits for an approval)")
 
 
 class OfficialBuild(unittest.TestCase):

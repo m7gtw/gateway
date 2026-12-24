@@ -49,7 +49,8 @@ RECORD = "scripts/go-capabilities.lock.json"
 ALLOW = "scripts/go-capabilities-allow.txt"
 TOOL = "capslock"
 INPUTS = ("go.mod", "go.sum")
-# The architectures of the Linux image and archives (release.yml).
+# The architectures of the Linux image and archives (the release candidate
+# jobs of .github/workflows/pipeline.yml).
 ARCHES = ("amd64", "arm64")
 # The capabilities that fail when new. Names are capslock's, without the
 # CAPABILITY_ prefix.

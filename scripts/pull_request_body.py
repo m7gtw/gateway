@@ -30,8 +30,9 @@ did not write it:
     - Read: what they read, naming each sensitive area the change touches
     - Result: the verdict, and what was found and settled
 
-The pipeline refuses to open the pull request without it, and CI's hygiene
-job checks the pull request's description as it is now:
+The pipeline refuses to open the pull request without it, and the CI's
+review job (.github/workflows/pipeline.yml) checks the pull request's
+description as it is now:
 
     pull_request_body.py --base BASE --head HEAD --body-file FILE
     pull_request_body.py --paths     checks the list against the tracked files

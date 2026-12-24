@@ -10,6 +10,8 @@ origin/main with the branch's tree, the same every time (a scratch
 repository); the checks wait for every required check and stop on the first
 that fails; the site step waits only when the change touches the site's
 inputs; a description without its verification section starts no step.
+The checks it waits for are the prepared rule's (.github/ruleset.json),
+applied by .github/apply-ruleset.sh against a stand-in GitHub CLI.
 Offline; nothing is pushed.
 """
 import contextlib
@@ -18,6 +20,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -123,14 +126,14 @@ class Tests(unittest.TestCase):
 
     def test_the_commands_follow_the_changed_files(self):
         changed = ["internal/gateway/server.go", "internal/gateway/server_test.go", "cmd/gateway/main.go",
-                   "scripts/dast-scan.py", "scripts/test_release_evidence.py", "scripts/release-evidence.py",
+                   "scripts/dast-scan.py", "scripts/test_github_release.py", "scripts/github-release.py",
                    "web/tests/clientConnect.test.mjs", "README.md", "internal/store/testdata/x/x.go",
                    "scripts/no-such-file.py"]
         self.assertEqual(pipeline.test_commands(changed), [
             "npm --prefix web run build >/dev/null",
             "go test -count=1 ./cmd/gateway ./internal/gateway",
             "python3 scripts/test_dast_scan.py",
-            "python3 scripts/test_release_evidence.py",
+            "python3 scripts/test_github_release.py",
             "node --test web/tests/clientConnect.test.mjs"])
         self.assertEqual(pipeline.test_commands(["README.md", "docs/ci.md"]), [])
 
@@ -387,7 +390,7 @@ class Main(unittest.TestCase):
         self.assertIn("cannot be read", errors)
 
     def test_a_change_to_a_sensitive_path_needs_its_review_record(self):
-        sensitive = ("docs/ci.md", ".github/workflows/ci.yml", "internal/store/quota_ledger.go")
+        sensitive = ("docs/ci.md", ".github/workflows/pipeline.yml", "internal/store/quota_ledger.go")
         args = ["--title", "x", "--body-file", self.body(VERIFIED)]
         status, errors, ran = self.main("change\n", args, changed=sensitive)
         self.assertEqual((status, ran), (2, []))
@@ -410,6 +413,125 @@ class Main(unittest.TestCase):
         status, errors, ran = self.main("change\n", ["--title", " A change ", "--body-file", self.body(VERIFIED)])
         self.assertEqual((status, errors), (0, ""))
         self.assertEqual([(c["title"], c["body"]) for c in ran], [("A change", VERIFIED)])
+
+
+GH_STUB = """#!/usr/bin/env python3
+import json, os, sys
+state = json.load(open(os.environ["GH_STUB_STATE"]))
+args = sys.argv[1:]
+state["calls"].append(args)
+method = args[args.index("--method") + 1] if "--method" in args else "GET"
+path = next(a for a in args if a.startswith("repos/"))
+if method == "GET" and path.endswith("/rulesets"):
+    # The script's filter keeps the branch rulesets.
+    assert 'select(.target == "branch")' in " ".join(args)
+    for ruleset in state["rulesets"]:
+        if ruleset.get("target") == "branch":
+            print(ruleset["id"])
+elif method == "GET":
+    print(json.dumps(next(r for r in state["rulesets"] if str(r["id"]) == path.rsplit("/", 1)[1])))
+else:
+    body = json.load(open(args[args.index("--input") + 1]))
+    if method == "POST":
+        body["id"] = 7
+        state["rulesets"].append(body)
+    else:
+        body["id"] = int(path.rsplit("/", 1)[1])
+        state["rulesets"] = [body if r["id"] == body["id"] else r for r in state["rulesets"]]
+    print("sent")
+json.dump(state, open(os.environ["GH_STUB_STATE"], "w"))
+"""
+
+
+class PublicRule(unittest.TestCase):
+    """The prepared rule of the public repository (.github/ruleset.json,
+    .github/apply-ruleset.sh): main advances only on the pipeline's one
+    required check, for everyone. Prepared, never applied by a test or a
+    gate."""
+    RULES = ROOT / ".github/ruleset.json"
+
+    def test_it_requires_the_pipeline_s_one_check_with_no_bypass(self):
+        rules = json.loads(self.RULES.read_text())
+        self.assertEqual(rules["enforcement"], "active")
+        self.assertEqual(rules["bypass_actors"], [], "no one bypasses the rule, administrators included")
+        self.assertEqual(rules["conditions"]["ref_name"]["include"], ["~DEFAULT_BRANCH"])
+        required = next(r for r in rules["rules"] if r["type"] == "required_status_checks")["parameters"]["required_status_checks"]
+        # The one required check is the name of pipeline.yml's aggregate job,
+        # which runs whatever the others concluded and needs every one of
+        # them: a job left out of its needs would not hold main back.
+        workflow = (ROOT / ".github/workflows/pipeline.yml").read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
+        names = dict(re.findall(r"(?m)^  ([a-z0-9-]+):\n    name: ([^\n]+)", workflow))
+        self.assertEqual([c["context"] for c in required], [names["required"]])
+        block = workflow.split("\n  required:\n", 1)[1].split("\n    steps:\n", 1)[0]
+        self.assertRegex(block, r"\n    if: always\(\)\n")
+        needs = re.search(r"\n    needs: \[([^\]]*)\]", block).group(1).replace(" ", "").split(",")
+        self.assertEqual(sorted(needs), sorted(set(re.findall(r"(?m)^  ([a-z0-9-]+):\n", workflow)) - {"required"}))
+        # Only GitHub Actions can report it.
+        self.assertEqual({c["integration_id"] for c in required}, {15368})
+        self.assertIn({"type": "non_fast_forward"}, rules["rules"])
+
+    def gh(self, rulesets, *args):
+        scratch = Path(tempfile.mkdtemp(prefix="ruleset-"))
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        (scratch / "gh").write_text(GH_STUB)
+        (scratch / "gh").chmod(0o755)
+        state = scratch / "state.json"
+        state.write_text(json.dumps({"calls": [], "rulesets": rulesets}))
+        result = subprocess.run(["sh", str(ROOT / ".github/apply-ruleset.sh"), *args], capture_output=True, text=True,
+                                env=dict(os.environ, PATH=f"{scratch}:{os.environ['PATH']}", GH_STUB_STATE=str(state)))
+        return result, json.loads(state.read_text())
+
+    def test_without_apply_nothing_is_sent(self):
+        result, state = self.gh([])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("would be created", result.stdout)
+        self.assertIn("nothing was sent", result.stdout)
+        self.assertEqual([c for c in state["calls"] if "--method" in c], [])
+
+    def test_apply_creates_once_and_a_second_run_changes_nothing(self):
+        result, state = self.gh([], "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c[c.index("--method") + 1] for c in state["calls"] if "--method" in c], ["POST"])
+        result, again = self.gh(state["rulesets"], "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("nothing to change", result.stdout)
+        self.assertEqual([c for c in again["calls"] if "--method" in c], [])
+
+    def test_a_drifted_rule_is_updated_in_place(self):
+        drifted = json.loads(self.RULES.read_text())
+        drifted["id"] = 3
+        drifted["bypass_actors"] = [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+        result, state = self.gh([drifted], "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([(c[c.index("--method") + 1], c[3]) for c in state["calls"] if "--method" in c],
+                         [("PUT", "repos/m7gtw/gateway/rulesets/3")])
+        self.assertEqual(state["rulesets"][0]["bypass_actors"], [])
+
+    def test_a_renamed_rule_is_renamed_in_place_never_created_twice(self):
+        """The ruleset is found by its branch, not its name: a name changed in
+        the file updates the live one. A tag ruleset is never touched."""
+        live = json.loads(self.RULES.read_text()) | {"id": 3, "name": "main: the four CI checks, no bypass"}
+        tags = {"id": 4, "name": "release tags", "target": "tag",
+                "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}}, "rules": [], "bypass_actors": []}
+        result, state = self.gh([live, tags])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("(id 3) differs", result.stdout)
+        result, state = self.gh([live, tags], "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([(c[c.index("--method") + 1], c[3]) for c in state["calls"] if "--method" in c],
+                         [("PUT", "repos/m7gtw/gateway/rulesets/3")])
+        self.assertEqual([r["name"] for r in state["rulesets"]], [json.loads(self.RULES.read_text())["name"], "release tags"])
+        result, _ = self.gh(state["rulesets"], "--apply")
+        self.assertIn("nothing to change", result.stdout)
+        # Two rulesets on the default branch: nothing is sent.
+        result, state = self.gh([live, live | {"id": 5}], "--apply")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("two branch rulesets", result.stderr)
+        self.assertEqual([c for c in state["calls"] if "--method" in c], [])
+
+    def test_the_name_states_no_count(self):
+        # The name once said "four CI checks" while seven were required.
+        self.assertNotRegex(json.loads(self.RULES.read_text())["name"], r"\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b")
 
 
 if __name__ == "__main__":

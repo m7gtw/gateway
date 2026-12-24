@@ -33,7 +33,7 @@ The supply-chain gate runs first for jobs that build, test or run the main scans
 
 Main push runs execute their selected checks and can seed caches. Their candidates aren’t used for promotion. CodeQL runs on every push to `main` and weekly, not on pull requests: its two 7-10 minute jobs held two of the 20 concurrent runners while the gate waited, and it never gated a merge. A CodeQL finding therefore appears after the merge and its release, never before. The PR gate includes Semgrep and the static security checks.
 
-The **Daily** workflow runs on `main` each day. Its matrix has seven race shards, two fuzz shards and eight browser shards. The browser round includes the mocked console suite and site browser checks. A red run opens or updates an issue for the next pull request to fix.
+The **Daily** workflow runs on `main` each day. Its matrix has seven race shards, two fuzz shards, eight browser shards, two packaging shards, one dynamic scan and one security job. The browser round includes the mocked console suite and site browser checks. The dynamic scan runs both profiles and judges their coverage floors in one job. The security job installs the pinned security tools and runs `scripts/security-scan.sh` (gosec, golangci, deadcode, npm audit, gitleaks and trivy) over the tree. A red run opens or updates an issue for the next pull request to fix.
 
 ## Reading the results
 

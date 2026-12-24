@@ -21,7 +21,7 @@ fails on:
 
 CI's workflow files run the gate itself, and this check and its test name
 the patterns; nothing else is exempt. Standard library only; it runs in the
-hygiene job of CI and in the gate's whole-tree invariants.
+gate's whole-tree invariants.
 """
 
 from pathlib import Path

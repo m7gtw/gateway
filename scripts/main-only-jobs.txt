@@ -11,7 +11,7 @@
 
 # The site's build: the pull request builds it when it touches the deploy's
 # paths, which scripts/site-paths.py reads from deploy-site.yml.
-deploy-site.yml:build | pull-request | ci.yml:site | sh scripts/build-site.sh
+deploy-site.yml:build | pull-request | pipeline.yml:site | sh scripts/build-site.sh
 
 # The upload. What it takes from the change is the build above, which the
 # pull request ran. Its other steps talk to the live service with the

@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """Fills /src from the tar stream scripts/sandbox.py sends on stdin.
 
-Runs in the runner with no network. The stream holds .sandbox/meta.json, an
-optional .sandbox/history.bundle (the commits the volume lacks) and, in sync
-mode, tree/<path> for every file of the working tree.
+Runs in the runner with no network. The stream holds .sandbox/meta.json (mode
+sync, the only one), an optional .sandbox/history.bundle (the commits the
+volume lacks) and tree/<path> for every file of the working tree.
 
-    fresh   ci-local: /src emptied, then a clone of the bundle's HEAD, as a
-            hosted runner's checkout (nothing of an earlier run kept)
-    sync    the local gate: /src is a checkout of the change, kept between
-            runs like a workstation's. HEAD, origin/main (the base) and the
-            tags are set from the meta; every file of the stream is written
-            with its time from the host, so Go's test cache sees an unchanged
-            file as unchanged; a file /src holds that the stream does not
-            (and Git does not ignore) is removed. Ignored output, such as
-            node_modules, stays.
+/src is a checkout of the change, kept between runs like a workstation's.
+HEAD, origin/main (the base) and the tags are set from the meta; every file
+of the stream is written with its time from the host, so Go's test cache
+sees an unchanged file as unchanged; a file /src holds that the stream does
+not (and Git does not ignore) is removed. Ignored output, such as
+node_modules, stays.
 
 Standard library and git only. SANDBOX_SOURCE overrides /src (tests).
 """
@@ -34,14 +31,6 @@ def git(*args, check=True, **kw):
     if check and result.returncode:
         raise SystemExit(f"prepare: git {' '.join(args)} failed: {result.stderr.strip()[-400:]}")
     return result.stdout
-
-
-def empty(directory):
-    for child in directory.iterdir():
-        if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
 
 
 def write_member(archive, member, target):
@@ -69,8 +58,8 @@ def main():
             name = member.name
             if name == ".sandbox/meta.json":
                 meta = json.load(archive.extractfile(member))
-                if meta["mode"] == "fresh":
-                    empty(SOURCE)
+                if meta.get("mode") != "sync":
+                    raise SystemExit(f"prepare: unknown mode {meta.get('mode')!r}")
             elif name == ".sandbox/history.bundle":
                 bundle = work / "history.bundle"
                 with archive.extractfile(member) as data, open(bundle, "wb") as out:
@@ -85,21 +74,10 @@ def main():
                 raise SystemExit(f"prepare: unexpected member {name}")
     if meta is None:
         raise SystemExit("prepare: no meta in the stream")
-    if meta["mode"] == "fresh":
-        if bundle is None:
-            raise SystemExit("prepare: a fresh clone needs the bundle")
-        result = subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--no-hardlinks",
-                                 str(bundle), str(SOURCE)], capture_output=True, text=True)
-        if result.returncode:
-            raise SystemExit("prepare: clone failed: " + result.stderr.strip()[-400:])
-        if git("rev-parse", "HEAD").strip() != meta["head"]:
-            raise SystemExit("prepare: the clone is not at the commit asked for")
-        print(f"prepare: fresh clone of {meta['head'][:12]} at {SOURCE}")
-        return 0
     if not (SOURCE / ".git").is_dir():
-        # A new volume. One that holds a ci-local clone is a repository
-        # already: the bundle brings what it lacks, and the stray files of
-        # the other tree are removed below.
+        # A new volume. One that holds another tree's checkout is a
+        # repository already: the bundle brings what it lacks, and the stray
+        # files of the other tree are removed below.
         subprocess.run(["git", "init", "--quiet", "--initial-branch=sandbox", str(SOURCE)], check=True)
     if bundle is not None:
         # Every tip the bundle names (HEAD among them, which refs/* misses).

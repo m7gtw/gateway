@@ -14,7 +14,6 @@
 # mode here (the gate is the pull request's CI). What still runs from a
 # worktree's own tree when an agent starts it there: the first block of its
 # scripts/quality-gate.sh (the refusal), and the Python of
-# scripts/ci_local.py, which chooses the launcher, and of
 # scripts/integration-pipeline.py, which starts the recorded main checkout's scripts/sandbox.py for the change's tests. The threat model is an untested change in a tree (a dependency,
 # a fixer's output, an agent's mistake), not a hostile agent with a shell,
 # which could run anything here anyway.
@@ -23,10 +22,7 @@ scripts/quality-gate.sh                     on this machine only refuses: every 
 # The steps that need the owner's credentials and run no package code.
 git                                         commits, worktrees, pushes
 gh                                          pull requests, runs, the API
-scripts/release-evidence.py                 reads the commit's CI runs through gh (standard library only)
 scripts/cloudflare-env.sh                   the recorded main checkout's copy only (it refuses any other checkout, before the token is read): reads the Cloudflare token; cf_api is one inline Node fetch with Node's built-ins, holding the token
-scripts/export-public.py                    builds the export ci_local.py runs (git and the standard library); its checks, the exported tree's scripts and gitleaks, run in the runner (scripts/sandbox.py checks)
-scripts/ci-local.sh                         reproduces one public CI job: the export on this machine (scripts/export-public.py), the job in the runner
-scripts/ci_local.py                         the same, its Python half (standard library only)
+scripts/export-public.py                    builds the export (git and the standard library); its checks, the exported tree's scripts and gitleaks, run in the runner (scripts/sandbox.py checks)
 scripts/integration-pipeline.py             sequences the change's tests (in the runner), the pull request, its required checks, the fast-forward of main and the site deploy's run (git, gh, standard library only)
 scripts/pull_request_body.py                read by the pipeline: what a pull request's description must state (standard library only; it starts nothing)

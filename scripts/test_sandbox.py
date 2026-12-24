@@ -14,6 +14,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -86,12 +87,6 @@ class RunnerFlags(unittest.TestCase):
         for mount in sandbox.CACHES.values():
             self.assertFalse(mount.startswith(sandbox.HOME + "/"), "a volume inside the tmpfs home makes its parent root's")
 
-    def test_a_clean_run_has_volumes_of_its_own(self):
-        run = sandbox.Run(mock.Mock(), ROOT, ROOT, Path(tempfile.mkdtemp()), clean=True)
-        self.assertTrue(all(name.startswith(f"m7gtw-sandbox-{run.id}-") for name in run.volumes.values()))
-        line = " ".join(sandbox.runner_args("n", "sha256:" + "a" * 64, ROOT, "none", volumes=run.volumes))
-        self.assertNotIn("src=m7gtw-sandbox-src,", line)
-
     def test_the_image_is_built_from_the_dockerfile_and_the_tool_locks_only(self):
         with tempfile.TemporaryDirectory() as work:
             key = sandbox.image_context(ROOT, Path(work))
@@ -99,6 +94,36 @@ class RunnerFlags(unittest.TestCase):
         self.assertRegex(key, r"^[0-9a-f]{16}$")
         self.assertEqual(written, sorted(["Dockerfile", "playwright/package.json", "playwright/package-lock.json",
                                           *sandbox.IMAGE_INPUTS]))
+
+    def test_the_image_is_pinned_and_follows_the_tree(self):
+        """Every stage is pinned by tag and digest, at go.mod's toolchain,
+        the root Dockerfile's Node and the pipeline's Python: a bump there
+        fails here until scripts/ci-local/Dockerfile follows."""
+        dockerfile = (HARNESS / "Dockerfile").read_text(encoding="utf-8")
+        stages = re.findall(r"^FROM (\S+)", dockerfile, re.M)
+        self.assertEqual(len(stages), 4)
+        for image in stages:
+            self.assertRegex(image, r"^[a-z]+:[0-9][A-Za-z0-9.-]*@sha256:[0-9a-f]{64}$")
+        go = re.search(r"^toolchain go(\S+)$", (ROOT / "go.mod").read_text(), re.M).group(1)
+        node = re.search(r"^FROM .*node:([0-9.]+)-alpine@sha256:", (ROOT / "Dockerfile").read_text(), re.M).group(1)
+        python = re.search(r'python-version: "([0-9.]+)"', (ROOT / ".github/workflows/pipeline.yml").read_text()).group(1)
+        self.assertIn(f"FROM golang:{go}-bookworm@", dockerfile, "move scripts/ci-local/Dockerfile with go.mod's toolchain")
+        self.assertIn(f"FROM node:{node}-bookworm-slim@", dockerfile, "move scripts/ci-local/Dockerfile with the Dockerfile's Node")
+        self.assertIn(f"FROM python:{python}-bookworm@", dockerfile, "move scripts/ci-local/Dockerfile with the pipeline's Python")
+
+    def test_every_cache_volume_is_the_runners_own(self):
+        """A named volume mounted where the image has no directory is created
+        owned by root, and the runner user cannot write to it (staticcheck's
+        cache failed so: "permission denied")."""
+        dockerfile = (HARNESS / "Dockerfile").read_text(encoding="utf-8")
+        created = re.search(r"install -d -o runner -g runner ([^\n]+)\n", dockerfile.replace("\\\n", " ")).group(1).split()
+        for suffix, mount in sandbox.CACHES.items():
+            self.assertIn(mount, created, f"the volume {suffix} needs its directory in scripts/ci-local/Dockerfile")
+        self.assertIn(sandbox.SOURCE, created)
+        # The image's environment points the tools at them.
+        for variable, mount in (("GOCACHE", "gobuild"), ("GOMODCACHE", "gomod"), ("npm_config_cache", "npm"),
+                                ("STATICCHECK_CACHE", "staticcheck")):
+            self.assertIn(f"{variable}={sandbox.CACHES[mount]}", dockerfile)
 
     def input_copy(self):
         """A copy of the image inputs as a tree under test holds them."""
@@ -356,17 +381,11 @@ class Harness(unittest.TestCase):
             self.assertEqual(len(seen), 1)
 
     def test_one_reader_of_the_record_everywhere(self):
-        """The shell entry points, ci_local.py and export-public.py hold the
-        launcher's HARNESS_READER text, and it reads as recorded_harnesses."""
+        """The shell entry points hold the launcher's HARNESS_READER text,
+        and it reads as recorded_harnesses."""
         for path in ("scripts/cloudflare-env.sh",):
             text = (ROOT / path).read_text()
             self.assertIn("python3 -I -S -c '" + sandbox.HARNESS_READER + "'", text, path)
-        readers = ["scripts/ci_local.py"]
-        for path in readers:
-            spec = importlib.util.spec_from_file_location(f"reader_{Path(path).stem}".replace("-", "_"), ROOT / path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            self.assertEqual(module.HARNESS_READER, sandbox.HARNESS_READER, path)
         home = self.scratch / "readhome"
         config = home / ".config/m7gtw-sandbox/harness"
         config.parent.mkdir(parents=True)

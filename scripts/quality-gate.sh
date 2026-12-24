@@ -4,15 +4,15 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 mode="${1:-fast}"
 requested=$mode
 # The gate runs in CI only (AGENTS.md rules 15 and 16): a pull request's
-# jobs run the public gate and the release gate. There is no
-# local gate: a change goes from its branch through
+# jobs run the public gate, the daily run the release gate's groups. There is
+# no local gate: a change goes from its branch through
 # scripts/integration-pipeline.py, which runs the tests of what it touches in
 # the isolated runner and opens the pull request whose CI decides. So this
 # block comes first and refuses every mode anywhere but a GitHub-hosted runner
 # (GITHUB_ACTIONS) or the runner container (CI_SANDBOX with its harness
-# mounted at /harness, where the clean-Linux reproduction of a CI job runs,
-# scripts/ci_local.py). Isolation is never macOS; uname and the harness are
-# named by absolute path (the stub tests rewrite their copy of this file).
+# mounted at /harness: the isolated runner). Isolation is never macOS; uname
+# and the harness are named by absolute path (the stub tests rewrite their
+# copy of this file).
 gate_isolated() {
   [ "$(/usr/bin/uname -s)" != Darwin ] && {
     [ "${GITHUB_ACTIONS:-}" = true ] \
@@ -35,10 +35,9 @@ case "$mode" in
   # The gate every pull request and push runs: the fast gate, every section
   # (quality-gate-checks.sh; the profile changes no section of it).
   public) mode=fast; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
-  # The release gate of the public repository's tree: what its CI runs on
-  # every push to main, one job per group or shard (GATEWAY_GATE_GROUP,
-  # GATEWAY_GATE_SHARD), the evidence a release is tagged on
-  # (scripts/release-evidence.py).
+  # The release gate of the public repository's tree, one job per group or
+  # shard (GATEWAY_GATE_GROUP, GATEWAY_GATE_SHARD): the daily run on main
+  # (.github/workflows/daily.yml) runs its groups.
   public-release) mode=release; GATEWAY_GATE_PROFILE=public; export GATEWAY_GATE_PROFILE ;;
   *) echo 'usage: scripts/quality-gate.sh [fast|full|release|public|public-release] (CI only)' >&2; exit 2 ;;
 esac

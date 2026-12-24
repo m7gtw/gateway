@@ -25,7 +25,7 @@ if [ "$(/usr/bin/uname -s)" = Darwin ] || { [ "${GITHUB_ACTIONS:-}" != true ] \
 fi
 gate_requested=$mode
 # GATEWAY_GATE_GROUP splits the release gate into parallel parts for CI
-# (daily.yml runs go-race, fuzz and browser). Each step below belongs to a
+# (daily.yml runs go-race, fuzz, browser, package, dynamic-scan and security). Each step below belongs to a
 # group, and the groups' union is exactly the whole gate; unset or "all" runs
 # everything in the original order.
 group="${GATEWAY_GATE_GROUP:-all}"
@@ -93,9 +93,8 @@ if [ -n "$shard" ]; then
 fi
 # GATEWAY_GATE_PROFILE=public is the gate of the public repository: a profile
 # of fast (scripts/quality-gate.sh public, on every pull request and push) and
-# of release (scripts/quality-gate.sh public-release, the release groups the
-# public CI runs on every pull request and on a manual run, one job per group
-# or shard), never of full.
+# of release (scripts/quality-gate.sh public-release, one job per group or
+# shard), never of full.
 # The profile decides only which jobs run a section (the release groups and
 # fast_covered, below), never whether one runs: the public profile is the
 # only one a workflow runs, so a section or a block kept to another profile
@@ -109,14 +108,10 @@ if [ "$profile" = public ] && [ "$mode" = full ]; then
   echo 'the public profile is a profile of the fast and release gates' >&2
   exit 2
 fi
-# The public release gate (scripts/quality-gate.sh public-release, the release
-# jobs of .github/workflows/ci.yml) runs on every pull request, in the same
-# CI run as the public fast gate's jobs, the Security scan jobs and the
-# release build, on the same commit, which main is fast-forwarded to; a tag
-# publishes what that run built (scripts/release-evidence.py accepts a commit
-# only when that whole run passed). The race round and the fuzzing run once a
-# day on main (.github/workflows/daily.yml) instead; a red daily run opens an
-# issue for the next pull request. What they already run is not run twice:
+# The public release gate (scripts/quality-gate.sh public-release), one job
+# per group or shard. The race round and the fuzzing run once a day on main
+# (.github/workflows/daily.yml); a red daily run opens an issue for the next
+# pull request. What the public fast gate already runs is not run twice:
 #   checks  every section of the group runs in the public fast gate with the
 #           same commands (its static and unit jobs)
 #   go      the Go round without the race detector: the fast gate's Go jobs
@@ -143,16 +138,13 @@ if [ "$profile" = public ] && [ "$mode" = release ] && [ "$group" != all ]; then
   esac
 fi
 # fast_covered NAME: a security section the public release gate leaves to
-# the same run's jobs: the public fast gate runs it with the same commands,
-# or (the security scan) the Security scan job runs the same scanners, rules
-# and policies over the same commit (scripts/security-scan.sh with live
-# advisory data instead of a captured bundle; the release workflow's scan
-# job still captures a bundle and replays the shipped artifacts' checks with
-# the network denied).
+# the pull request's jobs, because the public fast gate runs it with the same
+# commands. The security scan (scripts/security-scan.sh) is not one of them:
+# the daily run's security job runs it.
 fast_covered() {
   [ "$profile" = public ] && [ "$mode" = release ] || return 1
   case "$1" in
-    'workflow lint' | 'dependency capability tooling' | 'dynamic scan contracts' | 'security proofs' | 'Compose rules' | 'dead code' | 'security scan') return 0 ;;
+    'workflow lint' | 'dependency capability tooling' | 'dynamic scan contracts' | 'security proofs' | 'Compose rules' | 'dead code') return 0 ;;
   esac
   return 1
 }
@@ -352,7 +344,7 @@ section() {
   shift
   if affects "$@"; then
     if fast_covered "$gate_section"; then
-      echo "gate: $stage_name: $gate_section runs in this CI run's Gate and Security scan jobs, not again here"
+      echo "gate: $stage_name: $gate_section runs in the pull request's jobs, not again here"
       gate_skipped="$gate_skipped
   $stage_name: $gate_section (run by this CI run's Gate and Security scan jobs)"
       return 1
@@ -604,7 +596,7 @@ if in_group checks && section 'whole-tree invariants' always; then
 gate_try; (set -e
 # The public tree's rules. Personal data and other products' names are
 # checked against private lists, which are secrets: a job of their own holds
-# them (ci.yml, private-lists: scripts/check-private-data.py and
+# them (pipeline.yml, private-lists: scripts/check-private-data.py and
 # scripts/check-neutral-names.py with --require-list, failing closed without
 # the secret), so they are not run here, where no list exists.
 python3 scripts/check-public-tree.py
@@ -923,18 +915,13 @@ python3 scripts/test_gate_fix.py
 # entry point's hand-off, the checks' host guard (each planted missing), the
 # fixers' copy-back and the site build's outputs; about two seconds.
 python3 scripts/test_host_isolation.py
-# The clean-Linux reproduction of the public CI: its records, the refusal
-# of a push without one, the prepared rule of the public repository, and
-# what keeps its container on the workflow's steps and pins (stand-in Docker
-# and GitHub CLI; about twenty seconds, half of it building the public tree
-# twice to prove its hash is stable).
-python3 scripts/test_ci_local.py
 # The isolated runner offline: every isolation flag of a runner, the
-# image context, the seccomp profile against the pinned default, the
-# allowlist proxy on loopback, the services moved into the runner's
-# namespace, the prepare step on a scratch /src; about two seconds.
+# image context and its pins, the seccomp profile against the pinned
+# default, the allowlist proxy on loopback, the services moved into the
+# runner's namespace, the prepare step on a scratch /src; about two seconds.
 python3 scripts/test_sandbox.py
-# The resumable integration pipeline with stand-in steps; instant.
+# The resumable integration pipeline with stand-in steps, and the prepared
+# rule of the public repository with a stand-in GitHub CLI; instant.
 python3 scripts/test_integration_pipeline.py
 fi
 if in_group checks && section 'release and certification tooling' tooling deploy clients console; then
@@ -964,9 +951,6 @@ python3 scripts/test_publish_release_image.py
 python3 scripts/test_publish_release_chart.py
 python3 scripts/test_github_release.py
 python3 scripts/test_release_assets.py
-# The tag's release evidence: every release job of the push run on the
-# tagged commit passed (planted matrices and API answers; half a second).
-python3 scripts/test_release_evidence.py
 python3 scripts/test_edition_build.py
 python3 scripts/test_inspect_image.py
 fi
@@ -1246,7 +1230,7 @@ if { [ "$mode" = full ] || [ "$mode" = release ]; } && in_group browser && secti
     npm --prefix web run test:browser
   fi
 fi
-# Semgrep CE runs in a job of its own on every pull request (ci.yml, semgrep:
+# Semgrep CE runs in a job of its own on every pull request (pipeline.yml, semgrep:
 # scripts/semgrep-scan.py with the pinned rules), not in the gate.
 # The package group takes the release-only packaging and Go
 # checks out of checks, which took 15 minutes alone on a 2-vCPU runner.

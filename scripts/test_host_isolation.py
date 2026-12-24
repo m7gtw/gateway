@@ -236,7 +236,7 @@ class HostEntryPoints(unittest.TestCase):
                           "could not reach api.cloudflare.com"])
         self.assertEqual(sandbox.proxy_refusals(""), [])
 
-    SHELL = ["scripts/cloudflare-env.sh", "scripts/ci-local.sh"]
+    SHELL = ["scripts/cloudflare-env.sh"]
 
     def test_they_run_only_what_the_allowlist_names(self):
         allowed = allowlisted()
@@ -246,20 +246,21 @@ class HostEntryPoints(unittest.TestCase):
                 self.assertEqual(host_call_problems(path, (ROOT / path).read_text(encoding="utf-8"), allowed), [])
 
     def test_a_planted_call_is_caught(self):
+        # A plain entry point with no listed inline reason (cloudflare-env.sh
+        # has one, for its node -e).
         allowed = allowlisted()
-        text = (ROOT / "scripts/ci-local.sh").read_text(encoding="utf-8")
+        text = "#!/bin/sh\nset -eu\n"
         for plant, expected in (("npm --prefix web ci\n", "runs npm"), ("go test ./...\n", "runs go"),
                                 ("python3 scripts/evil.py\n", "scripts/evil.py"),
                                 ("node -e 'x'\n", "inline node"),
                                 ("node docs-site/scripts/x.mjs\n", "docs-site/scripts/x.mjs")):
             with self.subTest(plant=plant):
-                problems = host_call_problems("scripts/ci-local.sh", text + plant, allowed)
+                problems = host_call_problems("scripts/planted-entry.sh", text + plant, allowed)
                 self.assertTrue(any(expected in p for p in problems), problems)
 
     def test_the_python_entry_points_start_only_listed_scripts(self):
         allowed = allowlisted()
-        entry_points = ["scripts/integration-pipeline.py", "scripts/ci_local.py",
-                        "scripts/release-evidence.py"]
+        entry_points = ["scripts/integration-pipeline.py"]
         for path in entry_points:
             with self.subTest(path=path):
                 code = "\n".join(l for l in (ROOT / path).read_text(encoding="utf-8").splitlines()
@@ -1254,13 +1255,6 @@ class FreshRuns(unittest.TestCase):
         for command in ("command_run", "command_site"):
             body = source.split(f"def {command}(", 1)[1].split("\ndef ", 1)[0]
             self.assertIn("fresh=FRESH_VOLUMES", body, command)
-
-    def test_clean_is_the_job_s_and_never_ignored(self):
-        # A command that would ignore it refuses it.
-        errors = io.StringIO()
-        with mock.patch.object(sandbox.sys, "stderr", errors), self.assertRaises(SystemExit):
-            sandbox.main(["run", "--clean", "--", "true"])
-        self.assertIn("--clean applies to job, not run", errors.getvalue())
 
 
 def registry(entry):

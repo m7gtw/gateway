@@ -48,11 +48,9 @@ Checks, each with a normalized evidence digest so two runs can be compared:
                each one's build settings, then Trivy and Syft over it
 
 The artifacts scope (scope="artifacts") runs only syft, image and binaries:
-the release workflow's verdict on what it ships, beside a CI run on the same
-commit whose Security scan job ran every source check (the public CI runs
-scripts/security-scan.sh on every push, and scripts/release-evidence.py
-accepts a tag only when that whole run passed). The capture, its integrity,
-the network denial and go mod verify are the same in both scopes.
+a verdict on what a release ships, beside a run on the same commit that ran
+every source check. The capture, its integrity, the network denial and go
+mod verify are the same in both scopes.
 """
 
 import hashlib

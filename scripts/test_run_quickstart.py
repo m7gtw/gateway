@@ -108,7 +108,7 @@ class Paths(unittest.TestCase):
     def test_relevant_paths(self):
         for path in ("docs/quickstart.md", "deploy/docker/compose.yaml", "Dockerfile",
                      "scripts/build-image.sh", "config/gateway.yaml", "cmd/edition/main.go",
-                     ".github/workflows/ci.yml", "web/package-lock.json"):
+                     ".github/workflows/pipeline.yml", "web/package-lock.json"):
             with self.subTest(path=path):
                 self.assertTrue(rq.relevant([path]))
         for path in ("internal/gateway/server.go", "docs/operations.md", "deploy/helm/gateway/values.yaml",

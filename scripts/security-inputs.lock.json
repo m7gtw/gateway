@@ -97,7 +97,7 @@
     ".trivyignore.yaml": "0f0a683f2e9ce1526afc866b3890c206dde1e31ebc6e8c3d610087e152b1d023",
     "scripts/check-licenses.py": "553f726d14f9b21bbc06a7b08bfeab7f05e5941d7876c38eb0fbb3714fec8d83",
     "scripts/security-scan.sh": "ff763f0ec69cfe266d100fc64de00b809ca9515d54a4eea06c3fd9746557294c",
-    "scripts/security_replay.py": "0829145860d3a0ed397f3df4c587673f822acefba13d9a17f178cf215e0b1f19",
+    "scripts/security_replay.py": "6727d07c827523997ff944c2109620d0e36afa68b316dc8b6b50711a6861cbe6",
     "scripts/replay-security-inputs.py": "8e5e9e96275061eae22f1ab9c5297f4e41b84b1cfe15e8513feca5ba5fcdedf8",
     "scripts/release_assets.py": "c03cc5fd3067ddc22de4d8aa03f951385df2ed90268ef2529debf71a842ae7ca",
     "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",

@@ -1,5 +1,5 @@
-# m7gtw: the race round, the fuzzing and the console's browser suite, once a
-# day on main.
+# m7gtw: the race round, the fuzzing, the console's browser suite, the
+# packaging and the dynamic and release security scans, once a day on main.
 #
 # They left the pull request so that a change reaches production within 10
 # minutes (AGENTS.md rule 17): each takes 10 to 20 minutes of jobs. This run
@@ -15,7 +15,14 @@
 #            whole Playwright suite in the runner's Google Chrome, and the
 #            site's browser specs (m7gtw.com as built by scripts/build-site.sh)
 #            in that Chrome and, for the phone checks, in WebKit
-name: Daily race, fuzzing and browser suite
+#   package  GATEWAY_GATE_GROUP=package, in two shards: the release packaging
+#            and every install channel's artifacts outside the source tree
+#   dynamic-scan  the dynamic scan of the gateway binary, both profiles and
+#            their coverage floors in one job
+#   security the release security scanners over the tree (scripts/security-scan.sh:
+#            gosec, golangci, deadcode, npm audit, gitleaks, trivy) and the
+#            pinned-tool sections, with the tools installed from their lock
+name: Daily race, fuzzing, browser, packaging and security
 
 on:
   schedule:
@@ -61,6 +68,11 @@ jobs:
           - {group: browser, shard: 6/8}
           - {group: browser, shard: 7/8}
           - {group: browser, shard: 8/8}
+          - {group: package, shard: 1/2}
+          - {group: package, shard: 2/2}
+          # One job, so the scan's coverage floors are judged over both passes.
+          - {group: dynamic-scan, shard: ''}
+          - {group: security, shard: ''}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -99,6 +111,34 @@ jobs:
         run: |
           npm --prefix web ci --no-audit --no-fund
           go mod download
+      - name: Locked Python environment (official SDKs)
+        if: matrix.group == 'package'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sdk"
+          "$RUNNER_TEMP/sdk/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/sdk-compat-requirements.lock
+          echo "SDK_PYTHON=$RUNNER_TEMP/sdk/bin/python" >> "$GITHUB_ENV"
+      # The security group's scanners, from the same pins and checksums as
+      # the pull request's static stage (scripts/install-security-tools.sh).
+      - id: security-pins
+        name: Security tool pins
+        if: matrix.group == 'security'
+        run: |
+          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
+          import hashlib, json
+          lock = json.load(open("scripts/security-inputs.lock.json", encoding="utf-8"))
+          pins = {key: value for key, value in lock.items() if key not in ("policies", "comment")}
+          print("sha=" + hashlib.sha256(json.dumps(pins, sort_keys=True).encode()).hexdigest())
+          PY
+      - id: security-tools
+        name: Pinned security tools (cache)
+        if: matrix.group == 'security'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/m7gtw-tooling/bin
+          key: security-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.security-pins.outputs.sha }}-${{ hashFiles('scripts/install-security-tools.sh', 'go.mod') }}
+      - name: Pinned security tools
+        if: matrix.group == 'security' && steps.security-tools.outputs.cache-hit != 'true'
+        run: scripts/install-security-tools.sh
       # The site's browser specs build the site offline from the npm cache
       # these installs fill, and their phone checks run in WebKit, at the
       # version the console's lockfile pins Playwright to.

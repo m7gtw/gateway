@@ -128,7 +128,7 @@ RELEVANT = (
     "go.sum",
     "web/package.json",
     "web/package-lock.json",
-    ".github/workflows/ci.yml",
+    ".github/workflows/pipeline.yml",
     ".github/workflows/full.yml",
 )
 
