@@ -13,6 +13,7 @@ signatures and the real page body are the rehearsal
 (scripts/rehearse-release-binaries.sh).
 """
 import contextlib
+import concurrent.futures
 import hashlib
 import io
 import json
@@ -24,6 +25,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -67,6 +69,20 @@ class Fixture(unittest.TestCase):
 
 
 class Pack(Fixture):
+    def test_the_archives_written_at_once_are_the_bytes_of_one_at_a_time(self):
+        """pack compresses the archives concurrently; every file must be the
+        bytes a pack with one worker writes."""
+        self.pack()
+        one = self.root / "one-worker"
+        single = lambda max_workers: concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        with mock.patch.object(assets, "ThreadPoolExecutor", single):
+            self.pack(out=one)
+        names = sorted(p.name for p in self.out.iterdir())
+        self.assertEqual(names, sorted(p.name for p in one.iterdir()))
+        for name in names:
+            with self.subTest(file=name):
+                self.assertEqual((one / name).read_bytes(), (self.out / name).read_bytes())
+
     def test_writes_the_six_archives_the_contract_and_the_checksums(self):
         digest = self.pack()
         names = sorted(p.name for p in self.out.iterdir())

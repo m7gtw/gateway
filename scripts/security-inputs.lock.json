@@ -99,7 +99,7 @@
     "scripts/security-scan.sh": "ff763f0ec69cfe266d100fc64de00b809ca9515d54a4eea06c3fd9746557294c",
     "scripts/security_replay.py": "0829145860d3a0ed397f3df4c587673f822acefba13d9a17f178cf215e0b1f19",
     "scripts/replay-security-inputs.py": "8e5e9e96275061eae22f1ab9c5297f4e41b84b1cfe15e8513feca5ba5fcdedf8",
-    "scripts/release_assets.py": "dcbd53a0b0c88ed37c863ba374a443e110aba336824b7e3cf09e166e0efd5094",
+    "scripts/release_assets.py": "c03cc5fd3067ddc22de4d8aa03f951385df2ed90268ef2529debf71a842ae7ca",
     "scripts/dead-code.sh": "fc59ac7bb3a0235ebb2b90c5b48358f431a6d545c4bc326facfeaeb85072d3da",
     "scripts/dead-code-allow.txt": "42be06628add4990a7c6cd5f230ee02bebdd14f90bedbcbeb812b4b72a08f7e5",
     "scripts/test-support-packages.txt": "4e9395214786731fc68f7e6afe7eef81397ad9ef91478def59e753de76a08e68",

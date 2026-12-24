@@ -48,6 +48,7 @@ order, so the same inputs give the same bytes.
       the OpenAPI document (scripts/sign-release-assets.sh reads them).
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import io
@@ -209,6 +210,7 @@ def pack(root, binaries, edition, version, epoch, out):
     shared = [(inside, read_file(root / source, source)) for source, inside in NOTICES]
     shared += [(inside, read_file(edition / source, f"edition {source}")) for source, inside in EDITION]
     out.mkdir(parents=True, exist_ok=True)
+    writes = []
     for goos, goarch in TARGETS:
         name = binary_name(goos)
         data = read_file(binaries / f"{goos}-{goarch}" / name, f"the {goos}/{goarch} executable")
@@ -222,7 +224,12 @@ def pack(root, binaries, edition, version, epoch, out):
         if {e[0] for e in entries} != set(members(version, goos, goarch)):
             raise AssetError("the archive's members differ from the declared ones")
         writer = write_zip if goos == "windows" else write_tar
-        writer(out / archive_name(version, goos, goarch), entries, epoch)
+        writes.append((writer, out / archive_name(version, goos, goarch), entries))
+    # Each archive is its own file from its own entries, so they compress at
+    # once (zlib releases the GIL) into the same bytes as one after another.
+    with ThreadPoolExecutor(max_workers=min(len(writes), os.cpu_count() or 1)) as pool:
+        for done in [pool.submit(writer, path, entries, epoch) for writer, path, entries in writes]:
+            done.result()
     (out / openapi_name(version)).write_bytes(read_file(root / "api/openapi.yaml", "api/openapi.yaml"))
     return write_sums(out, built_names(version))
 
